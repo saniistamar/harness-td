@@ -14,6 +14,7 @@ export default __t.row({
   id: __t.u64().primaryKey(),
   identity: __t.identity(),
   kind: __t.string(),
+  spawnWave: __t.u32().name("spawn_wave"),
   x: __t.f64(),
   y: __t.f64(),
   hp: __t.f64(),

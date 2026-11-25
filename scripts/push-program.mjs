@@ -11,7 +11,7 @@
 //
 //   --url      spacetime base, or an htd-server /stdb prefix
 //              (default http://127.0.0.1:3001)
-//   --db       database name (default htd6)
+//   --db       database name (default htd)
 //   --module   module id to push to (default: sole module row after
 //              --reset, else 1)
 //   --program  JSON file to push (default: built-in sweeper example)
@@ -29,37 +29,28 @@ import { readFileSync } from 'node:fs';
 import { DbConnection } from './module_bindings/index.ts';
 
 // ---- fixtures ------------------------------------------------------------
-// The known boot program (htd-spacetime src/programs.rs SPINNER): fires
-// through the tower line forever. Compared JSON-normalized against the row.
-const BOOT_PROGRAM = {
-  version: 1,
-  nodes: [
-    { id: 'n1', type: 'flow.start', x: 40, y: 180 },
-    { id: 'n2', type: 'flow.rotate', x: 280, y: 160, fields: { deg: 180 } },
-    { id: 'n3', type: 'flow.fire', x: 520, y: 160, fields: { projectile: 'bolt' } },
-    { id: 'n4', type: 'flow.wait', x: 740, y: 160, fields: { t: 10 } },
-  ],
-  edges: [
-    { from: { node: 'n1', pin: 'next' }, to: { node: 'n2', pin: 'in' } },
-    { from: { node: 'n2', pin: 'next' }, to: { node: 'n3', pin: 'in' } },
-    { from: { node: 'n3', pin: 'next' }, to: { node: 'n4', pin: 'in' } },
-  ],
-};
+// Fixtures read htd-spacetime/src/programs.rs directly so the "known boot
+// program" assertion can never drift from the module source (S1's pairing
+// contract: the assertion survives retunes like the M7 boot swap).
 
-// The built-in push program (SWEEPER): sweeps and fires bolts. Deliberately
-// different from boot so the hot-swap is observable.
-const DEFAULT_PROGRAM = {
-  version: 1,
-  nodes: [
-    { id: 'n1', type: 'flow.start', x: 40, y: 180 },
-    { id: 'n2', type: 'flow.rotate', x: 280, y: 160, fields: { deg: 15 } },
-    { id: 'n3', type: 'flow.fire', x: 520, y: 160, fields: { projectile: 'bolt' } },
-  ],
-  edges: [
-    { from: { node: 'n1', pin: 'next' }, to: { node: 'n2', pin: 'in' } },
-    { from: { node: 'n2', pin: 'next' }, to: { node: 'n3', pin: 'in' } },
-  ],
-};
+const MODULE_SRC = readFileSync(new URL('../htd-spacetime/src/programs.rs', import.meta.url), 'utf8');
+
+/** Extract a `pub const NAME: &str = r#"..."#;` program from the module
+ *  source, JSON-parse it, and normalize to the row's key order. */
+function programConst(name) {
+  const re = new RegExp(`pub const ${name}: &str = r#"(.*?)"#;`, 's');
+  const m = re.exec(MODULE_SRC);
+  if (!m) throw new Error(`programs.rs has no ${name}`);
+  return m[1];
+}
+
+// The known boot program (htd-spacetime src/programs.rs SWEEPER, M7): the
+// trickle-that-leaks preload. Compared JSON-normalized against the row.
+const BOOT_PROGRAM_JSON = programConst('SWEEPER');
+
+// The built-in push program (MIXED): the shell+beam counter-exhibit.
+// Deliberately different from boot so the hot-swap is observable.
+const DEFAULT_PROGRAM_JSON = programConst('MIXED');
 
 // An invalid program: a value cycle (v1 reads v2, v2 reads v1). The module
 // must refuse it with E_CYCLE and keep the old program running.
@@ -83,7 +74,7 @@ const MAX_PROGRAM_BYTES = 65536;
 const { values } = parseArgs({
   options: {
     url: { type: 'string', default: 'http://127.0.0.1:3001' },
-    db: { type: 'string', default: 'htd6' },
+    db: { type: 'string', default: 'htd' },
     module: { type: 'string' },
     program: { type: 'string' },
     reset: { type: 'boolean', default: false },
@@ -257,14 +248,14 @@ async function main() {
       current.length > 0 &&
       (() => {
         try {
-          return norm(current) === norm(JSON.stringify(BOOT_PROGRAM));
+          return norm(current) === norm(BOOT_PROGRAM_JSON);
         } catch {
           return false;
         }
       })();
     record(
-      'boot program is the known spinner',
-      'version 1, start->rotate(180)->fire(bolt)->wait(10)',
+      'boot program is the known sweeper preload (programs.rs SWEEPER)',
+      'version 1, start->rotate(15)->fire(bolt), the M7 trickle preload',
       current.length === 0 ? 'empty program' : `${current.slice(0, 60)}…`,
       bootOk
     );
@@ -272,7 +263,7 @@ async function main() {
     // Step: push a DIFFERENT valid program; hot-swap lands within ~2 s.
     const nextProgram = values.program
       ? readFileSync(values.program, 'utf8').trim()
-      : JSON.stringify(DEFAULT_PROGRAM);
+      : DEFAULT_PROGRAM_JSON;
     const before = world().tickNo;
     await c.reducers.pushProgram({ moduleId: mod.id, programJson: nextProgram });
     const swapped = await waitFor(
