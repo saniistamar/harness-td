@@ -46,6 +46,12 @@ defmodule HtdServerWeb.PageControllerTest do
     assert conn |> get("/assets/app.js") |> response(200) =~ "console.log"
   end
 
+  test "GET /robots.txt disallows crawling", %{conn: conn} do
+    conn = get(conn, "/robots.txt")
+
+    assert response(conn, 200) == "User-agent: *\nDisallow: /\n"
+  end
+
   test "missing dist answers 404 JSON, never a 500", %{conn: conn} do
     with_dist("/tmp/htd-server-no-such-dist-#{System.unique_integer([:positive])}")
 

@@ -61,6 +61,15 @@ defmodule HtdServer.RouteAllowlistTest do
     assert conn |> get("/stdb/v1/database/game/schema") |> response(404) == @guard_404
   end
 
+  test "POST /stdb/v1/identity (identity minting) is refused", %{conn: conn} do
+    conn =
+      conn
+      |> put_req_header("content-type", "application/json")
+      |> post("/stdb/v1/identity", Jason.encode!(%{}))
+
+    assert response(conn, 404) == @guard_404
+  end
+
   test "POST /stdb/v1/identity/websocket-token is proxied", %{conn: conn} do
     conn =
       conn

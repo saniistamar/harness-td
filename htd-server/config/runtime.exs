@@ -53,12 +53,14 @@ if config_env() == :prod do
       # Bind on all IPv4 interfaces; the sprite serves this app on :8080.
       ip: {0, 0, 0, 0},
       port: String.to_integer(System.get_env("PORT", "8080")),
-      # 15 min transport idle timeout: a live SpacetimeDB subscription can
-      # sit silent between updates, and ThousandIsland's default (60s) tears
-      # idle game sockets down mid-session. ReverseIt's
-      # websocket_idle_timeout is a different timer (close handshake) and
-      # stays default.
-      thousand_island_options: [read_timeout: 900_000]
+      # 15 min transport idle timeout (READ_TIMEOUT_MS): a live
+      # SpacetimeDB subscription can sit silent between updates, and
+      # ThousandIsland's default (60s) tears idle game sockets down
+      # mid-session. ReverseIt's websocket_idle_timeout is a different
+      # timer (close handshake) and stays default.
+      thousand_island_options: [
+        read_timeout: String.to_integer(System.get_env("READ_TIMEOUT_MS", "900000"))
+      ]
     ],
     server: true,
     secret_key_base: secret_key_base

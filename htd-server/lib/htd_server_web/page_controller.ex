@@ -8,6 +8,18 @@ defmodule HtdServerWeb.PageController do
 
   use HtdServerWeb, :controller
 
+  @robots "User-agent: *\nDisallow: /\n"
+
+  @doc """
+  A game appliance has no pages a crawler wants; say so, and keep the
+  catch-all from answering robots.txt with the SPA index.
+  """
+  def robots(conn, _params) do
+    conn
+    |> put_resp_content_type("text/plain")
+    |> send_resp(200, @robots)
+  end
+
   def index(conn, _params) do
     index_path = Path.join(HtdServerWeb.Endpoint.spa_dist(), "index.html")
 

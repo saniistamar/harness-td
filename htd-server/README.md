@@ -20,6 +20,7 @@ and without a backend; page requests then answer `404 {"error":"not found"}`.
 | `SPA_DIST` | `../htd-web/dist` | Static dist. `Plug.Static` serves its files. The catch-all sends its `index.html`. |
 | `PORT` | `4000` (dev), `8080` (prod) | HTTP listen port. |
 | `SECRET_KEY_BASE` | none | Required in prod. Generate with `mix phx.gen.secret`. |
+| `READ_TIMEOUT_MS` | `900000` | Client-socket idle ceiling (ms): a client sending nothing for this long is closed; the SDK reconnects and resubscribes. |
 | `PHX_HOST` | `example.com` | Host name for generated URLs. |
 
 Set `PHX_SERVER=true` to start the web server inside a release.

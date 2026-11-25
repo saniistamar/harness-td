@@ -28,6 +28,7 @@ defmodule HtdServerWeb.Router do
   # non-file GET lands here and gets the dist's index.html, or 404 JSON when
   # no dist is deployed (boot-safety: a missing dist never 500s).
   scope "/", HtdServerWeb do
+    get "/robots.txt", PageController, :robots
     get "/*path", PageController, :index
   end
 end
