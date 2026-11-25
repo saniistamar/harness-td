@@ -10,7 +10,9 @@ defmodule HtdServer.MixProject do
       start_permanent: Mix.env() == :prod,
       aliases: aliases(),
       deps: deps(),
-      listeners: [Phoenix.CodeReloader]
+      listeners: [Phoenix.CodeReloader],
+      # The tarball is the installable artifact the sprite setup script copies.
+      releases: [htd_server: [steps: [:assemble, :tar]]]
     ]
   end
 
