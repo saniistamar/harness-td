@@ -10,6 +10,16 @@ import Config
 config :htd_server,
   generators: [timestamp_type: :utc_datetime]
 
+# SpacetimeDB surface the frontman proxies under /stdb. Audited from the pinned
+# TypeScript SDK (sdks/typescript/src/sdk/ws.ts:103-115): only the
+# websocket-token exchange and the subscribe upgrade. P5 extends this
+# declaratively: add {"METHOD", segments} entries; `:*` matches exactly one
+# segment. Anything else under /stdb answers 404 JSON (HtdServerWeb.StdbAllowlist).
+config :htd_server, :stdb_allowlist, [
+  {"POST", ["v1", "identity", "websocket-token"]},
+  {"GET", ["v1", "database", :*, "subscribe"]}
+]
+
 # Configure the endpoint
 config :htd_server, HtdServerWeb.Endpoint,
   url: [host: "localhost"],
