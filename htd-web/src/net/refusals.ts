@@ -1,6 +1,9 @@
 // The refusal surface: server refusal strings are `CODE: text (node id)`
 // joined by `; ` (htd-spacetime's CompileError Display + reducer Err(String)).
-// Parse the code, render the text; unknown codes still render raw.
+// W4: the parser distinguishes VALIDATION refusals (shaped `CODE: ...`) from
+// TRANSPORT failures (anything else) — validation renders in the error
+// surface, transport surfaces on the connection chip. Unknown shapes render
+// raw; nothing is re-badged as E_MALFORMED.
 
 import type { Issue } from '../editor/types';
 
@@ -10,18 +13,23 @@ export interface Refusal {
   code: string;
   text: string;
   node?: string;
+  /** true = shaped `CODE: …` validation refusal; false = transport/naked text. */
+  validation: boolean;
 }
 
 export function parseRefusals(raw: string): Refusal[] {
   const out: Refusal[] = [];
   for (const part of raw.split('; ')) {
-    const m = REFUSAL_RE.exec(part.trim());
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const m = REFUSAL_RE.exec(trimmed);
     if (!m) {
-      // Not in the canonical shape (transport errors, naked text): keep it visible.
-      if (part.trim()) out.push({ code: 'E_MALFORMED', text: part.trim() });
+      // Not in the canonical shape: a transport failure or naked text —
+      // keep it verbatim, never re-badge it.
+      out.push({ code: '', text: trimmed, validation: false });
       continue;
     }
-    out.push({ code: m[1], text: m[2], node: m[3] });
+    out.push({ code: m[1], text: m[2], node: m[3], validation: true });
   }
   return out;
 }
@@ -30,9 +38,9 @@ export function refusalToIssue(r: Refusal): Issue {
   return { code: r.code, message: r.text, nodeId: r.node };
 }
 
-/** The full E_* vocabulary shipped by the module (compile.rs, reducers.rs,
- * interpret.rs). Codes unknown to this table still render — this map only
- * pins the ones the docs/tests name, so a renamed code is loud here. */
+/** The full E_* vocabulary shipped by the module — pinned against the
+ * Rust-emitted rust_snapshot.json (W6) by tests; codes unknown to the
+ * snapshot still render (raw), this list only pins what the tests name. */
 export const KNOWN_CODES: Record<string, true> = {
   E_MALFORMED: true,
   E_VERSION: true,
@@ -57,7 +65,9 @@ export const KNOWN_CODES: Record<string, true> = {
   E_POOR: true,
 };
 
-/** One display line per refusal: badge code + server text (+ node id when present). */
+/** One display line per refusal: badge code + server text (+ node id when
+ * present). Transport failures have no badge — raw text only. */
 export function formatRefusal(r: Refusal): string {
+  if (!r.validation) return r.text;
   return r.node ? `${r.code}: ${r.text} · ${r.node}` : `${r.code}: ${r.text}`;
 }

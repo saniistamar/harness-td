@@ -26,4 +26,7 @@ export default __t.row({
   lastTickAt: __t.timestamp().name("last_tick_at"),
   pauseSkips: __t.u64().name("pause_skips"),
   restarts: __t.u64(),
+  kills: __t.u64(),
+  waveKills: __t.u32().name("wave_kills"),
+  waveTicksLeft: __t.u32().name("wave_ticks_left"),
 });

@@ -9,7 +9,7 @@ describe('grid slots (P2 defect D2 fix)', () => {
     expect([s.x, s.y]).toEqual([slotToXY(0, 0).x, slotToXY(0, 0).y]);
   });
 
-  it('walks column-major: down first, then right', () => {
+  it('fills down a column then wraps right (W17: no below-fold column)', () => {
     let occupied = new Set<string>();
     const taken: string[] = [];
     for (let i = 0; i < 7; i++) {
@@ -17,7 +17,7 @@ describe('grid slots (P2 defect D2 fix)', () => {
       taken.push(cellKey(s.col, s.row));
       occupied = new Set([...occupied, cellKey(s.col, s.row)]);
     }
-    expect(taken).toEqual(['0,0', '0,1', '0,2', '0,3', '0,4', '0,5', '0,6']);
+    expect(taken).toEqual(['0,0', '0,1', '0,2', '0,3', '1,0', '1,1', '1,2']);
   });
 
   it('never returns an occupied cell over a long fill', () => {

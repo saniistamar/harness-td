@@ -121,6 +121,50 @@ describe('light client validator', () => {
     expect(codes(wired)).not.toContain('E_DIV_ZERO');
   });
 
+  it('W5: pre-checks the value cycle client-side (E_CYCLE before any push)', () => {
+    const cycle = prog((q) => {
+      q.nodes.push(
+        { id: 'v1', type: 'value.add', x: 0, y: 0 },
+        { id: 'v2', type: 'value.add', x: 0, y: 0 },
+      );
+      q.edges.push(
+        { from: { node: 'v1', pin: 'out' }, to: { node: 'v2', pin: 'a' } },
+        { from: { node: 'v2', pin: 'out' }, to: { node: 'v1', pin: 'a' } },
+      );
+    });
+    const issues = validate(cycle, JSON.stringify(cycle));
+    expect(issues.map((i) => i.code)).toContain('E_CYCLE');
+    expect(issues.find((i) => i.code === 'E_CYCLE')?.nodeId).toBe('v1');
+    // A diamond (shared producer, no cycle) stays clean — exactly the
+    // server's reachability semantics.
+    const diamond = prog((q) => {
+      q.nodes.push(
+        { id: 'v0', type: 'value.constant', x: 0, y: 0, fields: { value: 2 } },
+        { id: 'v1', type: 'value.add', x: 0, y: 0 },
+        { id: 'v2', type: 'value.add', x: 0, y: 0 },
+      );
+      q.edges.push(
+        { from: { node: 'v0', pin: 'out' }, to: { node: 'v1', pin: 'a' } },
+        { from: { node: 'v0', pin: 'out' }, to: { node: 'v2', pin: 'a' } },
+        { from: { node: 'v1', pin: 'out' }, to: { node: 'v2', pin: 'b' } },
+      );
+    });
+    expect(codes(diamond)).not.toContain('E_CYCLE');
+  });
+
+  it('W5: wired-b accounting counts RAW edges, matching compile.rs', () => {
+    // A wire into b from a node that does not exist: the server sees the raw
+    // edge (no E_DIV_ZERO; the missing node is refused separately), so the
+    // editor must too — the old client dropped invalid edges from its
+    // accounting and flagged a phantom div-zero.
+    const p = prog((q) => {
+      q.nodes.push({ id: 'n2', type: 'value.div', x: 0, y: 0, fields: {} });
+      q.edges.push({ from: { node: 'ghost', pin: 'out' }, to: { node: 'n2', pin: 'b' } });
+    });
+    expect(codes(p)).not.toContain('E_DIV_ZERO');
+    expect(codes(p)).toContain('E_BAD_PIN');
+  });
+
   it('sorts per-node errors before program-level ones', () => {
     const p = prog((q) => q.nodes.push({ id: 'n2', type: 'nope', x: 0, y: 0 }));
     const issues = validate({ ...p, edges: 'x' }, JSON.stringify(p));

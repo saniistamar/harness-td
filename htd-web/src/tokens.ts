@@ -2,6 +2,26 @@
 // curve the field and HUD draw with lives here; nothing else may carry a
 // magic number. style.css reads the same values through the CSS variables
 // `applyTokens()` injects at boot, so a retune lands everywhere at once.
+//
+// The RUST mirror (W6) imports the Rust-emitted snapshot directly: tuning
+// constants the client displays are pinned to the module source, never
+// hand-copied.
+
+import snapshot from './rust_snapshot.json';
+
+/** The Rust side of the mirror, read at runtime from rust_snapshot.json
+ *  (re-emitted by `HTD_UPDATE_SNAPSHOT=1 cargo test client_snapshot` in
+ *  htd-spacetime and committed). Tests pin the file's surface too. */
+export const RUST = {
+  /** Per-wave spawn-rate and HP multiplier (mirror of world.rs WAVE_SCALE). */
+  waveScale: snapshot.waveScale as number,
+  /** Wave-1 baseline chaser HP (mirror of world.rs BASE_ENEMY_HP). */
+  baseEnemyHp: snapshot.baseEnemyHp as number,
+  /** Tower integrity maximum (mirror of world.rs INTEGRITY_MAX). */
+  integrityMax: snapshot.integrityMax as number,
+  /** Wave length in server ticks (mirror of world.rs WAVE_DURATION_TICKS). */
+  waveDurationTicks: snapshot.waveDurationTicks as number,
+} as const;
 
 export const PALETTE = {
   /** The near-mono base: deep blue-charcoal field. */
@@ -18,6 +38,15 @@ export const PALETTE = {
   ok: '#59c96b',
   warn: '#f0a353',
   tower: '#9fb2c6',
+  /** Editor chrome surfaces (W1: the panel joins the palette). */
+  panel: '#141b24',
+  surface: '#1d2733',
+  nodeBg: '#182130',
+  /** Node headers: mono blue tones — the violet family is gone. */
+  flowHeader: '#204b6e',
+  valueHeader: '#31465c',
+  /** Exec wires and pins carry the plain foreground. */
+  wireExec: '#d7dee6',
 } as const;
 
 export const ARENA = {
@@ -29,6 +58,9 @@ export const ARENA = {
   margin: 110,
   /** Concentric guide rings between tower and rim. */
   guideRings: [250, 480, 660],
+  /** W12: the placement guide ring — click-to-place puts the module at the
+   *  click angle on this radius (the old "place" button's random radius). */
+  placeRing: 400,
 } as const;
 
 export const MOTION = {
@@ -38,20 +70,52 @@ export const MOTION = {
   burstMs: 420,
   /** Spawn pulse lifetime at the rim. */
   spawnPulseMs: 650,
-  /** Staged-swap pulse on a module. */
+  /** Staged-swap pulse on a module (W11: the hot-swap flash). */
   swapPulseMs: 900,
   /** Resume-beat overlay fade. */
   resumeFadeMs: 480,
-  /** HUD text refresh. */
+  /** Refusal toast fade transition. */
+  refusalFadeMs: 160,
+  /** HUD text refresh gate (the frame loop samples at this rate). */
   hudMs: 100,
+  /** Boot framing overlay lifetime (W15). */
+  introMs: 9000,
+  /** Wave banner hold time (W10). */
+  bannerMs: 2600,
+  /** Wave-loss flash hold time (W10). */
+  lossFlashMs: 900,
   /** Executing-node highlight sample rate (~5 Hz, D7). */
   highlightMs: 200,
   /** Debounce for pushing program edits to the server. */
   pushDebounceMs: 300,
   /** Refusal toast lifetime. */
   toastMs: 6000,
-  /** HUD integrity warning threshold. */
-  integrityWarn: 35,
+} as const;
+
+/** W1: ONE warning-threshold system — the ring's 50/25 bands. The HUD chip,
+ *  the tower ring, and any future gauge read these; the old HUD-only 35 is
+ *  gone. Values are integrity fractions in %. */
+export const WARNING = {
+  warn: 50,
+  danger: 25,
+} as const;
+
+/** Renderer constants the field draws with (W1: out of field.ts). */
+export const FX = {
+  /** Kill burst: expanding ring + cross flash radii, world units. */
+  burst: { inner: 6, outer: 30, cross: 7 },
+  /** Spawn pulse at the rim: radii in world units. */
+  spawnPulse: { inner: 12, outer: 26, alpha: 0.5 },
+  /** Projectile trail: how many ticks of travel it traces, at what alpha. */
+  trail: { ticks: 2, alpha: 0.6, widthPx: 2 },
+  /** Beam tracer fade: floor on the fade window, ms. */
+  beam: { fadeMinMs: 150, alpha: 0.9 },
+  /** W16: glyphs never render smaller than this many screen pixels. */
+  minGlyphPx: 6,
+  /** W11: the target dash reads at 1× — alpha and stroke, screen px floor. */
+  target: { alpha: 0.85, widthPx: 2, dash: [5, 6] },
+  /** W18/none: guide ring for click-to-place (screen-constant stroke). */
+  placeGuide: { alpha: 0.7, widthPx: 2, dash: [10, 8] },
 } as const;
 
 /** Easing curves for the decays above: 0→1 elapsed ratio, 1→0 value. */
@@ -67,6 +131,7 @@ export const GLYPH = {
   chaser: { r: 10, sides: 3 },
   swarm: { r: 7, sides: 4 },
   tank: { r: 14, sides: 6 },
+  shield: { r: 16, sides: 8 },
   /** Tower integrity ring width. */
   towerRingW: 5,
   /** Module body size (rounded square half-extent). */
@@ -76,16 +141,30 @@ export const GLYPH = {
   shell: 5.5,
   /** Beam tracer width. */
   beamW: 2.5,
-  /** Target-line width. */
+  /** Target-line width (screen-px floor wins at full-arena zoom). */
   targetW: 1.5,
 } as const;
 
+/** Enemy archetype HP multipliers — mirror of world.rs `EnemyKind::hp_mult`
+ *  (the client prices max HP from spawn wave × these, W7). */
+export const HP_MULT: Record<string, number> = {
+  chaser: 1.0,
+  swarm: 0.5,
+  tank: 3.0,
+  shield: 8.0,
+} as const;
+
 /** Inject the tokens as CSS custom properties so DOM styling and canvas
- * drawing share one source. */
+ *  drawing share one source (W1: durations too). */
 export function applyTokens(): void {
-  const vars = [
+  const vars: Array<[string, string | number]> = [
     ['--bg', PALETTE.bg],
-    ['--panel', '#141b24'],
+    ['--panel', PALETTE.panel],
+    ['--surface', PALETTE.surface],
+    ['--node-bg', PALETTE.nodeBg],
+    ['--flow-header', PALETTE.flowHeader],
+    ['--value-header', PALETTE.valueHeader],
+    ['--wire-exec', PALETTE.wireExec],
     ['--border', PALETTE.ring],
     ['--fg', PALETTE.fg],
     ['--muted', PALETTE.muted],
@@ -94,6 +173,11 @@ export function applyTokens(): void {
     ['--error', PALETTE.danger],
     ['--ok', PALETTE.ok],
     ['--warn', PALETTE.warn],
+    ['--dur-resume-fade', `${MOTION.resumeFadeMs}ms`],
+    ['--dur-refusal-fade', `${MOTION.refusalFadeMs}ms`],
+    ['--dur-banner', `${MOTION.bannerMs}ms`],
+    ['--dur-loss-flash', `${MOTION.lossFlashMs}ms`],
+    ['--dur-intro', `${MOTION.introMs}ms`],
   ];
   const style = document.createElement('style');
   style.textContent = `:root { ${vars.map(([k, v]) => `${k}: ${v};`).join(' ')} }`;

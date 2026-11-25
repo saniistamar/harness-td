@@ -141,6 +141,42 @@ const HUNTER = `{
   ]
 }`;
 
+const MIXED = `{
+  "version": 1,
+  "nodes": [
+    { "id": "n1", "type": "flow.start", "x": 40, "y": 120 },
+    { "id": "n2", "type": "flow.if", "x": 260, "y": 120 },
+    { "id": "n3", "type": "flow.rotate", "x": 500, "y": 20 },
+    { "id": "n4", "type": "flow.fire", "x": 740, "y": 20, "fields": { "projectile": "shell" } },
+    { "id": "n5", "type": "flow.rotate", "x": 500, "y": 220 },
+    { "id": "n6", "type": "flow.fire", "x": 740, "y": 220, "fields": { "projectile": "beam" } },
+    { "id": "v1", "type": "value.distance", "x": 40, "y": 360 },
+    { "id": "v2", "type": "value.lt", "x": 260, "y": 420, "fields": { "b": 500 } },
+    { "id": "v3", "type": "value.lead", "x": 40, "y": 500, "fields": { "projectile": "shell" } },
+    { "id": "v4", "type": "value.heading", "x": 40, "y": 580 },
+    { "id": "v5", "type": "value.sub", "x": 500, "y": 380 },
+    { "id": "v6", "type": "value.bearing", "x": 40, "y": 660 },
+    { "id": "v7", "type": "value.sub", "x": 500, "y": 480 }
+  ],
+  "edges": [
+    { "from": { "node": "n1", "pin": "next" }, "to": { "node": "n2", "pin": "in" } },
+    { "from": { "node": "n2", "pin": "true" }, "to": { "node": "n3", "pin": "in" } },
+    { "from": { "node": "n3", "pin": "next" }, "to": { "node": "n4", "pin": "in" } },
+    { "from": { "node": "n4", "pin": "next" }, "to": { "node": "n2", "pin": "in" } },
+    { "from": { "node": "n2", "pin": "false" }, "to": { "node": "n5", "pin": "in" } },
+    { "from": { "node": "n5", "pin": "next" }, "to": { "node": "n6", "pin": "in" } },
+    { "from": { "node": "n6", "pin": "next" }, "to": { "node": "n2", "pin": "in" } },
+    { "from": { "node": "v1", "pin": "out" }, "to": { "node": "v2", "pin": "a" } },
+    { "from": { "node": "v2", "pin": "out" }, "to": { "node": "n2", "pin": "cond" } },
+    { "from": { "node": "v3", "pin": "out" }, "to": { "node": "v5", "pin": "a" } },
+    { "from": { "node": "v4", "pin": "out" }, "to": { "node": "v5", "pin": "b" } },
+    { "from": { "node": "v5", "pin": "out" }, "to": { "node": "n3", "pin": "deg" } },
+    { "from": { "node": "v6", "pin": "out" }, "to": { "node": "v7", "pin": "a" } },
+    { "from": { "node": "v4", "pin": "out" }, "to": { "node": "v7", "pin": "b" } },
+    { "from": { "node": "v7", "pin": "out" }, "to": { "node": "n5", "pin": "deg" } }
+  ]
+}`;
+
 const RELOCATE = `{
   "version": 1,
   "nodes": [
@@ -179,6 +215,7 @@ export const EXAMPLES: Record<string, ProgramJson> = {
   sweeper: parse(SWEEPER),
   sentry: parse(SENTRY),
   hunter: parse(HUNTER),
+  mixed: parse(MIXED),
   relocate: parse(RELOCATE),
   guard: parse(GUARD),
 };

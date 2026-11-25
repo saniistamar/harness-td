@@ -2,6 +2,9 @@
 // reducer (`htd-spacetime/src/language/compile.rs`) is the validation
 // authority: it owns accept/refuse, and every check here mirrors one of its
 // refusal codes so the editor can highlight offenders before the round-trip.
+// W5: the value-cycle DFS pre-check exists client-side, and wired-b
+// accounting counts RAW edges (exactly compile.rs's `p.edges.iter().any`),
+// so the editor flags precisely what the server would.
 
 import { MAX_NODES, MAX_PROGRAM_BYTES, PROGRAM_VERSION } from './types';
 import type { Issue, ProgramJson, EdgeJson, NodeJson } from './types';
@@ -35,6 +38,63 @@ function checkNode(id: string, n: NodeJson, errors: Issue[]): void {
     const ok = p.kind === 'bool' ? typeof v === 'boolean' : typeof v === 'number' && Number.isFinite(v);
     if (!ok) {
       errors.push({ code: 'E_LITERAL', message: `input ${p.name} must be ${p.kind === 'bool' ? 'a boolean' : 'a finite number'}`, nodeId: id });
+    }
+  }
+}
+
+/** W5: mirror of compile.rs's iterative value-cycle DFS — value edges carry
+ *  flow from a producer into a consumer input; a cycle hangs the capture, so
+ *  the server refuses it (E_CYCLE) and the editor flags it before the push. */
+function findValueCycle(prog: ProgramJson, byId: Map<string, NodeJson>, errors: Issue[]): void {
+  // value edges: both endpoints exist, pins exist with in/out dirs, kinds
+  // match, and the pin kind is NOT exec — exactly the edges compile.rs
+  // feeds its adjacency with.
+  const adj = new Map<string, string[]>();
+  for (const e of prog.edges as EdgeJson[]) {
+    const from = byId.get(e.from?.node ?? '');
+    const to = byId.get(e.to?.node ?? '');
+    if (!from || !to) continue;
+    let fp;
+    let tp;
+    try {
+      fp = nodeType(from.type).pins.find((q) => q.name === e.from.pin);
+      tp = nodeType(to.type).pins.find((q) => q.name === e.to.pin);
+    } catch {
+      continue; // unknown node type: reported by the node pass, not here
+    }
+    if (!fp || !tp) continue;
+    if (fp.dir !== 'out' || tp.dir !== 'in') continue;
+    if (fp.kind !== tp.kind || fp.kind === 'exec') continue;
+    const list = adj.get(e.from.node) ?? [];
+    list.push(e.to.node);
+    adj.set(e.from.node, list);
+  }
+
+  // 0 unvisited, 1 in-stack, 2 done — iterative DFS, one error per root.
+  const state = new Map<string, 0 | 1 | 2>();
+  for (const id of byId.keys()) {
+    if ((state.get(id) ?? 0) !== 0) continue;
+    const stack: Array<[string, number]> = [[id, 0]];
+    state.set(id, 1);
+    while (stack.length > 0) {
+      const [cur, childIdx] = stack[stack.length - 1];
+      const children = adj.get(cur) ?? [];
+      if (childIdx >= children.length) {
+        state.set(cur, 2);
+        stack.pop();
+        continue;
+      }
+      stack[stack.length - 1][1] += 1;
+      const next = children[childIdx];
+      const st = state.get(next) ?? 0;
+      if (st === 1) {
+        errors.push({ code: 'E_CYCLE', message: `value graph has a cycle through ${next}`, nodeId: next });
+        break;
+      }
+      if (st === 0) {
+        state.set(next, 1);
+        stack.push([next, 0]);
+      }
     }
   }
 }
@@ -77,7 +137,15 @@ export function validate(p: unknown, raw?: string): Issue[] {
     errors.push({ code: 'E_START_COUNT', message: `program needs exactly one start node (found ${starts})` });
   }
 
-  const wiredB = new Set<string>(); // node ids with an edge into pin b
+  // W5: wired-b accounting counts RAW edges — exactly compile.rs's
+  // `p.edges.iter().any(|e| e.to.node == id && e.to.pin == "b")` — before
+  // any per-edge validity filtering, so a div/mod with any wire into b is
+  // clear of E_DIV_ZERO here exactly when it is on the server.
+  const wiredB = new Set<string>();
+  for (const e of prog.edges as EdgeJson[]) {
+    if (e?.to?.pin === 'b') wiredB.add(e.to.node);
+  }
+
   const execOutCount = new Map<string, number>();
   const valueInCount = new Map<string, number>();
   for (const e of prog.edges as EdgeJson[]) {
@@ -110,7 +178,6 @@ export function validate(p: unknown, raw?: string): Issue[] {
     } else {
       const key = `${e.to.node}.${e.to.pin}`;
       valueInCount.set(key, (valueInCount.get(key) ?? 0) + 1);
-      if (e.to.pin === 'b') wiredB.add(e.to.node);
     }
   }
   for (const [key, n] of execOutCount) {
@@ -123,7 +190,10 @@ export function validate(p: unknown, raw?: string): Issue[] {
       errors.push({ code: 'E_MULTI_IN', message: `input pin ${key} has ${n} incoming wires (max 1)`, nodeId: key.split('.')[0] });
     }
   }
-  // Static div/mod zero after the edge pass (wire into b clears it).
+
+  findValueCycle(prog, byId, errors);
+
+  // Static div/mod zero after the edge pass (a raw wire into b clears it).
   for (const n of byId.values()) {
     if (n.type !== 'value.div' && n.type !== 'value.mod') continue;
     if (wiredB.has(n.id)) continue;

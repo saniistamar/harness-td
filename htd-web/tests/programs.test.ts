@@ -17,10 +17,11 @@ describe('example program ports', () => {
   for (const [name, rustName] of Object.entries({
     spinner: 'spinner',
     sweeper: 'sweeper',
-    guard: 'guard',
     sentry: 'sentry',
     hunter: 'hunter',
+    mixed: 'mixed',
     relocate: 'relocate',
+    guard: 'guard',
   })) {
     it(`port of ${rustName} matches the server source`, () => {
       expect(EXAMPLES[name]).toEqual(serverProgram(rustName));

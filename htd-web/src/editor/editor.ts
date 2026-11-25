@@ -1,11 +1,16 @@
 // The node editor — ported from prototype/src/editor/editor.ts (D7: port,
-// don't reinvent) with the two P2 defect fixes:
-//   D1 — wire-deletion hit-testing was dead: the interaction layer painted
-//        over the wire SVG and blocked its pointer events. Fixed in CSS
-//        (`pointer-events: none` on the layer, re-enabled per node) and here
-//        (pinAt no longer toggles the SVG's pointer-events to see through).
-//   D2 — palette spawns collided nodes and buried pins; new nodes now claim
-//        free grid slots (editor/grid.ts).
+// don't reinvent) with the P2 defect fixes and the P5 fix-pass additions:
+//   D1 — wire-deletion hit-testing: the interaction layer paints over the
+//        wire SVG no more (CSS pointer-events), pinAt drops the SVG toggle.
+//   D2/W17 — palette spawns claim free grid slots; the auto-grid wraps into
+//        columns; loaded graphs scale to fit the panel width.
+//   W4 — honest status states: idle / issues / pending / pushed / danger.
+//        A refused push stays "refused" until the next push attempt; nothing
+//        flips to a calm valid state against a refused chip.
+//   W13 — tick-cost badges on node headers; the move node previews its
+//        wave-scaled charge.
+//   W18 — "clear" arms a red danger state; the next edit's push commits it.
+//        The calm green pushed state never describes a disarmed tower.
 
 import { nodeType, literalDefault } from './registry';
 import { freeSlot, xyToCell, cellKey } from './grid';
@@ -26,6 +31,10 @@ const NODE_W = 170;
 const HEADER_H = 26;
 const ROW_H = 22;
 const EDGE_R = 7; // pin center inset from the node edge
+/** W17: scale-to-fit floor — below this the graph pans instead of shrinking. */
+const FIT_MIN_SCALE = 0.45;
+
+export type StatusKind = 'idle' | 'issues' | 'pending' | 'pushed' | 'danger';
 
 type Entry = { id: string; json: NodeJson; def: NodeType; el: HTMLElement; cell: string };
 
@@ -33,6 +42,7 @@ export class Editor {
   onChange: (p: ProgramJson) => void = () => {};
 
   private root: HTMLElement;
+  private graph: HTMLElement;
   private svg: SVGSVGElement;
   private layer: HTMLElement;
   private statusEl: HTMLElement;
@@ -43,20 +53,29 @@ export class Editor {
   private selectedEdge = -1;
   private highlightId: string | null = null;
   private tempPath: SVGPathElement | null = null;
+  private status: StatusKind = 'idle';
+  private issues: Issue[] = [];
+  /** W13: the wave-scaled move charge the app mirrors from the world row. */
+  private moveCharge = 1;
+  /** W17: the scale the loaded graph is drawn at. */
+  private scale = 1;
 
   constructor(root: HTMLElement) {
     this.root = root;
     this.root.classList.add('editor-area');
     this.root.tabIndex = 0;
+    this.graph = document.createElement('div');
+    this.graph.className = 'graph';
     this.svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     this.svg.setAttribute('id', 'wires');
     this.layer = document.createElement('div');
     this.layer.className = 'layer';
     this.statusEl = document.createElement('div');
     this.statusEl.className = 'editor-status';
-    this.root.append(this.svg, this.layer, this.statusEl);
+    this.graph.append(this.svg, this.layer);
+    this.root.append(this.graph, this.statusEl);
     this.root.addEventListener('keydown', (e) => this.onKey(e));
-    this.setStatus([]);
+    this.renderStatus();
   }
 
   // ---- program in/out ----
@@ -72,12 +91,17 @@ export class Editor {
     };
   }
 
-  /** Load a graph. Explicit loads (examples, library, clear) emit and push;
+  /** Load a graph. Explicit loads (examples, library) emit and push;
    * row-driven loads pass silent — the server already runs that program,
    * pushing it back is a wasted round-trip that can flash a refusal during
-   * a disconnect. */
+   * a disconnect. Returns false on a version/shape mismatch — callers
+   * surface it (W3): the graph is cleared, never left stale under a new
+   * module's name. */
   loadProgram(p: ProgramJson, silent = false): boolean {
-    if (!p || p.version !== PROGRAM_VERSION || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) return false;
+    if (!p || p.version !== PROGRAM_VERSION || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) {
+      this.clearGraph();
+      return false;
+    }
     this.entries.clear();
     this.edges = p.edges.map((e) => ({ from: { ...e.from }, to: { ...e.to } }));
     let maxId = 0;
@@ -108,6 +132,29 @@ export class Editor {
     return true;
   }
 
+  /** W18: the clear idiom — a start-only canvas in the red armed state. No
+   * emit: nothing pushes until the next edit commits the disarm. */
+  loadClear(): void {
+    this.loadProgram(clearProgramJson(), true);
+    this.showStatus('danger');
+  }
+
+  /** W3: drop whatever graph is on screen and show the idle start-only
+   * state (an unloadable row must never leave the previous graph behind). */
+  clearGraph(): void {
+    this.entries.clear();
+    this.edges = [];
+    this.nextId = 1;
+    this.selectedNode = null;
+    this.selectedEdge = -1;
+    this.highlightId = null;
+    const cell = { x: 24, y: 24 };
+    const json: NodeJson = { id: 'n1', type: 'flow.start', x: cell.x, y: cell.y };
+    const def = nodeType('flow.start');
+    this.entries.set('n1', { id: 'n1', json, def, el: document.createElement('div'), cell: cellKey(0, 0) });
+    this.render();
+  }
+
   addNode(typeKey: string): void {
     const def = nodeType(typeKey);
     const id = `n${this.nextId++}`;
@@ -116,7 +163,8 @@ export class Editor {
     for (const p of def.pins) {
       if (p.dir === 'in' && p.literal) fields[p.name] = literalDefault(typeKey, p.name);
     }
-    // D2: claim a free grid slot — nodes never stack and pins stay reachable.
+    // D2/W17: claim a free grid slot — nodes never stack, and the grid
+    // wraps into columns instead of one below-fold column.
     const occupied = new Set([...this.entries.values()].map((e) => e.cell));
     const slot = freeSlot(occupied);
     const json: NodeJson = { id, type: typeKey, x: slot.x, y: slot.y, fields };
@@ -125,18 +173,56 @@ export class Editor {
     this.emit();
   }
 
-  setStatus(errors: Issue[]): void {
+  // ---- status (W4/W18) ----
+
+  showStatus(kind: StatusKind, issues: Issue[] = []): void {
+    this.status = kind;
+    this.issues = issues;
+    this.renderStatus();
+  }
+
+  /** W13: refresh the move-charge preview from the world row's wave. */
+  setMoveCharge(charge: number): void {
+    if (charge === this.moveCharge) return;
+    this.moveCharge = charge;
+    for (const el of this.root.querySelectorAll<HTMLElement>('[data-move-charge]')) {
+      el.textContent = `charge ${charge}`;
+    }
+  }
+
+  private renderStatus(): void {
     this.statusEl.textContent = '';
-    const invalid = new Set(errors.map((e) => e.nodeId).filter((v): v is string => !!v));
+    const invalid = new Set(this.issues.map((e) => e.nodeId).filter((v): v is string => !!v));
     for (const [id, e] of this.entries) e.el.classList.toggle('invalid', invalid.has(id));
-    if (!errors.length) {
-      const ok = document.createElement('span');
-      ok.className = 'ok';
-      ok.textContent = 'program valid — push armed';
-      this.statusEl.append(ok);
+    if (this.status === 'idle') {
+      const span = document.createElement('span');
+      span.className = 'idle';
+      span.textContent = 'idle — this module runs no program; rewrite it';
+      this.statusEl.append(span);
       return;
     }
-    for (const e of errors) {
+    if (this.status === 'pending') {
+      const span = document.createElement('span');
+      span.className = 'pending';
+      span.textContent = 'pushing…';
+      this.statusEl.append(span);
+      return;
+    }
+    if (this.status === 'pushed') {
+      const span = document.createElement('span');
+      span.className = 'pushed';
+      span.textContent = 'pushed ✓';
+      this.statusEl.append(span);
+      return;
+    }
+    if (this.status === 'danger') {
+      const span = document.createElement('span');
+      span.className = 'danger';
+      span.textContent = 'tower disarmed — push to confirm';
+      this.statusEl.append(span);
+      return;
+    }
+    for (const e of this.issues) {
       const div = document.createElement('div');
       div.className = 'err';
       div.textContent = e.nodeId ? `${e.code}: ${e.message} (${e.nodeId})` : `${e.code}: ${e.message}`;
@@ -154,7 +240,29 @@ export class Editor {
   // ---- internals ----
 
   private emit(): void {
+    // W18: any edit after the red armed state commits the disarm — the push
+    // proceeds and the danger state hands over to pending.
+    this.showStatus('pending');
     this.onChange(this.getProgram());
+  }
+
+  /** W17: scale the loaded graph so it fits the panel width (flooring at
+   * FIT_MIN_SCALE; the host scrolls past the floor). Runs on every render. */
+  private fitToPanel(): void {
+    let maxX = 2 * NODE_W;
+    let maxY = 4 * 150;
+    for (const e of this.entries.values()) {
+      const rows = e.def.pins.length + (e.def.fields?.length ?? 0);
+      maxX = Math.max(maxX, e.json.x + NODE_W);
+      maxY = Math.max(maxY, e.json.y + HEADER_H + rows * ROW_H + 12);
+    }
+    const w = this.root.clientWidth || 1;
+    const scale = Math.max(FIT_MIN_SCALE, Math.min(1, w / maxX));
+    this.scale = scale;
+    this.graph.style.transform = `scale(${scale})`;
+    this.graph.style.transformOrigin = '0 0';
+    this.graph.style.height = `${maxY}px`;
+    this.graph.style.width = `${maxX}px`;
   }
 
   private pinPos(nodeId: string, pinName: string): { x: number; y: number } | null {
@@ -173,6 +281,7 @@ export class Editor {
     this.layer.textContent = '';
     for (const e of this.entries.values()) this.renderNode(e);
     this.renderWires();
+    this.fitToPanel();
   }
 
   private renderNode(e: Entry): void {
@@ -188,6 +297,19 @@ export class Editor {
     const header = document.createElement('div');
     header.className = 'node-header';
     header.textContent = e.def.label;
+    // W13: the intrinsic tick cost rides every node header ("~" for the
+    // dynamic-cost nodes); the move node also previews its wave charge.
+    const cost = document.createElement('span');
+    cost.className = 'cost';
+    cost.textContent = e.def.ticks !== undefined ? `${e.def.ticks}t` : '~';
+    header.append(cost);
+    if (e.def.key === 'flow.move') {
+      const charge = document.createElement('span');
+      charge.className = 'cost move-charge';
+      charge.dataset.moveCharge = '';
+      charge.textContent = `charge ${this.moveCharge}`;
+      header.append(charge);
+    }
     header.addEventListener('pointerdown', (ev) => this.startNodeDrag(e, ev));
     el.append(header);
 
@@ -312,8 +434,9 @@ export class Editor {
     const target = ev.target as HTMLElement;
     target.setPointerCapture(ev.pointerId);
     const move = (m: PointerEvent) => {
-      e.json.x = origX + (m.clientX - startX);
-      e.json.y = origY + (m.clientY - startY);
+      // W17: pointer deltas are screen-space; the graph is scaled.
+      e.json.x = origX + (m.clientX - startX) / this.scale;
+      e.json.y = origY + (m.clientY - startY) / this.scale;
       e.el.style.left = `${e.json.x}px`;
       e.el.style.top = `${e.json.y}px`;
       this.renderWires();
@@ -385,7 +508,7 @@ export class Editor {
 
   private toLocal(cx: number, cy: number): { x: number; y: number } {
     const r = this.root.getBoundingClientRect();
-    return { x: cx - r.left, y: cy - r.top };
+    return { x: (cx - r.left) / this.scale, y: (cy - r.top) / this.scale };
   }
 
   private wirePath(a: { x: number; y: number }, b: { x: number; y: number }): string {
@@ -453,4 +576,14 @@ export class Editor {
       this.emit();
     }
   }
+}
+
+/** The start-only program behind W18's clear idiom (the "tower disarmed"
+ * state; the module idles and restarts at start each tick). */
+function clearProgramJson(): ProgramJson {
+  return {
+    version: PROGRAM_VERSION,
+    nodes: [{ id: 'n1', type: 'flow.start', x: 24, y: 24 }],
+    edges: [],
+  };
 }

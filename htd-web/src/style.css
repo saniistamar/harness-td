@@ -48,7 +48,7 @@ body {
   display: inline-block;
   margin: 2px 2px;
   padding: 3px 8px;
-  background: #1d2733;
+  background: var(--surface);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -71,9 +71,18 @@ body {
 .editor-area {
   flex: 1;
   position: relative;
-  overflow: hidden;
+  overflow: auto;
   background: var(--bg);
   outline: none;
+}
+
+/* W17: the graph wrapper scales to fit the panel width (transform set
+   inline by the editor); the host scrolls past the fit floor. */
+.editor-area .graph {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
 }
 
 #wires {
@@ -90,7 +99,7 @@ body {
 }
 
 #wires .wire.exec {
-  stroke: #e8e8e8;
+  stroke: var(--wire-exec);
   stroke-width: 2.5;
 }
 
@@ -134,7 +143,7 @@ body {
 .node {
   position: absolute;
   width: 170px;
-  background: #182130;
+  background: var(--node-bg);
   border: 1px solid var(--border);
   border-radius: 6px;
   user-select: none;
@@ -151,13 +160,13 @@ body {
 }
 
 .node.flow > .node-header {
-  background: #204b6e;
-  color: #dff0ff;
+  background: var(--flow-header);
+  color: var(--fg);
 }
 
 .node.value > .node-header {
-  background: #41365e;
-  color: #eee6ff;
+  background: var(--value-header);
+  color: var(--fg);
 }
 
 .node.selected {
@@ -165,7 +174,7 @@ body {
 }
 
 .node.executing {
-  box-shadow: 0 0 0 2px var(--ok), 0 0 12px rgba(89, 201, 107, 0.4);
+  box-shadow: 0 0 0 2px var(--ok), 0 0 12px color-mix(in srgb, var(--ok) 40%, transparent);
 }
 
 .node.invalid {
@@ -202,7 +211,7 @@ body {
 }
 
 .row .pin.exec {
-  background: #e8e8e8;
+  background: var(--wire-exec);
 }
 
 .row .pin.number {
@@ -257,7 +266,7 @@ body {
   bottom: 0;
   max-height: 130px;
   overflow: auto;
-  background: rgba(20, 27, 36, 0.92);
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
   border-top: 1px solid var(--border);
   padding: 4px 10px;
   font-size: 12px;
@@ -289,7 +298,7 @@ body {
 }
 
 .library-row button {
-  background: #1d2733;
+  background: var(--surface);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -326,7 +335,7 @@ body {
 }
 
 .chip {
-  background: #1d2733;
+  background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 4px;
   padding: 3px 8px;
@@ -337,10 +346,6 @@ body {
   color: var(--muted);
   font-weight: 400;
   margin-right: 5px;
-}
-
-.chip span.warn {
-  color: var(--error);
 }
 
 .field-wrap {
@@ -371,7 +376,7 @@ canvas#field {
   font-size: 14px;
   letter-spacing: 0.06em;
   opacity: 1;
-  transition: opacity 480ms ease-out;
+  transition: opacity var(--dur-resume-fade) ease-out;
   pointer-events: none;
 }
 
@@ -394,7 +399,7 @@ canvas#field {
 }
 
 .refusal-surface {
-  background: rgba(20, 27, 36, 0.94);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
   border: 1px solid var(--error);
   border-radius: 6px;
   padding: 6px 12px;
@@ -402,7 +407,7 @@ canvas#field {
   font-size: 12px;
   opacity: 0;
   transform: translateY(6px);
-  transition: opacity 160ms ease-out, transform 160ms ease-out;
+  transition: opacity var(--dur-refusal-fade) ease-out, transform var(--dur-refusal-fade) ease-out;
 }
 
 .refusal-surface.show {
@@ -434,7 +439,7 @@ canvas#field {
 
 .controls button,
 .controls select {
-  background: #1d2733;
+  background: var(--surface);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -455,4 +460,152 @@ canvas#field {
   padding: 4px 8px;
   font: inherit;
   width: 130px;
+}
+
+/* ---- W10 event grammar: banner, loss flash, boot framing ---- */
+
+.wave-banner {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  translate: -50% 0;
+  background: color-mix(in srgb, var(--panel) 92%, transparent);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 6px 16px;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 220ms ease-out, transform 220ms ease-out;
+  pointer-events: none;
+  text-align: center;
+}
+
+.wave-banner .banner-sub {
+  display: block;
+  font-size: 12px;
+  color: var(--warn);
+  letter-spacing: 0.04em;
+}
+
+.wave-banner.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.loss-flash {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 60px color-mix(in srgb, var(--error) 55%, transparent);
+  border-radius: 4px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loss-flash.show {
+  opacity: 1;
+  transition: opacity 120ms ease-out;
+}
+
+.loss-flash:not(.show) {
+  transition: opacity var(--dur-loss-flash) ease-out;
+}
+
+.boot-intro {
+  position: absolute;
+  inset: auto 12px 12px 12px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-size: 13px;
+  color: var(--fg);
+  opacity: 1;
+  transition: opacity var(--dur-intro) ease-out;
+  pointer-events: none;
+}
+
+.boot-intro.faded {
+  opacity: 0;
+}
+
+.boot-intro b {
+  color: var(--accent);
+}
+
+/* ---- W13/W14: HUD extras ---- */
+
+.chip span.warn {
+  color: var(--warn);
+}
+
+.chip span.danger {
+  color: var(--error);
+}
+
+.timer-chip {
+  min-width: 130px;
+}
+
+.timer-bar {
+  position: relative;
+  height: 6px;
+  margin-top: 4px;
+  background: var(--bg);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.timer-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  background: var(--accent);
+}
+
+/* ---- W4/W18: editor status states ---- */
+
+.editor-status .idle {
+  color: var(--muted);
+}
+
+.editor-status .pending {
+  color: var(--accent);
+}
+
+.editor-status .pushed {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.editor-status .danger {
+  color: var(--error);
+  font-weight: 600;
+}
+
+/* ---- W13: tick-cost badges ---- */
+
+.palette button .cost,
+.node-header .cost {
+  color: var(--muted);
+  font-size: 10px;
+  margin-left: 5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.node-header .cost.move-charge {
+  color: var(--warn);
+}
+
+/* ---- W12: place mode ---- */
+
+.controls button.placing {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.place-hint {
+  font-size: 12px;
+  color: var(--accent);
 }

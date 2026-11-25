@@ -1,11 +1,16 @@
 // The world as the renderer sees it: row caches for every public table,
-// per-entity interpolation state (prev→cur over one 50 ms tick), transient
-// effects (kill bursts, spawn pulses), and the mirrors the client computes
-// for display (target selection, max HP). Placement/movement authority is
-// the server: positions here are ROW VALUES, never client intent.
+// per-entity interpolation state (prev→cur over the real server tick span),
+// transient effects (kill bursts, spawn pulses), and the mirrors the client
+// computes for display (target selection, max HP). Placement/movement
+// authority is the server: positions here are ROW VALUES, never client intent.
+//
+// W8 application-mode gating: while a subscription batch is applying (first
+// connect and every reconnect), inserts and deletes land SILENTLY — no spawn
+// pulses mid-field, no kill-burst sprays from a resumed delete batch. Bursts
+// and pulses are only for live-tick events.
 
 import type { Beam, Enemy, Module, Projectile, WaveState, World } from '../module_bindings/types';
-import { ARENA, MOTION } from '../tokens';
+import { ARENA, HP_MULT, MOTION, RUST } from '../tokens';
 
 export interface Interp {
   prevX: number;
@@ -14,6 +19,11 @@ export interface Interp {
   curY: number;
   /** performance.now() of the row that set curX/curY. */
   stamp: number;
+  /** Server ticks the prev→cur pair spans (W9): a dropped update batch
+   *  spans several ticks, so motion plays at its real speed, not 2×. */
+  spanTicks: number;
+  /** The server's tick_no when cur was sampled (-1 before the world row). */
+  serverTick: number;
 }
 
 export interface EnemyView extends Interp {
@@ -26,6 +36,9 @@ export interface ProjectileView extends Interp {
 
 export interface ModuleView extends Interp {
   row: Module;
+  /** performance.now() of the last program hot-swap on this module (W11):
+   *  the target dash flashes briefly on swap. */
+  swappedAt: number | null;
 }
 
 export interface BeamView {
@@ -61,6 +74,11 @@ export class WorldStore {
   /** Spawn pulses at the rim, newest-first. */
   spawnPulses: Burst[] = [];
 
+  /** W8: false while a subscription batch applies — effects stay silent. */
+  live = false;
+  /** The server's tick counter at the last intake (W9 span stamps). */
+  private serverTick: number | null = null;
+
   private events: EffectEvents;
   /** Wall-clock clock — injectable for tests. */
   private now: () => number;
@@ -74,10 +92,25 @@ export class WorldStore {
 
   setWorld(w: World): void {
     this.world = w;
+    // W9: the world row's tick_no is the server's own stamp — the span
+    // source for interpolation over real dropped-update gaps.
+    this.serverTick = Number(w.tickNo);
   }
 
   setWaveState(ws: WaveState): void {
     this.waveState = ws;
+  }
+
+  /** W8: subscription applied — live-tick effects turn back on. */
+  setLive(live: boolean): void {
+    this.live = live;
+  }
+
+  /** W9 span for a re-sample of a row last stamped at `prevTick`: how many
+   *  server ticks actually passed between the two states (≥ 1). */
+  private spanSince(prevTick: number): number {
+    if (prevTick < 0 || this.serverTick === null) return 1;
+    return Math.max(1, this.serverTick - prevTick);
   }
 
   enemyUpserted(e: Enemy): void {
@@ -89,18 +122,24 @@ export class WorldStore {
       existing.curX = e.x;
       existing.curY = e.y;
       existing.stamp = t;
+      existing.spanTicks = this.spanSince(existing.serverTick);
+      existing.serverTick = this.serverTick ?? -1;
       existing.row = e;
     } else {
-      this.enemies.set(e.id, { prevX: e.x, prevY: e.y, curX: e.x, curY: e.y, stamp: t, row: e });
-      this.spawnPulses.push({ x: e.x, y: e.y, stamp: t });
-      this.events.onEnemySpawned?.(e);
+      this.enemies.set(e.id, { prevX: e.x, prevY: e.y, curX: e.x, curY: e.y, stamp: t, spanTicks: 1, serverTick: this.serverTick ?? -1, row: e });
+      if (this.live) {
+        this.spawnPulses.push({ x: e.x, y: e.y, stamp: t });
+        this.events.onEnemySpawned?.(e);
+      }
     }
   }
 
   enemyDeleted(e: Enemy): void {
     this.enemies.delete(e.id);
-    this.bursts.push({ x: e.x, y: e.y, stamp: this.now() });
-    this.events.onEnemyGone?.(e);
+    if (this.live) {
+      this.bursts.push({ x: e.x, y: e.y, stamp: this.now() });
+      this.events.onEnemyGone?.(e);
+    }
   }
 
   projectileUpserted(p: Projectile): void {
@@ -112,9 +151,11 @@ export class WorldStore {
       existing.curX = p.x;
       existing.curY = p.y;
       existing.stamp = t;
+      existing.spanTicks = this.spanSince(existing.serverTick);
+      existing.serverTick = this.serverTick ?? -1;
       existing.row = p;
     } else {
-      this.projectiles.set(p.id, { prevX: p.x, prevY: p.y, curX: p.x, curY: p.y, stamp: t, row: p });
+      this.projectiles.set(p.id, { prevX: p.x, prevY: p.y, curX: p.x, curY: p.y, stamp: t, spanTicks: 1, serverTick: this.serverTick ?? -1, row: p });
     }
   }
 
@@ -126,16 +167,20 @@ export class WorldStore {
     const existing = this.modules.get(m.id);
     const t = this.now();
     if (existing) {
+      const swapped = !!existing.row.programJson && m.programJson !== existing.row.programJson;
       // Position lives in the row (placement/movement clamps server-side).
       existing.prevX = existing.curX;
       existing.prevY = existing.curY;
       existing.curX = m.x;
       existing.curY = m.y;
       existing.stamp = t;
+      existing.spanTicks = this.spanSince(existing.serverTick);
+      existing.serverTick = this.serverTick ?? -1;
       existing.row = m;
+      if (swapped) existing.swappedAt = t; // W11: the dash flash beat
       return false;
     }
-    this.modules.set(m.id, { prevX: m.x, prevY: m.y, curX: m.x, curY: m.y, stamp: t, row: m });
+    this.modules.set(m.id, { prevX: m.x, prevY: m.y, curX: m.x, curY: m.y, stamp: t, spanTicks: 1, serverTick: this.serverTick ?? -1, row: m, swappedAt: null });
     return true;
   }
 
@@ -153,11 +198,12 @@ export class WorldStore {
 
   // ---- interpolation ----
 
-  /** Render-space position between the last two server states. alpha 0 = prev, 1 = cur. */
+  /** Render-space position between the last two server states. alpha 0 = prev, 1 = cur.
+   *  W9: the pair spans `spanTicks` server ticks — dropped updates keep real speed. */
   static position(v: Interp, alpha: number, now: number): { x: number; y: number } {
     // A fresh row fades its lerp over one tick; a stale pair (paused world)
     // rests fully on cur so the field never drifts ahead of the rows.
-    const t = Math.min(1, Math.max(0, (now - v.stamp) / MOTION.tickMs));
+    const t = Math.min(1, Math.max(0, (now - v.stamp) / (v.spanTicks * MOTION.tickMs)));
     const a = Math.min(alpha, t);
     return {
       x: v.prevX + (v.curX - v.prevX) * a,
@@ -194,23 +240,20 @@ export class WorldStore {
     return best;
   }
 
-  /** Full HP for a row — mirror of world.rs `hp_at` × archetype multiplier. */
+  /** Full HP for a row — priced from the wave the enemy SPAWNED in (W7):
+   *  base × waveScale^(spawnWave−1) × archetype mult. The render-time wave
+   *  no longer lies about an enemy that crossed a wave boundary mid-approach. */
   maxHp(e: Enemy): number {
-    const hpMult = e.kind === 'swarm' ? 0.5 : e.kind === 'tank' ? 3.0 : 1.0;
-    const wave = this.world?.wave ?? 1;
-    const base = this.world?.enemyHp ?? 3.0;
-    return base * Math.pow(1.15, wave - 1) * hpMult;
+    const hpMult = HP_MULT[e.kind] ?? 1.0;
+    const wave = Math.max(1, e.spawnWave || 1);
+    return RUST.baseEnemyHp * Math.pow(RUST.waveScale, wave - 1) * hpMult;
   }
-}
-
-function dist(x1: number, y1: number, x2: number, y2: number): number {
-  return Math.hypot(x2 - x1, y2 - y1);
 }
 
 /** True when `candidate` beats `best` under the mode (server tie-break: lower id). */
 function betterTarget(mode: string, candidate: Enemy, best: Enemy, mx: number, my: number): boolean {
-  const cd = dist(candidate.x, candidate.y, mode === 'advanced' ? 0 : mx, mode === 'advanced' ? 0 : my);
-  const bd = dist(best.x, best.y, mode === 'advanced' ? 0 : mx, mode === 'advanced' ? 0 : my);
+  const cd = mode === 'advanced' ? Math.hypot(candidate.x, candidate.y) : Math.hypot(candidate.x - mx, candidate.y - my);
+  const bd = mode === 'advanced' ? Math.hypot(best.x, best.y) : Math.hypot(best.x - mx, best.y - my);
   if (mode === 'strongest') {
     if (candidate.hp !== best.hp) return candidate.hp > best.hp;
   } else {
@@ -220,7 +263,7 @@ function betterTarget(mode: string, candidate: Enemy, best: Enemy, mx: number, m
 }
 
 /** World→screen transform: the arena fills the canvas, tower centered,
- * y-up like the sim's math. */
+ * y-up like the sim's math. Also the inverse for click-to-place (W12). */
 export class Viewport {
   cx = 0;
   cy = 0;
@@ -243,5 +286,14 @@ export class Viewport {
 
   len(units: number): number {
     return units * this.scale;
+  }
+
+  /** Screen point → world units (W12: the click angle drives placement). */
+  toWorldX(sx: number): number {
+    return (sx - this.cx) / this.scale;
+  }
+
+  toWorldY(sy: number): number {
+    return (this.cy - sy) / this.scale;
   }
 }

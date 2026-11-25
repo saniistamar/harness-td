@@ -25,6 +25,7 @@ export const Enemy = __t.object("Enemy", {
   id: __t.u64(),
   identity: __t.identity(),
   kind: __t.string(),
+  spawnWave: __t.u32(),
   x: __t.f64(),
   y: __t.f64(),
   hp: __t.f64(),
@@ -103,6 +104,9 @@ export const World = __t.object("World", {
   lastTickAt: __t.timestamp(),
   pauseSkips: __t.u64(),
   restarts: __t.u64(),
+  kills: __t.u64(),
+  waveKills: __t.u32(),
+  waveTicksLeft: __t.u32(),
 });
 export type World = __Infer<typeof World>;
 

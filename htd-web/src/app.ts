@@ -2,8 +2,14 @@
 // in the WorldStore (rows only); the editor pushes programs through the
 // public API; refusals render with their codes; the resume beat fades the
 // field back in on (re)subscribe — never a mid-frame snap.
+//
+// P5 fix pass: honest push states (W4), idle-select clears (W2), loadProgram
+// failures surface (W3), application-mode effect gating (W8), the event
+// grammar — wave banner, shield debut, loss flash, pushed ✓ (W10), the HUD
+// measurement surface (W14), click-to-place (W12), and the boot framing
+// line (W15).
 
-import { MOTION } from './tokens';
+import { ARENA, MOTION } from './tokens';
 import { connect, api } from './net/client';
 import type { Api } from './net/client';
 import type { ClientHooks } from './net/client';
@@ -16,7 +22,7 @@ import { drawField } from './render/field';
 import { Hud, sampleHighlight } from './render/hud';
 import { Editor } from './editor/editor';
 import { validate } from './editor/validate';
-import { EXAMPLES, clearProgram } from './editor/programs';
+import { EXAMPLES } from './editor/programs';
 import { NODE_TYPES } from './editor/registry';
 import './style.css';
 
@@ -29,9 +35,10 @@ export function bootApp(root: HTMLElement): void {
     </aside>
     <main class="play">
       <div class="hud" id="hud"></div>
-      <div class="field-wrap">
+      <div class="field-wrap" id="field-wrap">
         <canvas id="field"></canvas>
         <div class="resume-veil" id="resume-veil"><span>reconnecting — resume beat</span></div>
+        <div class="boot-intro" id="boot-intro">the tower holds the line while the world runs — <b>rewrite its modules to survive</b></div>
         <div class="toast-anchor" id="toast-anchor"></div>
       </div>
       <div class="controls" id="controls"></div>
@@ -41,25 +48,51 @@ export function bootApp(root: HTMLElement): void {
   const vp = new Viewport();
   const library = new Library();
   const veil = root.querySelector<HTMLElement>('#resume-veil')!;
+  const intro = root.querySelector<HTMLElement>('#boot-intro')!;
+  // W15: the one-line framing fades after its beat — the game keeps running.
+  window.setTimeout(() => intro.classList.add('faded'), MOTION.introMs);
 
   const canvas = root.querySelector<HTMLCanvasElement>('#field')!;
+  const fieldWrap = root.querySelector<HTMLElement>('#field-wrap')!;
   const ctx = canvas.getContext('2d')!;
-  const hud = new Hud(root.querySelector<HTMLElement>('#hud')!, root.querySelector<HTMLElement>('#toast-anchor')!);
+  const hud = new Hud(
+    root.querySelector<HTMLElement>('#hud')!,
+    root.querySelector<HTMLElement>('#toast-anchor')!,
+    fieldWrap,
+  );
 
   // ---- connection ----
 
-  // The conn chip carries two lines of state: connection (from the SDK
-  // lifecycle) and the selected-module label (from editor wiring). Either
-  // can change independently; one renderer keeps the chip coherent.
+  // The conn chip carries three lines of state: connection (SDK lifecycle),
+  // the selected-module label (live row), and transport push failures (W4).
   let connLine = 'connecting…';
   let moduleLine = '';
   let clientApi: Api | null = null;
   let selectedModuleId: number | null = null;
-  let lastPushOk = true;
-  let lastPrune = -Infinity;
   const renderConn = () => {
-    moduleLine = selectedModuleId !== null ? `${labelFor(selectedModuleId)} · ${lastPushOk ? 'push armed' : 'push refused'}` : '';
+    const m = selectedModuleId !== null ? store.modules.get(selectedModuleId) : null;
+    moduleLine = m
+      ? `module ${m.row.id}${m.row.programJson ? '' : ' (idle)'} · ${m.row.pendingJson ? 'swap staged' : 'program live'}`
+      : '';
     hud.setConnection(moduleLine ? `${moduleLine} · ${connLine}` : connLine, connLine.startsWith('connected'));
+  };
+
+  // ---- W10 event grammar state ----
+
+  let seenWave = 0;
+  let seenRestarts = 0;
+  let shieldDebuted = false;
+
+  const onWorldRow = (w: World) => {
+    store.setWorld(w);
+    if (seenWave !== 0 && w.wave !== seenWave) hud.showBanner(`wave ${w.wave}`);
+    const restarts = Number(w.restarts);
+    if (seenRestarts !== 0 && restarts > seenRestarts) {
+      hud.flashLoss();
+      hud.showBanner('wave lost — the tower rebuilds', `restarts: ${restarts}`);
+    }
+    seenWave = w.wave;
+    seenRestarts = restarts;
   };
 
   const hooks: ClientHooks = {
@@ -69,19 +102,22 @@ export function bootApp(root: HTMLElement): void {
     },
     onDisconnected: (reason) => {
       connLine = `offline — ${reason}`;
+      store.setLive(false); // W8: the resumed batch applies silently
       renderConn();
       veil.classList.add('show');
     },
     onApplied: () => {
       // Resume beat: fade back in over the fresh rows, never mid-frame snap.
       veil.classList.remove('show');
+      store.setLive(true); // W8: live-tick effects resume here
     },
     onSubscriptionError: (ctx) => {
       const message = ctx.event instanceof Error ? ctx.event.message : 'subscription error';
       connLine = `subscription error — ${message}`;
+      store.setLive(false);
       renderConn();
     },
-    onWorld: (w: World) => store.setWorld(w),
+    onWorld: onWorldRow,
     onWaveState: (ws: WaveState) => store.setWaveState(ws),
     onModuleUpserted: (m: Module) => {
       const inserted = store.moduleUpserted(m);
@@ -91,6 +127,7 @@ export function bootApp(root: HTMLElement): void {
         if (selectedModuleId === null || !store.modules.has(selectedModuleId)) selectModule(m.id);
         syncModuleSelect();
       }
+      renderConn(); // W11: the label recomputes on program-row changes
     },
     onModuleDeleted: (m: Module) => {
       store.moduleDeleted(m);
@@ -103,7 +140,15 @@ export function bootApp(root: HTMLElement): void {
       }
       syncModuleSelect();
     },
-    onEnemyUpserted: (e: Enemy) => store.enemyUpserted(e),
+    onEnemyUpserted: (e: Enemy) => {
+      // W10: the archetype debut line — once per session, when the first
+      // shield row appears.
+      if (!shieldDebuted && e.kind === 'shield') {
+        shieldDebuted = true;
+        hud.showBanner('new archetype: shield', 'beams splash off it — shells bite');
+      }
+      store.enemyUpserted(e);
+    },
     onEnemyDeleted: (e: Enemy) => store.enemyDeleted(e),
     onProjectileUpserted: (p: Projectile) => store.projectileUpserted(p),
     onProjectileDeleted: (p: Projectile) => store.projectileDeleted(p),
@@ -117,17 +162,45 @@ export function bootApp(root: HTMLElement): void {
 
   const editorEl = root.querySelector<HTMLElement>('#editor')!;
   const editor = new Editor(editorEl);
+  editor.clearGraph();
+  editor.showStatus('idle');
 
   let pushTimer: number | undefined;
   editor.onChange = (p) => {
     const raw = JSON.stringify(p);
     const issues = validate(p, raw);
-    editor.setStatus(issues);
-    if (issues.length) return;
+    if (issues.length) {
+      editor.showStatus('issues', issues);
+      return;
+    }
     // Light debounce: the server is authority; edits settle before the push.
+    // The editor holds the honest "pushing…" state until the server answers
+    // — nothing flips to a calm state against a refused chip (W4).
     clearTimeout(pushTimer);
     pushTimer = window.setTimeout(() => void pushProgram(raw), MOTION.pushDebounceMs);
   };
+
+  /** W4: every push caller shares this handler. Validation refusals land in
+   *  the error surface with their codes; transport failures go to the conn
+   *  chip raw and render badge-less on the surface. Empty messages never
+   *  produce a calm state. */
+  function surfacePushFailure(err: unknown): void {
+    const raw = err instanceof Error ? err.message : String(err ?? 'push failed');
+    const refusals = parseRefusals(raw);
+    const validation = refusals.filter((r) => r.validation);
+    const transport = refusals.filter((r) => !r.validation);
+    if (transport.length) {
+      connLine = `push failed — ${transport.map((r) => r.text).join('; ')}`;
+      renderConn();
+    }
+    if (validation.length || transport.length) {
+      const issues = [...validation.map(refusalToIssue), ...transport.map((r) => ({ code: '', message: r.text }))];
+      editor.showStatus('issues', issues);
+      hud.showRefusals(refusals);
+    } else {
+      editor.showStatus('issues', [{ code: '', message: 'push failed' }]);
+    }
+  }
 
   async function pushProgram(raw: string): Promise<void> {
     // A stale selection (module removed by a server-side reset) falls back
@@ -135,23 +208,20 @@ export function bootApp(root: HTMLElement): void {
     const selected = selectedModuleId !== null && store.modules.has(selectedModuleId) ? selectedModuleId : null;
     const moduleId = selected ?? firstModuleId();
     if (!clientApi || moduleId === null) {
-      editor.setStatus([{ code: 'E_NO_MODULE', message: 'no module to program yet' }]);
+      editor.showStatus('issues', [{ code: 'E_NO_MODULE', message: 'no module to program yet' }]);
       return;
     }
     try {
       await clientApi.pushProgram(moduleId, raw);
-      lastPushOk = true;
-      editor.setStatus([]);
+      // W10: the confirmation persists — "pushed ✓" holds until the next edit.
+      editor.showStatus('pushed');
     } catch (err) {
-      lastPushOk = false;
-      const refusals = parseRefusals(err instanceof Error ? err.message : String(err));
-      editor.setStatus(refusals.map(refusalToIssue));
-      hud.showRefusals(refusals);
+      surfacePushFailure(err);
     }
     renderConn();
   }
 
-  // ---- palette ----
+  // ---- palette (W13: tick-cost badges on the entries) ----
 
   const palette = root.querySelector<HTMLElement>('#palette')!;
   for (const group of ['flow', 'value'] as const) {
@@ -160,13 +230,17 @@ export function bootApp(root: HTMLElement): void {
     palette.append(h);
     for (const t of NODE_TYPES.filter((t) => t.group === group)) {
       const b = document.createElement('button');
-      b.textContent = t.label;
+      b.append(document.createTextNode(t.label));
+      const cost = document.createElement('span');
+      cost.className = 'cost';
+      cost.textContent = t.ticks !== undefined ? `${t.ticks}t` : '~';
+      b.append(cost);
       b.addEventListener('click', () => editor.addNode(t.key));
       palette.append(b);
     }
   }
 
-  // ---- module select ----
+  // ---- module select (W2/W3/W11) ----
 
   const controls = root.querySelector<HTMLElement>('#controls')!;
   const moduleSelect = document.createElement('select');
@@ -182,20 +256,26 @@ export function bootApp(root: HTMLElement): void {
   function selectModule(id: number): void {
     selectedModuleId = id;
     const m = store.modules.get(id);
-    if (m?.row.programJson) {
-      try {
-        editor.loadProgram(JSON.parse(m.row.programJson), true); // silent: the row already runs it
-      } catch {
-        editor.setStatus([{ code: 'E_MALFORMED', message: `module ${id} program is not valid JSON` }]);
-      }
+    if (!m || !m.row.programJson) {
+      // W2: an idle module shows the clear state — never the previous
+      // module's graph, never a stale program waiting to push.
+      editor.clearGraph();
+      editor.showStatus('idle');
+      renderConn();
+      return;
+    }
+    try {
+      const parsed = JSON.parse(m.row.programJson);
+      if (!editor.loadProgram(parsed, true)) throw new Error('shape mismatch'); // W3: honored, not ignored
+      editor.showStatus('pushed'); // the server already runs it
+    } catch {
+      // W3: a version/shape mismatch clears the canvas and surfaces — no
+      // other module's name rides over a stale graph.
+      editor.clearGraph();
+      editor.showStatus('issues', [{ code: 'E_MALFORMED', message: `module ${id}'s program is unreadable — cleared` }]);
+      hud.showRefusals([{ code: 'E_MALFORMED', text: `module ${id}'s program is unreadable — cleared`, validation: true }]);
     }
     renderConn();
-  }
-
-  function labelFor(id: number): string {
-    const m = store.modules.get(id);
-    const idle = m && !m.row.programJson;
-    return `module ${id}${idle ? ' (idle)' : ''}`;
   }
 
   function syncModuleSelect(): void {
@@ -205,7 +285,7 @@ export function bootApp(root: HTMLElement): void {
     for (const id of ids) {
       const opt = document.createElement('option');
       opt.value = String(id);
-      opt.textContent = labelFor(id);
+      opt.textContent = `module ${id}${store.modules.get(id)?.row.programJson ? '' : ' (idle)'}`;
       moduleSelect.append(opt);
     }
     if (current !== null && ids.includes(current)) moduleSelect.value = String(current);
@@ -236,20 +316,45 @@ export function bootApp(root: HTMLElement): void {
   });
   controls.append(examples);
 
-  button('clear program', () => editor.loadProgram(clearProgram()));
-  button('place module', () => {
-    // Placement clamps server-side; the client proposes a ring point.
+  // W18: "clear" arms the red danger state — the push that commits the
+  // disarm is the player's next edit, never the button itself.
+  button('clear program', () => editor.loadClear());
+
+  // W12: placement agency. The button arms the guide ring; a click on the
+  // field places the module AT the click angle on the ring. "auto" keeps the
+  // old random-angle behavior.
+  let placing = false;
+  const placeBtn = button('place at click', () => {
+    placing = !placing;
+    placeBtn.classList.toggle('placing', placing);
+    placeHint.textContent = placing ? 'click the ring to place — click the button to cancel' : '';
+  });
+  const placeHint = document.createElement('span');
+  placeHint.className = 'place-hint';
+  controls.append(placeHint);
+  canvas.addEventListener('click', (ev) => {
+    if (!placing) return;
+    const r = canvas.getBoundingClientRect();
+    const wx = vp.toWorldX(ev.clientX - r.left);
+    const wy = vp.toWorldY(ev.clientY - r.top);
+    const angle = Math.atan2(wy, wx);
+    placing = false;
+    placeBtn.classList.remove('placing');
+    placeHint.textContent = '';
+    const radius = ARENA.placeRing;
+    void clientApi?.placeModule(Math.cos(angle) * radius, Math.sin(angle) * radius).catch(surfacePushFailure);
+  });
+  button('place auto', () => {
     const angle = Math.random() * Math.PI * 2;
-    void clientApi?.placeModule(Math.cos(angle) * 400, Math.sin(angle) * 400)
-      .catch((err: Error) => hud.showRefusals(parseRefusals(err.message)));
+    void clientApi?.placeModule(Math.cos(angle) * ARENA.placeRing, Math.sin(angle) * ARENA.placeRing).catch(surfacePushFailure);
   });
   button('remove module', () => {
     const id = selectedModuleId ?? firstModuleId();
     if (id === null) return;
-    void clientApi?.removeModule(id).catch((err: Error) => hud.showRefusals(parseRefusals(err.message)));
+    void clientApi?.removeModule(id).catch(surfacePushFailure);
   });
   button('reset world', () => {
-    void clientApi?.resetWorld().catch((err: Error) => hud.showRefusals(parseRefusals(err.message)));
+    void clientApi?.resetWorld().catch(surfacePushFailure);
   });
 
   const saveName = document.createElement('input');
@@ -276,9 +381,13 @@ export function bootApp(root: HTMLElement): void {
       load.addEventListener('click', () => {
         const res = library.load(entry.name);
         if (res.stale) {
-          editor.setStatus([{ code: 'E_VERSION', message: `library program "${entry.name}" has a stale version — refusing to load` }]);
+          editor.showStatus('issues', [{ code: 'E_VERSION', message: `library program "${entry.name}" has a stale version — refusing to load` }]);
         } else if (res.entry) {
-          editor.loadProgram(res.entry.program);
+          // W3: the boolean is honored — a bad shape clears and surfaces.
+          if (!editor.loadProgram(res.entry.program)) {
+            editor.clearGraph();
+            editor.showStatus('issues', [{ code: 'E_MALFORMED', message: `library program "${entry.name}" has a bad shape — cleared` }]);
+          }
         }
       });
       const del = document.createElement('button');
@@ -309,16 +418,22 @@ export function bootApp(root: HTMLElement): void {
 
   // ---- the frame loop ----
 
+  let lastHud = -Infinity;
+  let lastPrune = -Infinity;
   const frame = (now: number) => {
     resizeCanvas();
     vp.fit(canvas.clientWidth, canvas.clientHeight);
-    drawField(ctx, store, vp, now);
+    drawField(ctx, store, vp, now, { placing });
     if (now - lastPrune >= MOTION.tickMs) {
       lastPrune = now;
       store.prune(now);
     }
-    if (store.world) {
-      hud.update(store.world.wave, store.world.integrity, store.world.resource, store.world.highestWave);
+    if (now - lastHud >= MOTION.hudMs) {
+      lastHud = now;
+      hud.update(store.world, now);
+      // W13: the move-charge preview mirrors world.rs move_cost(wave).
+      const wave = store.world?.wave ?? 1;
+      editor.setMoveCharge(1 + Math.floor((wave - 1) / 3));
     }
     requestAnimationFrame(frame);
   };
