@@ -78,8 +78,10 @@ export const MOTION = {
   refusalFadeMs: 160,
   /** HUD text refresh gate (the frame loop samples at this rate). */
   hudMs: 100,
-  /** Boot framing overlay lifetime (W15). */
+  /** Boot framing overlay hold before its fade (W15). */
   introMs: 9000,
+  /** Boot framing fade-out transition. */
+  introFadeMs: 600,
   /** Wave banner hold time (W10). */
   bannerMs: 2600,
   /** Wave-loss flash hold time (W10). */
@@ -177,7 +179,7 @@ export function applyTokens(): void {
     ['--dur-refusal-fade', `${MOTION.refusalFadeMs}ms`],
     ['--dur-banner', `${MOTION.bannerMs}ms`],
     ['--dur-loss-flash', `${MOTION.lossFlashMs}ms`],
-    ['--dur-intro', `${MOTION.introMs}ms`],
+    ['--dur-intro-fade', `${MOTION.introFadeMs}ms`],
   ];
   const style = document.createElement('style');
   style.textContent = `:root { ${vars.map(([k, v]) => `${k}: ${v};`).join(' ')} }`;

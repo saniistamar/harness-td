@@ -522,7 +522,7 @@ canvas#field {
   font-size: 13px;
   color: var(--fg);
   opacity: 1;
-  transition: opacity var(--dur-intro) ease-out;
+  transition: opacity var(--dur-intro-fade) ease-out;
   pointer-events: none;
 }
 

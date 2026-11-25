@@ -30,8 +30,8 @@ export class Hud {
   private lastConn = '';
   private timerFill: HTMLElement;
   private lastTimerPct = -1;
-  /** Resource samples for the rolling income rate (W14). */
-  private samples: Array<{ t: number; resource: number }> = [];
+  /** Resource samples for the rolling income rate (W14): (time, gain). */
+  private samples: Array<{ t: number; resource: number; gain: number }> = [];
   private lastSampleAt = 0;
 
   constructor(root: HTMLElement, toastRoot: HTMLElement, fieldWrap: HTMLElement) {
@@ -116,18 +116,24 @@ export class Hud {
     this.setTimer((w.waveTicksLeft / RUST.waveDurationTicks) * 100);
   }
 
-  /** Rolling per-minute resource rate over the last 30 s (W14). */
+  /** Rolling per-minute resource inflow over the last 30 s (W14). Gains
+   *  only — spending (placements, moves) and resets are not negative
+   *  income; the chip measures what the defense earns. */
   private incomePerMin(resource: number, now: number): string {
     if (this.lastSampleAt === 0 || now - this.lastSampleAt >= 1000) {
-      this.samples.push({ t: now, resource });
+      const prev = this.samples[this.samples.length - 1];
+      const gain = prev ? Math.max(0, resource - prev.resource) : 0;
+      this.samples.push({ t: now, resource, gain });
       this.lastSampleAt = now;
     }
     while (this.samples.length > 1 && now - this.samples[0].t > INCOME_WINDOW_MS) this.samples.shift();
-    const old = this.samples[0];
-    const dtMin = (now - old.t) / 60_000;
+    const first = this.samples[0];
+    const last = this.samples[this.samples.length - 1];
+    const dtMin = (last.t - first.t) / 60_000;
     if (dtMin <= 0) return '—';
-    const rate = (resource - old.resource) / dtMin;
-    return `${rate >= 0 ? '+' : ''}${Math.round(rate)}`;
+    let gains = 0;
+    for (const s of this.samples) gains += s.gain;
+    return `+${Math.round(gains / dtMin)}`;
   }
 
   private setTimer(pct: number): void {
