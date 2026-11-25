@@ -26,9 +26,22 @@ pub fn clamp_point(x: f64, y: f64) -> (f64, f64) {
     }
 }
 
-/// True when the point is a legal module placement.
-pub fn placeable(x: f64, y: f64) -> bool {
+/// The tower keepout policy in one place: true when a rim-clamped point sits
+/// inside the leak ring (modules may not occupy it).
+pub fn in_keepout(x: f64, y: f64) -> bool {
+    dist(x, y, 0.0, 0.0) < TOWER_KEEPOUT
+}
+
+/// Clamp a point into the arena AND out of the tower keepout: points inside
+/// the ring push out to the ring edge (a (0,0) destination resolves to
+/// (+KEEPOUT, 0)). Shared by `flow.move` destinations; placement uses
+/// `in_keepout` to refuse instead.
+pub fn clamp_keepout(x: f64, y: f64) -> (f64, f64) {
     let (cx, cy) = clamp_point(x, y);
-    let ok = dist(x, y, cx, cy) < 0.5 && dist(cx, cy, 0.0, 0.0) >= TOWER_KEEPOUT;
-    ok
+    if in_keepout(cx, cy) {
+        let d = dist(cx, cy, 0.0, 0.0);
+        let (nx, ny) = if d <= 1e-9 { (1.0, 0.0) } else { (cx / d, cy / d) };
+        return (nx * TOWER_KEEPOUT, ny * TOWER_KEEPOUT);
+    }
+    (cx, cy)
 }

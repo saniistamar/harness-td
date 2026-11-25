@@ -1,9 +1,10 @@
 //! Reducers: `init` (issue the world + tick schedule + naive boot preload),
 //! `push_program` (validate, refuse with codes, hot-swap on next tick),
-//! `place_module`, `remove_module`, and the scheduled `tick` (one sim step,
-//! rows written back only where they changed).
+//! `place_module`, `remove_module`, `reset_world` (boot-state restore), and
+//! the scheduled `tick` (one sim step, rows written back only where they
+//! changed).
 
-use crate::geom::{TOWER_KEEPOUT, clamp_point, dist};
+use crate::geom::{clamp_point, in_keepout};
 use crate::language::compile::compile;
 use crate::language::interpret::{current_node, Frame, FRAME_EMPTY};
 use crate::language::registry::{self, NODE_TYPES};
@@ -43,6 +44,9 @@ pub fn init(ctx: &ReducerContext) {
             spawn_interval: world::BASE_SPAWN_INTERVAL,
             enemy_hp: world::BASE_ENEMY_HP,
             enemy_speed: world::BASE_ENEMY_SPEED,
+            last_tick_at: ctx.timestamp,
+            pause_skips: 0,
+            restarts: 0,
         });
         ctx.db.wave_states().insert(WaveState {
             identity,
@@ -69,20 +73,32 @@ pub fn init(ctx: &ReducerContext) {
 
 // ---- player reducers ----
 
+/// Program payloads above this many bytes are refused at push, before any
+/// parse or validation work (the 30 MiB-ignored-field rebroadcast converge,
+/// 002 F4: the 32 MiB frame budget stays intact).
+pub const MAX_PROGRAM_BYTES: usize = 65_536;
+
 /// Validate and stage a program. An invalid program is refused with its
 /// structured codes and the old program keeps running; a valid one hot-swaps
 /// at the next tick (frame carried by node identity).
+///
+/// Single-tenant today: module rows are keyed by this module's database
+/// identity, so there is nothing to authorize — the open door is the ruled
+/// intent, and per-player ownership keys are master-model debt.
 #[reducer]
 pub fn push_program(ctx: &ReducerContext, module_id: u32, program_json: String) -> Result<(), String> {
     let Some(row) = ctx.db.modules().id().find(module_id) else {
         return Err(format!("E_NO_MODULE: no module {module_id}"));
     };
-    if row.identity != ctx.database_identity() {
-        return Err("E_FORBIDDEN: module belongs to another world".into());
-    }
     let program_json = program_json.trim().to_owned();
     if program_json.is_empty() {
         return Err("E_MALFORMED: program must be valid JSON ({version:1, nodes[], edges[]})".into());
+    }
+    if program_json.len() > MAX_PROGRAM_BYTES {
+        return Err(format!(
+            "E_TOO_LARGE: program is {} bytes (max {MAX_PROGRAM_BYTES})",
+            program_json.len()
+        ));
     }
     if let Err(errors) = compile(&program_json) {
         return Err(errors.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "));
@@ -108,7 +124,7 @@ pub fn place_module(ctx: &ReducerContext, x: f64, y: f64) -> Result<(), String> 
         return Err(format!("E_MODULE_CAP: at most {} modules per world", world::MODULE_CAP));
     }
     let (cx, cy) = clamp_point(x, y);
-    if dist(cx, cy, 0.0, 0.0) < TOWER_KEEPOUT {
+    if in_keepout(cx, cy) {
         return Err("E_TOWER: cannot place inside the tower keepout".into());
     }
     let cost = world::place_cost(count);
@@ -123,16 +139,75 @@ pub fn place_module(ctx: &ReducerContext, x: f64, y: f64) -> Result<(), String> 
     Ok(())
 }
 
-/// Remove a module. No refund — removal is free, placement is not.
+/// Remove a module. No refund — removal is free, placement is not. Rows are
+/// keyed by this module's database identity (single-tenant; ownership keys
+/// are master-model debt), so there is nothing to authorize here.
 #[reducer]
 pub fn remove_module(ctx: &ReducerContext, module_id: u32) -> Result<(), String> {
-    let Some(row) = ctx.db.modules().id().find(module_id) else {
+    if ctx.db.modules().id().find(module_id).is_none() {
         return Err(format!("E_NO_MODULE: no module {module_id}"));
     };
-    if row.identity != ctx.database_identity() {
-        return Err("E_FORBIDDEN: module belongs to another world".into());
-    }
     ctx.db.modules().id().delete(module_id);
+    Ok(())
+}
+
+/// Restore the boot state: wave 1, full integrity, baseline resources and
+/// wave-1 curve, one naive boot module, empty field, fresh wave clocks, and
+/// the observability counters zeroed. Idempotent. Determinism note: the RNG
+/// state and entity-id counters carry across a reset (ids stay monotonic —
+/// no reuse — and a reset world does not replay the same spawn angles).
+#[reducer]
+pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
+    let identity = ctx.database_identity();
+    let Some(mut w) = ctx.db.worlds().identity().find(identity) else {
+        return Err("E_NO_WORLD: no world issued yet".into());
+    };
+
+    // Field cleared: collect ids first, then delete (no mutation mid-scan).
+    let enemies: Vec<u64> = ctx.db.enemies().identity().filter(identity).map(|e| e.id).collect();
+    for id in enemies {
+        ctx.db.enemies().id().delete(id);
+    }
+    let projectiles: Vec<u64> = ctx.db.projectiles().identity().filter(identity).map(|p| p.id).collect();
+    for id in projectiles {
+        ctx.db.projectiles().id().delete(id);
+    }
+    let beams: Vec<u64> = ctx.db.beams().identity().filter(identity).map(|b| b.id).collect();
+    for id in beams {
+        ctx.db.beams().id().delete(id);
+    }
+    let modules: Vec<u32> = ctx.db.modules().identity().filter(identity).map(|m| m.id).collect();
+    for id in modules {
+        ctx.db.modules().id().delete(id);
+    }
+
+    // Boot preload: one naive module east of the tower, nothing staged.
+    let boot_id = w.next_module_id;
+    let mut module = empty_module(boot_id, identity, world::BOOT_MODULE_POS.0, world::BOOT_MODULE_POS.1);
+    module.program_json = programs::SPINNER.to_owned();
+    ctx.db.modules().insert(module);
+    w.next_module_id = boot_id + 1;
+
+    // Boot state (R12 keeps are undone — this is the do-over).
+    w.integrity = world::INTEGRITY_MAX;
+    w.resource = world::BOOT_RESOURCE;
+    w.wave = 1;
+    w.highest_wave = 1;
+    w.tick_no = 0;
+    w.spawn_interval = world::BASE_SPAWN_INTERVAL;
+    w.enemy_hp = world::BASE_ENEMY_HP;
+    w.enemy_speed = world::BASE_ENEMY_SPEED;
+    w.restarts = 0;
+    w.pause_skips = 0;
+    w.last_tick_at = ctx.timestamp;
+    ctx.db.worlds().identity().update(w);
+
+    // Wave clocks reset to a fresh wave 1.
+    if let Some(mut ws) = ctx.db.wave_states().identity().find(identity) {
+        ws.spawn_timer = world::BASE_SPAWN_INTERVAL;
+        ws.wave_timer = world::WAVE_DURATION_TICKS;
+        ctx.db.wave_states().identity().update(ws);
+    }
     Ok(())
 }
 
@@ -150,15 +225,14 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         return Ok(());
     };
 
-    let config = SimConfig {
-        waves_enabled: true,
-        integrity_enabled: true,
-        spawn_interval: world_row.spawn_interval,
-        enemy_hp: world_row.enemy_hp,
-        enemy_speed: world_row.enemy_speed,
-        mix: Mix::Wave,
+    // Gap guard: a wall gap longer than PAUSE_GAP_SECS means the world was
+    // paused (a sprite pause resumed). The resumed tick steps the sim once —
+    // never catch-up simulation — and hands the wave a fresh full window
+    // instead of the timer that half elapsed before the pause.
+    let paused = match ctx.timestamp.duration_since(world_row.last_tick_at) {
+        Some(gap) => gap > Duration::from_secs(world::PAUSE_GAP_SECS),
+        None => false,
     };
-
     // Hydrate the sim state from rows.
     let mut module_rows: Vec<Module> = ctx.db.modules().identity().filter(identity).collect();
     module_rows.sort_by_key(|m| m.id);
@@ -170,7 +244,14 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     beam_rows.sort_by_key(|b| b.id);
 
     let mut state = SimState {
-        config,
+        config: SimConfig {
+            waves_enabled: true,
+            integrity_enabled: true,
+            spawn_interval: world_row.spawn_interval,
+            enemy_hp: world_row.enemy_hp,
+            enemy_speed: world_row.enemy_speed,
+            mix: Mix::Wave,
+        },
         tick_no: world_row.tick_no,
         integrity: world_row.integrity,
         resource: world_row.resource,
@@ -181,6 +262,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         wave_timer: wave_row.wave_timer,
         next_id: world_row.next_id,
         next_module_id: world_row.next_module_id,
+        restarts: world_row.restarts,
         modules: module_rows.iter().map(module_core).collect(),
         enemies: enemy_rows.iter().map(enemy_core).collect(),
         projectiles: projectile_rows.iter().map(|r| projectile_core(r)).collect(),
@@ -200,11 +282,18 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     w.rng_state = state.rng;
     w.next_id = state.next_id;
     w.next_module_id = state.next_module_id;
+    w.restarts = state.restarts;
+    w.last_tick_at = ctx.timestamp;
+    if paused {
+        w.pause_skips += 1;
+    }
     ctx.db.worlds().identity().update(w);
 
     let mut ws = wave_row;
     ws.spawn_timer = state.spawn_timer;
-    ws.wave_timer = state.wave_timer;
+    // The resumed tick starts a fresh wave window — the wall time inside the
+    // pause is not played back.
+    ws.wave_timer = if paused { world::WAVE_DURATION_TICKS } else { state.wave_timer };
     ctx.db.wave_states().identity().update(ws);
 
     sync_modules(ctx, &mut module_rows, &state);

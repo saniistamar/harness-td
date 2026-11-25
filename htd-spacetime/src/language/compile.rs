@@ -30,6 +30,15 @@ fn err(code: &'static str, message: impl Into<String>, node: Option<&str>) -> Co
     CompileError { code, message: message.into(), node: node.map(|n| n.to_owned()) }
 }
 
+/// Total order over refusals: node id, then code, then message. Nodeless
+/// (program-level) errors sort after every per-node error.
+fn error_sort_key(e: &CompileError) -> (u8, &str, &'static str, &str) {
+    match &e.node {
+        Some(n) => (0, n.as_str(), e.code, e.message.as_str()),
+        None => (1, "", e.code, e.message.as_str()),
+    }
+}
+
 const LITERAL_FALLBACK_NUM: f64 = 0.0;
 
 /// Compile program JSON (the raw string a client pushes).
@@ -265,6 +274,11 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
     }
 
     if !errors.is_empty() {
+        // Deterministic refusal order: per-node errors sort by node id then
+        // code (then message as a total-order tiebreak); program-level errors
+        // (no node) trail. HashMap iteration order must never leak into a
+        // refusal string.
+        errors.sort_by(|a, b| error_sort_key(a).cmp(&error_sort_key(b)));
         return Err(errors);
     }
 

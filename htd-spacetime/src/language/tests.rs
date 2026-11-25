@@ -717,3 +717,133 @@ fn version_field_must_be_one_in_the_struct_path() {
     let errors = compile_program(&p).unwrap_err();
     assert_eq!(errors[0].code, "E_VERSION");
 }
+
+
+// ---- sandbox: memoized eval + step budget ----
+
+/// The boundary hunter's diamond: each add feeds BOTH inputs of the next add,
+/// so a naive path-scoped eval re-walks the graph exponentially. Depth 33
+/// (36 nodes) must compile, tick fast, and produce the exact sums.
+#[test]
+fn diamond_of_33_adds_compiles_ticks_fast_and_sums_correctly() {
+    use std::time::Instant;
+    let mut rt = Runtime::new(compile_ok(&diamond(33)), 0.0, 0.0);
+    let mut world = TestReader::default();
+    let mut host = Recorder::default();
+    let start = Instant::now();
+    tick_n(&mut rt, 9, &mut world, &mut host);
+    let elapsed = start.elapsed();
+    // 2^33 = 8589934592; wrap(2^33 mod 360) = 152. Exact in f64 (2^33 < 2^53).
+    assert_eq!(rt.heading, 152.0, "each diamond level doubles the constant");
+    assert!(rt.error.is_none());
+    // Pre-fix this cost ~2^33 evals (depth 24 alone measured ~0.9 s/capture);
+    // memoized, the 36 nodes evaluate once each. 5 s is a generous CI bound —
+    // the memoized run lands in microseconds.
+    assert!(elapsed < std::time::Duration::from_secs(5), "diamond ticked in {elapsed:?}");
+}
+
+#[test]
+fn eval_budget_exhaustion_clamps_and_the_module_keeps_ticking() {
+    let mut rt = Runtime::new(compile_ok(&diamond(33)), 0.0, 0.0);
+    rt.eval_budget = 4; // far below the graph's 33 nodes: force the clamp
+    let mut world = TestReader::default();
+    let mut host = Recorder::default();
+    for i in 0..10 {
+        tick_runtime(&mut rt, &mut world, &mut host);
+        // No panic, no hang: the interpreter keeps advancing its program.
+        assert!(rt.frame.is_some() || rt.restarting, "module still runs on tick {i}");
+    }
+    let err = rt.error.as_deref().unwrap_or("");
+    assert!(err.contains("E_EVAL_BUDGET"), "budget refusal visible: {err}");
+    // Deterministic clamp: the deg capture read 0, so the heading never moves.
+    assert_eq!(rt.heading, 0.0);
+}
+
+fn diamond(depth: usize) -> String {
+    let mut nodes: Vec<NodeJson> = vec![
+        n("s", "flow.start", &[]),
+        n("r", "flow.rotate", &[]),
+        n("c", "value.constant", &[("value", 1)]),
+    ];
+    let mut edges: Vec<EdgeJson> = vec![
+        e("s", "next", "r", "in"),
+        e("c", "out", "a1", "a"),
+        e("c", "out", "a1", "b"),
+        e(&format!("a{depth}"), "out", "r", "deg"),
+    ];
+    for i in 1..=depth {
+        nodes.push(n(&format!("a{i}"), "value.add", &[]));
+    }
+    for i in 2..=depth {
+        edges.push(e(&format!("a{}", i - 1), "out", &format!("a{i}"), "a"));
+        edges.push(e(&format!("a{}", i - 1), "out", &format!("a{i}"), "b"));
+    }
+    prog_json(nodes, edges)
+}
+
+// ---- hot swap: target mode resets ----
+
+#[test]
+fn swap_resets_target_mode_to_the_incoming_default() {
+    let mut rt = Runtime::new(compile_ok(programs::SENTRY), 200.0, 0.0);
+    let mut world = TestReader::default();
+    let mut host = Recorder::default();
+    tick_n(&mut rt, 10, &mut world, &mut host);
+    assert_eq!(rt.target_mode, "advanced", "sentry selected its advanced context");
+    hot_swap(&mut rt, compile_ok(programs::GUARD));
+    tick_runtime(&mut rt, &mut world, &mut host);
+    assert_eq!(rt.target_mode, "nearest", "the swap did not inherit advanced");
+}
+
+// ---- deterministic refusal ordering ----
+
+#[test]
+fn refusals_are_sorted_deterministically() {
+    // Per-node refusals from different collection passes plus a nodeless one:
+    // the list must come out node-sorted and byte-identical across runs.
+    let mut f = n("f", "flow.fire", &[]);
+    s_field(&mut f, "projectile", "laser"); // E_FIELD on "f"
+    let json = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            n("s", "flow.rotate", &[("deg", 1)]), // E_DUP_ID on "s"
+            n("i", "flow.if", &[("cond", 1)]),    // E_LITERAL on "i"
+            f,                                    // E_FIELD on "f"
+            n("z", "flow.laser", &[]),            // E_UNKNOWN_NODE on "z"
+        ],
+        vec![],
+    );
+    let first = match compile(&json) {
+        Ok(_) => panic!("program should refuse"),
+        Err(errors) => errors,
+    };
+    let second = compile(&json).unwrap_err();
+    let a = first.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; ");
+    let b = second.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; ");
+    assert_eq!(a, b, "byte-identical refusals across compile calls");
+    let order: Vec<&str> = first.iter().map(|e| e.code).collect();
+    assert_eq!(order, vec!["E_FIELD", "E_LITERAL", "E_DUP_ID", "E_UNKNOWN_NODE"], "node id order");
+    // The program-level error trails every per-node error.
+    assert_eq!(first.last().map(|e| e.code), Some("E_UNKNOWN_NODE"));
+}
+
+// ---- keepout clamp on flow.move ----
+
+#[test]
+fn move_destination_clamps_out_of_the_tower_keepout() {
+    // (10, 0) sits inside the leak ring; the destination clamps to the ring
+    // edge (40, 0): 160 units from (200, 0) at 2/tick = 80 flight ticks.
+    let json = prog_json(
+        vec![n("s", "flow.start", &[]), n("m", "flow.move", &[("x", 10), ("y", 0)])],
+        vec![e("s", "next", "m", "in")],
+    );
+    let mut rt = Runtime::new(compile_ok(&json), 200.0, 0.0);
+    let mut world = TestReader::default();
+    tick_n(&mut rt, 84, &mut world, &mut Recorder::default());
+    assert!(
+        (rt.x - crate::geom::TOWER_KEEPOUT).abs() < 1e-9,
+        "parked at the ring edge: x = {}",
+        rt.x
+    );
+    assert_eq!(rt.y, 0.0);
+}

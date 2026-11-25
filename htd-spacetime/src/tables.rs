@@ -28,6 +28,14 @@ pub struct World {
     pub spawn_interval: f64,
     pub enemy_hp: f64,
     pub enemy_speed: f64,
+    /// Last run of the scheduled tick — P7's "world froze" evidence and the
+    /// gap guard's reference point.
+    pub last_tick_at: spacetimedb::Timestamp,
+    /// Resumed-after-pause ticks that reset the wave clock instead of
+    /// attempting catch-up (gap guard, see `world::PAUSE_GAP_SECS`).
+    pub pause_skips: u64,
+    /// Wave restarts on depleted integrity (R12: wave restarts, progress kept).
+    pub restarts: u64,
 }
 
 /// Per-world wave pacing.

@@ -4,12 +4,12 @@
 //! world's PRNG state lives in the world row, seeded from the clock.
 
 use crate::programs;
-use crate::reducers::{init, place_module, push_program, tick};
+use crate::reducers::{init, place_module, push_program, reset_world, tick};
 use crate::tables::{
     beams, enemies, modules, projectiles, tick_schedule, wave_states, worlds, Enemy, Module,
     TickSchedule, World,
 };
-use crate::world::{BASE_SPAWN_INTERVAL, WAVE_DURATION_TICKS};
+use crate::world::{SimConfig, SimState, BASE_SPAWN_INTERVAL, INTEGRITY_MAX, WAVE_DURATION_TICKS};
 use spacetimedb::test_utils::{TestAuth, TestContext};
 use spacetimedb::{ScheduleAt, Table, TimeDuration};
 use std::time::Duration;
@@ -241,6 +241,8 @@ fn depleted_integrity_restarts_the_wave_with_progress_kept() {
 
     step(&test, 1);
     let after = world_row(&test);
+    assert_eq!(before.restarts, 0, "no restarts before the leak");
+    assert_eq!(after.restarts, 1, "the wave restart is visible on the world row");
     assert_eq!(after.integrity, crate::world::INTEGRITY_MAX, "restart refills integrity");
     assert_eq!(after.wave, before.wave, "the wave number restarts, it does not reset");
     assert_eq!(after.highest_wave, before.highest_wave);
@@ -270,4 +272,156 @@ fn projectiles_and_beams_round_trip_the_rows() {
     for e in test.db.enemies().identity().filter(id) {
         assert!(e.x.is_finite() && e.hp.is_finite());
     }
+}
+
+#[test]
+fn push_program_refuses_oversized_payloads_before_parsing() {
+    let test = ctx();
+    boot(&test);
+    // A pad field inflates an otherwise valid program past the cap: the
+    // refusal must come from the byte cap, before any parse or validation.
+    let pad = "x".repeat(70_000);
+    let payload = r#"{"version":1,"nodes":[
+        {"id":"n1","type":"flow.start","x":0,"y":0},
+        {"id":"n2","type":"flow.wait","x":0,"y":0,"fields":{"t":1,"pad":"PAD"}}
+    ],"edges":[
+        {"from":{"node":"n1","pin":"next"},"to":{"node":"n2","pin":"in"}}
+    ]}"#
+    .replace("PAD", &pad);
+    assert!(payload.len() > 65_536, "payload is past the cap: {}", payload.len());
+    let err = push(&test, &payload).unwrap_err();
+    assert!(err.starts_with("E_TOO_LARGE"), "byte cap refused first: {err}");
+    let row = &module_rows(&test)[0];
+    assert_eq!(row.program_json, programs::SPINNER, "old program keeps running");
+    assert!(row.pending_json.is_empty(), "nothing staged");
+    // The same program under the cap compiles fine — size was the only fault.
+    let under_cap = r#"{"version":1,"nodes":[
+        {"id":"n1","type":"flow.start","x":0,"y":0},
+        {"id":"n2","type":"flow.wait","x":0,"y":0,"fields":{"t":1}}
+    ],"edges":[
+        {"from":{"node":"n1","pin":"next"},"to":{"node":"n2","pin":"in"}}
+    ]}"#;
+    push(&test, under_cap).expect("the un-padded program compiles");
+}
+
+#[test]
+fn reset_world_restores_boot_state_and_is_idempotent() {
+    let test = ctx();
+    boot(&test);
+    // Wreck the world: pressure on, mid-program module, live projectiles,
+    // an enemy parked on the leak ring.
+    push(&test, programs::RELOCATE).expect("relocate staged");
+    step(&test, 60);
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let id = ctx.database_identity();
+        let mut w = ctx.db.worlds().identity().find(id).unwrap();
+        w.integrity = 3.0;
+        w.wave = 9;
+        w.highest_wave = 9;
+        w.resource = 555.0;
+        w.restarts = 4;
+        ctx.db.worlds().identity().update(w);
+        let world = ctx.db.worlds().identity().find(id).unwrap();
+        ctx.db.enemies().insert(crate::tables::Enemy {
+            id: world.next_id,
+            identity: id,
+            kind: "chaser".into(),
+            x: 35.0,
+            y: 0.0,
+            hp: 100.0,
+            r: 10.0,
+            speed: 0.0,
+        });
+        Ok(())
+    })
+    .unwrap();
+
+    reset_world_tx(&test);
+
+    let w = world_row(&test);
+    assert_eq!(w.wave, 1);
+    assert_eq!(w.highest_wave, 1);
+    assert_eq!(w.integrity, INTEGRITY_MAX);
+    assert_eq!(w.resource, crate::world::BOOT_RESOURCE);
+    assert_eq!(w.tick_no, 0);
+    assert_eq!(w.restarts, 0);
+    assert_eq!(w.pause_skips, 0);
+    assert_eq!(w.spawn_interval, crate::world::BASE_SPAWN_INTERVAL);
+    let id = spacetimedb::Identity::ZERO;
+    assert_eq!(test.db.enemies().identity().filter(id).count(), 0, "field cleared");
+    assert_eq!(test.db.projectiles().identity().filter(id).count(), 0, "shots cleared");
+    assert_eq!(test.db.beams().identity().filter(id).count(), 0, "tracers cleared");
+    let rows = module_rows(&test);
+    assert_eq!(rows.len(), 1, "one boot module");
+    assert_eq!(rows[0].program_json, programs::SPINNER, "naive preload back");
+    assert!(rows[0].pending_json.is_empty(), "staged swap cleared");
+    assert_eq!(rows[0].x, 200.0);
+    assert_eq!(rows[0].latch, "[]", "latch reset");
+    let ws = test.db.wave_states().identity().find(id).unwrap();
+    assert_eq!(ws.wave_timer, WAVE_DURATION_TICKS);
+    assert_eq!(ws.spawn_timer, BASE_SPAWN_INTERVAL);
+
+    // Idempotent: resetting a reset world changes nothing observable.
+    reset_world_tx(&test);
+    let w2 = world_row(&test);
+    assert_eq!(w2.wave, 1);
+    assert_eq!(w2.restarts, 0);
+    assert_eq!(module_rows(&test)[0].program_json, programs::SPINNER);
+    assert_eq!(test.db.enemies().identity().filter(id).count(), 0);
+}
+
+fn reset_world_tx(test: &TestContext) {
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+        reset_world(ctx)
+    })
+    .expect("reset_world should run");
+}
+
+#[test]
+fn tick_records_last_tick_at_and_the_gap_guard_recovers_from_a_pause() {
+    let test = ctx();
+    boot(&test);
+    let init_at = world_row(&test).last_tick_at;
+    step(&test, 2);
+    let w = world_row(&test);
+    assert_eq!(w.pause_skips, 0, "normal cadence");
+    assert_eq!(
+        w.last_tick_at.to_micros_since_unix_epoch(),
+        test.clock.now().to_micros_since_unix_epoch() - 50_000,
+        "last tick stamped at the last tick's time"
+    );
+    assert!(w.last_tick_at > init_at, "the timestamp advances with cadence");
+    let id = spacetimedb::Identity::ZERO;
+    let ws = test.db.wave_states().identity().find(id).unwrap();
+    assert_eq!(ws.wave_timer, WAVE_DURATION_TICKS - 2, "wave clock ran down normally");
+
+    // A sprite pause resumed: 10 s of wall gap between ticks.
+    test.clock.advance(TimeDuration::from_micros(10_000_000));
+    step(&test, 1);
+    let w = world_row(&test);
+    assert_eq!(w.pause_skips, 1, "the gap guard counted the skip");
+    assert_eq!(w.tick_no, 3, "the resumed tick simulated exactly one tick, not the gap");
+    let ws = test.db.wave_states().identity().find(id).unwrap();
+    assert_eq!(ws.wave_timer, WAVE_DURATION_TICKS, "fresh full wave window, no catch-up");
+
+    // Cadence resumes normally afterwards.
+    step(&test, 1);
+    let w = world_row(&test);
+    assert_eq!(w.pause_skips, 1, "no new skip at normal cadence");
+    let ws = test.db.wave_states().identity().find(id).unwrap();
+    assert_eq!(ws.wave_timer, WAVE_DURATION_TICKS - 1);
+}
+
+#[test]
+fn live_window_holds_with_guard_at_seed_2026() {
+    // The loop-proof contrast, pinned against tuning drift: the LIVE wave
+    // model (scaling spawns and HP, integrity on — not the scorecard rig)
+    // with guard never leaks and never loses an integrity point.
+    let mut state = SimState::new(SimConfig::live(), 2026, programs::GUARD);
+    for _ in 0..3600 {
+        state.step();
+    }
+    assert_eq!(state.wave, 4, "three waves advanced — the live model ran");
+    assert_eq!(state.stats.leaks, 0, "no leaks in 3600 live ticks");
+    assert_eq!(state.integrity, INTEGRITY_MAX, "the tower never took damage");
 }

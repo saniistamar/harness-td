@@ -13,7 +13,7 @@
 use super::registry::{self, INIT, MOVE, ROTATE, TARGET, WAIT};
 use super::types::{CompiledProgram, Host, WorldReader, wrap};
 use super::values::{self};
-use crate::geom::{clamp_point, dist};
+use crate::geom::{clamp_keepout, dist};
 use std::collections::HashSet;
 
 pub const MOVE_SPEED: f64 = 2.0; // units per tick — the slow baseline speed
@@ -56,6 +56,10 @@ pub struct Runtime {
     /// structural restart (fresh load), carried across hot-swap frame carry.
     pub latch: HashSet<String>,
     pub error: Option<String>,
+    /// Per-capture value-eval step budget (defense in depth over the memoized
+    /// evaluator; see `values::EVAL_STEP_CAP`). Tests lower it to reach the
+    /// deterministic clamp.
+    pub eval_budget: u32,
 }
 
 impl Runtime {
@@ -71,6 +75,7 @@ impl Runtime {
             target_mode: "nearest",
             latch: HashSet::new(),
             error: None,
+            eval_budget: values::EVAL_STEP_CAP,
         }
     }
 }
@@ -102,31 +107,33 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
         tx: rt.x,
         ty: rt.y,
     };
-    let mut seen = HashSet::new();
+    // One eval context per capture: diamonds memoize across the frame's pins
+    // and the step budget bounds the whole capture.
+    let mut ctx = values::EvalCtx::with_budget(rt.eval_budget);
     if node.inputs.contains_key("deg") {
-        match values::eval_input_num(prog, node_id, "deg", world, &mut seen) {
+        match values::eval_input_num(prog, node_id, "deg", world, &mut ctx) {
             Ok(v) => frame.deg = v,
             Err(e) => rt.error = Some(e),
         }
     }
     if node.inputs.contains_key("t") {
-        match values::eval_input_num(prog, node_id, "t", world, &mut seen) {
+        match values::eval_input_num(prog, node_id, "t", world, &mut ctx) {
             Ok(v) => frame.t = v,
             Err(e) => rt.error = Some(e),
         }
     }
     if node.inputs.contains_key("cond") {
-        match values::eval_input_bool(prog, node_id, "cond", world, &mut seen) {
+        match values::eval_input_bool(prog, node_id, "cond", world, &mut ctx) {
             Ok(v) => frame.cond = v,
             Err(e) => rt.error = Some(e),
         }
     }
     if node.key == MOVE {
-        match values::eval_input_num(prog, node_id, "x", world, &mut seen) {
+        match values::eval_input_num(prog, node_id, "x", world, &mut ctx) {
             Ok(v) => frame.tx = v,
             Err(e) => rt.error = Some(e),
         }
-        match values::eval_input_num(prog, node_id, "y", world, &mut seen) {
+        match values::eval_input_num(prog, node_id, "y", world, &mut ctx) {
             Ok(v) => frame.ty = v,
             Err(e) => rt.error = Some(e),
         }
@@ -137,11 +144,19 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
     if let Some(m) = registry::enum_field(&node, "mode") {
         frame.mode = m;
     }
+    if ctx.overrun {
+        rt.error = Some(format!(
+            "E_EVAL_BUDGET: value eval exceeded {} steps; remaining values clamped to 0 this capture",
+            rt.eval_budget
+        ));
+    }
     match node.key {
         WAIT => frame.ticks_left = (frame.t.round() as i64).clamp(1, MOVE_MAX_TICKS as i64) as u32,
         MOVE => {
-            // Clamp the destination into the arena before computing flight time.
-            let (tx, ty) = clamp_point(frame.tx, frame.ty);
+            // Clamp the destination into the arena and out of the tower
+            // keepout (the leak ring stays module-free) before computing
+            // flight time.
+            let (tx, ty) = clamp_keepout(frame.tx, frame.ty);
             frame.tx = tx;
             frame.ty = ty;
             let d = dist(rt.x, rt.y, frame.tx, frame.ty);
@@ -211,6 +226,10 @@ fn apply_swap(rt: &mut Runtime) {
         .map(|f| next.nodes.get(&f.node_id).map(|n| n.key == f.key).unwrap_or(false))
         .unwrap_or(false);
     rt.program = next;
+    // Target selection always resets to the incoming program's default —
+    // a SENTRY→GUARD swap must not inherit "advanced" (the new program
+    // re-selects when its own flow.target runs).
+    rt.target_mode = "nearest";
     if !carried {
         // Structural restart: a fresh load.
         rt.frame = None;

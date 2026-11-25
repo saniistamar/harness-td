@@ -30,6 +30,10 @@ pub const WAVE_DURATION_TICKS: u32 = 1200;
 pub const INTEGRITY_MAX: f64 = 100.0;
 /// Modules per world.
 pub const MODULE_CAP: usize = 4;
+/// A wall gap between ticks longer than this many seconds is a pause (a
+/// sprite pause resumed): the resumed tick resets the wave clock to a full
+/// window instead of playing catch-up, and `world.pause_skips` counts it.
+pub const PAUSE_GAP_SECS: u64 = 5;
 /// Placement cost: rises with the module count already placed.
 pub fn place_cost(existing: usize) -> f64 {
     10.0 * 2f64.powi(existing as i32)
@@ -305,6 +309,8 @@ pub struct SimState {
     pub wave_timer: u32,
     pub next_id: u64,
     pub next_module_id: u32,
+    /// Wave restarts on depleted integrity this run (R12 observability).
+    pub restarts: u64,
     pub modules: Vec<ModuleUnit>,
     pub enemies: Vec<Enemy>,
     pub projectiles: Vec<Projectile>,
@@ -328,6 +334,7 @@ impl SimState {
             wave_timer: WAVE_DURATION_TICKS,
             next_id: 1,
             next_module_id: 1,
+            restarts: 0,
             modules: Vec::new(),
             enemies: Vec::new(),
             projectiles: Vec::new(),
@@ -437,6 +444,7 @@ impl SimState {
         if self.config.integrity_enabled && self.integrity <= 0.0 {
             // Wave restart: all progress KEPT (resources, modules, programs,
             // highest_wave); the wave number stays and the pressure resumes.
+            self.restarts += 1;
             self.integrity = INTEGRITY_MAX;
             self.enemies.clear();
             self.projectiles.clear();
