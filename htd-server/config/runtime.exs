@@ -52,40 +52,14 @@ if config_env() == :prod do
     http: [
       # Bind on all IPv4 interfaces; the sprite serves this app on :8080.
       ip: {0, 0, 0, 0},
-      port: String.to_integer(System.get_env("PORT", "8080"))
+      port: String.to_integer(System.get_env("PORT", "8080")),
+      # 15 min transport idle timeout: a live SpacetimeDB subscription can
+      # sit silent between updates, and ThousandIsland's default (60s) tears
+      # idle game sockets down mid-session. ReverseIt's
+      # websocket_idle_timeout is a different timer (close handshake) and
+      # stays default.
+      thousand_island_options: [read_timeout: 900_000]
     ],
     server: true,
     secret_key_base: secret_key_base
-
-  # ## SSL Support
-  #
-  # To get SSL working, you will need to add the `https` key
-  # to your endpoint configuration:
-  #
-  #     config :htd_server, HtdServerWeb.Endpoint,
-  #       https: [
-  #         ...,
-  #         port: 443,
-  #         cipher_suite: :strong,
-  #         keyfile: System.get_env("SOME_APP_SSL_KEY_PATH"),
-  #         certfile: System.get_env("SOME_APP_SSL_CERT_PATH")
-  #       ]
-  #
-  # The `cipher_suite` is set to `:strong` to support only the
-  # latest and more secure SSL ciphers. This means old browsers
-  # and clients may not be supported. You can set it to
-  # `:compatible` for wider support.
-  #
-  # `:keyfile` and `:certfile` expect an absolute path to the key
-  # and cert in disk or a relative path inside priv, for example
-  # "priv/ssl/server.key". For all supported SSL configuration
-  # options, see https://plug.hexdocs.pm/Plug.SSL.html#configure/1
-  #
-  # We also recommend setting `force_ssl` in your config/prod.exs,
-  # ensuring no data is ever sent via http, always redirecting to https:
-  #
-  #     config :htd_server, HtdServerWeb.Endpoint,
-  #       force_ssl: [hsts: true]
-  #
-  # Check `Plug.SSL` for all available options in `force_ssl`.
 end

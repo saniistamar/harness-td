@@ -1,16 +1,7 @@
 import Config
 
-# Force using SSL in production. This also sets the "strict-security-transport" header,
-# known as HSTS. If you have a health check endpoint, you may want to exclude it below.
-# Note `:force_ssl` is required to be set at compile-time.
-config :htd_server, HtdServerWeb.Endpoint,
-  force_ssl: [
-    rewrite_on: [:x_forwarded_proto],
-    exclude: [
-      # paths: ["/health"],
-      hosts: ["localhost", "127.0.0.1"]
-    ]
-  ]
+# No `force_ssl`: the sprite edge terminates TLS. Redirecting there from an
+# unprobed edge is a redirect-loop class; TLS policy belongs to the edge.
 
 # Do not print debug messages in production
 config :logger, level: :info

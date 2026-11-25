@@ -22,4 +22,12 @@ defmodule HtdServerWeb.Router do
     pipe_through :stdb
     forward "/stdb", StdbProxy
   end
+
+  # SPA fallback, declared last so /health and /stdb never fall through to it.
+  # Plug.Static (in the endpoint) serves real files from SPA_DIST; every
+  # non-file GET lands here and gets the dist's index.html, or 404 JSON when
+  # no dist is deployed (boot-safety: a missing dist never 500s).
+  scope "/", HtdServerWeb do
+    get "/*path", PageController, :index
+  end
 end

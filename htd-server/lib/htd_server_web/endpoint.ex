@@ -9,9 +9,9 @@ defmodule HtdServerWeb.Endpoint do
 
   plug Plug.Head
 
-  # SPA dist built by htd-web (arrives in P5). The MFA is evaluated per
-  # request, and Plug.Static only touches the filesystem per request and
-  # falls through on a miss — so a missing dir never crashes boot.
+  # SPA dist built by htd-web. The MFA is evaluated per request, and Plug.Static
+  # only touches the filesystem per request and falls through on a miss — so a
+  # missing dir never crashes boot. Router's catch-all then serves index.html.
   plug Plug.Static,
     at: "/",
     from: {__MODULE__, :spa_dist, []},

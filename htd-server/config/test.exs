@@ -3,7 +3,13 @@ import Config
 # We don't run a server during test. If one is required,
 # you can enable the server option below.
 config :htd_server, HtdServerWeb.Endpoint,
-  http: [ip: {127, 0, 0, 1}, port: 4002],
+  http: [
+    ip: {127, 0, 0, 1},
+    port: 4002,
+    # 15 min transport idle timeout, matching prod: a live SpacetimeDB
+    # subscription sits silent between updates.
+    thousand_island_options: [read_timeout: 900_000]
+  ],
   secret_key_base: "3ZqdJf2fq/59yRymx35PbGJJ1rwhcXMV1fUmTxv3/MfJy+UNxXPVZoNr6lkheW5B",
   server: true
 

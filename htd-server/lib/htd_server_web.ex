@@ -17,7 +17,8 @@ defmodule HtdServerWeb do
   those modules here.
   """
 
-  def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)
+  # Files Plug.Static serves from the SPA dist; priv/static holds nothing.
+  def static_paths, do: ~w(assets)
 
   def router do
     quote do
