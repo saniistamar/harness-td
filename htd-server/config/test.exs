@@ -5,7 +5,7 @@ import Config
 config :htd_server, HtdServerWeb.Endpoint,
   http: [ip: {127, 0, 0, 1}, port: 4002],
   secret_key_base: "3ZqdJf2fq/59yRymx35PbGJJ1rwhcXMV1fUmTxv3/MfJy+UNxXPVZoNr6lkheW5B",
-  server: false
+  server: true
 
 # Print only warnings and errors during test
 config :logger, level: :warning

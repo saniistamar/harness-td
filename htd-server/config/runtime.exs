@@ -23,6 +23,13 @@ end
 config :htd_server, HtdServerWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
+# Runtime knobs, read per boot — never compile-time.
+config :htd_server, :spacetime_url,
+  System.get_env("SPACETIME_URL") || "http://127.0.0.1:3000"
+
+config :htd_server, :spa_dist,
+  System.get_env("SPA_DIST") || Path.expand("../htd-web/dist", File.cwd!())
+
 if config_env() == :prod do
   # The secret key base is used to sign/encrypt cookies and other secrets.
   # A default value is used in config/dev.exs and config/test.exs but you
@@ -43,12 +50,11 @@ if config_env() == :prod do
   config :htd_server, HtdServerWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
     http: [
-      # Enable IPv6 and bind on all interfaces.
-      # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
-      # See the documentation on https://bandit.hexdocs.pm/Bandit.html#t:options/0
-      # for details about using IPv6 vs IPv4 and loopback vs public addresses.
-      ip: {0, 0, 0, 0, 0, 0, 0, 0}
+      # Bind on all IPv4 interfaces; the sprite serves this app on :8080.
+      ip: {0, 0, 0, 0},
+      port: String.to_integer(System.get_env("PORT", "8080"))
     ],
+    server: true,
     secret_key_base: secret_key_base
 
   # ## SSL Support

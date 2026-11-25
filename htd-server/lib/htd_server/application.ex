@@ -11,8 +11,8 @@ defmodule HtdServer.Application do
       HtdServerWeb.Telemetry,
       {DNSCluster, query: Application.get_env(:htd_server, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: HtdServer.PubSub},
-      # Start a worker by calling: HtdServer.Worker.start_link(arg)
-      # {HtdServer.Worker, arg},
+      # Finch pool backing the /stdb reverse proxy (see HtdServerWeb.StdbProxy)
+      {ReverseIt, name: HtdServerWeb.StdbProxy},
       # Start to serve requests, typically the last entry
       HtdServerWeb.Endpoint
     ]
