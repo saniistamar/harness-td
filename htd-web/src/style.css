@@ -1,0 +1,458 @@
+/* Layout + editor styling. Color values come from tokens.ts through the CSS
+ * variables applyTokens() injects; nothing here carries its own palette. */
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+#app {
+  display: flex;
+  height: 100vh;
+}
+
+/* ---- editor panel: at most a third of the window (D7 layout) ---- */
+
+.editor-panel {
+  width: min(33.33vw, 720px);
+  min-width: 420px;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+  display: flex;
+  flex-direction: column;
+}
+
+.palette {
+  border-bottom: 1px solid var(--border);
+  overflow-y: auto;
+  padding: 8px;
+  max-height: 30vh;
+  flex-shrink: 0;
+}
+
+.palette h3 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin: 12px 4px 4px;
+}
+
+.palette button {
+  display: inline-block;
+  margin: 2px 2px;
+  padding: 3px 8px;
+  background: #1d2733;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.palette button:hover {
+  border-color: var(--accent);
+}
+
+/* ---- editor area ---- */
+
+.editor-area-host {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.editor-area {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg);
+  outline: none;
+}
+
+#wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+#wires .wire {
+  fill: none;
+  pointer-events: none;
+}
+
+#wires .wire.exec {
+  stroke: #e8e8e8;
+  stroke-width: 2.5;
+}
+
+#wires .wire.number {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+#wires .wire.bool {
+  stroke: var(--warn);
+  stroke-width: 2;
+}
+
+#wires .wire.selected {
+  stroke: var(--ok) !important;
+}
+
+#wires .wire.temp {
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+#wires .wire-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 10;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+/* D1 fix: the interaction layer must never paint over the wire SVG.
+   Nodes re-enable pointer events on themselves; the layer stays transparent
+   to hits so `.wire-hit` paths underneath receive pointerdown. */
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.node {
+  position: absolute;
+  width: 170px;
+  background: #182130;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  user-select: none;
+  pointer-events: auto;
+}
+
+.node-header {
+  height: 26px;
+  padding: 3px 8px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+  border-radius: 6px 6px 0 0;
+  cursor: grab;
+}
+
+.node.flow > .node-header {
+  background: #204b6e;
+  color: #dff0ff;
+}
+
+.node.value > .node-header {
+  background: #41365e;
+  color: #eee6ff;
+}
+
+.node.selected {
+  border-color: var(--ok);
+}
+
+.node.executing {
+  box-shadow: 0 0 0 2px var(--ok), 0 0 12px rgba(89, 201, 107, 0.4);
+}
+
+.node.invalid {
+  box-shadow: 0 0 0 2px var(--error);
+}
+
+.row {
+  position: relative;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.row .pin {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid var(--bg);
+  cursor: crosshair;
+  pointer-events: auto;
+}
+
+.row .pin.in {
+  left: -7px;
+}
+
+.row .pin.out {
+  right: -7px;
+}
+
+.row .pin.exec {
+  background: #e8e8e8;
+}
+
+.row .pin.number {
+  background: var(--accent);
+}
+
+.row .pin.bool {
+  background: var(--warn);
+}
+
+.row-label {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.row.out-row {
+  justify-content: flex-end;
+}
+
+.row input[type='number'] {
+  width: 58px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font: inherit;
+}
+
+.row input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+
+.row select {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font: inherit;
+}
+
+.row input:disabled,
+.row select:disabled {
+  opacity: 0.35;
+}
+
+.editor-status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 130px;
+  overflow: auto;
+  background: rgba(20, 27, 36, 0.92);
+  border-top: 1px solid var(--border);
+  padding: 4px 10px;
+  font-size: 12px;
+  pointer-events: auto;
+}
+
+.editor-status .err {
+  color: var(--error);
+}
+
+.editor-status .ok {
+  color: var(--ok);
+}
+
+/* ---- program library ---- */
+
+.library {
+  border-top: 1px solid var(--border);
+  padding: 6px 8px;
+  max-height: 22vh;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.library-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.library-row button {
+  background: #1d2733;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.library-row button:hover {
+  border-color: var(--accent);
+}
+
+.library-row .lib-delete {
+  color: var(--error);
+  padding: 2px 6px;
+}
+
+/* ---- play column ---- */
+
+.play {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  padding: 10px;
+  gap: 8px;
+}
+
+.hud {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  background: #1d2733;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip b {
+  color: var(--muted);
+  font-weight: 400;
+  margin-right: 5px;
+}
+
+.chip span.warn {
+  color: var(--error);
+}
+
+.field-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+canvas#field {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+}
+
+/* Resume beat: fade over the field while (re)subscribing; removed by a
+   transition, never a snap. */
+.resume-veil {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  opacity: 1;
+  transition: opacity 480ms ease-out;
+  pointer-events: none;
+}
+
+.resume-veil.show {
+  opacity: 1;
+}
+
+.resume-veil:not(.show) {
+  opacity: 0;
+}
+
+.toast-anchor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.refusal-surface {
+  background: rgba(20, 27, 36, 0.94);
+  border: 1px solid var(--error);
+  border-radius: 6px;
+  padding: 6px 12px;
+  max-width: 80%;
+  font-size: 12px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 160ms ease-out, transform 160ms ease-out;
+}
+
+.refusal-surface.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.refusal-line {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 1px 0;
+}
+
+.refusal-code {
+  color: var(--error);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- controls ---- */
+
+.controls {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.controls button,
+.controls select {
+  background: #1d2733;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.controls button:hover {
+  border-color: var(--accent);
+}
+
+.controls input.lib-name {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font: inherit;
+  width: 130px;
+}
