@@ -158,8 +158,9 @@ export class Hud {
     this.statusEl.style.color = ok ? 'var(--ok)' : 'var(--warn)';
   }
 
-  /** W10: the wave banner — wave N on change, an archetype debut line under
-   * it when the shield first spawns. Holds MOTION.bannerMs, then fades. */
+  /** W10/R3: the wave banner — wave N on change, an archetype debut line
+   * under it when the shield first spawns. Fades in over bannerFadeMs
+   * (≤ 400 ms), holds at full opacity for bannerHoldMs, then fades out. */
   showBanner(main: string, sub?: string): void {
     this.bannerEl.querySelector('[data-banner="main"]')!.textContent = main;
     this.bannerSubEl.textContent = sub ?? '';
@@ -168,7 +169,7 @@ export class Hud {
     this.bannerTimer = window.setTimeout(() => {
       this.bannerEl.classList.remove('show');
       this.bannerTimer = undefined;
-    }, MOTION.bannerMs);
+    }, MOTION.bannerFadeMs + MOTION.bannerHoldMs);
   }
 
   /** W10: the loss flash — a red beat across the field when a wave restarts. */

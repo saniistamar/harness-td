@@ -477,7 +477,10 @@ canvas#field {
   letter-spacing: 0.08em;
   opacity: 0;
   transform: translateY(-6px);
-  transition: opacity var(--dur-banner) ease-out, transform var(--dur-banner) ease-out;
+  /* R3: the fade leg is the short token (≤ 400 ms in, ≤ 400 ms out) — the
+   * hold is full opacity, timed by the HUD (fade + hold), never a CSS
+   * transition stretched over the whole life (F14). */
+  transition: opacity var(--dur-banner-fade) ease-out, transform var(--dur-banner-fade) ease-out;
   pointer-events: none;
   text-align: center;
 }

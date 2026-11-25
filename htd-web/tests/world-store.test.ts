@@ -6,6 +6,14 @@ import type { Enemy, Module } from '../src/module_bindings/types';
 let nowMs = 1000;
 const clock = () => ++nowMs * 100;
 
+/** Drain the transaction-dispatch microtasks the store defers to (R3's
+ *  batch decision runs after a dispatch's last callback). Two hops: the
+ *  first lets a queued finalize run, the second lets its effects land. */
+const flush = async (): Promise<void> => {
+  await Promise.resolve();
+  await Promise.resolve();
+};
+
 function enemy(id: number, x: number, y: number, kind = 'chaser', hp = 3, spawnWave = 1): Enemy {
   return { id: BigInt(id), identity: {}, kind, x, y, hp, r: kind === 'tank' ? 14 : 10, speed: 0.6, spawnWave } as unknown as Enemy;
 }
@@ -36,7 +44,7 @@ function module(id: number, x: number, y: number, mode = 'nearest'): Module {
   } as unknown as Module;
 }
 
-function worldRow(tickNo: number, wave = 1): never {
+function worldRow(tickNo: number, wave = 1, restarts = 0): never {
   return {
     identity: {},
     integrity: 100,
@@ -52,7 +60,7 @@ function worldRow(tickNo: number, wave = 1): never {
     enemySpeed: 0.8,
     lastTickAt: {},
     pauseSkips: 0,
-    restarts: 0,
+    restarts,
     kills: 0,
     waveKills: 0,
     waveTicksLeft: 1200,
@@ -114,12 +122,14 @@ describe('world store interpolation', () => {
     expect(WorldStore.velocity(store.enemies.get(2n)!)).toEqual({ vx: 3, vy: -1 });
   });
 
-  it('prunes aged effects', () => {
+  it('prunes aged effects', async () => {
     const store = new WorldStore({}, clock);
     store.setLive(true);
+    await flush();
     store.enemyUpserted(enemy(4, 1, 2));
     const view = store.enemies.get(4n)!;
     store.enemyDeleted(enemy(4, 1, 2));
+    await flush();
     const burst = store.bursts[0];
     store.prune(Math.max(view.stamp, burst.stamp) + 10_000);
     expect(store.bursts).toHaveLength(0);
@@ -149,20 +159,97 @@ describe('application-mode gating (W8)', () => {
     expect(store.enemies.size).toBe(1); // rows still land
   });
 
-  it('resumed delete batches remove silently until onApplied', () => {
+  it('resumed delete batches remove silently until onApplied', async () => {
     const store = new WorldStore({}, clock);
     store.setLive(true);
+    await flush();
     store.enemyUpserted(enemy(5, 30, 30));
     // A reconnect: effects silence, then the reset batch deletes rows.
     store.setLive(false);
     store.enemyDeleted(enemy(5, 30, 30));
+    await flush();
     expect(store.bursts).toHaveLength(0);
-    // Applied again: live-tick events fire — the insert pulses, the delete bursts.
+    // Applied again: the applied event and the batch's row callbacks share
+    // one dispatch — its deletes land silently (W8), then live ticks burst.
     store.setLive(true);
     store.enemyUpserted(enemy(6, 40, 40));
     store.enemyDeleted(enemy(6, 40, 40));
+    await flush();
+    expect(store.bursts).toHaveLength(0);
+    // The NEXT dispatch is a live tick: effects fire again.
+    store.enemyUpserted(enemy(7, 50, 50));
+    store.enemyDeleted(enemy(7, 50, 50));
+    await flush();
     expect(store.bursts).toHaveLength(1);
-    expect(store.spawnPulses).toHaveLength(2); // enemy 5 pulsed while live, then 6
+    expect(store.spawnPulses).toHaveLength(2); // enemy 5 pulsed while live, then 7
+  });
+});
+
+describe('restart-clear gating (R3)', () => {
+  it('the restart clear lands silent: world row + deletes share one transaction', async () => {
+    const gone: number[] = [];
+    const store = new WorldStore({ onEnemyGone: (e) => gone.push(Number(e.id)) }, clock);
+    store.setLive(true);
+    store.setWorld(worldRow(100, 4, 0));
+    await flush();
+    for (let i = 1; i <= 40; i++) store.enemyUpserted(enemy(i, i, i, 'chaser', 5));
+    expect(store.enemies.size).toBe(40);
+    // The depleted tower: integrity refills, restarts increments, the whole
+    // field clears — one tick, one transaction, world row first.
+    store.setWorld(worldRow(101, 4, 1));
+    for (let i = 1; i <= 40; i++) store.enemyDeleted(enemy(i, i, i));
+    await flush();
+    expect(store.enemies.size).toBe(0); // rows still land
+    expect(store.bursts).toHaveLength(0); // no kill-burst spray (F15)
+    expect(gone).toHaveLength(0);
+    // The loss flash + banner carry the beat; the NEXT tick's kills burst.
+    store.enemyUpserted(enemy(41, 5, 5));
+    store.enemyDeleted(enemy(41, 5, 5));
+    await flush();
+    expect(store.bursts).toHaveLength(1);
+    expect(gone).toEqual([41]);
+  });
+
+  it('is order-independent: deletes before the world row still gate', async () => {
+    const store = new WorldStore({}, clock);
+    store.setLive(true);
+    store.setWorld(worldRow(100, 2, 3));
+    await flush();
+    store.enemyUpserted(enemy(1, 10, 10));
+    // The server's table serialization puts the deletes first this time.
+    store.enemyDeleted(enemy(1, 10, 10));
+    store.setWorld(worldRow(101, 2, 4));
+    await flush();
+    expect(store.bursts).toHaveLength(0);
+  });
+
+  it('a reset clear (restarts back to 0) gates the same way', async () => {
+    const store = new WorldStore({}, clock);
+    store.setLive(true);
+    store.setWorld(worldRow(100, 3, 2));
+    await flush();
+    store.enemyUpserted(enemy(1, 10, 10));
+    store.enemyUpserted(enemy(2, 20, 20));
+    // reset_world: the field clears and `restarts` returns to 0 in one batch.
+    store.enemyDeleted(enemy(1, 10, 10));
+    store.enemyDeleted(enemy(2, 20, 20));
+    store.setWorld(worldRow(0, 1, 0));
+    await flush();
+    expect(store.bursts).toHaveLength(0);
+  });
+
+  it('a world row alone never silences the next live kill', async () => {
+    const store = new WorldStore({}, clock);
+    store.setLive(true);
+    store.setWorld(worldRow(100, 1, 0));
+    await flush();
+    store.enemyUpserted(enemy(1, 10, 10));
+    // Ordinary tick: the world row updates (tickNo), restarts unchanged —
+    // the kill that shares this tick bursts like any other.
+    store.enemyDeleted(enemy(1, 10, 10));
+    store.setWorld(worldRow(101, 1, 0));
+    await flush();
+    expect(store.bursts).toHaveLength(1);
   });
 });
 

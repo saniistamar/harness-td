@@ -7,7 +7,7 @@
 // W16: glyphs never render under FX.minGlyphPx screen pixels; trails and
 // bursts carry enough weight to read at full-arena zoom.
 
-import { ARENA, CURVES, FX, GLYPH, MOTION, PALETTE, RUST, WARNING } from '../tokens';
+import { ARENA, CURVES, FX, GLYPH, mixHex, MOTION, PALETTE, RUST, WARNING } from '../tokens';
 import { Viewport, WorldStore } from '../state/world-store';
 import type { EnemyView } from '../state/world-store';
 
@@ -174,8 +174,11 @@ function drawEnemy(
   const sy = vp.toScreenY(y);
   const kind = e.row.kind;
   const sides = kind === 'chaser' ? 3 : kind === 'swarm' ? 4 : kind === 'shield' ? 8 : 6;
-  // W16: the glyph keeps at least FX.minGlyphPx of visual weight.
-  const r = Math.max(FX.minGlyphPx, vp.len(e.row.r));
+  // W16 floor, R3 (F12): the floor keeps the archetype size ORDER — it
+  // scales with the row's radius relative to the smallest archetype — so a
+  // floored tank still out-sizes a floored swarm and the silhouette (size
+  // first, then shape) carries the kind at full-arena zoom.
+  const r = Math.max(vp.len(e.row.r), FX.minGlyphPx * (e.row.r / GLYPH.swarm.r));
 
   // Heading nose: point along the velocity; a still enemy aims at the tower
   // (world (0,0)) — screen y is flipped, so the world dy sign flips too.
@@ -183,7 +186,14 @@ function drawEnemy(
   const speed = Math.hypot(v.vx, v.vy);
   const angle = speed > 1e-6 ? Math.atan2(-v.vy, v.vx) : Math.atan2(y, -x);
 
-  ctx.fillStyle = kind === 'shield' ? PALETTE.tower : PALETTE.danger;
+  // R3 (F13): full HP reads neutral-hostile — the archetype's own fill
+  // (the shield's steel, everyone else's foreground white), never the old
+  // blanket red. The body shifts toward danger only as damage lands.
+  // R3 (F17): the shield's steel is its own token — never the tower's.
+  const frac = Math.max(0, Math.min(1, e.row.hp / (maxHp || 1)));
+  const damage = 1 - frac;
+  const body = kind === 'shield' ? PALETTE.shield : PALETTE.fg;
+  ctx.fillStyle = damage > 0 ? mixHex(body, PALETTE.danger, damage) : body;
   ctx.beginPath();
   for (let i = 0; i < sides; i++) {
     const a = angle + (i / sides) * Math.PI * 2;
@@ -207,10 +217,12 @@ function drawEnemy(
   ctx.lineTo(sx + Math.cos(angle) * (r + 4), sy + Math.sin(angle) * (r + 4));
   ctx.stroke();
 
-  // Health ring: full circle when fresh, depleting as damage lands. Priced
-  // from the row's spawn wave (W7) — never the render-time wave.
-  const frac = Math.max(0, Math.min(1, e.row.hp / (maxHp || 1)));
-  ctx.strokeStyle = frac > 0.5 ? PALETTE.ok : frac > 0.25 ? PALETTE.warn : PALETTE.danger;
+  // Health ring: full circle when fresh, depleting as damage lands — the
+  // arc's LENGTH carries the amount, and R3 (F13) its hue colors by damage
+  // taken: neutral (barely there) at full HP, warn once wounded, danger past
+  // half-gone. The full-HP green halo is gone. Priced from the row's spawn
+  // wave (W7) — never the render-time wave.
+  ctx.strokeStyle = frac >= 1 ? PALETTE.ring : frac > 0.5 ? PALETTE.warn : PALETTE.danger;
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.arc(sx, sy, r + 3, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);

@@ -8,6 +8,15 @@
 // connect and every reconnect), inserts and deletes land SILENTLY — no spawn
 // pulses mid-field, no kill-burst sprays from a resumed delete batch. Bursts
 // and pulses are only for live-tick events.
+//
+// R3 restart gate: a wave restart (depleted tower) or a reset clears the
+// field inside ONE transaction — the world row whose `restarts` changed plus
+// every enemy delete. Table callbacks fire in the server's serialization
+// order, so the world row may land before or after the deletes; deletes
+// therefore buffer until the transaction's callbacks drain (one microtask)
+// and a batch that carried a restarts change drops its buffer silently. The
+// loss flash + "wave lost" banner carry that beat; the kill burst stays a
+// kill mark, never a clear mark.
 
 import type { Beam, Enemy, Module, Projectile, WaveState, World } from '../module_bindings/types';
 import { ARENA, HP_MULT, MOTION, RUST } from '../tokens';
@@ -76,8 +85,19 @@ export class WorldStore {
 
   /** W8: false while a subscription batch applies — effects stay silent. */
   live = false;
+  /** W8: true for the dispatch that carried `setLive(true)` (the applied
+   *  subscription batch) — its deletes land silently, per the W8 contract. */
+  private applyBatch = false;
   /** The server's tick counter at the last intake (W9 span stamps). */
   private serverTick: number | null = null;
+  /** R3: the last `restarts` value the world row carried. Any change (the
+   *  restart's increment or a reset's return to 0) marks a field clear. */
+  private restartSeen = 0;
+  /** R3: a restarts change arrived in the dispatch being finalized. */
+  private clearInBatch = false;
+  /** R3: deletes buffered for the batch decision (transaction-local). */
+  private pendingGone: Enemy[] = [];
+  private finalizeScheduled = false;
 
   private events: EffectEvents;
   /** Wall-clock clock — injectable for tests. */
@@ -95,15 +115,29 @@ export class WorldStore {
     // W9: the world row's tick_no is the server's own stamp — the span
     // source for interpolation over real dropped-update gaps.
     this.serverTick = Number(w.tickNo);
+    // R3: any `restarts` change in a transaction marks its deletes as a
+    // field clear (the restart's increment, or a reset returning to 0).
+    const restarts = Number(w.restarts);
+    if (restarts !== this.restartSeen) {
+      this.restartSeen = restarts;
+      this.clearInBatch = true;
+      this.scheduleFinalize();
+    }
   }
 
   setWaveState(ws: WaveState): void {
     this.waveState = ws;
   }
 
-  /** W8: subscription applied — live-tick effects turn back on. */
+  /** W8: subscription applied — live-tick effects turn back on. The batch
+   *  that delivered the fresh rows lands silently (its deletes too, even
+   *  though the applied event fires before the row callbacks dispatch). */
   setLive(live: boolean): void {
     this.live = live;
+    if (live) {
+      this.applyBatch = true;
+      queueMicrotask(() => { this.applyBatch = false; });
+    }
   }
 
   /** W9 span for a re-sample of a row last stamped at `prevTick`: how many
@@ -127,7 +161,7 @@ export class WorldStore {
       existing.row = e;
     } else {
       this.enemies.set(e.id, { prevX: e.x, prevY: e.y, curX: e.x, curY: e.y, stamp: t, spanTicks: 1, serverTick: this.serverTick ?? -1, row: e });
-      if (this.live) {
+      if (this.live && !this.applyBatch) {
         this.spawnPulses.push({ x: e.x, y: e.y, stamp: t });
         this.events.onEnemySpawned?.(e);
       }
@@ -136,10 +170,32 @@ export class WorldStore {
 
   enemyDeleted(e: Enemy): void {
     this.enemies.delete(e.id);
-    if (this.live) {
-      this.bursts.push({ x: e.x, y: e.y, stamp: this.now() });
-      this.events.onEnemyGone?.(e);
-    }
+    // W8: the applied subscription batch lands silently. R3: a live-tick
+    // delete buffers until its transaction's callbacks drain — a batch that
+    // carried a restarts change (the restart/reset clear) drops silently,
+    // whichever order the world row and the deletes fired in.
+    if (!this.live || this.applyBatch) return;
+    this.pendingGone.push(e);
+    this.scheduleFinalize();
+  }
+
+  /** R3: one decision per transaction dispatch — after its last callback. */
+  private scheduleFinalize(): void {
+    if (this.finalizeScheduled) return;
+    this.finalizeScheduled = true;
+    queueMicrotask(() => {
+      this.finalizeScheduled = false;
+      const batch = this.pendingGone;
+      this.pendingGone = [];
+      const silent = this.clearInBatch;
+      this.clearInBatch = false;
+      if (silent) return; // the loss flash carries the beat, not the kill mark
+      const t = this.now();
+      for (const e of batch) {
+        this.bursts.push({ x: e.x, y: e.y, stamp: t });
+        this.events.onEnemyGone?.(e);
+      }
+    });
   }
 
   projectileUpserted(p: Projectile): void {

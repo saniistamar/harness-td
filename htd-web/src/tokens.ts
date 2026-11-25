@@ -38,6 +38,11 @@ export const PALETTE = {
   ok: '#59c96b',
   warn: '#f0a353',
   tower: '#9fb2c6',
+  /** R3 (F17): the shield archetype's own steel — the same near-mono family
+   *  as everything else, but unmistakably darker than the tower's light
+   *  grey it used to share (the one archetype that resists beams must not
+   *  read as a second tower at 1×). */
+  shield: '#4e6478',
   /** Editor chrome surfaces (W1: the panel joins the palette). */
   panel: '#141b24',
   surface: '#1d2733',
@@ -82,8 +87,11 @@ export const MOTION = {
   introMs: 9000,
   /** Boot framing fade-out transition. */
   introFadeMs: 600,
-  /** Wave banner hold time (W10). */
-  bannerMs: 2600,
+  /** Wave banner fade-in (W10/R3: ≤ 400 ms — F14: the old single 2600 ms
+   *  transition never reached full opacity before the timer ended it). */
+  bannerFadeMs: 300,
+  /** Wave banner full-opacity hold after the fade-in. */
+  bannerHoldMs: 2300,
   /** Wave-loss flash hold time (W10). */
   lossFlashMs: 900,
   /** Executing-node highlight sample rate (~5 Hz, D7). */
@@ -127,6 +135,16 @@ export const CURVES = {
   /** Linear — tracers and beams. */
   linear: (t: number): number => 1 - t,
 } as const;
+
+/** Mix two `#rrggbb` colors — the damage lerp's formula (R3/F13): t=0 is
+ *  `a`, t=1 is `b`, clamped. The body's neutral→danger shift is a gradient,
+ *  not bands, so a wounded enemy reads its remaining HP continuously. */
+export function mixHex(a: string, b: string, t: number): string {
+  const k = Math.max(0, Math.min(1, t));
+  const channel = (i: number): number =>
+    Math.round(parseInt(a.slice(1 + i * 2, 3 + i * 2), 16) * (1 - k) + parseInt(b.slice(1 + i * 2, 3 + i * 2), 16) * k);
+  return `#${channel(0).toString(16).padStart(2, '0')}${channel(1).toString(16).padStart(2, '0')}${channel(2).toString(16).padStart(2, '0')}`;
+}
 
 /** Enemy glyph radii, in world units (row `r` is authoritative; these are fallbacks). */
 export const GLYPH = {
@@ -177,7 +195,7 @@ export function applyTokens(): void {
     ['--warn', PALETTE.warn],
     ['--dur-resume-fade', `${MOTION.resumeFadeMs}ms`],
     ['--dur-refusal-fade', `${MOTION.refusalFadeMs}ms`],
-    ['--dur-banner', `${MOTION.bannerMs}ms`],
+    ['--dur-banner-fade', `${MOTION.bannerFadeMs}ms`],
     ['--dur-loss-flash', `${MOTION.lossFlashMs}ms`],
     ['--dur-intro-fade', `${MOTION.introFadeMs}ms`],
   ];
