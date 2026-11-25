@@ -10,8 +10,10 @@ import { DbConnection, tables } from '../module_bindings';
 import type { EventContext, ErrorContext, SubscriptionEventContext } from '../module_bindings';
 import type { Beam, Enemy, Module, Projectile, WaveState, World } from '../module_bindings/types';
 
-/** The published database name. */
-export const DB_NAME = 'spacetime';
+/** Deploy-time knob: the setup script publishes the database and bakes
+ *  the matching name into the build (VITE_DB_NAME). The default matches
+ *  the setup script's published name. */
+export const DB_NAME = (import.meta.env.VITE_DB_NAME as string | undefined) ?? 'htd';
 
 export interface ClientHooks {
   onConnected(identityHex: string): void;
