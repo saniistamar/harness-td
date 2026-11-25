@@ -47,16 +47,20 @@ pub fn init(ctx: &ReducerContext) {
             last_tick_at: ctx.timestamp,
             pause_skips: 0,
             restarts: 0,
+            kills: 0,
+            wave_kills: 0,
+            wave_ticks_left: world::WAVE_DURATION_TICKS,
         });
         ctx.db.wave_states().insert(WaveState {
             identity,
             spawn_timer: world::BASE_SPAWN_INTERVAL,
             wave_timer: world::WAVE_DURATION_TICKS,
         });
-        // Boot preload: one module east of the tower running the naive
-        // program — the visible "rewrite me" baseline.
+        // Boot preload (M7): one module east of the tower running the
+        // sweeper — it earns a trickle while visibly failing (kills a
+        // little, leaks a lot): the first-90-seconds teaching economy.
         let mut module = empty_module(1, identity, world::BOOT_MODULE_POS.0, world::BOOT_MODULE_POS.1);
-        module.program_json = programs::SPINNER.to_owned();
+        module.program_json = programs::SWEEPER.to_owned();
         ctx.db.modules().insert(module);
         // Bump the module id counter past the preload.
         let mut world_row = ctx.db.worlds().identity().find(identity).expect("world just inserted");
@@ -181,10 +185,10 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
         ctx.db.modules().id().delete(id);
     }
 
-    // Boot preload: one naive module east of the tower, nothing staged.
+    // Boot preload: one sweeper module east of the tower, nothing staged.
     let boot_id = w.next_module_id;
     let mut module = empty_module(boot_id, identity, world::BOOT_MODULE_POS.0, world::BOOT_MODULE_POS.1);
-    module.program_json = programs::SPINNER.to_owned();
+    module.program_json = programs::SWEEPER.to_owned();
     ctx.db.modules().insert(module);
     w.next_module_id = boot_id + 1;
 
@@ -199,6 +203,9 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     w.enemy_speed = world::BASE_ENEMY_SPEED;
     w.restarts = 0;
     w.pause_skips = 0;
+    w.kills = 0;
+    w.wave_kills = 0;
+    w.wave_ticks_left = world::WAVE_DURATION_TICKS;
     w.last_tick_at = ctx.timestamp;
     ctx.db.worlds().identity().update(w);
 
@@ -263,6 +270,8 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         next_id: world_row.next_id,
         next_module_id: world_row.next_module_id,
         restarts: world_row.restarts,
+        kills_lifetime: world_row.kills,
+        wave_kills: world_row.wave_kills,
         modules: module_rows.iter().map(module_core).collect(),
         enemies: enemy_rows.iter().map(enemy_core).collect(),
         projectiles: projectile_rows.iter().map(|r| projectile_core(r)).collect(),
@@ -283,6 +292,9 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     w.next_id = state.next_id;
     w.next_module_id = state.next_module_id;
     w.restarts = state.restarts;
+    w.kills = state.kills_lifetime;
+    w.wave_kills = state.wave_kills;
+    w.wave_ticks_left = state.wave_timer;
     w.last_tick_at = ctx.timestamp;
     if paused {
         w.pause_skips += 1;
@@ -551,6 +563,7 @@ fn enemy_core(row: &Enemy) -> CoreEnemy {
         hp: row.hp,
         r: row.r,
         speed: row.speed,
+        spawn_wave: row.spawn_wave,
     }
 }
 
@@ -559,6 +572,7 @@ fn enemy_row(e: &CoreEnemy, identity: Identity) -> Enemy {
         id: e.id,
         identity,
         kind: e.kind.as_str().to_owned(),
+        spawn_wave: e.spawn_wave,
         x: e.x,
         y: e.y,
         hp: e.hp,

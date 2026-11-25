@@ -21,4 +21,7 @@ pub mod world;
 mod scorecard;
 
 #[cfg(test)]
+mod snapshot;
+
+#[cfg(test)]
 mod sim_tests;

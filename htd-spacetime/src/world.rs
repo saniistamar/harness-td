@@ -1,5 +1,5 @@
 //! The world simulation core: circular arena, tower at center, waves,
-//! chaser/swarm/tank archetypes, projectiles, modules, economy.
+//! chaser/swarm/tank/shield archetypes, projectiles, modules, economy.
 //!
 //! Pure over plain structs — no spacetime types. The tick reducer hydrates a
 //! `SimState` from the table rows, steps one tick, and writes back; the
@@ -18,10 +18,13 @@ pub const TICK_MS: u64 = 50;
 pub const BASE_SPAWN_INTERVAL: f64 = 40.0;
 /// Wave 1 baseline chaser HP.
 pub const BASE_ENEMY_HP: f64 = 3.0;
-/// Wave 1 baseline chaser speed (units per tick; 0.6 = 12 u/s).
-pub const BASE_ENEMY_SPEED: f64 = 0.6;
-/// Spawn rate and HP scale by 1.15 per wave number.
-pub const WAVE_SCALE: f64 = 1.15;
+/// Wave 1 baseline chaser speed (units per tick; 0.8 = 16 u/s — a wave-1
+/// chaser reaches the tower in ~50 s, inside the 60 s wave, so the naive
+/// boot defense visibly bleeds: M6).
+pub const BASE_ENEMY_SPEED: f64 = 0.8;
+/// Spawn rate and HP scale by 1.30 per wave number (M4: the 1.15 curve never
+/// re-breaks a competent defense in-window).
+pub const WAVE_SCALE: f64 = 1.30;
 /// Spawn interval never drops below this many ticks.
 pub const MIN_SPAWN_INTERVAL: f64 = 2.0;
 /// A wave runs this long before advancing (60 s at 20 Hz).
@@ -41,6 +44,11 @@ pub fn place_cost(existing: usize) -> f64 {
 /// Move cost: rises with the wave number.
 pub fn move_cost(wave: u32) -> f64 {
     1.0 + ((wave as f64 - 1.0) / 3.0).floor()
+}
+/// Kill reward (M5): kind base × (1 + ⌊(wave−1)/2⌋) — wave 1–2 pays base,
+/// wave 3–4 pays double, and so on. Camping early waves visibly underpays.
+pub fn kill_value(kind: EnemyKind, wave: u32) -> f64 {
+    kind.value() * (1.0 + ((wave.max(1) - 1) / 2) as f64)
 }
 /// Boot resource: covers two placements at wave 1 costs.
 pub const BOOT_RESOURCE: f64 = 30.0;
@@ -76,6 +84,9 @@ pub enum EnemyKind {
     Chaser,
     Swarm,
     Tank,
+    /// Wave-8+ elite: high HP and BEAM-immune (M3). Beams splash off it —
+    /// the stock beam-primary defense fails and shells become load-bearing.
+    Shield,
 }
 
 impl EnemyKind {
@@ -84,12 +95,14 @@ impl EnemyKind {
             EnemyKind::Chaser => "chaser",
             EnemyKind::Swarm => "swarm",
             EnemyKind::Tank => "tank",
+            EnemyKind::Shield => "shield",
         }
     }
     pub fn parse(s: &str) -> Self {
         match s {
             "swarm" => EnemyKind::Swarm,
             "tank" => EnemyKind::Tank,
+            "shield" => EnemyKind::Shield,
             _ => EnemyKind::Chaser,
         }
     }
@@ -98,6 +111,7 @@ impl EnemyKind {
             EnemyKind::Chaser => 1.0,
             EnemyKind::Swarm => 0.5,
             EnemyKind::Tank => 3.0,
+            EnemyKind::Shield => 8.0,
         }
     }
     /// Speed as a ratio of the world's baseline enemy speed.
@@ -106,6 +120,7 @@ impl EnemyKind {
             EnemyKind::Chaser => 1.0,
             EnemyKind::Swarm => 5.0 / 3.0,
             EnemyKind::Tank => 2.0 / 3.0,
+            EnemyKind::Shield => 0.5,
         }
     }
     fn radius(self) -> f64 {
@@ -113,6 +128,7 @@ impl EnemyKind {
             EnemyKind::Chaser => 10.0,
             EnemyKind::Swarm => 7.0,
             EnemyKind::Tank => 14.0,
+            EnemyKind::Shield => 16.0,
         }
     }
     /// Damage to the tower on leak.
@@ -121,14 +137,20 @@ impl EnemyKind {
             EnemyKind::Chaser => 5.0,
             EnemyKind::Swarm => 3.0,
             EnemyKind::Tank => 10.0,
+            EnemyKind::Shield => 15.0,
         }
     }
-    /// Resource granted on kill.
+    /// Resource granted on kill, before the wave scaling (M5).
     fn value(self) -> f64 {
         match self {
             EnemyKind::Chaser | EnemyKind::Swarm => 1.0,
             EnemyKind::Tank => 3.0,
+            EnemyKind::Shield => 2.0,
         }
+    }
+    /// M3: beams deal 0 to shields — the forced-adaptation hook.
+    fn beam_immune(self) -> bool {
+        self == EnemyKind::Shield
     }
 }
 
@@ -141,6 +163,9 @@ pub struct Enemy {
     pub hp: f64,
     pub r: f64,
     pub speed: f64,
+    /// The wave this enemy spawned in (M2): the client prices max HP from
+    /// it, so render-time rings never lie about a boundary-crossing enemy.
+    pub spawn_wave: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,6 +223,8 @@ pub enum Mix {
     ChaserOnly,
     SwarmOnly,
     TankOnly,
+    /// The M3 scorecard situation: shield-only spawns — beams deal 0.
+    ShieldOnly,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -276,6 +303,19 @@ pub const SITUATIONS: &[(&str, SimConfig)] = &[
             mix: Mix::TankOnly,
         },
     ),
+    (
+        // M3: the wave-8 analogue — shield-only spawns at a wave-8 pace.
+        // Beam-only programs deal literally nothing; shell programs hold.
+        "shield",
+        SimConfig {
+            waves_enabled: false,
+            integrity_enabled: false,
+            spawn_interval: 60.0,
+            enemy_hp: 2.0,   // ×8 shield mult → 16 effective HP
+            enemy_speed: 1.0, // ×0.5 shield mult → 0.5 u/tick, like live wave 8
+            mix: Mix::ShieldOnly,
+        },
+    ),
 ];
 
 pub fn situation(name: &str) -> SimConfig {
@@ -311,6 +351,11 @@ pub struct SimState {
     pub next_module_id: u32,
     /// Wave restarts on depleted integrity this run (R12 observability).
     pub restarts: u64,
+    /// Lifetime kills across every wave this run (M1 measurement surface).
+    pub kills_lifetime: u64,
+    /// Kills in the current wave only; resets when the wave number changes
+    /// or a wave restarts (M1).
+    pub wave_kills: u32,
     pub modules: Vec<ModuleUnit>,
     pub enemies: Vec<Enemy>,
     pub projectiles: Vec<Projectile>,
@@ -335,6 +380,8 @@ impl SimState {
             next_id: 1,
             next_module_id: 1,
             restarts: 0,
+            kills_lifetime: 0,
+            wave_kills: 0,
             modules: Vec::new(),
             enemies: Vec::new(),
             projectiles: Vec::new(),
@@ -439,6 +486,7 @@ impl SimState {
                 self.highest_wave = self.highest_wave.max(self.wave);
                 self.wave_timer = WAVE_DURATION_TICKS;
                 self.spawn_timer = self.config.spawn_interval_at(self.wave);
+                self.wave_kills = 0; // M1: per-wave measurement resets on change
             }
         }
         if self.config.integrity_enabled && self.integrity <= 0.0 {
@@ -451,6 +499,7 @@ impl SimState {
             self.beams.clear();
             self.spawn_timer = self.config.spawn_interval_at(self.wave);
             self.wave_timer = WAVE_DURATION_TICKS;
+            self.wave_kills = 0; // the wave starts over — its kills do too
         }
     }
 
@@ -460,6 +509,7 @@ impl SimState {
             Mix::ChaserOnly => EnemyKind::Chaser,
             Mix::SwarmOnly => EnemyKind::Swarm,
             Mix::TankOnly => EnemyKind::Tank,
+            Mix::ShieldOnly => EnemyKind::Shield,
             Mix::Wave => {
                 let r = rng01(&mut self.rng);
                 if wave <= 2 {
@@ -470,12 +520,23 @@ impl SimState {
                     } else {
                         EnemyKind::Swarm
                     }
-                } else if r < 0.45 {
+                } else if wave < 8 {
+                    if r < 0.45 {
+                        EnemyKind::Chaser
+                    } else if r < 0.8 {
+                        EnemyKind::Swarm
+                    } else {
+                        EnemyKind::Tank
+                    }
+                    // M3: shields join from wave 8 — roughly one spawn in ten.
+                } else if r < 0.40 {
                     EnemyKind::Chaser
-                } else if r < 0.8 {
+                } else if r < 0.70 {
                     EnemyKind::Swarm
-                } else {
+                } else if r < 0.90 {
                     EnemyKind::Tank
+                } else {
+                    EnemyKind::Shield
                 }
             }
         };
@@ -490,6 +551,7 @@ impl SimState {
             hp,
             r: kind.radius(),
             speed,
+            spawn_wave: wave,
         });
         self.next_id += 1;
     }
@@ -546,7 +608,10 @@ impl SimState {
         self.beams.push(Beam { id: self.next_id, x1: x, y1: y, x2: x + dx * end, y2: y + dy * end, ttl: BEAM_FX_TTL });
         self.next_id += 1;
         if let Some(i) = best {
-            self.damage(i, BEAM_DMG);
+            // M3: beams splash off shields — the tracer draws, no damage lands.
+            if !self.enemies[i].kind.beam_immune() {
+                self.damage(i, BEAM_DMG);
+            }
         }
     }
 
@@ -558,11 +623,19 @@ impl SimState {
         if e.hp <= 0.0 {
             let kind = e.kind;
             self.enemies.remove(i);
-            self.stats.kills += 1;
-            self.resource += kind.value();
-            if self.stats.first_kill_tick.is_none() {
-                self.stats.first_kill_tick = Some(self.tick_no);
-            }
+            self.credit_kill(kind);
+        }
+    }
+
+    /// Kill bookkeeping: stats, lifetime + per-wave counters (M1), and the
+    /// wave-scaled reward (M5).
+    fn credit_kill(&mut self, kind: EnemyKind) {
+        self.stats.kills += 1;
+        self.kills_lifetime += 1;
+        self.wave_kills += 1;
+        self.resource += kill_value(kind, self.wave);
+        if self.stats.first_kill_tick.is_none() {
+            self.stats.first_kill_tick = Some(self.tick_no);
         }
     }
 
@@ -615,11 +688,7 @@ impl SimState {
             if self.enemies[i].hp <= 0.0 {
                 let kind = self.enemies[i].kind;
                 self.enemies.remove(i);
-                self.stats.kills += 1;
-                self.resource += kind.value();
-                if self.stats.first_kill_tick.is_none() {
-                    self.stats.first_kill_tick = Some(self.tick_no);
-                }
+                self.credit_kill(kind);
             } else {
                 i += 1;
             }

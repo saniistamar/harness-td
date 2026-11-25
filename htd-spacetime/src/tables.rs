@@ -36,6 +36,13 @@ pub struct World {
     pub pause_skips: u64,
     /// Wave restarts on depleted integrity (R12: wave restarts, progress kept).
     pub restarts: u64,
+    /// Lifetime kills this world has paid out (M1 measurement surface).
+    pub kills: u64,
+    /// Kills in the current wave; resets when the wave changes (M1).
+    pub wave_kills: u32,
+    /// Ticks left in the current wave window; updated per tick (M1) — the
+    /// HUD's wave timer bar.
+    pub wave_ticks_left: u32,
 }
 
 /// Per-world wave pacing.
@@ -92,8 +99,10 @@ pub struct Enemy {
     pub id: u64,
     #[index(btree)]
     pub identity: Identity,
-    /// chaser | swarm | tank
+    /// chaser | swarm | tank | shield
     pub kind: String,
+    /// The wave this enemy spawned in (M2): the client prices max HP from it.
+    pub spawn_wave: u32,
     pub x: f64,
     pub y: f64,
     pub hp: f64,

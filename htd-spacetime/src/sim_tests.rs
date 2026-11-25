@@ -75,10 +75,13 @@ fn init_issues_the_world_and_preloads_the_naive_program() {
     assert_eq!(w.highest_wave, 1);
     assert_eq!(w.integrity, crate::world::INTEGRITY_MAX);
     assert_eq!(w.resource, crate::world::BOOT_RESOURCE);
+    assert_eq!(w.kills, 0);
+    assert_eq!(w.wave_kills, 0);
+    assert_eq!(w.wave_ticks_left, WAVE_DURATION_TICKS);
 
     let rows = module_rows(&test);
     assert_eq!(rows.len(), 1, "one naive boot module");
-    assert_eq!(rows[0].program_json, programs::SPINNER);
+    assert_eq!(rows[0].program_json, programs::SWEEPER);
     assert_eq!(rows[0].x, 200.0);
     assert_eq!(rows[0].y, 0.0);
 
@@ -96,7 +99,7 @@ fn push_program_refuses_invalid_and_keeps_the_old_running() {
     let err = push(&test, "{oops").unwrap_err();
     assert!(err.contains("E_MALFORMED"), "refusal: {err}");
     let row = &module_rows(&test)[0];
-    assert_eq!(row.program_json, programs::SPINNER, "old program keeps running");
+    assert_eq!(row.program_json, programs::SWEEPER, "old program keeps running");
     assert!(row.pending_json.is_empty(), "nothing staged");
 
     // A valid program stages and applies at the next tick (hot swap).
@@ -199,12 +202,22 @@ fn waves_scale_and_the_highest_wave_persists() {
         "spawn timer runs at the faster wave-2 pace: {}",
         ws.spawn_timer
     );
-    // Wave-2 enemies carry the scaled HP curve (3 · 1.15 ≈ 3.45 for chasers).
+    // Wave-2 enemies carry the scaled HP curve (3 · 1.30 ≈ 3.9 for chasers)
+    // and stamp the wave they spawned in (M2).
     let scaled: Vec<_> = test.db.enemies().identity().filter(id).collect();
     assert!(
         scaled.iter().any(|e| e.hp > 3.0),
         "wave 2 enemies have scaled hp: {:?}",
         scaled.iter().map(|e| e.hp).collect::<Vec<_>>()
+    );
+    assert!(
+        scaled.iter().all(|e| e.spawn_wave >= 1),
+        "spawn_wave round-trips the rows"
+    );
+    assert!(
+        scaled.iter().any(|e| e.spawn_wave == 2),
+        "wave-2 spawns carry wave 2: {:?}",
+        scaled.iter().map(|e| (e.kind.as_str(), e.spawn_wave)).collect::<Vec<_>>()
     );
 }
 
@@ -229,6 +242,7 @@ fn depleted_integrity_restarts_the_wave_with_progress_kept() {
             id: world.next_id,
             identity: id,
             kind: "chaser".into(),
+            spawn_wave: 1,
             x: 35.0,
             y: 0.0,
             hp: 100.0,
@@ -292,7 +306,7 @@ fn push_program_refuses_oversized_payloads_before_parsing() {
     let err = push(&test, &payload).unwrap_err();
     assert!(err.starts_with("E_TOO_LARGE"), "byte cap refused first: {err}");
     let row = &module_rows(&test)[0];
-    assert_eq!(row.program_json, programs::SPINNER, "old program keeps running");
+    assert_eq!(row.program_json, programs::SWEEPER, "old program keeps running");
     assert!(row.pending_json.is_empty(), "nothing staged");
     // The same program under the cap compiles fine — size was the only fault.
     let under_cap = r#"{"version":1,"nodes":[
@@ -326,6 +340,7 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
             id: world.next_id,
             identity: id,
             kind: "chaser".into(),
+            spawn_wave: 9,
             x: 35.0,
             y: 0.0,
             hp: 100.0,
@@ -353,7 +368,7 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
     assert_eq!(test.db.beams().identity().filter(id).count(), 0, "tracers cleared");
     let rows = module_rows(&test);
     assert_eq!(rows.len(), 1, "one boot module");
-    assert_eq!(rows[0].program_json, programs::SPINNER, "naive preload back");
+    assert_eq!(rows[0].program_json, programs::SWEEPER, "naive preload back");
     assert!(rows[0].pending_json.is_empty(), "staged swap cleared");
     assert_eq!(rows[0].x, 200.0);
     assert_eq!(rows[0].latch, "[]", "latch reset");
@@ -366,7 +381,7 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
     let w2 = world_row(&test);
     assert_eq!(w2.wave, 1);
     assert_eq!(w2.restarts, 0);
-    assert_eq!(module_rows(&test)[0].program_json, programs::SPINNER);
+    assert_eq!(module_rows(&test)[0].program_json, programs::SWEEPER);
     assert_eq!(test.db.enemies().identity().filter(id).count(), 0);
 }
 
@@ -424,4 +439,122 @@ fn live_window_holds_with_guard_at_seed_2026() {
     assert_eq!(state.wave, 4, "three waves advanced — the live model ran");
     assert_eq!(state.stats.leaks, 0, "no leaks in 3600 live ticks");
     assert_eq!(state.integrity, INTEGRITY_MAX, "the tower never took damage");
+}
+
+#[test]
+fn kill_measurement_fields_track_the_kill_path() {
+    // M1: the world row carries the measurement surface — lifetime kills,
+    // per-wave kills (reset on wave change), and the descending wave clock.
+    let test = ctx();
+    boot(&test);
+    push(&test, programs::GUARD).expect("guard accepted");
+    step(&test, 1500);
+    let w = world_row(&test);
+    assert_eq!(w.wave, 2, "the first wave boundary crossed");
+    assert!(w.kills > 0, "lifetime kills counted: {}", w.kills);
+    assert!(
+        (w.wave_kills as u64) < w.kills,
+        "per-wave kills reset at the wave change: lifetime {} vs wave {}",
+        w.kills,
+        w.wave_kills
+    );
+    // 1500 ticks = wave 1 (1200) + 300 into wave 2.
+    assert_eq!(w.wave_ticks_left, WAVE_DURATION_TICKS - 300);
+    let before = world_row(&test).wave_ticks_left;
+    step(&test, 5);
+    assert_eq!(
+        world_row(&test).wave_ticks_left,
+        before - 5,
+        "the wave clock descends per tick"
+    );
+}
+
+#[test]
+fn shields_spawn_only_from_wave_8_and_shrug_off_beams() {
+    use crate::world::EnemyKind;
+    // M3 gate: with integrity disabled a defense climbs the whole curve; no
+    // shield ever spawns before wave 8, and the wave-8+ mix carries them.
+    let config = SimConfig { integrity_enabled: false, ..SimConfig::live() };
+    let mut state = SimState::new(config, 2026, programs::GUARD);
+    let mut seen_shield = false;
+    for _ in 0..9600 {
+        state.step();
+        assert!(
+            state.enemies.iter().all(|e| e.spawn_wave >= 8 || e.kind != EnemyKind::Shield),
+            "a shield spawned before wave 8"
+        );
+        seen_shield |= state.enemies.iter().any(|e| e.kind == EnemyKind::Shield);
+    }
+    assert!(seen_shield, "the wave-8+ mix produced shields");
+    assert!(state.wave >= 9, "the climb reached the shield waves: {}", state.wave);
+
+    // M3 immunity: a shield parked in guard's gate eats beams all day —
+    // tracers draw, no damage lands, no kill is credited.
+    let mut state = SimState::new(crate::world::situation("shield"), 5, programs::GUARD);
+    let mut enemy = crate::world::Enemy {
+        id: 9_999,
+        kind: EnemyKind::Shield,
+        x: 400.0,
+        y: 0.0,
+        hp: 16.0,
+        r: 16.0,
+        speed: 0.0,
+        spawn_wave: 8,
+    };
+    state.enemies.push(enemy);
+    for _ in 0..120 {
+        state.step();
+    }
+    enemy.hp = state.enemies.iter().find(|e| e.id == 9_999).map(|e| e.hp).unwrap_or(0.0);
+    assert!((enemy.hp - 16.0).abs() < 1e-9, "beams dealt nothing: hp = {}", enemy.hp);
+    assert!(state.stats.shots > 0, "guard fired at it");
+    assert_eq!(state.stats.hits, 0, "blocked beams never credit a hit");
+    assert_eq!(state.stats.kills, 0);
+}
+
+#[test]
+fn kill_value_scales_with_the_wave() {
+    use crate::world::kill_value;
+    let chaser = crate::world::EnemyKind::Chaser;
+    let tank = crate::world::EnemyKind::Tank;
+    let shield = crate::world::EnemyKind::Shield;
+    // M5: kind_base × (1 + ⌊(wave−1)/2⌋).
+    assert_eq!(kill_value(chaser, 1), 1.0);
+    assert_eq!(kill_value(chaser, 2), 1.0);
+    assert_eq!(kill_value(chaser, 3), 2.0);
+    assert_eq!(kill_value(tank, 3), 6.0);
+    assert_eq!(kill_value(shield, 1), 2.0);
+    assert_eq!(kill_value(tank, 9), 15.0);
+    assert!(
+        kill_value(chaser, 3) > kill_value(chaser, 1),
+        "a wave-3 kill pays more than a wave-1 kill"
+    );
+    // The in-sim path pays the scaled value: the same kind killed in wave 3
+    // credits more resource than in wave 1 (damage() → credit_kill).
+    let mut early = SimState::new(SimConfig::live(), 11, programs::SWEEPER);
+    early.wave = 1;
+    let paid_early = kill_value(chaser, early.wave);
+    let mut late = SimState::new(SimConfig::live(), 11, programs::SWEEPER);
+    late.wave = 3;
+    let paid_late = kill_value(chaser, late.wave);
+    assert!(paid_late > paid_early);
+}
+
+#[test]
+fn wave_1_bites_the_naive_boot_program() {
+    // M6/M7: chasers run 16 u/s — 800 units at wave-1 speed closes in ~50 s,
+    // inside the 60 s wave, so the sweeper boot bleeds while trickling kills.
+    let mut state = SimState::new(SimConfig::live(), 2026, programs::SWEEPER);
+    for _ in 0..1200 {
+        state.step();
+    }
+    assert_eq!(state.wave, 2, "one full wave ran");
+    assert!(
+        state.integrity < INTEGRITY_MAX,
+        "wave 1 got through: integrity {}",
+        state.integrity
+    );
+    assert!(state.integrity > 0.0, "the boot defense survives wave 1");
+    assert!(state.stats.kills > 0, "the boot trickle: {} kills", state.stats.kills);
+    assert!(state.stats.leaks > 0, "the boot leak: {} leaked", state.stats.leaks);
 }
