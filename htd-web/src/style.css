@@ -477,7 +477,7 @@ canvas#field {
   letter-spacing: 0.08em;
   opacity: 0;
   transform: translateY(-6px);
-  transition: opacity 220ms ease-out, transform 220ms ease-out;
+  transition: opacity var(--dur-banner) ease-out, transform var(--dur-banner) ease-out;
   pointer-events: none;
   text-align: center;
 }
@@ -505,7 +505,7 @@ canvas#field {
 
 .loss-flash.show {
   opacity: 1;
-  transition: opacity 120ms ease-out;
+  transition: opacity var(--dur-loss-flash) ease-out;
 }
 
 .loss-flash:not(.show) {

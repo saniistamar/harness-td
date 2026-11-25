@@ -66,13 +66,16 @@ export function bootApp(root: HTMLElement): void {
   // The conn chip carries three lines of state: connection (SDK lifecycle),
   // the selected-module label (live row), and transport push failures (W4).
   let connLine = 'connecting…';
+  let connectedIdentity: string | null = null;
+  const connStateLine = () =>
+    connectedIdentity ? `connected ${connectedIdentity.slice(0, 10)}…` : 'connected';
   let moduleLine = '';
   let clientApi: Api | null = null;
   let selectedModuleId: number | null = null;
   const renderConn = () => {
     const m = selectedModuleId !== null ? store.modules.get(selectedModuleId) : null;
     moduleLine = m
-      ? `module ${m.row.id}${m.row.programJson ? '' : ' (idle)'} · ${m.row.pendingJson ? 'swap staged' : 'program live'}`
+      ? `module ${m.row.id}${m.row.programJson ? '' : ' (idle)'} · ${m.row.pendingJson ? 'swap staged' : m.row.programJson ? 'program live' : 'no program'}`
       : '';
     hud.setConnection(moduleLine ? `${moduleLine} · ${connLine}` : connLine, connLine.startsWith('connected'));
   };
@@ -97,6 +100,7 @@ export function bootApp(root: HTMLElement): void {
 
   const hooks: ClientHooks = {
     onConnected: (identityHex) => {
+      connectedIdentity = identityHex;
       connLine = `connected ${identityHex.slice(0, 10)}…`;
       renderConn();
     },
@@ -215,6 +219,8 @@ export function bootApp(root: HTMLElement): void {
       await clientApi.pushProgram(moduleId, raw);
       // W10: the confirmation persists — "pushed ✓" holds until the next edit.
       editor.showStatus('pushed');
+      // A transport failure latched the conn line; a later success clears it.
+      if (connLine.startsWith('push failed')) connLine = connStateLine();
     } catch (err) {
       surfacePushFailure(err);
     }

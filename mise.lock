@@ -2,6 +2,39 @@
 
 lockfile_version = 4
 
+[[tools.elixir]]
+version = "1.19.4-otp-26"
+backend = "core:elixir"
+specifiers = ["1.19.4"]
+
+[tools.elixir."platforms.linux-arm64"]
+checksum = "sha256:fe94681549a54c304c8f3bfced70135458782da1f89f29e936184cefc07e19d4"
+url = "https://builds.hex.pm/builds/elixir/v1.19.4-otp-26.zip"
+
+[tools.elixir."platforms.linux-arm64-musl"]
+checksum = "sha256:fe94681549a54c304c8f3bfced70135458782da1f89f29e936184cefc07e19d4"
+url = "https://builds.hex.pm/builds/elixir/v1.19.4-otp-26.zip"
+
+[tools.elixir."platforms.linux-x64"]
+checksum = "sha256:fe94681549a54c304c8f3bfced70135458782da1f89f29e936184cefc07e19d4"
+url = "https://builds.hex.pm/builds/elixir/v1.19.4-otp-26.zip"
+
+[tools.elixir."platforms.linux-x64-musl"]
+checksum = "sha256:fe94681549a54c304c8f3bfced70135458782da1f89f29e936184cefc07e19d4"
+url = "https://builds.hex.pm/builds/elixir/v1.19.4-otp-26.zip"
+
+[tools.elixir."platforms.macos-arm64"]
+checksum = "sha256:fe94681549a54c304c8f3bfced70135458782da1f89f29e936184cefc07e19d4"
+url = "https://builds.hex.pm/builds/elixir/v1.19.4-otp-26.zip"
+
+[tools.elixir."platforms.macos-x64"]
+checksum = "sha256:fe94681549a54c304c8f3bfced70135458782da1f89f29e936184cefc07e19d4"
+url = "https://builds.hex.pm/builds/elixir/v1.19.4-otp-26.zip"
+
+[tools.elixir."platforms.windows-x64"]
+checksum = "sha256:fe94681549a54c304c8f3bfced70135458782da1f89f29e936184cefc07e19d4"
+url = "https://builds.hex.pm/builds/elixir/v1.19.4-otp-26.zip"
+
 [[tools.node]]
 version = "24.22.1"
 backend = "core:node"
