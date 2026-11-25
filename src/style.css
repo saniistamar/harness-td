@@ -1,0 +1,321 @@
+:root {
+  --bg: #0f141a;
+  --panel: #161d26;
+  --border: #2a3542;
+  --fg: #d7dee6;
+  --muted: #8a97a5;
+  --accent: #53b6f0;
+  --error: #e5534b;
+  --ok: #59c96b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.4 system-ui, sans-serif;
+}
+
+#app {
+  display: flex;
+  height: 100vh;
+}
+
+/* ---- palette ---- */
+
+.palette {
+  width: 190px;
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+  overflow-y: auto;
+  padding: 8px;
+  flex-shrink: 0;
+}
+
+.palette h3 {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin: 12px 4px 4px;
+}
+
+.palette button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 2px 0;
+  padding: 4px 8px;
+  background: #1d2733;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.palette button:hover {
+  border-color: var(--accent);
+}
+
+/* ---- editor ---- */
+
+.editor-area {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: #0c1016;
+  outline: none;
+}
+
+#wires {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+#wires .wire {
+  fill: none;
+  pointer-events: none;
+}
+
+#wires .wire.exec {
+  stroke: #e8e8e8;
+  stroke-width: 2.5;
+}
+
+#wires .wire.number {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+#wires .wire.bool {
+  stroke: #f0a353;
+  stroke-width: 2;
+}
+
+#wires .wire.selected {
+  stroke: var(--ok) !important;
+}
+
+#wires .wire.temp {
+  stroke: var(--muted);
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+#wires .wire-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 10;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.layer {
+  position: absolute;
+  inset: 0;
+}
+
+.node {
+  position: absolute;
+  width: 170px;
+  background: #182130;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  user-select: none;
+}
+
+.node-header {
+  height: 26px;
+  padding: 3px 8px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+  border-radius: 6px 6px 0 0;
+  cursor: grab;
+}
+
+.node.flow > .node-header {
+  background: #204b6e;
+  color: #dff0ff;
+}
+
+.node.value > .node-header {
+  background: #41365e;
+  color: #eee6ff;
+}
+
+.node.selected {
+  border-color: var(--ok);
+}
+
+.node.executing {
+  box-shadow: 0 0 0 2px var(--ok), 0 0 12px rgba(89, 201, 107, 0.4);
+}
+
+.node.invalid {
+  box-shadow: 0 0 0 2px var(--error);
+}
+
+.row {
+  position: relative;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+}
+
+.row .pin {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid #0f141a;
+  cursor: crosshair;
+}
+
+.row .pin.in {
+  left: -7px;
+}
+
+.row .pin.out {
+  right: -7px;
+}
+
+.row .pin.exec {
+  background: #e8e8e8;
+}
+
+.row .pin.number {
+  background: var(--accent);
+}
+
+.row .pin.bool {
+  background: #f0a353;
+}
+
+.row-label {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.row.out-row {
+  justify-content: flex-end;
+}
+
+.row input[type='number'] {
+  width: 58px;
+  background: #0f141a;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font: inherit;
+}
+
+.row input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+
+.row select {
+  background: #0f141a;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font: inherit;
+}
+
+.row input:disabled {
+  opacity: 0.35;
+}
+
+.editor-status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 130px;
+  overflow: auto;
+  background: rgba(22, 29, 38, 0.92);
+  border-top: 1px solid var(--border);
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.editor-status .err {
+  color: var(--error);
+}
+
+.editor-status .ok {
+  color: var(--ok);
+}
+
+/* ---- play column ---- */
+
+.play {
+  width: 500px;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  padding: 10px;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.hud {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chip {
+  background: #1d2733;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip b {
+  color: var(--muted);
+  font-weight: 400;
+  margin-right: 5px;
+}
+
+canvas {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #0c1016;
+}
+
+.controls {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.controls button {
+  background: #1d2733;
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.controls button:hover {
+  border-color: var(--accent);
+}

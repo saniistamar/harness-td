@@ -6,13 +6,16 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 ## What this is
 
 - The game is The Perfect Tower with the tower as a program.
-- The player writes the tower in Lua.
+- The player writes the tower as a visual node program: flow nodes
+  and value nodes the game validates and interprets. The Lua plan is
+  retired; the node language is the pivot (workshop journal
+  `harness-td/001`).
 - The play loop:
   1. Start a fly.io machine (the sprite).
   2. Paste one setup script onto it.
   3. The script installs and configures everything, then boots the
      game client.
-  4. The Lua tower plays the game through that client.
+  4. The node-program tower plays the game through that client.
 
 ## The hard barrier
 
@@ -28,7 +31,8 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 - Client reach: how the sprite talks to the Pi's SpacetimeDB
   (transport, protocol, auth).
 - The Pi image: what "heavily modified" means.
-- The tower API: the surface the Lua program gets.
+- The tower API: the node registry (`src/engine/registry.ts`) is its
+  first draft; programs are JSON the game validates and interprets.
 
 ## Repo facts
 
