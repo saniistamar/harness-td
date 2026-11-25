@@ -84,7 +84,9 @@ Proxy mechanics:
 
 The prod release refuses to boot without `SECRET_KEY_BASE`. The setup
 script generates it once, persists it in `/srv/htd/secrets.env` with
-mode 600, and sources it on every start.
+mode 600, and sources it on every start — alongside `/srv/htd/env`
+(mode 644), which carries the plain boot env (`SPACETIME_URL`,
+`SPA_DIST`, `PORT`, `PHX_HOST`).
 
 ### Publish and recovery
 
