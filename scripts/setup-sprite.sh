@@ -45,7 +45,8 @@ ROOT=/srv/htd
 PAYLOAD=$ROOT/payload
 BIN=$ROOT/bin
 LOGS=$ROOT/logs
-SECRETS=$ROOT/secrets.env          # chmod 600; sourced by the service start
+SECRETS=$ROOT/secrets.env          # chmod 600; SECRET_KEY_BASE only (F11)
+ENVFILE=$ROOT/env                  # chmod 644; the plain boot env, sourced alongside
 STDBD=$ROOT/stddb
 STDDB_NAME=htd
 STDB_URL=http://127.0.0.1:3000
@@ -181,7 +182,7 @@ else
   printf '%s\n' "$MODULE_HASH" > "$ROOT/module-hash"
 fi
 
-# ---- step 4: htd-server release + secrets --------------------------------
+# ---- step 4: htd-server release + env -------------------------------------
 RELEASE_HASH=$(sha256sum "$RELEASE_TAR" | cut -d' ' -f1)
 if ! stamp_is "$ROOT/release-hash" "$RELEASE_HASH"; then
   log "installing htd-server release (tarball sha256 $RELEASE_HASH)"
@@ -194,22 +195,33 @@ else
   log "htd-server release unchanged — untar skipped"
 fi
 
-# SECRET_KEY_BASE: generate once, persist forever. Also carries the boot
-# contract env (SPACETIME_URL, SPA_DIST, PORT) — sourced on every start.
+# SECRET_KEY_BASE: generate once, persist forever — the only secret (F11).
+# The boot contract env (SPACETIME_URL, SPA_DIST, PORT, PHX_HOST) is plain
+# configuration: /srv/htd/env, chmod 644, sourced alongside secrets.env on
+# every start (a config edit no longer needs the secret's file permissions).
+# An older deploy carried the boot env inside secrets.env — migrate it here.
 if [[ -f "$SECRETS" ]]; then
-  log "secrets.env present — not regenerated"
+  log "secrets.env present — key kept, format checked"
+  grep -q '^SECRET_KEY_BASE=' "$SECRETS" || die "secrets.env lost its SECRET_KEY_BASE line — restore it or delete the file to regenerate"
+  [[ -s "$ENVFILE" ]] || grep -q '^SPACETIME_URL=' "$SECRETS" || die "neither $ENVFILE nor the old boot env in secrets.env exists"
 else
   KEY=$(od -An -N64 -tx1 /dev/urandom | tr -d ' \n')
-  cat > "$SECRETS" <<EOF
-SECRET_KEY_BASE=$KEY
+  printf 'SECRET_KEY_BASE=%s\n' "$KEY" > "$SECRETS"
+  chmod 600 "$SECRETS"
+  log "secrets.env generated (chmod 600, SECRET_KEY_BASE only)"
+fi
+# Migrate: strip any non-secret lines an older deploy parked in secrets.env.
+grep '^SECRET_KEY_BASE=' "$SECRETS" > "$SECRETS.tmp"
+mv "$SECRETS.tmp" "$SECRETS"
+chmod 600 "$SECRETS"
+cat > "$ENVFILE" <<EOF
 SPACETIME_URL=$STDB_URL
 SPA_DIST=$WEB_DIST
 PORT=8080
 PHX_HOST=$PHX_HOST
 EOF
-  chmod 600 "$SECRETS"
-  log "secrets.env generated (chmod 600)"
-fi
+chmod 644 "$ENVFILE"
+log "boot env written to $ENVFILE (chmod 644)"
 
 # ---- step 5: SPA dist ------------------------------------------------------
 DIST_HASH=$(sha256sum "$DIST_TAR" | cut -d' ' -f1)
@@ -225,17 +237,17 @@ else
 fi
 
 # ---- step 6: htd-server as the sprite service `htd-front` -----------------
-# Re-create only on drift (release/secrets changed); a healthy service is
+# Re-create only on drift (release/env changed); a healthy service is
 # left alone so a recovery re-run never bounces a live world.
-SERVICE_ENV=$(grep -v '^#' "$SECRETS" | tr '\n' ',' | sed 's/,$//')
+SERVICE_ENV=$(cat "$SECRETS" "$ENVFILE" | grep -v '^#' | tr '\n' ',' | sed 's/,$//')
 need_recreate=0
 state=$(sprite-env services get "$SERVICE_NAME" 2>/dev/null | grep -io 'running\|stopped\|exited\|created' | head -1 || true)
 if [[ -z "$state" ]]; then
   need_recreate=1
   log "service $SERVICE_NAME absent — will create"
-elif ! stamp_is "$ROOT/service-release-hash" "$RELEASE_HASH" || ! stamp_is "$ROOT/service-secrets-hash" "$(sha256sum "$SECRETS" | cut -d' ' -f1)"; then
+elif ! stamp_is "$ROOT/service-release-hash" "$RELEASE_HASH" || ! stamp_is "$ROOT/service-env-hash" "$(cat "$SECRETS" "$ENVFILE" | sha256sum | cut -d' ' -f1)"; then
   need_recreate=1
-  log "service $SERVICE_NAME drifted (release or secrets changed) — will re-create"
+  log "service $SERVICE_NAME drifted (release or env changed) — will re-create"
 fi
 
 if [[ "$need_recreate" == 1 ]]; then
@@ -249,7 +261,8 @@ if [[ "$need_recreate" == 1 ]]; then
     --no-stream \
     || die "sprite-env services create failed"
   printf '%s\n' "$RELEASE_HASH" > "$ROOT/service-release-hash"
-  sha256sum "$SECRETS" | cut -d' ' -f1 > "$ROOT/service-secrets-hash"
+  cat "$SECRETS" "$ENVFILE" | sha256sum | cut -d' ' -f1 > "$ROOT/service-env-hash"
+  rm -f "$ROOT/service-secrets-hash" # the pre-F11 stamp covered secrets.env alone
   log "service $SERVICE_NAME created (sprite URL routes :8080; logs /.sprite/logs/services/$SERVICE_NAME.log)"
 elif [[ "$state" != "running" ]]; then
   sprite-env services start "$SERVICE_NAME" || die "sprite-env services start failed"
