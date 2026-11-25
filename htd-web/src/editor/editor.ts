@@ -72,7 +72,11 @@ export class Editor {
     };
   }
 
-  loadProgram(p: ProgramJson): boolean {
+  /** Load a graph. Explicit loads (examples, library, clear) emit and push;
+   * row-driven loads pass silent — the server already runs that program,
+   * pushing it back is a wasted round-trip that can flash a refusal during
+   * a disconnect. */
+  loadProgram(p: ProgramJson, silent = false): boolean {
     if (!p || p.version !== PROGRAM_VERSION || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) return false;
     this.entries.clear();
     this.edges = p.edges.map((e) => ({ from: { ...e.from }, to: { ...e.to } }));
@@ -100,7 +104,7 @@ export class Editor {
     this.selectedEdge = -1;
     this.highlightId = null;
     this.render();
-    this.emit();
+    if (!silent) this.emit();
     return true;
   }
 

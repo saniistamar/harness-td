@@ -44,6 +44,11 @@ export function connect(hooks: ClientHooks): DbConnection {
     .onConnect((_c, identity) => {
       hooks.onConnected(identity.toHexString());
     })
+    .onAutomaticReconnect((_c, identity) => {
+      // Successful automatic reconnects fire here instead of onConnect
+      // (SDK contract) — same hook: the conn chip returns to connected.
+      hooks.onConnected(identity.toHexString());
+    })
     .onDisconnect((_c, err) => {
       hooks.onDisconnected(err?.message ?? 'connection closed');
     })

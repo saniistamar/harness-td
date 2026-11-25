@@ -122,7 +122,7 @@ export class WorldStore {
     this.projectiles.delete(p.id);
   }
 
-  moduleUpserted(m: Module): void {
+  moduleUpserted(m: Module): boolean {
     const existing = this.modules.get(m.id);
     const t = this.now();
     if (existing) {
@@ -133,9 +133,10 @@ export class WorldStore {
       existing.curY = m.y;
       existing.stamp = t;
       existing.row = m;
-    } else {
-      this.modules.set(m.id, { prevX: m.x, prevY: m.y, curX: m.x, curY: m.y, stamp: t, row: m });
+      return false;
     }
+    this.modules.set(m.id, { prevX: m.x, prevY: m.y, curX: m.x, curY: m.y, stamp: t, row: m });
+    return true;
   }
 
   moduleDeleted(m: Module): void {

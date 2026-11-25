@@ -48,38 +48,59 @@ export function bootApp(root: HTMLElement): void {
 
   // ---- connection ----
 
+  // The conn chip carries two lines of state: connection (from the SDK
+  // lifecycle) and the selected-module label (from editor wiring). Either
+  // can change independently; one renderer keeps the chip coherent.
+  let connLine = 'connecting…';
+  let moduleLine = '';
   let clientApi: Api | null = null;
   let selectedModuleId: number | null = null;
   let lastPushOk = true;
   let lastPrune = -Infinity;
+  const renderConn = () => {
+    moduleLine = selectedModuleId !== null ? `${labelFor(selectedModuleId)} · ${lastPushOk ? 'push armed' : 'push refused'}` : '';
+    hud.setConnection(moduleLine ? `${moduleLine} · ${connLine}` : connLine, connLine.startsWith('connected'));
+  };
 
   const hooks: ClientHooks = {
     onConnected: (identityHex) => {
-      hud.setConnection(`connected ${identityHex.slice(0, 10)}…`, true);
+      connLine = `connected ${identityHex.slice(0, 10)}…`;
+      renderConn();
     },
     onDisconnected: (reason) => {
-      hud.setConnection(`offline — ${reason}`, false);
+      connLine = `offline — ${reason}`;
+      renderConn();
       veil.classList.add('show');
     },
     onApplied: () => {
       // Resume beat: fade back in over the fresh rows, never mid-frame snap.
       veil.classList.remove('show');
-      syncModuleSelect();
-      const first = firstModuleId();
-      if (first !== null && selectedModuleId === null) selectModule(first);
     },
     onSubscriptionError: (ctx) => {
       const message = ctx.event instanceof Error ? ctx.event.message : 'subscription error';
-      hud.setConnection(`subscription error — ${message}`, false);
+      connLine = `subscription error — ${message}`;
+      renderConn();
     },
     onWorld: (w: World) => store.setWorld(w),
     onWaveState: (ws: WaveState) => store.setWaveState(ws),
     onModuleUpserted: (m: Module) => {
-      store.moduleUpserted(m);
-      syncModuleSelect();
+      const inserted = store.moduleUpserted(m);
+      if (inserted) {
+        // A fresh module (boot, placement, post-reset) takes the editor when
+        // the current selection is gone; per-tick updates never reload it.
+        if (selectedModuleId === null || !store.modules.has(selectedModuleId)) selectModule(m.id);
+        syncModuleSelect();
+      }
     },
     onModuleDeleted: (m: Module) => {
       store.moduleDeleted(m);
+      if (selectedModuleId === m.id) {
+        selectedModuleId = null;
+        // The SDK may deliver a reset batch inserts-first; whatever order,
+        // a cleared selection adopts the lowest live module right here.
+        const first = firstModuleId();
+        if (first !== null) selectModule(first);
+      }
       syncModuleSelect();
     },
     onEnemyUpserted: (e: Enemy) => store.enemyUpserted(e),
@@ -109,7 +130,10 @@ export function bootApp(root: HTMLElement): void {
   };
 
   async function pushProgram(raw: string): Promise<void> {
-    const moduleId = selectedModuleId ?? firstModuleId();
+    // A stale selection (module removed by a server-side reset) falls back
+    // to the lowest live module id.
+    const selected = selectedModuleId !== null && store.modules.has(selectedModuleId) ? selectedModuleId : null;
+    const moduleId = selected ?? firstModuleId();
     if (!clientApi || moduleId === null) {
       editor.setStatus([{ code: 'E_NO_MODULE', message: 'no module to program yet' }]);
       return;
@@ -124,6 +148,7 @@ export function bootApp(root: HTMLElement): void {
       editor.setStatus(refusals.map(refusalToIssue));
       hud.showRefusals(refusals);
     }
+    renderConn();
   }
 
   // ---- palette ----
@@ -159,12 +184,12 @@ export function bootApp(root: HTMLElement): void {
     const m = store.modules.get(id);
     if (m?.row.programJson) {
       try {
-        editor.loadProgram(JSON.parse(m.row.programJson));
+        editor.loadProgram(JSON.parse(m.row.programJson), true); // silent: the row already runs it
       } catch {
         editor.setStatus([{ code: 'E_MALFORMED', message: `module ${id} program is not valid JSON` }]);
       }
     }
-    hud.setConnection(`${labelFor(id)} · ${lastPushOk ? 'push armed' : 'push refused'}`, lastPushOk);
+    renderConn();
   }
 
   function labelFor(id: number): string {
@@ -198,6 +223,7 @@ export function bootApp(root: HTMLElement): void {
   };
 
   const examples = document.createElement('select');
+  examples.id = 'examples-select';
   for (const name of Object.keys(EXAMPLES)) {
     const opt = document.createElement('option');
     opt.value = name;
