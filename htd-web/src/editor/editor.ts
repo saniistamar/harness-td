@@ -14,6 +14,7 @@
 
 import { nodeType, literalDefault } from './registry';
 import { freeSlot, xyToCell, cellKey } from './grid';
+import { clearProgram } from './programs';
 import { PROGRAM_VERSION } from './types';
 import type {
   EdgeJson,
@@ -135,7 +136,7 @@ export class Editor {
   /** W18: the clear idiom — a start-only canvas in the red armed state. No
    * emit: nothing pushes until the next edit commits the disarm. */
   loadClear(): void {
-    this.loadProgram(clearProgramJson(), true);
+    this.loadProgram(clearProgram(), true);
     this.showStatus('danger');
   }
 
@@ -576,14 +577,4 @@ export class Editor {
       this.emit();
     }
   }
-}
-
-/** The start-only program behind W18's clear idiom (the "tower disarmed"
- * state; the module idles and restarts at start each tick). */
-function clearProgramJson(): ProgramJson {
-  return {
-    version: PROGRAM_VERSION,
-    nodes: [{ id: 'n1', type: 'flow.start', x: 24, y: 24 }],
-    edges: [],
-  };
 }
