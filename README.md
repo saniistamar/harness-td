@@ -1,0 +1,178 @@
+# harness-td
+
+An agentic idle tower defense. Each defense module is a program: the player
+writes a node graph, the server validates it, and the game interprets it
+every tick. Modules are editable mid-wave, so a failing defense gets
+rewritten while the wave runs. The whole game boots on one fly.io sprite
+with one script: a SpacetimeDB module holds the world, a Phoenix frontman
+serves the client and proxies the database API, and the browser SPA renders
+the arena and edits programs. `prototype/` holds the 001 language prototype,
+and `prototype/README.md` is the language spec reference.
+
+## Layout
+
+| Path | Holds |
+| --- | --- |
+| `prototype/` | The 001 prototype: engine, editor, harness. Its README is the language spec. |
+| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard. |
+| `htd-server/` | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`. |
+| `htd-web/` | The SPA: renderer, node editor, program library, SDK client. |
+| `scripts/` | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client). |
+| `docs/` | `architecture.md`, the design record. |
+| `AGENTS.md` | Project intent and repo facts. |
+
+Pinned upstream references (SpacetimeDB `v2.16.3`, sprites-docs, fly-docs)
+live in the workshop repo at `priv/harness-td/references/`.
+
+## Run (local dev)
+
+Prerequisites:
+
+- [mise](https://mise.jdx.dev). `mise.toml` pins node 24.22.1, pnpm
+  12.23.0, elixir 1.19.4.
+- Rust stable through rustup. The module builds with cargo, not mise.
+- A SpacetimeDB CLI. The workstation carries 2.8.1 on `$PATH`
+  (`spacetime --version`). The release pin is `v2.16.3`.
+
+### 1. SpacetimeDB and the module
+
+```sh
+spacetime start --listen-addr 127.0.0.1:3000 --data-dir /tmp/spacetime-htd  # terminal 1
+cd htd-spacetime                                # terminal 2
+spacetime publish -s http://127.0.0.1:3000 --yes htd  # after every module change
+cargo test                                      # language, sim, scorecard
+```
+
+Give the dev server its own `--data-dir`: the CLI locks its default data
+directory, and a second instance against the default dir refuses to start.
+
+### 2. The frontman
+
+```sh
+cd htd-server
+mise exec -- mix setup                # once
+PORT=8080 mise exec -- mix phx.server # SPA host + /stdb proxy on :8080
+mise exec -- mix test                 # proxy, allowlist, route tests
+```
+
+The port matters: the dev proxy in `htd-web/vite.config.ts` forwards
+`/stdb` to `localhost:8080`, so dev and prod share the same-origin shape.
+
+### 3. The SPA
+
+```sh
+cd htd-web
+mise exec -- pnpm install  # once
+mise exec -- pnpm run dev  # http://localhost:5173
+mise exec -- pnpm test     # editor, refusals, store, snapshot pins
+mise exec -- pnpm run build
+```
+
+The client talks to `<origin>/stdb/` only. In dev, vite proxies that to
+the frontman, so the browser never needs a second origin.
+
+### 4. The prototype suite
+
+```sh
+cd prototype
+mise exec -- pnpm install  # once
+mise exec -- pnpm test     # 001 engine, editor, harness tests
+```
+
+### Regenerating client bindings
+
+`htd-web/src/module_bindings/` and `scripts/module_bindings/` are
+generated from the module schema. After a schema change, run
+`spacetime generate` against the module, then patch the generated imports
+to `.ts` suffixes. The patch is required: `spacetime generate` accepts no
+import-extension flag, and the module-side specifier cannot load outside
+SpacetimeDB's wasm host. See `scripts/spacetime.json` for the generate
+config.
+
+## Deploy
+
+`scripts/setup-sprite.sh` boots the whole game on a fresh fly.io sprite.
+The sprite runs no docker and no cargo unless a fallback fires, so the
+host builds the three payload artifacts first (x86_64 host and sprite):
+
+```sh
+cd htd-spacetime && cargo build --release --target wasm32-unknown-unknown
+cd ../htd-server && MIX_ENV=prod mise exec -- mix release --overwrite
+cd ../htd-web && VITE_DB_NAME=htd mise exec -- pnpm run build
+```
+
+Stage the payload and the script on the sprite, then run it:
+
+```sh
+# /srv/htd/payload/  htd_spacetime.wasm      (htd-spacetime/target/wasm32-unknown-unknown/release/)
+#                    htd_server-0.1.0.tar.gz (htd-server/_build/prod/)
+#                    web-dist.tar.gz       (tar czf web-dist.tar.gz -C htd-web/dist .)
+# /srv/htd/setup-sprite.sh
+bash /srv/htd/setup-sprite.sh
+```
+
+Then flip the URL public from the host that holds the `sprite` CLI:
+
+```sh
+PHX_HOST=<sprite-host>                     # env for the script. It prints the URL
+sprite config update --url-auth public
+```
+
+The script installs SpacetimeDB standalone from the release tarball and
+checks the sha256. If the binary does not exec, the script falls back to
+a sprite-side source build. It publishes the module as database `htd`,
+untars the frontman release and the SPA dist, registers the frontman as
+the sprite service `htd-front` on `:8080`, and waits for `/health` to
+answer 200.
+
+**Idempotency and recovery.** Every step checks, then acts. The module
+publishes only when the wasm hash differs from the published one, so a
+recovery re-run never touches a recovered world. After a `kill -9` of both
+daemons, a re-run restarts what is dead and the world resumes from disk.
+The first publish mints the database owner and saves its token under
+`/srv/htd/home`. If that directory is lost, publish fails 403 by
+design: restore the directory or delete the database.
+
+**The database name is a three-part pairing.** The module publishes as
+`htd`, the SPA reads `VITE_DB_NAME` at build time (default `htd`), and the
+push script defaults `--db htd`. All three must name the same database, or
+the client shows an offline chip.
+
+## The program API
+
+The module exposes a small reducer surface: `push_program`,
+`place_module`, `remove_module`, `reset_world`
+(`htd-spacetime/src/reducers.rs`). A program is JSON per the language spec
+in `prototype/README.md`.
+
+`scripts/push-program.mjs` is the headless proof that the API is
+agent-usable. It connects anonymously, asserts the boot preload, hot-swaps
+a valid program, and asserts structured refusals. Exit 0 means every
+assertion passed.
+
+```sh
+node scripts/push-program.mjs --url http://127.0.0.1:8080/stdb/ --reset
+node scripts/push-program.mjs --url https://<sprite-host>/stdb/ --db htd
+```
+
+`--reset` restores boot state and targets the sole module row. Without
+it the script targets module 1, so a played world needs `--reset` or
+`--module <id>`. Flags: `--url`, `--db`, `--module`, `--program
+<file.json>`, `--reset`.
+
+Refusal discipline:
+
+- Every refusal carries a structured `E_*` code. Match on the code, not
+  on prose. The canonical vocabulary lives in
+  `htd-web/src/rust_snapshot.json`, emitted from the Rust tree.
+- A refused push never changes the running program. The old program keeps
+  executing until a valid push hot-swaps it on the next tick.
+- Codes are deterministic: the same program and world state refuse with
+  the same code (`htd-spacetime/src/language/compile.rs`).
+- Payloads cap at 64 KiB and node count at 256 — both refuse with
+  `E_TOO_LARGE` (`htd-spacetime/src/language/compile.rs`). Value
+  evaluation caps at 10 000 steps per capture (`E_EVAL_BUDGET`).
+
+`docs/architecture.md` records the design: the appliance shape, the
+language model, the wave model, the sandbox boundary, the client, and the
+open debts.
