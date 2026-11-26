@@ -1,5 +1,5 @@
-import { applyTokens } from './tokens';
-import { bootApp } from './app';
+import { bootApp } from "./app";
+import { applyTokens } from "./tokens";
 
 applyTokens();
-bootApp(document.getElementById('app')!);
+bootApp(document.getElementById("app")!);

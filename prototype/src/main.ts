@@ -1,3 +1,3 @@
-import { bootApp } from './ui/app';
+import { bootApp } from "./ui/app";
 
-bootApp(document.getElementById('app')!);
+bootApp(document.getElementById("app")!);

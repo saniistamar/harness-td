@@ -3,8 +3,8 @@
 // from the P3 contract notes: an EMPTY program refuses, so clearing is a
 // start-only program (the module idles and restarts at start each tick).
 
-import { PROGRAM_VERSION } from './types';
-import type { ProgramJson } from './types';
+import type { ProgramJson } from "./types";
+import { PROGRAM_VERSION } from "./types";
 
 const SPINNER = `{
   "version": 1,
@@ -204,27 +204,28 @@ const RELOCATE = `{
 }`;
 
 function parse(src: string): ProgramJson {
-  const p = JSON.parse(src) as ProgramJson;
-  if (p.version !== PROGRAM_VERSION) throw new Error(`example program has stale version ${p.version}`);
-  return p;
+	const p = JSON.parse(src) as ProgramJson;
+	if (p.version !== PROGRAM_VERSION)
+		throw new Error(`example program has stale version ${p.version}`);
+	return p;
 }
 
 /** Name → parsed program. Order = menu order (naive first, flagship last). */
 export const EXAMPLES: Record<string, ProgramJson> = {
-  spinner: parse(SPINNER),
-  sweeper: parse(SWEEPER),
-  sentry: parse(SENTRY),
-  hunter: parse(HUNTER),
-  mixed: parse(MIXED),
-  relocate: parse(RELOCATE),
-  guard: parse(GUARD),
+	spinner: parse(SPINNER),
+	sweeper: parse(SWEEPER),
+	sentry: parse(SENTRY),
+	hunter: parse(HUNTER),
+	mixed: parse(MIXED),
+	relocate: parse(RELOCATE),
+	guard: parse(GUARD),
 };
 
 /** Start-only program: the "clear program" idiom — the module idles. */
 export function clearProgram(): ProgramJson {
-  return {
-    version: PROGRAM_VERSION,
-    nodes: [{ id: 'n1', type: 'flow.start', x: 24, y: 24 }],
-    edges: [],
-  };
+	return {
+		version: PROGRAM_VERSION,
+		nodes: [{ id: "n1", type: "flow.start", x: 24, y: 24 }],
+		edges: [],
+	};
 }

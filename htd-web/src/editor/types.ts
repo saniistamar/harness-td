@@ -7,67 +7,67 @@ export const MAX_NODES = 256;
 /** Reducer payload cap — mirror of reducers.rs MAX_PROGRAM_BYTES. */
 export const MAX_PROGRAM_BYTES = 65_536;
 
-export type PinKind = 'exec' | 'number' | 'bool';
+export type PinKind = "exec" | "number" | "bool";
 export type FieldValue = number | string | boolean;
 
 export interface PinRef {
-  node: string;
-  pin: string;
+	node: string;
+	pin: string;
 }
 
 export interface EdgeJson {
-  from: PinRef;
-  to: PinRef;
+	from: PinRef;
+	to: PinRef;
 }
 
 export interface NodeJson {
-  id: string;
-  type: string;
-  x: number;
-  y: number;
-  fields?: Record<string, FieldValue>;
+	id: string;
+	type: string;
+	x: number;
+	y: number;
+	fields?: Record<string, FieldValue>;
 }
 
 export interface ProgramJson {
-  version: number;
-  nodes: NodeJson[];
-  edges: EdgeJson[];
+	version: number;
+	nodes: NodeJson[];
+	edges: EdgeJson[];
 }
 
 export interface PinDef {
-  name: string;
-  label: string;
-  kind: PinKind;
-  dir: 'in' | 'out';
-  /** Input pins with literal:true also accept a literal value (wire overrides). */
-  literal?: boolean;
+	name: string;
+	label: string;
+	kind: PinKind;
+	dir: "in" | "out";
+	/** Input pins with literal:true also accept a literal value (wire overrides). */
+	literal?: boolean;
 }
 
 export interface FieldDef {
-  key: string;
-  label: string;
-  kind: 'number' | 'bool' | 'enum';
-  options?: string[];
-  default: FieldValue;
+	key: string;
+	label: string;
+	kind: "number" | "bool" | "enum";
+	options?: string[];
+	default: FieldValue;
 }
 
 export interface NodeType {
-  key: string;
-  group: 'flow' | 'value';
-  label: string;
-  /** Intrinsic tick cost for flow nodes; wait/move derive cost from inputs. */
-  ticks?: number;
-  pins: PinDef[];
-  fields?: FieldDef[];
+	key: string;
+	group: "flow" | "value";
+	label: string;
+	/** Intrinsic tick cost for flow nodes; wait/move derive cost from inputs. */
+	ticks?: number;
+	pins: PinDef[];
+	fields?: FieldDef[];
 }
 
 /** A light client-side pre-check issue; the server's refusal remains authority. */
 export interface Issue {
-  code: string;
-  message: string;
-  nodeId?: string;
+	code: string;
+	message: string;
+	nodeId?: string;
 }
 
 export function emptyProgram(): ProgramJson {
-  return { version: PROGRAM_VERSION, nodes: [], edges: [] };
+	return { version: PROGRAM_VERSION, nodes: [], edges: [] };
 }
