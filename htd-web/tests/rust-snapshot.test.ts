@@ -34,5 +34,6 @@ describe("rust snapshot pins", () => {
 		expect(RUST.baseEnemyHp).toBe(snap.baseEnemyHp);
 		expect(RUST.integrityMax).toBe(snap.integrityMax);
 		expect(RUST.waveDurationTicks).toBe(snap.waveDurationTicks);
+		expect(RUST.tickMs).toBe(snap.tickMs);
 	});
 });

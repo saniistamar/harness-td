@@ -21,6 +21,8 @@ export const RUST = {
 	integrityMax: snapshot.integrityMax as number,
 	/** Wave length in server ticks (mirror of world.rs WAVE_DURATION_TICKS). */
 	waveDurationTicks: snapshot.waveDurationTicks as number,
+	/** Server tick length in ms (mirror of world.rs TICK_MS). */
+	tickMs: snapshot.tickMs as number,
 } as const;
 
 export const PALETTE = {
@@ -69,8 +71,8 @@ export const ARENA = {
 } as const;
 
 export const MOTION = {
-	/** Server tick — the interpolation quantum. */
-	tickMs: 50,
+	/** Server tick — the interpolation quantum (mirror of world.rs TICK_MS). */
+	tickMs: RUST.tickMs,
 	/** Kill burst lifetime. */
 	burstMs: 420,
 	/** Spawn pulse lifetime at the rim. */

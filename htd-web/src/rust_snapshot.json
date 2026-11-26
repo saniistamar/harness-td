@@ -176,6 +176,7 @@
     "strongest",
     "advanced"
   ],
+  "tickMs": 50,
   "waveDurationTicks": 1200,
   "waveScale": 1.3
 }

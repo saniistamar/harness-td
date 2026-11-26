@@ -13,7 +13,7 @@ use crate::language::types::MAX_NODES;
 #[cfg(test)]
 use crate::reducers::MAX_PROGRAM_BYTES;
 #[cfg(test)]
-use crate::world::{BASE_ENEMY_HP, INTEGRITY_MAX, WAVE_DURATION_TICKS, WAVE_SCALE};
+use crate::world::{BASE_ENEMY_HP, INTEGRITY_MAX, TICK_MS, WAVE_DURATION_TICKS, WAVE_SCALE};
 
 #[cfg(test)]
 use serde_json::json;
@@ -84,6 +84,7 @@ fn snapshot_json() -> serde_json::Value {
         "maxProgramBytes": MAX_PROGRAM_BYTES,
         "integrityMax": INTEGRITY_MAX,
         "waveDurationTicks": WAVE_DURATION_TICKS,
+        "tickMs": TICK_MS,
         "waveScale": WAVE_SCALE,
         "baseEnemyHp": BASE_ENEMY_HP,
         "projectiles": crate::language::registry::PROJECTILES,
