@@ -1,0 +1,14 @@
+[submodule "references/pi"]
+	path = references/pi
+	url = https://github.com/earendil-works/pi.git
+[submodule "references/spacetimedb"]
+	path = references/spacetimedb
+	url = https://github.com/clockworklabs/SpacetimeDB.git
+[submodule "references/sprites-docs"]
+	path = references/sprites-docs
+	url = https://github.com/superfly/sprites-docs.git
+	branch = main
+[submodule "references/fly-docs"]
+	path = references/fly-docs
+	url = https://github.com/superfly/docs.git
+	branch = main

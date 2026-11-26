@@ -6,16 +6,15 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 ## What this is
 
 - The game is The Perfect Tower with the tower as a program.
-- The player writes the tower as a visual node program: flow nodes
-  and value nodes the game validates and interprets. The Lua plan is
-  retired; the node language is the pivot (workshop journal
-  `harness-td/001`).
-- The play loop:
-  1. Start a fly.io machine (the sprite).
-  2. Paste one setup script onto it.
-  3. The script installs and configures everything, then boots the
-     game client.
-  4. The node-program tower plays the game through that client.
+- The player writes each defense module as a visual node program
+  (flow nodes + value nodes, JSON). The server validates it, the
+  module interprets it every tick, and a valid push hot-swaps it
+  mid-wave. The Lua plan is retired (workshop journal `harness-td/001`).
+- The play loop: one fly.io sprite boots the whole game from one
+  setup script (the appliance). A SpacetimeDB module holds the world,
+  a Phoenix frontman serves the SPA and proxies the database API, and
+  agents write programs through the public API
+  (`scripts/push-program.mjs` is the headless proof).
 
 ## The hard barrier
 
@@ -26,15 +25,42 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
   - The barrier is the design point: sprite freedom cannot corrupt
     the game.
 
+## Map
+
+| Path | Holds |
+| --- | --- |
+| `prototype/` | The 001 prototype: engine, editor, harness. Its README is the language spec. |
+| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard. |
+| `htd-server/` | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`. |
+| `htd-web/` | The SPA: renderer, node editor, program library, SDK client. |
+| `scripts/` | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package. |
+| `docs/` | `architecture.md`, the design record. |
+| `references/` | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi `v1.6.0`, sprites-docs, fly-docs. |
+| `README.md` | How to run, develop, and deploy. The mechanical authority. |
+
+## Orientation
+
+- Authority order: `README.md` for runs and checks, `docs/architecture.md`
+  for design, `prototype/README.md` for the 001 language spec, this
+  file for intent and map.
+- The decision trail lives in the workshop repo under
+  `journals/harness-td/`. This clone carries no journal layer. Read it
+  before changing design.
+- `references/` holds read-only pinned upstream source. Never edit
+  inside it. Bump a pointer deliberately: the SpacetimeDB pin pairs
+  with the `spacetimedb` dependency pins in `htd-web/package.json`,
+  `scripts/package.json`, and the module's `Cargo.toml`.
+- After repinning `references/spacetimedb`, run `mise run
+  spacetime-build` again.
+- Tools enter through `mise.toml`: node, pnpm, elixir, biome, and the
+  spacetime tasks. Rust runs through rustup stable, not mise.
+- The formatting gate is `mise exec -- biome check .` (tabs).
+  Generated trees stay out of biome: `module_bindings/`,
+  `rust_snapshot.json`, `scripts/spacetime.json` (see `biome.json`).
+
 ## Open questions
 
-- Client reach: how the sprite talks to the Pi's SpacetimeDB
-  (transport, protocol, auth).
 - The Pi image: what "heavily modified" means.
-- The tower API: the node registry (`src/engine/registry.ts`) is its
-  first draft; programs are JSON the game validates and interprets.
-
-## Repo facts
-
-- This repo (private, `saniistaman/harness-td`) is the project's
-  single home; the entire game's source lives here.
+- Client reach is solved for the sprite: the frontman's allowlisted
+  `/stdb` proxy carries the whole SDK surface (workshop journal
+  `harness-td/002`, ruling R10).
