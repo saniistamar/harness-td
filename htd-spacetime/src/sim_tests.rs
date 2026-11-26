@@ -1215,6 +1215,40 @@ fn jev_answer_clears_the_degraded_bit() {
 }
 
 #[test]
+fn fallback_ingestion_raises_the_bit_and_a_later_jev_answer_clears_it() {
+    // F1: the runner's fast-fallback paths (over budget, no gateway,
+    // transport, give-up) submit source=fallback with no frame timeout in
+    // sight — the degraded bit must rise on ANY fallback ingestion, not
+    // only the module's own timeout draw.
+    let test = ctx();
+    boot(&test);
+    claim(&test).expect("claim");
+    push(&test, DECIDE_CHAIN_PROGRAM).expect("decide chain accepted");
+    step(&test, 1);
+    assert!(!world_row(&test).oracle_degraded, "the world boots undegraded");
+    let digest_a = request_rows(&test)[0].digest.clone();
+
+    // The runner-style submit: source=fallback on a live ask.
+    submit(&test, &digest_a, DecideAnswerTag::Bool(true), "fallback")
+        .expect("runner fallback submit accepted");
+    assert!(world_row(&test).oracle_degraded, "a fallback ingestion raises the bit");
+
+    // The frame routes on the fallback answer into the chain's second ask.
+    step(&test, 1);
+    let fresh = request_rows(&test)
+        .into_iter()
+        .find(|r| !r.answered)
+        .expect("the chained ask is live");
+    let digest_b = fresh.digest.clone();
+
+    // A later gateway answer lands and clears the bit.
+    submit(&test, &digest_b, DecideAnswerTag::Bool(true), "jev").expect("jev answer accepted");
+    assert!(!world_row(&test).oracle_degraded, "a later jev answer clears the bit");
+    step(&test, 1);
+    assert_eq!(module_rows(&test)[0].frame_node, "t", "the jev answer routed the chain");
+}
+
+#[test]
 fn decide_hot_swap_carries_the_frame_and_the_digest() {
     let test = ctx();
     boot(&test);

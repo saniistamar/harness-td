@@ -157,8 +157,11 @@ pub fn pending_jobs(ctx: &mut ProcedureContext, token: String, limit: u32) -> Re
 }
 
 /// Write an answer back (006 D4): a public `decide_answers` row, the
-/// request marked answered, and — when the answer came from the gateway —
-/// the degraded bit cleared. Wrong token refuses with a structured code.
+/// request marked answered, and the degraded bit tracking the answer's
+/// source — a gateway (jev) answer clears it, a fallback answer raises it
+/// (F1: EVERY fallback ingestion lights the chip, runner-side fast
+/// fallbacks included, so the game never plays on random unmarked). Wrong
+/// token refuses with a structured code.
 /// A late answer (frame already timed out) is refused `E_ANSWERED`: the
 /// fallback retired the question when it served it from the stream (R4),
 /// so nothing lands on a served ask.
@@ -196,13 +199,12 @@ pub fn submit_answer(
     });
     request.answered = true;
     ctx.db.decide_requests().id().update(request);
-    // The degradation contract (006 D4): a gateway-sourced answer clears
-    // the degraded bit; fallback-sourced ones do not.
-    if source == "jev" {
-        if let Some(mut w) = ctx.db.worlds().identity().find(identity) {
-            w.oracle_degraded = false;
-            ctx.db.worlds().identity().update(w);
-        }
+    // The degradation contract (006 D4, F1): one write tracks the source —
+    // a gateway (jev) answer clears the bit; a fallback-sourced answer (the
+    // frame's timeout draw or any runner fast-fallback) raises it.
+    if let Some(mut w) = ctx.db.worlds().identity().find(identity) {
+        w.oracle_degraded = source != "jev";
+        ctx.db.worlds().identity().update(w);
     }
     Ok(())
 }

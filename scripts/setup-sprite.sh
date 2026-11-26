@@ -14,6 +14,9 @@
 #   - the htd-server Phoenix release on :8080 (SPA + /stdb proxy),
 #     registered as the sprite service `htd-front` with --http-port 8080
 #   - the htd-web SPA dist at /srv/htd/web/dist
+#   - the oracle runner inside htd-server (006 D4): claims the system role
+#     over loopback, drains decide jobs, consults the TypeSafe gateway
+#     (HTD_SYSTEM_TOKEN rides secrets.env; TYPESAFE_* ride env — steps 3/6)
 #
 # Process model (sprite facts, journals/002 D5 + probe-sprite-ws F3/F6):
 #   - spacetime runs as a raw daemon: `nohup setsid`, survives sprite
@@ -45,7 +48,7 @@ ROOT=/srv/htd
 PAYLOAD=$ROOT/payload
 BIN=$ROOT/bin
 LOGS=$ROOT/logs
-SECRETS=$ROOT/secrets.env          # chmod 600; SECRET_KEY_BASE only (F11)
+SECRETS=$ROOT/secrets.env          # chmod 600; SECRET_KEY_BASE + HTD_SEED + HTD_SYSTEM_TOKEN (F11, 006 D6)
 ENVFILE=$ROOT/env                  # chmod 644; the plain boot env, sourced alongside
 STDBD=$ROOT/stddb
 STDDB_NAME=htd
@@ -165,24 +168,165 @@ done
 curl -s --max-time 2 -o /dev/null "$STDB_URL/v1/ping" || die "spacetime did not come up on :3000 (see $LOGS/spacetime.log)"
 log "spacetime up on :3000"
 
-# ---- step 3: publish the module as database `htd` ------------------------
+# ---- step 3: secrets (SECRET_KEY_BASE, HTD_SEED, HTD_SYSTEM_TOKEN) --------
+# Before publish: the module's hidden chain is keyed at publish from the
+# declared required env HTD_SEED (006 D1), and the system role is claimed
+# with HTD_SYSTEM_TOKEN (006 D6) — both generated once from the host CSPRNG
+# and persisted beside SECRET_KEY_BASE (chmod 600). Existing values are
+# KEPT: an idempotent re-run never re-keys a live world. Paste detector
+# (P2 volley ruling): a generated value equal to the module's dev-seed
+# constant — DEV_SEED_HEX, htd-spacetime/src/sim_tests.rs:25 — or an
+# all-same-digit 64-hex string refuses the deploy.
+DEV_SEED_HEX="a5f1c2d3e4b5968778695a4b3c2d1e0fa5f1c2d3e4b5968778695a4b3c2d1e0f"
+
+gen_hex64() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+
+# The hygiene rules (F6): 64-hex shape, not the module's dev-seed constant,
+# not all-identical characters. GENERATED and PRE-EXISTING values pass the
+# SAME rules — an existing value that fails dies here; a re-run never
+# silently re-keys a live world.
+value_rule_violated() { # value → echoes the rule name, or exits 0 when clean
+  local value=$1
+  if ! [[ "$value" =~ ^[0-9a-fA-F]{64}$ ]]; then
+    printf '64-hex shape'
+  elif [[ "$value" == "$DEV_SEED_HEX" ]]; then
+    printf 'dev-seed constant (sim_tests.rs DEV_SEED_HEX)'
+  elif [[ "$(printf '%s' "$value" | tr -d "${value:0:1}")" == "" ]]; then
+    printf 'all-identical characters'
+  else
+    return 0
+  fi
+}
+
+refuse_bad_value() { # name value kind(existing|generated)
+  local name=$1 value=$2 kind=$3 rule
+  rule=$(value_rule_violated "$value")
+  [[ -z "$rule" ]] && return 0
+  if [[ "$kind" == "existing" ]]; then
+    die "the existing $name in secrets.env fails the $rule rule; edit the file or delete the line to regenerate"
+  else
+    die "$name fails the $rule rule — paste detector fired"
+  fi
+}
+
+ensure_secret() { # name — generate once into secrets.env, keep forever
+  local name=$1
+  if grep -q "^${name}=" "$SECRETS"; then
+    local existing
+    existing=$(grep "^${name}=" "$SECRETS" | head -1 | cut -d= -f2-)
+    refuse_bad_value "$name" "$existing" existing
+    log "$name already in secrets.env — kept (hygiene checks passed)"
+  else
+    local value
+    value=$(gen_hex64)
+    refuse_bad_value "$name" "$value" generated
+    printf '%s=%s\n' "$name" "$value" >> "$SECRETS"
+    chmod 600 "$SECRETS"
+    log "$name generated into secrets.env (chmod 600)"
+  fi
+}
+
+if [[ -f "$SECRETS" ]]; then
+  log "secrets.env present — format checked"
+  grep -q '^SECRET_KEY_BASE=' "$SECRETS" || die "secrets.env lost its SECRET_KEY_BASE line — restore it or delete the file to regenerate"
+  [[ -s "$ENVFILE" ]] || grep -q '^SPACETIME_URL=' "$SECRETS" || die "neither $ENVFILE nor the old boot env in secrets.env exists"
+else
+  printf 'SECRET_KEY_BASE=%s\n' "$(gen_hex64)" > "$SECRETS"
+  chmod 600 "$SECRETS"
+  log "secrets.env generated (chmod 600)"
+fi
+# Migrate: strip any non-secret lines an older deploy parked in secrets.env
+# (the two HTD secrets are secrets; everything else is 644 boot-env matter).
+grep -E '^(SECRET_KEY_BASE|HTD_SEED|HTD_SYSTEM_TOKEN)=' "$SECRETS" > "$SECRETS.tmp"
+mv "$SECRETS.tmp" "$SECRETS"
+chmod 600 "$SECRETS"
+ensure_secret HTD_SEED
+ensure_secret HTD_SYSTEM_TOKEN
+grep -q '^HTD_SEED=' "$SECRETS" || die "HTD_SEED missing after the secrets step"
+grep -q '^HTD_SYSTEM_TOKEN=' "$SECRETS" || die "HTD_SYSTEM_TOKEN missing after the secrets step"
+
+# ---- step 4: publish the module as database `htd` (hash-gated) ------------
 # Skip when the published module hash is unchanged: /srv/htd/module-hash
 # records the sha256 of the wasm that was last published. Recovery re-runs
-# therefore never republish — a recovered world is never touched. The
-# belt behind the stamp is `--delete-data=on-conflict`: even a forced
-# republish only clears data on a BREAKING schema change.
-MODULE_HASH=$(sha256sum "$WASM" | cut -d' ' -f1)
-if stamp_is "$ROOT/module-hash" "$MODULE_HASH"; then
-  log "module hash unchanged ($MODULE_HASH) — publish skipped, world untouched"
-else
-  log "publishing module (wasm sha256 $MODULE_HASH)"
-  HOME="$HOME_OF_SPACETIME" "$SPACETIME_CLI" publish "$STDDB_NAME" \
-    -b "$WASM" -s "$STDB_URL" --delete-data=on-conflict --yes \
-    || die "publish failed — if 403, the owner identity in $HOME_OF_SPACETIME was lost; restore it or delete the database"
-  printf '%s\n' "$MODULE_HASH" > "$ROOT/module-hash"
+# therefore never republish — a recovered world is never touched. The belt
+# behind the stamp is `--delete-data=on-conflict`: even a forced republish
+# only clears data on a BREAKING schema change (which wipes the claim row —
+# step 5 re-claims every run). The shell HTD_SEED wins precedence over the
+# spacetime.json env map (the P1b record); secrets never enter spacetime.json.
+# F3: the block is a FUNCTION because step 5's claim recovery re-runs it —
+# after a `spacetime delete` the stale stamp must not keep the world dead.
+publish_module() {
+  MODULE_HASH=$(sha256sum "$WASM" | cut -d' ' -f1)
+  if stamp_is "$ROOT/module-hash" "$MODULE_HASH"; then
+    log "module hash unchanged ($MODULE_HASH) — publish skipped, world untouched"
+  else
+    log "publishing module (wasm sha256 $MODULE_HASH)"
+    HTD_SEED="$(grep '^HTD_SEED=' "$SECRETS" | cut -d= -f2-)" \
+    HOME="$HOME_OF_SPACETIME" \
+      "$SPACETIME_CLI" publish "$STDDB_NAME" \
+      -b "$WASM" -s "$STDB_URL" --delete-data=on-conflict --yes \
+      || die "publish failed — if 403, the owner identity in $HOME_OF_SPACETIME was lost; restore it or delete the database"
+    printf '%s\n' "$MODULE_HASH" > "$ROOT/module-hash"
+  fi
+}
+publish_module
+
+# ---- step 5: claim the system role over loopback (006 D6) -----------------
+# After publish, before any service start: the database must be claimed
+# while the only door is loopback (URL auth stays private until the
+# host-side flip at the end — that flip is the deploy order's last leg).
+# Idempotent: an already-claimed world verifies our token.
+HTD_SYSTEM_TOKEN=$(grep '^HTD_SYSTEM_TOKEN=' "$SECRETS" | cut -d= -f2-)
+[[ "$HTD_SYSTEM_TOKEN" =~ ^[0-9a-fA-F]{64}$ ]] || die "HTD_SYSTEM_TOKEN in secrets.env is not 64 hex — restore or delete the line"
+
+# One claim attempt; CLAIM_OUT carries the raw body for the diagnostics.
+claim_once() {
+  local out word
+  out=$(curl -sS -X POST "$STDB_URL/v1/database/$STDDB_NAME/call/claim_system" \
+    -H 'Content-Type: application/json' \
+    -d "[\"$HTD_SYSTEM_TOKEN\"]") || { CLAIM_OUT="<claim_system call failed>"; return 1; }
+  CLAIM_OUT=$out
+  word=$(printf '%s' "$out" | python3 -c 'import json,sys
+print(json.load(sys.stdin).get("Ok", ""))' 2>/dev/null) || return 1
+  case "$word" in
+    claimed | verified) log "system role $word (db $STDDB_NAME)"; return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+if ! claim_once; then
+  # F3: probe the database BEFORE diagnosing the token. After a
+  # `spacetime delete` the stale module-hash stamp made step 4 skip the
+  # republish, and the claim dies against an ABSENT database — the lockout
+  # text would send the operator into a forever loop. Absent → recover.
+  # (GET /v1/database/:name 404s a missing database — NO_SUCH_DATABASE in
+  # the pinned client-api; auth-free on the standalone loopback door.)
+  if curl -sf --max-time 5 "$STDB_URL/v1/database/$STDDB_NAME" >/dev/null 2>&1; then
+    die "claim_system refused: $CLAIM_OUT — the database exists but holds a different system token (lockout; the claim row stores the other token's sha256). Recovery: delete the database (spacetime delete $STDDB_NAME -s $STDB_URL), then re-run — the script republishes when the database is missing (the $ROOT/module-hash stamp no longer gates that recovery)"
+  fi
+  log "RECOVERY: database $STDDB_NAME is absent but a claim was attempted — the stale $ROOT/module-hash stamp suppressed the republish"
+  log "RECOVERY: removing $ROOT/module-hash, republishing (HTD_SEED env prefix rides along), re-claiming once"
+  rm -f "$ROOT/module-hash"
+  publish_module
+  claim_once || die "claim_system refused even after the recovery republish: $CLAIM_OUT — delete the database (spacetime delete $STDDB_NAME -s $STDB_URL), then re-run — the script republishes when the database is missing"
 fi
 
-# ---- step 4: htd-server release + env -------------------------------------
+# Verify the token WITHOUT draining (F5): the wrong-token probe must refuse.
+# There is deliberately NO right-token pending_jobs probe: pending_jobs
+# DRAINS — it marks rows dispatched (at-most-once, 006 R7) — so a
+# verification call would steal a live frame's job from the runner. The
+# claim's claimed|verified answer above already exercised the privileged
+# path with our token; this probe proves the refusal half.
+wrong_out=$(curl -sS -X POST "$STDB_URL/v1/database/$STDDB_NAME/call/pending_jobs" \
+  -H 'Content-Type: application/json' \
+  -d '["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", 1]') \
+  || die "wrong-token pending_jobs call failed: $wrong_out"
+printf '%s' "$wrong_out" | python3 -c 'import json,sys
+r = json.load(sys.stdin)
+assert "Err" in r, r' || die "a WRONG token was NOT refused on pending_jobs — token RBAC is broken: $wrong_out"
+log "queue verified: wrong token refuses (no right-token drain probe — pending_jobs marks dispatched, R7)"
+
+# ---- step 6: htd-server release + env -------------------------------------
 RELEASE_HASH=$(sha256sum "$RELEASE_TAR" | cut -d' ' -f1)
 if ! stamp_is "$ROOT/release-hash" "$RELEASE_HASH"; then
   log "installing htd-server release (tarball sha256 $RELEASE_HASH)"
@@ -195,35 +339,37 @@ else
   log "htd-server release unchanged — untar skipped"
 fi
 
-# SECRET_KEY_BASE: generate once, persist forever — the only secret (F11).
-# The boot contract env (SPACETIME_URL, SPA_DIST, PORT, PHX_HOST) is plain
-# configuration: /srv/htd/env, chmod 644, sourced alongside secrets.env on
-# every start (a config edit no longer needs the secret's file permissions).
-# An older deploy carried the boot env inside secrets.env — migrate it here.
-if [[ -f "$SECRETS" ]]; then
-  log "secrets.env present — key kept, format checked"
-  grep -q '^SECRET_KEY_BASE=' "$SECRETS" || die "secrets.env lost its SECRET_KEY_BASE line — restore it or delete the file to regenerate"
-  [[ -s "$ENVFILE" ]] || grep -q '^SPACETIME_URL=' "$SECRETS" || die "neither $ENVFILE nor the old boot env in secrets.env exists"
-else
-  KEY=$(od -An -N64 -tx1 /dev/urandom | tr -d ' \n')
-  printf 'SECRET_KEY_BASE=%s\n' "$KEY" > "$SECRETS"
-  chmod 600 "$SECRETS"
-  log "secrets.env generated (chmod 600, SECRET_KEY_BASE only)"
-fi
-# Migrate: strip any non-secret lines an older deploy parked in secrets.env.
-grep '^SECRET_KEY_BASE=' "$SECRETS" > "$SECRETS.tmp"
-mv "$SECRETS.tmp" "$SECRETS"
-chmod 600 "$SECRETS"
+# The boot contract env is plain 644 configuration: SPACETIME_URL (the
+# runner's loopback door), the D8 gateway trio. The token and seed live in
+# the 600 secrets.env and reach the service via the same sourcing below.
+TYPESAFE_BASE_URL=${TYPESAFE_BASE_URL:-https://api.sprites.dev/v1/gateway/typesafe/XUeU66-5ENGg9TfX10LmGA/v1/systemone}
+TYPESAFE_MODEL=${TYPESAFE_MODEL:-jev-latest}
+TYPESAFE_RATE_LIMIT=${TYPESAFE_RATE_LIMIT:-60}
 cat > "$ENVFILE" <<EOF
 SPACETIME_URL=$STDB_URL
 SPA_DIST=$WEB_DIST
 PORT=8080
 PHX_HOST=$PHX_HOST
+# the D8 gateway trio; the real key attaches server-side — none of these is secret
+TYPESAFE_BASE_URL=$TYPESAFE_BASE_URL
+TYPESAFE_MODEL=$TYPESAFE_MODEL
+TYPESAFE_RATE_LIMIT=$TYPESAFE_RATE_LIMIT
 EOF
 chmod 644 "$ENVFILE"
 log "boot env written to $ENVFILE (chmod 644)"
 
-# ---- step 5: SPA dist ------------------------------------------------------
+# Egress probe (006 Risk): degraded mode is the DESIGNED steady state, so a
+# dead gateway warns and moves on. A probe POST; any reachable HTTP answer
+# counts (404/405 included — reachability, not authorization).
+probe_code=$(curl -sS -m 10 -o /dev/null -w '%{http_code}' -X POST "$TYPESAFE_BASE_URL" 2>/dev/null || true)
+probe_code=${probe_code:-000}
+if [[ "$probe_code" == "000" ]]; then
+  log "WARN: gateway unreachable at $TYPESAFE_BASE_URL (probe 000) — runner will idle degraded; egress may need sprite-side attention"
+else
+  log "gateway probe code=$probe_code (reachable)"
+fi
+
+# ---- step 7: SPA dist ------------------------------------------------------
 DIST_HASH=$(sha256sum "$DIST_TAR" | cut -d' ' -f1)
 if ! stamp_is "$ROOT/dist-hash" "$DIST_HASH"; then
   log "installing SPA dist"
@@ -236,9 +382,12 @@ else
   log "SPA dist unchanged — skipped"
 fi
 
-# ---- step 6: htd-server as the sprite service `htd-front` -----------------
+# ---- step 8: htd-server as the sprite service `htd-front` -----------------
 # Re-create only on drift (release/env changed); a healthy service is
-# left alone so a recovery re-run never bounces a live world.
+# left alone so a recovery re-run never bounces a live world. SERVICE_ENV
+# concatenates secrets.env + env: the runner's HTD_SYSTEM_TOKEN rides
+# secrets.env and the TYPESAFE_* trio rides env — any edit to either
+# file changes the env-hash stamp and re-creates the service.
 SERVICE_ENV=$(cat "$SECRETS" "$ENVFILE" | grep -v '^#' | tr '\n' ',' | sed 's/,$//')
 need_recreate=0
 state=$(sprite-env services get "$SERVICE_NAME" 2>/dev/null | grep -io 'running\|stopped\|exited\|created' | head -1 || true)
@@ -284,7 +433,7 @@ fi
 # service's own log (sprite-env streams it); mirror a pointer for ops.
 printf 'htd-server stdout: /.sprite/logs/services/%s.log\nspacetime stdout: %s/spacetime.log\n' "$SERVICE_NAME" "$LOGS" > "$LOGS/README"
 
-# ---- step 7: health --------------------------------------------------------
+# ---- step 9: health --------------------------------------------------------
 for _ in $(seq 1 60); do
   code=$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health || true)
   [[ "$code" == "200" ]] && break

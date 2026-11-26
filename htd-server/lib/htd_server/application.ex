@@ -13,8 +13,16 @@ defmodule HtdServer.Application do
       {Phoenix.PubSub, name: HtdServer.PubSub},
       # Finch pool backing the /stdb reverse proxy (see HtdServerWeb.StdbProxy)
       {ReverseIt, name: HtdServerWeb.StdbProxy},
+      # Finch pool backing the oracle runner's loopback /call + gateway posts
+      # (006 D4/F7): a supervised sibling like the proxy pool — a pool crash
+      # restarts here, never from the runner's old ad-hoc ensure_finch.
+      {Finch, name: HtdServer.Oracle.Finch},
       # Start to serve requests, typically the last entry
-      HtdServerWeb.Endpoint
+      HtdServerWeb.Endpoint,
+      # Oracle runner (006 P5a/D4): claims the system role, drains decide
+      # jobs over loopback /call, consults the TypeSafe gateway. Idles
+      # (never crashes) while HTD_SYSTEM_TOKEN is unset.
+      HtdServer.Oracle.Runner
     ]
 
     # See https://elixir.hexdocs.pm/Supervisor.html
