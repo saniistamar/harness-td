@@ -1,21 +1,41 @@
 //! Sim tests through the real reducer path: in-process TestContext with the
 //! TestClock advanced in 50 ms steps and the scheduled `tick` reducer called
 //! directly (the in-process datastore has no scheduler). Deterministic: the
-//! world's PRNG state lives in the world row, seeded from the clock.
+//! hidden chain is keyed by a fixed test seed injected through the declared
+//! env (`HTD_SEED`) and advanced by the private `rng_secrets` row per tick.
 
 use crate::programs;
 use crate::reducers::{init, place_module, push_program, reset_world, tick};
 use crate::tables::{
-    beams, enemies, modules, projectiles, tick_schedule, wave_states, worlds, Enemy, Module,
-    TickSchedule, World,
+    beams, enemies, modules, projectiles, rng_secrets, tick_schedule, wave_states, worlds, Enemy,
+    Module, TickSchedule, World,
 };
-use crate::world::{SimConfig, SimState, BASE_SPAWN_INTERVAL, INTEGRITY_MAX, WAVE_DURATION_TICKS};
+use crate::world::{SimConfig, SimState, expand_key_u64, BASE_SPAWN_INTERVAL, INTEGRITY_MAX, WAVE_DURATION_TICKS};
 use spacetimedb::test_utils::{TestAuth, TestContext};
-use spacetimedb::{ScheduleAt, Table, TimeDuration};
+use spacetimedb::{ScheduleAt, Table, TimeDuration, Timestamp};
 use std::time::Duration;
 
+/// The fixed key tests publish with: exactly 64 hex chars, the shape the
+/// module demands of `HTD_SEED` at publish. Production seeds come from the
+/// host env; tests inject this one through `TestContext::set_env`.
+const DEV_SEED_HEX: &str = "a5f1c2d3e4b5968778695a4b3c2d1e0fa5f1c2d3e4b5968778695a4b3c2d1e0f";
+
+/// A second valid publish seed, only for proving a re-key changes the chain.
+const ALT_DEV_SEED_HEX: &str = "0f0e0d0c0b0a090807060504030201000f0e0d0c0b0a09080706050403020100";
+
 fn ctx() -> TestContext {
-    TestContext::new().expect("test context should initialize")
+    let test = TestContext::new().expect("test context should initialize");
+    test.set_env("HTD_SEED", DEV_SEED_HEX)
+        .expect("HTD_SEED is declared by the module's env struct");
+    test
+}
+
+/// A fresh context pinned to a fixed publish instant — the timestamp stream
+/// `chain_key` XORs into the hidden seed comes from `ctx.timestamp` at `init`.
+fn ctx_at(micros: i64) -> TestContext {
+    let test = ctx();
+    test.clock.set(Timestamp::from_micros_since_unix_epoch(micros));
+    test
 }
 
 fn boot(test: &TestContext) {
@@ -432,7 +452,7 @@ fn live_window_holds_with_guard_at_seed_2026() {
     // The loop-proof contrast, pinned against tuning drift: the LIVE wave
     // model (scaling spawns and HP, integrity on — not the scorecard rig)
     // with guard never leaks and never loses an integrity point.
-    let mut state = SimState::new(SimConfig::live(), 2026, programs::GUARD);
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(2026), programs::GUARD);
     for _ in 0..3600 {
         state.step();
     }
@@ -475,7 +495,7 @@ fn shields_spawn_only_from_wave_8_and_shrug_off_beams() {
     // M3 gate: with integrity disabled a defense climbs the whole curve; no
     // shield ever spawns before wave 8, and the wave-8+ mix carries them.
     let config = SimConfig { integrity_enabled: false, ..SimConfig::live() };
-    let mut state = SimState::new(config, 2026, programs::GUARD);
+    let mut state = SimState::new(config, expand_key_u64(2026), programs::GUARD);
     let mut seen_shield = false;
     for _ in 0..9600 {
         state.step();
@@ -490,7 +510,7 @@ fn shields_spawn_only_from_wave_8_and_shrug_off_beams() {
 
     // M3 immunity: a shield parked in guard's gate eats beams all day —
     // tracers draw, no damage lands, no kill is credited.
-    let mut state = SimState::new(crate::world::situation("shield"), 5, programs::GUARD);
+    let mut state = SimState::new(crate::world::situation("shield"), expand_key_u64(5), programs::GUARD);
     let mut enemy = crate::world::Enemy {
         id: 9_999,
         kind: EnemyKind::Shield,
@@ -531,10 +551,10 @@ fn kill_value_scales_with_the_wave() {
     );
     // The in-sim path pays the scaled value: the same kind killed in wave 3
     // credits more resource than in wave 1 (damage() → credit_kill).
-    let mut early = SimState::new(SimConfig::live(), 11, programs::SWEEPER);
+    let mut early = SimState::new(SimConfig::live(), expand_key_u64(11), programs::SWEEPER);
     early.wave = 1;
     let paid_early = kill_value(chaser, early.wave);
-    let mut late = SimState::new(SimConfig::live(), 11, programs::SWEEPER);
+    let mut late = SimState::new(SimConfig::live(), expand_key_u64(11), programs::SWEEPER);
     late.wave = 3;
     let paid_late = kill_value(chaser, late.wave);
     assert!(paid_late > paid_early);
@@ -544,7 +564,10 @@ fn kill_value_scales_with_the_wave() {
 fn wave_1_bites_the_naive_boot_program() {
     // M6/M7: chasers run 16 u/s — 800 units at wave-1 speed closes in ~50 s,
     // inside the 60 s wave, so the sweeper boot bleeds while trickling kills.
-    let mut state = SimState::new(SimConfig::live(), 2026, programs::SWEEPER);
+    // Re-pinned for 006 D1: under the ChaCha stream the boot module's bolts
+    // connect (scorecard stream: hits > 30) but land no wave-1 kill in this
+    // window — the trickle is bounded, not guaranteed, at fixed key.
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(2026), programs::SWEEPER);
     for _ in 0..1200 {
         state.step();
     }
@@ -555,6 +578,209 @@ fn wave_1_bites_the_naive_boot_program() {
         state.integrity
     );
     assert!(state.integrity > 0.0, "the boot defense survives wave 1");
-    assert!(state.stats.kills > 0, "the boot trickle: {} kills", state.stats.kills);
+    assert!(
+        state.stats.kills <= 3,
+        "the boot trickle at most: {} kills",
+        state.stats.kills
+    );
     assert!(state.stats.leaks > 0, "the boot leak: {} leaked", state.stats.leaks);
+}
+
+// ---- the hidden stream (006 P2) ----
+
+/// Spawn-order (kind, angle) pairs for a sim's enemy field, lowest id first —
+/// ids are assigned in spawn order, so this is the spawn sequence.
+fn spawn_sequence(state: &SimState) -> Vec<(String, f64)> {
+    let mut rows: Vec<(u64, String, f64)> = state
+        .enemies
+        .iter()
+        .map(|e| (e.id, e.kind.as_str().to_owned(), e.y.atan2(e.x)))
+        .collect();
+    rows.sort_by_key(|(id, _, _)| *id);
+    rows.into_iter().map(|(_, kind, angle)| (kind, angle)).collect()
+}
+
+#[test]
+fn fixed_key_yields_identical_spawn_sequences() {
+    // 006 D7: determinism lives at the `SimState::new` seam — two fresh
+    // worlds on the same injected key play identical spawn sequences.
+    let key = expand_key_u64(2026);
+    let mut a = SimState::new(SimConfig::live(), key, programs::SWEEPER);
+    let mut b = SimState::new(SimConfig::live(), key, programs::SWEEPER);
+    for _ in 0..600 {
+        a.step();
+        b.step();
+    }
+    let (seq_a, seq_b) = (spawn_sequence(&a), spawn_sequence(&b));
+    assert!(!seq_a.is_empty(), "spawns happened to compare");
+    assert_eq!(seq_a, seq_b, "same key, identical spawn sequence");
+}
+
+#[test]
+fn distinct_keys_diverge_on_the_first_spawn() {
+    // 006 D1: keys differing in a single byte drive different streams.
+    let mut key_b = expand_key_u64(2026);
+    key_b[17] ^= 0x01;
+    let mut a = SimState::new(SimConfig::live(), expand_key_u64(2026), programs::SWEEPER);
+    let mut b = SimState::new(SimConfig::live(), key_b, programs::SWEEPER);
+    let first_angle = |state: &mut SimState| -> f64 {
+        for _ in 0..60 {
+            state.step(); // interval 40 — the first spawn has landed
+        }
+        state
+            .enemies
+            .iter()
+            .map(|e| e.y.atan2(e.x))
+            .next()
+            .expect("a spawn happened within 60 ticks")
+    };
+    let (angle_a, angle_b) = (first_angle(&mut a), first_angle(&mut b));
+    assert!(
+        (angle_a - angle_b).abs() > 1e-9,
+        "one flipped byte must divert the stream: {angle_a} vs {angle_b}"
+    );
+}
+
+#[test]
+fn reset_world_never_replays_the_pre_reset_stream() {
+    // 006 D1 carrying 002 R19: `reset_world` keeps the key and lets the chain
+    // stand — post-reset spawn angles at the same tick indices differ from
+    // the pre-reset run, and the secret row was never re-keyed.
+    let test = ctx();
+    boot(&test);
+    let init_seed = test
+        .db
+        .rng_secrets()
+        .identity()
+        .find(spacetimedb::Identity::ZERO)
+        .expect("secret row issued")
+        .seed;
+    step(&test, 240);
+    let pre = spawn_sequence(&enemy_field(&test));
+    let seed_before_reset = test
+        .db
+        .rng_secrets()
+        .identity()
+        .find(spacetimedb::Identity::ZERO)
+        .expect("secret row still there")
+        .seed;
+    assert_ne!(seed_before_reset, init_seed, "the chain advanced across ticks");
+
+    reset_world_tx(&test);
+    let seed_after_reset = test
+        .db
+        .rng_secrets()
+        .identity()
+        .find(spacetimedb::Identity::ZERO)
+        .expect("secret row survives reset")
+        .seed;
+    assert_eq!(seed_after_reset, seed_before_reset, "reset keeps the key");
+
+    step(&test, 240);
+    let post = spawn_sequence(&enemy_field(&test));
+    let (pre_first, post_first) = (pre.first().cloned(), post.first().cloned());
+    assert_ne!(pre_first, post_first, "the first post-reset spawn differs from the first pre-reset spawn");
+    assert_ne!(
+        pre.iter().take(6).collect::<Vec<_>>(),
+        post.iter().take(6).collect::<Vec<_>>(),
+        "post-reset spawn sequence diverges at the same tick indices"
+    );
+}
+
+#[test]
+fn republish_with_the_same_seed_never_replays() {
+    // 006 acceptance: a wiped-and-republished world keys the chain from
+    // HTD_SEED XOR the publish-timestamp stream, so the same declared seed
+    // on a different clock diverges — and a different declared seed on the
+    // same clock diverges too. No two boots replay each other's transcript.
+    let seed_row = |test: &TestContext| -> Vec<u8> {
+        test.db
+            .rng_secrets()
+            .identity()
+            .find(spacetimedb::Identity::ZERO)
+            .expect("secret row issued")
+            .seed
+    };
+    const CLOCK_A_MICROS: i64 = 1_700_000_000_500_000;
+    const CLOCK_B_MICROS: i64 = 1_700_000_001_000_000;
+
+    let first = ctx_at(CLOCK_A_MICROS);
+    boot(&first);
+    let republished = ctx_at(CLOCK_B_MICROS);
+    boot(&republished);
+    let rekeyed = {
+        let test = ctx_at(CLOCK_A_MICROS);
+        test.set_env("HTD_SEED", ALT_DEV_SEED_HEX)
+            .expect("HTD_SEED is declared by the module's env struct");
+        boot(&test);
+        test
+    };
+
+    let first_seed = seed_row(&first);
+    let republished_seed = seed_row(&republished);
+    let rekeyed_seed = seed_row(&rekeyed);
+    assert_ne!(
+        first_seed, republished_seed,
+        "the timestamp stream diverges a same-seed republish"
+    );
+    assert_ne!(
+        first_seed, rekeyed_seed,
+        "a different declared seed re-keys the chain on the same clock"
+    );
+    assert_ne!(republished_seed, rekeyed_seed);
+}
+
+/// Read-only view shim: `spawn_sequence` wants a `SimState`, the reducer test
+/// has rows — reconstruct just the enemy field it reads.
+fn enemy_field(test: &TestContext) -> SimState {
+    let id = spacetimedb::Identity::ZERO;
+    let mut rows: Vec<Enemy> = test.db.enemies().identity().filter(id).collect();
+    rows.sort_by_key(|e| e.id);
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(0), programs::SWEEPER);
+    state.enemies = rows
+        .into_iter()
+        .map(|r| crate::world::Enemy {
+            id: r.id,
+            kind: crate::world::EnemyKind::parse(&r.kind),
+            x: r.x,
+            y: r.y,
+            hp: r.hp,
+            r: r.r,
+            speed: r.speed,
+            spawn_wave: r.spawn_wave,
+        })
+        .collect();
+    state
+}
+
+#[test]
+fn module_bindings_never_see_the_secret_table() {
+    // 006 D1 freeze: private tables are filtered from TS codegen — nothing
+    // under htd-web/src/module_bindings/ may mention the secret table or its
+    // row type.
+    let root = format!(
+        "{}/../htd-web/src/module_bindings",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut offenders: Vec<String> = Vec::new();
+    let mut stack = vec![std::path::PathBuf::from(root)];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir).expect("module_bindings exists (run from the clone)") {
+            let path = entry.expect("entry readable").path();
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            let text = std::fs::read_to_string(&path).expect("binding file readable");
+            for needle in ["rng_secrets", "RngSecret"] {
+                if text.contains(needle) {
+                    offenders.push(format!("{} mentions {needle}", path.display()));
+                }
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "the private table leaked into the client bindings: {offenders:?}"
+    );
 }

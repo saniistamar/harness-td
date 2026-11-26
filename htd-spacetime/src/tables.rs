@@ -20,8 +20,6 @@ pub struct World {
     pub wave: u32,
     pub highest_wave: u32,
     pub tick_no: u64,
-    /// xorshift64* state — spawn angles and `value.random` draw from it.
-    pub rng_state: u64,
     pub next_id: u64,
     pub next_module_id: u32,
     /// Wave 1 curve params (live defaults; the master may tune per world).
@@ -43,6 +41,24 @@ pub struct World {
     /// Ticks left in the current wave window; updated per tick (M1) — the
     /// HUD's wave timer bar.
     pub wave_ticks_left: u32,
+}
+
+/// The hidden randomness key (006 D1) — one row per world, PRIVATE: no
+/// client can subscribe, read, or predict it, and the TS codegen filters it
+/// out. `init` stores the keyed seed; every tick draws 32 fresh bytes from
+/// the generator and stores them back as the next seed (forward chain —
+/// state never repeats across ticks).
+///
+/// The seed is a `Vec<u8>` of exactly 32 bytes: fixed-size `[u8; 32]` has no
+/// `SpacetimeType` impl on the pinned version, so the column rides the
+/// growing-array form and the 32-byte invariant is enforced at every touch.
+#[table(accessor = rng_secrets, private)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct RngSecret {
+    #[primary_key]
+    pub identity: Identity,
+    /// ChaCha12 seed for the next tick: 32 bytes, exactly.
+    pub seed: Vec<u8>,
 }
 
 /// Per-world wave pacing.

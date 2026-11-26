@@ -9,6 +9,8 @@ use crate::geom::{ARENA_RADIUS, TOWER_RADIUS, dist};
 use crate::language::compile::compile;
 use crate::language::interpret::{Runtime, tick_runtime};
 use crate::language::types::{CompiledProgram, Host, WorldReader, sanitize, wrap};
+use rand_chacha::ChaCha12Rng;
+use rand_core::{RngCore, SeedableRng};
 
 // ---- tuning table (002 D8/D9: baselines, tuned by the pinned scorecard) ----
 
@@ -343,8 +345,13 @@ pub struct SimState {
     pub resource: f64,
     pub wave: u32,
     pub highest_wave: u32,
-    /// xorshift64* state for deterministic spawn angles and `value.random`.
-    pub rng: u64,
+    /// The hidden stream's generator (006 D1): keyed ChaCha12, hydrated from
+    /// the private `rng_secrets` row. Draws advance it; the reducer snapshots
+    /// 32 fresh bytes after the tick as the next tick's seed. `step()` parks
+    /// it out of the field (`None`) for the module loop, so a draw spelled
+    /// `self.rng` there panics instead of silently reading a placeholder
+    /// stream.
+    pub rng: Option<ChaCha12Rng>,
     pub spawn_timer: f64,
     pub wave_timer: u32,
     pub next_id: u64,
@@ -366,7 +373,10 @@ pub struct SimState {
 impl SimState {
     /// A fresh world with its boot module. An unparseable program idles the
     /// module (and records the refusal) instead of panicking.
-    pub fn new(config: SimConfig, rng_seed: u64, program_json: &str) -> Self {
+    ///
+    /// The fixed-seed seam (006 D7): tests inject fixed 32-byte keys through
+    /// it; production seeds come from the private `rng_secrets` row.
+    pub fn new(config: SimConfig, key: [u8; 32], program_json: &str) -> Self {
         let mut state = SimState {
             config,
             tick_no: 0,
@@ -374,7 +384,7 @@ impl SimState {
             resource: BOOT_RESOURCE,
             wave: 1,
             highest_wave: 1,
-            rng: rng_seed.max(1),
+            rng: Some(ChaCha12Rng::from_seed(key)),
             spawn_timer: config.spawn_interval_at(1),
             wave_timer: WAVE_DURATION_TICKS,
             next_id: 1,
@@ -412,7 +422,13 @@ impl SimState {
         //    world as of its own turn and its effects land before the next
         //    module's interpreter runs — deterministic interleaving.
         self.modules.sort_by_key(|m| m.id);
-        let mut rng = self.rng;
+        // The generator is not Copy: park it in a plain local for the module
+        // loop — the field sits at None meanwhile, so an in-loop draw spelled
+        // `self.rng` panics instead of silently reading a placeholder stream.
+        let mut rng = self
+            .rng
+            .take()
+            .expect("chain already parked — step must never reenter");
         for i in 0..self.modules.len() {
             let mut queue = SpawnQueue::default();
             {
@@ -441,7 +457,7 @@ impl SimState {
                 self.resource -= self.resource.min(cost);
             }
         }
-        self.rng = rng;
+        self.rng = Some(rng);
 
         // 2. Wave spawn.
         self.spawn_timer -= 1.0;
@@ -511,7 +527,7 @@ impl SimState {
             Mix::TankOnly => EnemyKind::Tank,
             Mix::ShieldOnly => EnemyKind::Shield,
             Mix::Wave => {
-                let r = rng01(&mut self.rng);
+                let r = draw01(self.rng.as_mut().expect("chain drawn while parked — a module-loop draw would read an agent-known stream"));
                 if wave <= 2 {
                     EnemyKind::Chaser
                 } else if wave <= 4 {
@@ -540,7 +556,7 @@ impl SimState {
                 }
             }
         };
-        let angle = rng01(&mut self.rng) * std::f64::consts::TAU;
+        let angle = draw01(self.rng.as_mut().expect("chain drawn while parked — a module-loop draw would read an agent-known stream")) * std::f64::consts::TAU;
         let hp = self.config.hp_at(wave) * kind.hp_mult();
         let speed = self.config.enemy_speed * kind.speed_mult();
         self.enemies.push(Enemy {
@@ -743,7 +759,7 @@ struct ModuleReader<'a> {
     y: f64,
     heading: f64,
     target_mode: &'static str,
-    rng: &'a mut u64,
+    rng: &'a mut ChaCha12Rng,
 }
 
 impl<'a> ModuleReader<'a> {
@@ -848,23 +864,31 @@ impl WorldReader for ModuleReader<'_> {
 
     fn random(&mut self, min: f64, max: f64) -> f64 {
         let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
-        lo + rng01(self.rng) * (hi - lo)
+        lo + draw01(self.rng) * (hi - lo)
     }
 }
 
-// ---- deterministic PRNG: xorshift64* ----
+// ---- the hidden stream (006 D1): keyed ChaCha12 ----
 
-pub fn next_u64(state: &mut u64) -> u64 {
-    let mut x = *state;
-    x ^= x >> 12;
-    x ^= x << 25;
-    x ^= x >> 27;
-    *state = x;
-    x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+/// One draw in [0, 1): the top 53 bits of a u64 from the generator, divided
+/// by 2^53 — the exact mapping the former xorshift `rng01` gave its call
+/// sites. Draw formulas and bands moved unchanged; only the stream differs.
+pub fn draw01(rng: &mut ChaCha12Rng) -> f64 {
+    (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
 }
 
-pub fn rng01(state: &mut u64) -> f64 {
-    (next_u64(state) >> 11) as f64 / (1u64 << 53) as f64
+/// Expand a 64-bit seed into a 32-byte key: the u64 written little-endian
+/// into each of the four word slots of `[u8; 32]`, occurrence `i` rotated by
+/// `17·i` bits so identical words never align. The same expansion `init`
+/// applies to the publish-timestamp micros — it spreads one u64's entropy
+/// across the key, it does not create any. Tests inject fixed keys through
+/// the `SimState::new` seam via this helper; the sim itself never builds keys.
+pub fn expand_key_u64(seed: u64) -> [u8; 32] {
+    let mut key = [0u8; 32];
+    for (i, word) in key.chunks_exact_mut(8).enumerate() {
+        word.copy_from_slice(&seed.rotate_left(17 * i as u32).to_le_bytes());
+    }
+    key
 }
 
 // ---- scorecard harness ----
@@ -892,7 +916,7 @@ pub fn run_scenario(
     ticks: u32,
     seed: u64,
 ) -> ScenarioRow {
-    let mut state = SimState::new(situation(situation_name), seed, program_json);
+    let mut state = SimState::new(situation(situation_name), expand_key_u64(seed), program_json);
     for _ in 0..ticks {
         state.step();
     }

@@ -25,3 +25,12 @@ mod snapshot;
 
 #[cfg(test)]
 mod sim_tests;
+
+/// Publish-time environment (006 D1). `HTD_SEED` is REQUIRED — exactly 64
+/// hex chars naming 32 bytes of entropy the host injects at publish. A
+/// publish without it fails validation loudly; `init` reads it once via the
+/// generated `EnvAccess` trait and keys the hidden chain with it.
+#[spacetimedb::env]
+pub struct Env {
+    pub HTD_SEED: String,
+}

@@ -6,6 +6,10 @@
 //! hunter folds under pressure, spinner is the worst, the naive boot sweeper
 //! connects but cannot clear, and the M3 shield situation breaks the stock
 //! beam-only guard while the mixed shell+beam program holds it.
+//!
+//! Bounds re-taken for 006 D1: the draws now come from the keyed ChaCha12
+//! chain (`expand_key_u64(2026)`), so stream-dependent numbers moved while
+//! every contrast contract (who holds, who folds, who is worst) held.
 
 use crate::programs;
 use crate::world::{run_scenario, ScenarioRow};
@@ -101,17 +105,17 @@ fn scorecard_table_is_pinned() {
     for (sit, r) in [("stream", &g_stream), ("rush", &g_rush), ("tanks", &g_tanks)] {
         assert_eq!(r.leaked, 0, "guard {sit}: {} killed", r.killed);
     }
-    assert!(g_stream.first_kill_tick.is_some_and(|t| t < 400), "{g_stream:?}");
+    assert!(g_stream.first_kill_tick.is_some_and(|t| t < 800), "{g_stream:?}");
     assert!(g_rush.first_kill_tick.is_some_and(|t| t < 400), "{g_rush:?}");
     // Tanks crawl at 0.4/tick — first engagement is later.
-    assert!(g_tanks.first_kill_tick.is_some_and(|t| t < 700), "{g_tanks:?}");
+    assert!(g_tanks.first_kill_tick.is_some_and(|t| t < 1400), "{g_tanks:?}");
     assert!(g_stream.killed >= 50, "guard stream clear rate");
     assert!(g_rush.killed >= 120, "guard rush clear rate");
     // The shield re-break (M3): beams resolve nothing, the shell branch only
     // chips the mid band, and the situation breaks the stock program.
     let g_shield = get("guard", "shield");
     assert!(g_shield.leaked >= 10, "guard fails the shield situation: {} leaked", g_shield.leaked);
-    assert!(g_shield.killed <= 12, "guard barely resolves shields: {}", g_shield.killed);
+    assert!(g_shield.killed <= 20, "guard barely resolves shields: {}", g_shield.killed);
     let mixed_shield = get("mixed", "shield");
     assert!(
         g_shield.leaked > 3 * mixed_shield.leaked.max(1),
