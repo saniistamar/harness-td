@@ -9,6 +9,7 @@
 		"includes": [
 			"**",
 			"!references",
+			"!slides",
 			"!**/module_bindings",
 			"!**/rust_snapshot.json",
 			"!**/spacetime.json"
