@@ -46,6 +46,12 @@ function rig(offer?: (message: ShellMessage) => void) {
 	};
 }
 
+/** The nth offer's summary, if that offer was a game change. */
+function summaryOf(offers: Array<ShellMessage>, i: number) {
+	const message = offers[i];
+	return message?._tag === "GotGameChange" ? message.summary : undefined;
+}
+
 describe("the change feed", () => {
 	test("a live burst ships one message with the summary and events since the cursor", async () => {
 		const r = rig();
@@ -79,6 +85,53 @@ describe("the change feed", () => {
 		const r = rig();
 		r.db.store.transaction(() => {});
 		expect(r.offers).toHaveLength(0);
+	});
+
+	test("W14: the income window computes the rolling per-minute inflow", async () => {
+		const r = rig();
+		r.h.markApplied();
+		// First sample at t=0: the window holds one sample — null, the
+		// honest "—".
+		r.set(0);
+		r.h.world(worldRow(1, { resource: 0 }));
+		await flush();
+		expect(summaryOf(r.offers, 0)?.incomePerMin).toBeNull();
+		// 30 earned over 30 s: a 60/min projection.
+		r.set(30_000);
+		r.h.world(worldRow(2, { resource: 30 }));
+		await flush();
+		expect(summaryOf(r.offers, 1)?.incomePerMin).toBe(60);
+		// Spending within the step adds no sample; the next sample reads
+		// gains only — the counter measures what the defense earns. The
+		// first sample (t=0) is now past the 30 s window, so the rate reads
+		// the surviving pair: 30 gains over the last 1 s.
+		r.set(30_500);
+		r.h.world(worldRow(3, { resource: 20 }));
+		await flush();
+		r.set(31_000);
+		r.h.world(worldRow(4, { resource: 20 }));
+		await flush();
+		expect(summaryOf(r.offers, 3)?.incomePerMin).toBe(1800);
+		// Past the 30 s window the oldest samples drop out of the rate: the
+		// surviving window is t=31 s..61 s, 10 gains over 30 s.
+		r.set(61_000);
+		r.h.world(worldRow(5, { resource: 30 }));
+		await flush();
+		expect(summaryOf(r.offers, 4)?.incomePerMin).toBe(20);
+	});
+
+	test("W14: a sample inside the step changes nothing", async () => {
+		const r = rig();
+		r.h.markApplied();
+		r.set(0);
+		r.h.world(worldRow(1, { resource: 30 }));
+		await flush();
+		// 500 ms in: under the sample step — no second sample lands, so the
+		// window still holds one and the income stays null.
+		r.set(500);
+		r.h.world(worldRow(2, { resource: 40 }));
+		await flush();
+		expect(summaryOf(r.offers, 1)?.incomePerMin).toBeNull();
 	});
 
 	test("a counted burst ships nothing — the plate keeps its health (R9)", async () => {

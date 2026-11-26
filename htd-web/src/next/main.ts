@@ -20,10 +20,11 @@ import {
 	Stream,
 } from "effect";
 import { Command, type Runtime, Subscription, type Update } from "foldkit";
-import type { Document, Html, HtmlBuilder } from "foldkit/html";
+import type { Document, HtmlBuilder } from "foldkit/html";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
 import { getLastWorldAtMs } from "./game/db/store";
+import { modifierLine } from "./game/grammar";
 import {
 	type GameEventRow,
 	HudSummaryRow,
@@ -39,8 +40,9 @@ import {
 } from "./shell/connection";
 import { GameDb } from "./shell/db";
 import { feedSubscriptions } from "./shell/feed";
-import { formatRefusal } from "./shell/refusals";
 import { MOTION, SHELL } from "./tokens";
+import { boardView } from "./views/board";
+import { stageView } from "./views/stage";
 
 // MODEL
 
@@ -74,7 +76,6 @@ export const PushState = defineTaggedUnion({
 export type PushState = typeof PushState.Type;
 
 const BannerRow = Schema.Struct({ main: Schema.String, sub: Schema.String });
-type Banner = typeof BannerRow.Type;
 
 export const Model = Schema.Struct({
 	status: ConnectionStatus,
@@ -103,6 +104,9 @@ const emptySummary: Summary = {
 	modifier: null,
 	roster: [],
 	counters: { integrity: 0, resource: 0, kills: 0, waveKills: 0 },
+	highest: 0,
+	// The W14 window is null until the feed holds two samples — "—" renders.
+	incomePerMin: null,
 	degraded: false,
 	stale: false,
 	restarts: 0,
@@ -285,45 +289,9 @@ const startPush = (model: Model, programJson: string): UpdateReturn => {
 	};
 };
 
-/** 006 D2 carried over (W10): the wave's rolled modifier in the module's
- *  voice. Null when the roll is the untouched default — nothing to say. */
-const modifierLine = (modifier: Summary["modifier"]): string | null => {
-	if (modifier === null) return null;
-	const kind =
-		modifier.event.tag === "None" ? "steady" : modifier.event.tag.toLowerCase();
-	const fmt = (value: number): string => String(Math.round(value * 100) / 100);
-	const live = (value: number): boolean => fmt(value) !== "1";
-	let parts: Array<string>;
-	if (kind === "surge") {
-		parts = [`spawns ×${fmt(modifier.spawnIntervalMult)} slower`];
-	} else if (kind === "armored") {
-		parts = [
-			`HP ×${fmt(modifier.hpMult)}`,
-			`speed ×${fmt(modifier.speedMult)}`,
-		];
-	} else if (kind === "swarm") {
-		parts = [
-			`speed ×${fmt(modifier.speedMult)}`,
-			`HP ×${fmt(modifier.hpMult)}`,
-		];
-	} else {
-		const mults = [
-			modifier.spawnIntervalMult,
-			modifier.hpMult,
-			modifier.speedMult,
-		];
-		parts = [
-			`spawns ×${fmt(modifier.spawnIntervalMult)}`,
-			`HP ×${fmt(modifier.hpMult)}`,
-			`speed ×${fmt(modifier.speedMult)}`,
-		].filter((_, index) => live(mults[index] ?? 1));
-		if (parts.length === 0 && !modifier.elites) return null;
-	}
-	const body = parts.join(" · ");
-	const elites = modifier.elites ? (body === "" ? "elites" : " · elites") : "";
-	return `${kind} — ${body}${elites}`;
-};
-
+// 006 D2 carried over (W10): the wave's rolled modifier in the module's
+// voice — `modifierLine` lives in game/grammar.ts since 008 P7.3 (with its
+// five tests); the update composes it into the arrival banner.
 const gotGameChange = (
 	model: Model,
 	summary: Summary,
@@ -347,11 +315,13 @@ const gotGameChange = (
 		});
 		flash = true;
 	}
-	// The swap line (008 D8): a module's program goes live.
+	// The swap line (008 D8): a module's program goes live. The copy fits
+	// its own instrument — past the cascade budget the headline beat would
+	// demote to the plain plate (008 P7.5), so no "'s" and no "is".
 	const swap = Arr.findLast(fresh, (event) => event.kind === "swapped");
 	if (Option.isSome(swap)) {
 		banner = Option.some({
-			main: `module ${swap.value.id}'s program is live`,
+			main: `module ${swap.value.id} program live`,
 			sub: "",
 		});
 	}
@@ -524,130 +494,30 @@ export const update = (model: Model, message: Message) =>
 
 // VIEW
 
-const statusText = (model: Model): string =>
-	ConnectionStatus.match(model.status, {
-		Connecting: () => "connecting",
-		Connected: ({ identity }) =>
-			`connected ${identity.slice(0, 10)}…${
-				model.hud.stale ? " · transport stale" : ""
-			}`,
-		TransportStale: ({ reason }) => `transport stale — ${reason}`,
-		CannotReach: ({ reason }) => `cannot reach — ${reason}`,
-	});
-
-const bannerView = (
-	banner: Option.Option<Banner>,
-	h: HtmlBuilder<Message>,
-): ReadonlyArray<Html> =>
-	Option.match(banner, {
-		onNone: () => [],
-		onSome: ({ main, sub }) => [
-			h.p(
-				[h.Role("status"), h.Class("text-lg font-semibold")],
-				[
-					main,
-					...(sub.length > 0
-						? [h.span([h.Class("text-sm text-neutral-400")], [` — ${sub}`])]
-						: []),
-				],
-			),
-		],
-	});
-
-const toastView = (
-	toast: Option.Option<ReadonlyArray<Refusal>>,
-	h: HtmlBuilder<Message>,
-): ReadonlyArray<Html> =>
-	Option.match(toast, {
-		onNone: () => [],
-		onSome: (refusals) => [
-			h.div(
-				[h.Role("alert"), h.Class("text-sm text-red-300")],
-				[...Arr.map(refusals, (refusal) => h.p([], [formatRefusal(refusal)]))],
-			),
-		],
-	});
-
-const hudText = (hud: Summary): string =>
-	`wave ${hud.wave} · tick ${hud.tick} · ${Arr.length(
-		hud.roster,
-	)} modules · integrity ${Math.round(hud.counters.integrity)} · resource ${Math.floor(
-		hud.counters.resource,
-	)} · kills ${hud.counters.kills}`;
-
-const pushText = (push: PushState): string =>
-	PushState.match(push, {
-		Idle: () => "program: idle",
-		Pushing: () => "program: pushing…",
-		Pushed: () => "program: pushed ✓",
-		Refused: ({ refusals }) =>
-			`program: refused — ${Arr.map(refusals, (refusal) =>
-				formatRefusal(refusal),
-			).join("; ")}`,
-		Failed: ({ reason }) => `program: failed — ${reason}`,
-	});
-
 const modeLabel = (mode: Mode): string =>
 	Mode.match(mode, {
 		Spectate: () => "spectating",
 		Play: () => "playing",
 	});
 
+// The Board rig (008 P7.3): stage + board, spectate-first (D8). The views
+// read the model — stage.ts carries the arena mount point, the veil, the
+// banner, and the toast; board.ts carries the cabinet with the status plate
+// and the gate. Escape closes the workspace (D13: the gate reports
+// `aria-expanded`); the handler runs only while play mode is open.
+
 export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 	title: `Harness TD — ${modeLabel(model.mode)} (wave ${model.hud.wave})`,
-	body: h.div(
+	body: h.main(
 		[
-			h.Class(
-				"min-h-screen bg-neutral-950 text-neutral-100 flex flex-col gap-3 p-6",
+			h.Class("rig board-down:rig-stacked"),
+			h.OnKeyDownPreventDefault((key) =>
+				key === "Escape" && model.mode._tag === "Play"
+					? Option.some(Message.ClickedSpectate())
+					: Option.none(),
 			),
 		],
-		[
-			h.p([h.Role("status"), h.Class("text-sm")], [statusText(model)]),
-			...bannerView(model.banner, h),
-			...toastView(model.toast, h),
-			...(model.veil
-				? [
-						h.p(
-							[h.Class("text-sm text-neutral-400")],
-							["reconnecting — resume beat"],
-						),
-					]
-				: []),
-			...Arr.map(model.deadProcesses, (name) =>
-				h.p(
-					[h.Role("alert"), h.Class("text-sm text-red-300")],
-					[`dead process: ${name}`],
-				),
-			),
-			h.p([h.Class("text-sm")], [hudText(model.hud)]),
-			h.p([h.Class("text-sm")], [pushText(model.push)]),
-			h.div(
-				[h.Class("flex gap-2")],
-				[
-					h.button(
-						[h.OnClick(Message.ClickedPlay()), h.Class("text-sm")],
-						["play"],
-					),
-					h.button(
-						[h.OnClick(Message.ClickedSpectate()), h.Class("text-sm")],
-						["spectate"],
-					),
-					h.span([h.Class("text-sm")], [modeLabel(model.mode)]),
-				],
-			),
-			h.div(
-				[h.Class("flex flex-wrap gap-2")],
-				Arr.map(model.hud.roster, (module) =>
-					h.button(
-						[
-							h.OnClick(Message.SelectedModule({ id: module.id })),
-							h.Class("text-sm"),
-						],
-						[`module ${module.id}${module.restarting ? " (restarting)" : ""}`],
-					),
-				),
-			),
-		],
+		[stageView(model, h), boardView(model, h)],
 	),
 });
 

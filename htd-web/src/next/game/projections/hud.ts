@@ -22,6 +22,9 @@ export interface HudRosterEntry {
 	y: number;
 	targetMode: string;
 	restarting: boolean;
+	/** The Board's roster state (008 P7.3): a staged swap outranks a live
+	 *  program; an idle module announces itself. */
+	program: "live" | "staged" | "idle";
 }
 
 export interface HudCounters {
@@ -37,12 +40,22 @@ export interface HudSummary {
 	modifier: WaveModifier | null;
 	roster: HudRosterEntry[];
 	counters: HudCounters;
+	/** The world's highest wave (the Board's counter row, 008 P7.3). */
+	highest: number;
 	/** The oracle's degraded flag, straight off the world row. */
 	degraded: boolean;
 	/** No world row for longer than the stale token (or none ever). */
 	stale: boolean;
 	restarts: number;
 }
+
+/** The roster's program state off the encoded cells (the old client's
+ *  rule: staged outranks live, idle announces itself). */
+const programOf = (
+	programJson: string,
+	pendingJson: string,
+): "live" | "staged" | "idle" =>
+	pendingJson.length > 0 ? "staged" : programJson.length > 0 ? "live" : "idle";
 
 export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 	const world = readWorld(db);
@@ -60,6 +73,10 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 				y: row.y as number,
 				targetMode: row.targetMode as string,
 				restarting: row.restarting as boolean,
+				program: programOf(
+					row.programJson as string,
+					row.pendingJson as string,
+				),
 			};
 		});
 	return {
@@ -73,6 +90,7 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 			kills: world === null ? 0 : Number(world.kills),
 			waveKills: world === null ? 0 : world.waveKills,
 		},
+		highest: world === null ? 0 : world.highestWave,
 		degraded: world?.oracleDegraded ?? false,
 		stale: lastWorldAtMs === null || nowMs - lastWorldAtMs > MOTION.staleMs,
 		restarts: world === null ? 0 : Number(world.restarts),

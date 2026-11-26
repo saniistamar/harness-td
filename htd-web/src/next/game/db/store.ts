@@ -63,6 +63,11 @@ export function createGameStore(): GameStore {
 		select("y");
 		select("targetMode");
 		select("restarting");
+		// The Board's roster cell folds on the program state (008 P7.3): a
+		// staged swap outranks a live program, an idle module announces
+		// itself (the old client's roster rule).
+		select("programJson");
+		select("pendingJson");
 	});
 	return { store, queries };
 }

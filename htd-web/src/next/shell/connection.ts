@@ -119,6 +119,9 @@ export const createManagedResources = (handlers: Handlers) =>
 							.onDisconnect((_connection, error, nextAttempt) => {
 								const reason = error?.message ?? "connection closed";
 								if (nextAttempt === undefined) {
+									// R6's copy is the plate's to carry, human only —
+									// the raw reason stays here for diagnosis.
+									console.error("[htd] cannot reach the arena:", reason);
 									offer(Message.CannotReach({ reason }));
 									return;
 								}
@@ -167,10 +170,11 @@ export const createManagedResources = (handlers: Handlers) =>
 			// SDK's connect event, identity included.
 			onAcquired: (connection) =>
 				Message.Connected({ identity: connection.identity }),
-			onAcquireError: (error) =>
-				Message.CannotReach({
-					reason: error instanceof Error ? error.message : String(error),
-				}),
+			onAcquireError: (error) => {
+				const reason = error instanceof Error ? error.message : String(error);
+				console.error("[htd] cannot reach the arena:", reason);
+				return Message.CannotReach({ reason });
+			},
 			onReleased: () => Message.ReleasedGameConnection(),
 		}),
 	}));

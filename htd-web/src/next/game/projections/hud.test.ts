@@ -1,6 +1,9 @@
 // The HUD projection (008 P5.4): wave, tick, modifier, roster, counters,
-// the degraded flag, the transport-stale flag, and the restart count — a
-// TinyBase query over worlds, waveStates, and modules.
+// the highest wave, the degraded flag, the transport-stale flag, and the
+// restart count — a TinyBase query over worlds, waveStates, and modules.
+// Since 008 P7.3 the roster carries each module's program state (staged
+// outranks live, idle announces itself) and the summary carries the world's
+// highest wave; the W14 income rides the feed, not the projection.
 
 import { describe, expect, test } from "vitest";
 import { MOTION } from "../../tokens";
@@ -33,6 +36,7 @@ describe("an empty world", () => {
 			tick: 0,
 			modifier: null,
 			roster: [],
+			highest: 0,
 			degraded: false,
 			stale: true,
 			restarts: 0,
@@ -77,6 +81,7 @@ describe("a populated world", () => {
 		expect(hud.degraded).toBe(true);
 		expect(hud.restarts).toBe(3);
 		expect(hud.stale).toBe(false);
+		expect(hud.highest).toBe(9);
 		expect(hud.counters).toEqual({
 			integrity: 77,
 			resource: 42,
@@ -84,8 +89,66 @@ describe("a populated world", () => {
 			waveKills: 12,
 		});
 		expect(hud.roster).toEqual([
-			{ id: 1, x: 200, y: 0, targetMode: "strongest", restarting: false },
-			{ id: 2, x: -300, y: 40, targetMode: "nearest", restarting: true },
+			{
+				id: 1,
+				x: 200,
+				y: 0,
+				targetMode: "strongest",
+				restarting: false,
+				program: "live",
+			},
+			{
+				id: 2,
+				x: -300,
+				y: 40,
+				targetMode: "nearest",
+				restarting: true,
+				program: "live",
+			},
+		]);
+	});
+
+	test("the roster's program state: staged outranks live, idle announces itself", async () => {
+		const r = rig();
+		r.h.markApplied();
+		r.setNow(1000);
+		r.h.world(worldRow(1));
+		r.h.moduleUpserted(
+			moduleRow(1, 0, 0, { programJson: "", pendingJson: "" }),
+		);
+		r.h.moduleUpserted(moduleRow(2, 0, 0, { pendingJson: '{"version":2}' }));
+		r.h.moduleUpserted(
+			moduleRow(3, 0, 0, {
+				programJson: '{"version":1}',
+				pendingJson: '{"version":2}',
+			}),
+		);
+		await flush();
+		expect(hudSummary(r.db, frameMs(1000)).roster).toEqual([
+			{
+				id: 1,
+				x: 0,
+				y: 0,
+				targetMode: "nearest",
+				restarting: false,
+				program: "idle",
+			},
+			{
+				id: 2,
+				x: 0,
+				y: 0,
+				targetMode: "nearest",
+				restarting: false,
+				program: "staged",
+			},
+			{
+				id: 3,
+				x: 0,
+				y: 0,
+				targetMode: "nearest",
+				restarting: false,
+				program: "staged",
+			},
 		]);
 	});
 

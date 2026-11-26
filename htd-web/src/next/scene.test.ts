@@ -95,10 +95,12 @@ describe("the shell's view", () => {
 			{ update, view },
 			given(init().model),
 			Subscription.emit(Message.Disconnected({ reason: "socket closed" })),
-			expect(text("reconnecting — resume beat")).toExist(),
+			expect(text("reconnecting — the board holds")).toBeVisible(),
 			Subscription.emit(Message.Applied()),
 			Command.resolve(HoldArrivalArm, Message.CompletedArrivalArmHold()),
-			expect(text("reconnecting — resume beat")).toBeAbsent(),
+			// The veil renders persistently (the fade runs both ways, 008
+			// P7.5): lifted it rests hidden, not gone.
+			expect(text("reconnecting — the board holds")).not.toBeVisible(),
 		);
 	});
 

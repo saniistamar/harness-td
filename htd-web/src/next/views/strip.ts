@@ -1,0 +1,49 @@
+// The compact Board strip (008 P7.3, D13): the workspace's one-line Board —
+// the wave, the roll, the counters inline, and the status plate's
+// connection truth beside them. P9.4 lays the strip into the workspace; the
+// strip itself is a pure view over the same model the Board reads, with the
+// same W7 honesty: no world, no numbers.
+
+import type { Html, HtmlBuilder } from "foldkit/html";
+import type { Model } from "../main";
+import type { Message } from "../message";
+import { connectionText, DASH, hasWorld, plateIsHot, rollValue } from "./board";
+import { flapCell } from "./flap";
+
+export const stripView = (model: Model, h: HtmlBuilder<Message>): Html => {
+	const hud = model.hud;
+	const roll = rollValue(hud);
+	return h.div(
+		[h.Class("strip")],
+		[
+			h.span([h.Class("strip-plate")], ["harness-td"]),
+			flapCell(h, {
+				value: hasWorld(hud) ? String(hud.wave).padStart(2, "0") : DASH,
+				size: "sm",
+				label: `wave ${hasWorld(hud) ? hud.wave : DASH}`,
+			}),
+			flapCell(h, {
+				value: roll,
+				size: "xs",
+				label: `roll ${roll}`,
+				class: roll === DASH ? "" : "roll-hot",
+			}),
+			h.span(
+				[h.Class("strip-counters")],
+				[
+					hasWorld(hud)
+						? `integrity ${Math.round(hud.counters.integrity)} · resource ${Math.floor(hud.counters.resource)} · kills ${hud.counters.kills}`
+						: "no world yet",
+				],
+			),
+			h.span(
+				[
+					h.Class(
+						plateIsHot(model) ? "strip-status plate-hot" : "strip-status",
+					),
+				],
+				[connectionText(model)],
+			),
+		],
+	);
+};

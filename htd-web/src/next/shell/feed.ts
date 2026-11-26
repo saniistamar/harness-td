@@ -19,6 +19,7 @@ import { since } from "../game/events";
 import { hudSummary } from "../game/projections/hud";
 import type { Model } from "../main";
 import { Message, type Message as ShellMessage } from "../message";
+import { INCOME } from "../tokens";
 import { GameDb } from "./db";
 
 export interface ChangeFeed {
@@ -29,6 +30,36 @@ export interface ChangeFeed {
 	readonly failedFeeds: () => number;
 }
 
+/** W14: the rolling per-minute resource inflow over the window (gains only —
+ *  spending and resets are not negative income). The feed owns the samples:
+ *  it is created once and registered once, so the ring outlives no scope and
+ *  advances only on transactions. Null until the window holds two samples —
+ *  the honest "—" renders instead. */
+const incomeWindow = () => {
+	const samples: Array<{ t: number; resource: number; gain: number }> = [];
+	let lastSampledAt: number | undefined;
+	return (resource: number, now: number): number | null => {
+		if (lastSampledAt === undefined || now - lastSampledAt >= INCOME.sampleMs) {
+			const prev = samples[samples.length - 1];
+			const gain =
+				prev === undefined ? 0 : Math.max(0, resource - prev.resource);
+			samples.push({ t: now, resource, gain });
+			lastSampledAt = now;
+		}
+		while (samples.length > 1 && now - (samples[0]?.t ?? 0) > INCOME.windowMs) {
+			samples.shift();
+		}
+		const first = samples[0];
+		const last = samples[samples.length - 1];
+		if (first === undefined || last === undefined) return null;
+		const dtMin = (last.t - first.t) / 60_000;
+		if (dtMin <= 0) return null;
+		let gains = 0;
+		for (const sample of samples) gains += sample.gain;
+		return Math.round(gains / dtMin);
+	};
+};
+
 /** The R9 listener, factored out of the stream so tests drive a plain
  *  store: register it, run bursts through the handlers, read the offers. */
 export function createChangeListener(
@@ -38,6 +69,7 @@ export function createChangeListener(
 	offer: (message: ShellMessage) => void,
 ): ChangeFeed {
 	let failedFeeds = 0;
+	const income = incomeWindow();
 	return {
 		listener: () => {
 			try {
@@ -48,7 +80,17 @@ export function createChangeListener(
 				if (!cellsTouched && !valuesTouched) return;
 				const events = since(db, readCursor());
 				const summary = hudSummary(db, clock.now());
-				offer(Message.GotGameChange({ summary, events }));
+				// The Board's W14 counter rides the summary the feed ships.
+				const summaryWithIncome = {
+					...summary,
+					incomePerMin: income(summary.counters.resource, clock.now()),
+				};
+				offer(
+					Message.GotGameChange({
+						summary: summaryWithIncome,
+						events,
+					}),
+				);
 			} catch {
 				failedFeeds += 1;
 			}

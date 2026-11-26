@@ -38,6 +38,8 @@ function summary(overrides: Partial<HudSummaryRow> = {}): HudSummaryRow {
 		modifier: null,
 		roster: [],
 		counters: { integrity: 100, resource: 30, kills: 0, waveKills: 0 },
+		highest: 1,
+		incomePerMin: null,
 		degraded: false,
 		stale: false,
 		restarts: 0,
@@ -77,6 +79,7 @@ const rosterOf = (ids: Array<number>): HudSummaryRow["roster"] =>
 		y: 0,
 		targetMode: "nearest",
 		restarting: false,
+		program: "live",
 	}));
 
 /** The banner's main line, or "" when no banner holds. */
@@ -315,13 +318,13 @@ describe("the change feed into the shell", () => {
 				}),
 			),
 			model((next) => {
-				expect(bannerMain(next)).toBe("module 3's program is live");
+				expect(bannerMain(next)).toBe("module 3 program live");
 				expect(next.cursor).toBe(1);
 			}),
 			Command.resolve(
 				HoldBanner,
 				Message.CompletedBannerHold({
-					main: "module 3's program is live",
+					main: "module 3 program live",
 					sub: "",
 				}),
 			),
@@ -466,7 +469,7 @@ describe("the change feed into the shell", () => {
 			Command.resolve(
 				HoldBanner,
 				Message.CompletedBannerHold({
-					main: "module 3's program is live",
+					main: "module 3 program live",
 					sub: "",
 				}),
 			),

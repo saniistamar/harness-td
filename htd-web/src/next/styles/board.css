@@ -1,0 +1,51 @@
+/* The Board's preflight (008 P7.1): the base the rig and the cabinet stand
+ * on, plus the scrollbars, which the incumbent shipped as platform defaults.
+ * It lands as a UnoCSS preflight (uno.config.ts reads this file), so the
+ * only stylesheet the page loads is virtual:uno.css. Color and font values
+ * come from tokens.ts through the CSS variables the config emits; nothing
+ * here carries its own palette. */
+
+* {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	height: 100%;
+}
+
+body {
+	margin: 0;
+	background: var(--htd-cabinet);
+	color: var(--htd-ivory);
+	font:
+		14px/1.45 var(--htd-font-ui),
+		sans-serif;
+	/* The browser chrome the incumbent shipped raw: selection, caret, and
+	 * scrollbars all carry the cabinet, not platform defaults (DESIGN.md). */
+	caret-color: var(--htd-amber);
+}
+
+::selection {
+	background: var(--htd-amber);
+	color: var(--htd-cabinet);
+}
+
+:focus-visible {
+	outline: 2px solid var(--htd-amber);
+	outline-offset: 2px;
+	border-radius: 2px;
+}
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--htd-ring) transparent;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: inherit;
+}

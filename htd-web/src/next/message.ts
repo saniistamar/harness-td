@@ -42,8 +42,14 @@ export const GameEventRow = Schema.Struct({
 export type GameEventRow = typeof GameEventRow.Type;
 
 /** The HUD summary the feed recomputes per transaction — the shell's only
- *  window into the game database (008 D2). */
-const WaveModifierRow = Schema.Struct({
+ *  window into the game database (008 D2). The Board's fields ride beside
+ *  the P5 shape: the roster's program state, the world's highest wave, and
+ *  the W14 income window the feed keeps (008 P7.3). */
+
+/** The wave's boundary roll, verbatim off the waveStates singleton (the
+ *  binding's WaveModifier shape). The roll grammar reads its tag and
+ *  multipliers (game/grammar.ts). */
+export const HudModifierRow = Schema.Struct({
 	event: Schema.Struct({
 		tag: Schema.Literals(["None", "Surge", "Armored", "Swarm"]),
 	}),
@@ -53,26 +59,36 @@ const WaveModifierRow = Schema.Struct({
 	mixShift: Schema.Array(Schema.Number),
 	elites: Schema.Boolean,
 });
+export type HudModifierRow = typeof HudModifierRow.Type;
+
+/** One roster entry: the module's id and place, plus its program state —
+ *  staged outranks live (a staged swap is the newer fact), an idle module
+ *  announces itself. The Board's roster cell folds on exactly this change. */
+const HudRosterEntryRow = Schema.Struct({
+	id: Schema.Number,
+	x: Schema.Number,
+	y: Schema.Number,
+	targetMode: Schema.String,
+	restarting: Schema.Boolean,
+	program: Schema.Literals(["live", "staged", "idle"]),
+});
 
 export const HudSummaryRow = Schema.Struct({
 	wave: Schema.Number,
 	tick: Schema.Number,
-	modifier: Schema.NullOr(WaveModifierRow),
-	roster: Schema.Array(
-		Schema.Struct({
-			id: Schema.Number,
-			x: Schema.Number,
-			y: Schema.Number,
-			targetMode: Schema.String,
-			restarting: Schema.Boolean,
-		}),
-	),
+	modifier: Schema.NullOr(HudModifierRow),
+	roster: Schema.Array(HudRosterEntryRow),
 	counters: Schema.Struct({
 		integrity: Schema.Number,
 		resource: Schema.Number,
 		kills: Schema.Number,
 		waveKills: Schema.Number,
 	}),
+	/** The world's highest wave (the counter row the Board carries). */
+	highest: Schema.Number,
+	/** W14: the rolling 30 s resource inflow, per minute — null until the
+	 *  window holds a gain (the honest "—" renders instead). */
+	incomePerMin: Schema.NullOr(Schema.Number),
 	degraded: Schema.Boolean,
 	stale: Schema.Boolean,
 	restarts: Schema.Number,
