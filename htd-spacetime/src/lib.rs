@@ -7,11 +7,14 @@
 //! Layout: `language` (registry, compiler/validator, interpreter), `geom`
 //! (arena constants), `world` (the pure sim core), `programs` (the program
 //! library), `tables` (spacetime rows), `reducers` (init/push/place/remove/
-//! tick). Tests live in `#[cfg(test)]` modules so the table/reducer
-//! registrations share the test binary (`test_utils` in-process datastore).
+//! tick), `oracle` (the decide queue's system surface: claim, drain,
+//! submit, rotate — 006 D4/D6). Tests live in `#[cfg(test)]` modules so the
+//! table/reducer registrations share the test binary (`test_utils`
+//! in-process datastore).
 
 pub mod geom;
 pub mod language;
+pub mod oracle;
 pub mod programs;
 pub mod reducers;
 pub mod tables;

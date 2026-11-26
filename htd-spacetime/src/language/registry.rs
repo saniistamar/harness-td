@@ -1,7 +1,7 @@
 //! The node catalogue. Flow nodes execute; value nodes are pure functions.
 //! Tick costs live here as data — retuning is a table edit, not a code change.
 
-use super::types::{CompiledNode, CompiledProgram, FieldValue};
+use super::types::{CompiledNode, CompiledProgram, DecisionKind, FieldValue};
 
 pub const START: &str = "flow.start";
 pub const ROTATE: &str = "flow.rotate";
@@ -11,6 +11,17 @@ pub const IF: &str = "flow.if";
 pub const MOVE: &str = "flow.move";
 pub const INIT: &str = "flow.init";
 pub const TARGET: &str = "flow.target";
+
+/// The decide family (006 D3): flow nodes that consult the oracle queue.
+pub const DECIDE_NOUL: &str = "decide.noul";
+pub const DECIDE_CHOICE: &str = "decide.choice";
+pub const DECIDE_SCORE: &str = "decide.score";
+
+/// Tick cost of one decide consultation (2 s of module attention). A
+/// pending frame re-pends on this cost each attempt; worst-case occupancy
+/// is the timeout — 200 ticks (10 s) — after which the frame falls back to
+/// a hidden-stream draw (see `interpret::DECIDE_TIMEOUT_TICKS`).
+pub const DECIDE_TICKS: u32 = 40;
 
 pub const PROJECTILES: &[&str] = &["bolt", "shell", "beam"];
 pub const TARGET_MODES: &[&str] = &["nearest", "strongest", "advanced"];
@@ -46,7 +57,13 @@ pub struct FieldDef {
 pub enum FieldKind {
     Number,
     Bool,
+    /// An enum: the value must be one of the def's static options.
     Enum,
+    /// A free string (no option restriction) — `instructions`.
+    Str,
+    /// A list of strings — `decide.choice` options (validated 2–4, unique,
+    /// non-empty by the compiler's decide rules).
+    StrList,
 }
 
 pub struct NodeType {
@@ -147,6 +164,49 @@ pub const NODE_TYPES: &[NodeType] = &[
         pins: &[IN, NEXT_OUT],
         fields: &[FieldDef { key: "mode", kind: FieldKind::Enum, options: TARGET_MODES }],
     },
+    // ---- decide (006 D3): the oracle queue family, tick cost 40 ----
+    // Yes/no through the queue. The captured `a`/`b` value pins serialize
+    // into the request's state string; the answer routes the true/false
+    // exec outs. Unanswered past the timeout, the answer is a hidden-stream
+    // fallback bit (006 D5).
+    NodeType {
+        key: DECIDE_NOUL,
+        group: Group::Flow,
+        ticks: Some(DECIDE_TICKS),
+        pins: &[
+            IN,
+            num_in("a"),
+            num_in("b"),
+            PinDef { name: "true", kind: PinKind::Exec, dir: Dir::Out, literal: false },
+            PinDef { name: "false", kind: PinKind::Exec, dir: Dir::Out, literal: false },
+        ],
+        fields: &[FieldDef { key: "instructions", kind: FieldKind::Str, options: &[] }],
+    },
+    // One-of-N: 2–4 configured options, one exec out per option (the outs
+    // are named by the option strings themselves — synthesized at compile).
+    NodeType {
+        key: DECIDE_CHOICE,
+        group: Group::Flow,
+        ticks: Some(DECIDE_TICKS),
+        pins: &[IN],
+        fields: &[
+            FieldDef { key: "instructions", kind: FieldKind::Str, options: &[] },
+            FieldDef { key: "options", kind: FieldKind::StrList, options: &[] },
+        ],
+    },
+    // Scale question: min/max config fields; the answer is exposed to later
+    // value nodes through `value.decision`. One exec out (`next`).
+    NodeType {
+        key: DECIDE_SCORE,
+        group: Group::Flow,
+        ticks: Some(DECIDE_TICKS),
+        pins: &[IN, NEXT_OUT],
+        fields: &[
+            FieldDef { key: "instructions", kind: FieldKind::Str, options: &[] },
+            FieldDef { key: "min", kind: FieldKind::Number, options: &[] },
+            FieldDef { key: "max", kind: FieldKind::Number, options: &[] },
+        ],
+    },
     // ---- value ----
     NodeType {
         key: "value.constant",
@@ -169,6 +229,8 @@ pub const NODE_TYPES: &[NodeType] = &[
     NodeType { key: "value.tick", group: Group::Value, ticks: Some(1), pins: &[num_out()], fields: &[] },
     // NEW (002 D1): the economy read.
     NodeType { key: "value.resource", group: Group::Value, ticks: Some(1), pins: &[num_out()], fields: &[] },
+    // NEW (006 P4): the last consumed `decide.score` answer, as a number.
+    NodeType { key: "value.decision", group: Group::Value, ticks: Some(1), pins: &[num_out()], fields: &[] },
     NodeType {
         key: "value.random",
         group: Group::Value,
@@ -195,6 +257,32 @@ pub fn node_type(key: &str) -> Option<&'static NodeType> {
 
 pub fn field_num(node: &CompiledNode, key: &str) -> f64 {
     node.fields.get(key).map(|v| v.as_number()).unwrap_or(0.0)
+}
+
+/// The node's free-string field (instructions); missing reads as empty.
+pub fn field_str<'a>(node: &'a CompiledNode, key: &str) -> &'a str {
+    node.fields.get(key).map(|v| v.as_str()).unwrap_or("")
+}
+
+/// The node's string-list field (choice options); missing reads as empty.
+pub fn field_list(node: &CompiledNode, key: &str) -> Vec<String> {
+    node.fields.get(key).map(|v| v.as_list()).unwrap_or_default()
+}
+
+/// True for the decide family (006 D3) — the oracle-queue flow nodes.
+pub fn is_decide(key: &str) -> bool {
+    key.starts_with("decide.")
+}
+
+/// The question primitive behind a decide node key.
+pub fn decide_kind(key: &str) -> Option<DecisionKind> {
+    let suffix = key.strip_prefix("decide.")?;
+    match suffix {
+        "noul" => Some(DecisionKind::Noul),
+        "choice" => Some(DecisionKind::Choice),
+        "score" => Some(DecisionKind::Score),
+        _ => None,
+    }
 }
 
 /// Resolve an enum field ("bolt"/"nearest"/...) to its 'static option string.

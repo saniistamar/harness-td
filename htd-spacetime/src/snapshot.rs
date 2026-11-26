@@ -45,6 +45,18 @@ pub const REFUSAL_CODES: &[&str] = &[
     "E_MODULE_CAP",
     "E_TOWER",
     "E_POOR",
+    // 006 P4a — the decide grammar (compile.rs), appended in rule order.
+    "E_DECIDE_OPTIONS",
+    "E_DECIDE_INSTRUCTIONS",
+    "E_DECIDE_SCALE",
+    // 006 P4c — the oracle queue's system surface (oracle.rs).
+    "E_NO_CLAIM",
+    "E_BAD_TOKEN",
+    "E_NO_REQUEST",
+    "E_ANSWERED",
+    "E_BAD_SOURCE",
+    // 006 P4 fix — R5's operator-material shape refusal (rotate_seed).
+    "E_BAD_MATERIAL",
 ];
 
 #[cfg(test)]
@@ -104,6 +116,7 @@ fn refusal_codes_are_complete() {
         include_str!("language/interpret.rs"),
         include_str!("language/types.rs"),
         include_str!("reducers.rs"),
+        include_str!("oracle.rs"),
     ];
     let mut found: Vec<String> = Vec::new();
     for src in sources {

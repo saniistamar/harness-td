@@ -48,13 +48,17 @@ impl Value {
 }
 
 /// Per-capture evaluation context: memoized node results, a path-scoped cycle
-/// guard, and the step budget.
+/// guard, the step budget, and the runtime's consumed `decide.score` answer
+/// (`value.decision` reads it; capture() seeds it from the runtime so a
+/// consumer wired straight off the decide node reads the fresh answer).
 pub struct EvalCtx {
     memo: HashMap<String, Value>,
     seen: HashSet<String>,
     steps_left: u32,
     /// Set once the budget ran out mid-capture; every value afterwards reads 0.
     pub overrun: bool,
+    /// The module's last consumed decide answer (`value.decision`).
+    pub decision: f64,
 }
 
 impl EvalCtx {
@@ -63,7 +67,7 @@ impl EvalCtx {
     }
 
     pub fn with_budget(steps: u32) -> Self {
-        EvalCtx { memo: HashMap::new(), seen: HashSet::new(), steps_left: steps, overrun: false }
+        EvalCtx { memo: HashMap::new(), seen: HashSet::new(), steps_left: steps, overrun: false, decision: 0.0 }
     }
 }
 
@@ -181,6 +185,7 @@ fn eval_by_type(
         "value.count" => Value::Num(world.count()),
         "value.tick" => Value::Num(world.tick()),
         "value.resource" => Value::Num(world.resource()),
+        "value.decision" => Value::Num(sanitize(ctx.decision)),
         "value.random" => {
             let min = num_input(node, "min", prog, world, ctx)?;
             let max = num_input(node, "max", prog, world, ctx)?;

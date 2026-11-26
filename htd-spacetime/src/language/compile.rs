@@ -41,6 +41,12 @@ fn error_sort_key(e: &CompileError) -> (u8, &str, &'static str, &str) {
 
 const LITERAL_FALLBACK_NUM: f64 = 0.0;
 
+/// A number field off the raw JSON; missing or non-number reads 0 (the
+/// decide scale rule then refuses an unordered scale).
+fn field_num_val(n: &NodeJson, key: &str) -> f64 {
+    n.fields.get(key).map(|v| v.as_number()).unwrap_or(0.0)
+}
+
 /// Compile program JSON (the raw string a client pushes).
 /// `Ok` yields the compiled program with its source attached; `Err` carries
 /// every refusal.
@@ -94,12 +100,16 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
                     FieldKind::Enum => !matches!(v, FieldValue::Str(s) if fdef.options.contains(&s.as_str())),
                     FieldKind::Number => !matches!(v, FieldValue::Num(v) if v.is_finite()),
                     FieldKind::Bool => !matches!(v, FieldValue::Bool(_)),
+                    FieldKind::Str => !matches!(v, FieldValue::Str(_)),
+                    FieldKind::StrList => !matches!(v, FieldValue::List(_)),
                 };
                 if bad {
                     let want = match fdef.kind {
                         FieldKind::Enum => format!("one of {}", fdef.options.join(", ")),
                         FieldKind::Number => "a finite number".into(),
                         FieldKind::Bool => "a boolean".into(),
+                        FieldKind::Str => "a string".into(),
+                        FieldKind::StrList => "a list of strings".into(),
                     };
                     errors.push(err(
                         "E_FIELD",
@@ -107,6 +117,54 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
                         Some(&n.id),
                     ));
                 }
+            }
+        }
+        // Decide rules (006 P4a): instructions non-empty on the whole
+        // family; choice options 2–4 unique non-empty strings; score scale
+        // ordered. Codes append to the refusal vocabulary in this order.
+        if registry::is_decide(def.key) && n.fields.get("instructions").map(|v| v.as_str()).unwrap_or("").is_empty() {
+            errors.push(err(
+                "E_DECIDE_INSTRUCTIONS",
+                "instructions must be a non-empty string — the question the oracle is asked",
+                Some(&n.id),
+            ));
+        }
+        if def.key == registry::DECIDE_CHOICE {
+            match n.fields.get("options") {
+                Some(FieldValue::List(opts)) => {
+                    let count_ok = (2..=4).contains(&opts.len());
+                    let shape_ok = opts.iter().all(|o| !o.is_empty());
+                    let unique_ok = opts.len() == opts.iter().map(|o| o.as_str()).collect::<std::collections::HashSet<_>>().len();
+                    if !count_ok {
+                        errors.push(err(
+                            "E_DECIDE_OPTIONS",
+                            format!("decide.choice needs 2–4 options (got {})", opts.len()),
+                            Some(&n.id),
+                        ));
+                    } else if !shape_ok || !unique_ok {
+                        errors.push(err(
+                            "E_DECIDE_OPTIONS",
+                            "decide.choice options must be non-empty and distinct strings",
+                            Some(&n.id),
+                        ));
+                    }
+                }
+                _ => errors.push(err(
+                    "E_DECIDE_OPTIONS",
+                    "decide.choice needs 2–4 options (got none)",
+                    Some(&n.id),
+                )),
+            }
+        }
+        if def.key == registry::DECIDE_SCORE {
+            let min = field_num_val(n, "min");
+            let max = field_num_val(n, "max");
+            if !(min.is_finite() && max.is_finite() && min < max) {
+                errors.push(err(
+                    "E_DECIDE_SCALE",
+                    format!("decide.score scale must be ordered bounds min < max (got {min} … {max})"),
+                    Some(&n.id),
+                ));
             }
         }
         // Literal pin values.
@@ -144,9 +202,35 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
         .filter_map(|(id, n)| registry::node_type(&n.type_).map(|d| (*id, d)))
         .collect();
 
-    let pin = |node_id: &str, pin_name: &str| -> Option<&'static registry::PinDef> {
-        defs.get(node_id)
+    /// A resolved pin endpoint. Owned (not the registry &'static def) so
+    /// `decide.choice`'s option-named exec outs — which exist per node
+    /// instance, not in the registry — resolve like any static pin.
+    #[derive(Clone, Copy, PartialEq)]
+    struct ResolvedPin {
+        dir: Dir,
+        kind: PinKind,
+    }
+
+    let pin = |node_id: &str, pin_name: &str| -> Option<ResolvedPin> {
+        let static_pin = defs
+            .get(node_id)
             .and_then(|d| d.pins.iter().find(|p| p.name == pin_name))
+            .map(|p| ResolvedPin { dir: p.dir, kind: p.kind });
+        static_pin.or_else(|| {
+            // decide.choice exec outs are named by the node's configured
+            // options (006 P4a): one exec out per option, synthesized here.
+            let def = defs.get(node_id)?;
+            if def.key != registry::DECIDE_CHOICE {
+                return None;
+            }
+            let node = by_id.get(node_id)?;
+            match node.fields.get("options") {
+                Some(FieldValue::List(opts)) if opts.iter().any(|o| o == pin_name) => {
+                    Some(ResolvedPin { dir: Dir::Out, kind: PinKind::Exec })
+                }
+                _ => None,
+            }
+        })
     };
 
     let mut exec_out_count: HashMap<String, usize> = HashMap::new();
@@ -176,7 +260,7 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
         if fp.dir != Dir::Out || tp.dir != Dir::In {
             continue;
         }
-        if std::mem::discriminant(&fp.kind) != std::mem::discriminant(&tp.kind) {
+        if fp.kind != tp.kind {
             errors.push(err(
                 "E_KIND_MISMATCH",
                 format!(
@@ -311,6 +395,15 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
                 exec_out.insert(pdef.name.to_owned(), None);
             }
         }
+        // decide.choice: one exec out per configured option (006 P4a) —
+        // the outs exist per node instance, named by the option strings.
+        if def.key == registry::DECIDE_CHOICE {
+            if let Some(FieldValue::List(opts)) = n.fields.get("options") {
+                for o in opts {
+                    exec_out.insert(o.clone(), None);
+                }
+            }
+        }
         let fields: HashMap<String, FieldValue> = def
             .fields
             .iter()
@@ -333,12 +426,12 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
         let (Some(fp), Some(tp)) = (pin(&e.from.node, &e.from.pin), pin(&e.to.node, &e.to.pin)) else {
             continue;
         };
-        if std::mem::discriminant(&fp.kind) != std::mem::discriminant(&tp.kind) {
+        if fp.kind != tp.kind {
             continue;
         }
         let from = nodes.get_mut(&e.from.node).expect("validated");
         if fp.kind == PinKind::Exec {
-            from.exec_out.insert(fp.name.to_owned(), Some(e.to.node.clone()));
+            from.exec_out.insert(e.from.pin.clone(), Some(e.to.node.clone()));
         }
     }
     // Wire the value side: from-node's out pin -> to-node's input binding.
@@ -346,12 +439,12 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
         let (Some(fp), Some(tp)) = (pin(&e.from.node, &e.from.pin), pin(&e.to.node, &e.to.pin)) else {
             continue;
         };
-        if fp.kind == PinKind::Exec || std::mem::discriminant(&fp.kind) != std::mem::discriminant(&tp.kind) {
+        if fp.kind == PinKind::Exec || fp.kind != tp.kind {
             continue;
         }
         let to = nodes.get_mut(&e.to.node).expect("validated");
-        if let Some(b) = to.inputs.get_mut(tp.name) {
-            b.wire = Some((e.from.node.clone(), fp.name.to_owned()));
+        if let Some(b) = to.inputs.get_mut(&e.to.pin) {
+            b.wire = Some((e.from.node.clone(), e.from.pin.clone()));
         }
     }
 

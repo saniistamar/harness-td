@@ -46,11 +46,14 @@ pub struct PinRef {
     pub pin: String,
 }
 
-/// A literal field value: number, string, or bool (JSON union).
+/// A literal field value: number, string, string list, or bool (JSON union).
 #[derive(Debug, Clone, PartialEq)]
 pub enum FieldValue {
     Num(f64),
     Str(String),
+    /// A list of strings — the `decide.choice` options (006 P4). Only
+    /// strings are legal elements; the deserializer refuses the rest.
+    List(Vec<String>),
     Bool(bool),
 }
 
@@ -59,6 +62,7 @@ impl Serialize for FieldValue {
         match self {
             FieldValue::Num(v) => s.serialize_f64(*v),
             FieldValue::Str(v) => s.serialize_str(v),
+            FieldValue::List(v) => s.collect_seq(v),
             FieldValue::Bool(v) => s.serialize_bool(*v),
         }
     }
@@ -67,10 +71,10 @@ impl Serialize for FieldValue {
 impl<'de> Deserialize<'de> for FieldValue {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         struct V;
-        impl serde::de::Visitor<'_> for V {
+        impl<'vi> serde::de::Visitor<'vi> for V {
             type Value = FieldValue;
             fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a number, string, or boolean")
+                f.write_str("a number, string, string list, or boolean")
             }
             fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E> {
                 Ok(FieldValue::Num(v))
@@ -81,11 +85,18 @@ impl<'de> Deserialize<'de> for FieldValue {
             fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<Self::Value, E> {
                 Ok(FieldValue::Num(v as f64))
             }
-            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
+            fn visit_str<E>(self, v: &str) -> Result<Self::Value, E> {
                 Ok(FieldValue::Str(v.to_owned()))
             }
             fn visit_bool<E>(self, v: bool) -> Result<Self::Value, E> {
                 Ok(FieldValue::Bool(v))
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'vi>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+                let mut out = Vec::new();
+                while let Some(el) = seq.next_element::<String>()? {
+                    out.push(el);
+                }
+                Ok(FieldValue::List(out))
             }
         }
         d.deserialize_any(V)
@@ -112,6 +123,22 @@ impl FieldValue {
             FieldValue::Bool(b) => *b,
             FieldValue::Num(v) => v.is_finite() && *v != 0.0,
             _ => false,
+        }
+    }
+
+    /// The string behind a Str value; anything else reads as empty.
+    pub fn as_str(&self) -> &str {
+        match self {
+            FieldValue::Str(s) => s,
+            _ => "",
+        }
+    }
+
+    /// The strings behind a List value; anything else reads as empty.
+    pub fn as_list(&self) -> Vec<String> {
+        match self {
+            FieldValue::List(l) => l.clone(),
+            _ => Vec::new(),
         }
     }
 }
@@ -147,6 +174,90 @@ pub struct CompiledProgram {
     pub source: String,
 }
 
+// ---- decide nodes (006 D3): the oracle question model ----
+
+/// The question primitives, one per decide node kind. Rides the request row
+/// (as its snake-case name) and the runner's job payload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecisionKind {
+    /// `decide.noul` — yes/no.
+    Noul,
+    /// `decide.choice` — one of the configured options.
+    Choice,
+    /// `decide.score` — a number in the configured scale.
+    Score,
+}
+
+impl DecisionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DecisionKind::Noul => "noul",
+            DecisionKind::Choice => "choice",
+            DecisionKind::Score => "score",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "noul" => Some(DecisionKind::Noul),
+            "choice" => Some(DecisionKind::Choice),
+            "score" => Some(DecisionKind::Score),
+            _ => None,
+        }
+    }
+}
+
+/// A decide answer, kind-tagged: noul answers bool, choice answers an option
+/// index, score answers a number. The row shape mirrors this (tables.rs
+/// `DecideAnswerTag`) — the pure core keeps no spacetime types.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum DecisionAnswer {
+    Bool(bool),
+    Index(u32),
+    Num(f64),
+}
+
+impl DecisionAnswer {
+    /// The answer as the `value.decision` read: bool as 1/0, index as the
+    /// zero-based ordinal, number as itself.
+    pub fn as_f64(self) -> f64 {
+        match self {
+            DecisionAnswer::Bool(b) => {
+                if b {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
+            DecisionAnswer::Index(i) => i as f64,
+            DecisionAnswer::Num(v) => v,
+        }
+    }
+}
+
+/// A pending oracle question emitted by a decide frame at capture. The Host
+/// queues it; the module side writes the `decide_requests` row (dedup by
+/// digest happens there — the frame never sees rows).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecisionRequest {
+    pub module_id: u32,
+    pub node_id: String,
+    pub kind: DecisionKind,
+    /// The node's captured value pins, serialized in declared-pin order.
+    pub state: String,
+    pub instructions: String,
+    pub options: Vec<String>,
+    /// `decide.score` scale bounds; 0/0 for the other kinds.
+    pub min: f64,
+    pub max: f64,
+    /// sha256 over the salted, question-complete tuple (module id, node id,
+    /// kind, state, options, instructions, scale bounds) — see
+    /// `interpret::decision_digest`.
+    pub digest: String,
+    /// The tick the question was captured on (the row's `requested_at`).
+    pub requested_at: u64,
+}
+
 /// Read-only view of the world the value nodes sample, plus the module's
 /// target context (`flow.target` selects which enemy bearing/lead/distance
 /// read). `random` mutates the world's deterministic PRNG state, hence `&mut`.
@@ -160,6 +271,15 @@ pub trait WorldReader {
     fn tick(&self) -> f64;
     fn resource(&self) -> f64;
     fn random(&mut self, min: f64, max: f64) -> f64;
+    /// The pending answer for a decide digest, if one arrived between ticks
+    /// (hydrated from the answers table ahead of the sim build). Taking it
+    /// consumes it: one answer feeds exactly one frame.
+    fn decision_answer(&mut self, digest: &str) -> Option<DecisionAnswer>;
+    /// The per-world digest salt (006 R3): the private 32 bytes every
+    /// decide digest is keyed with, read straight through the reader so the
+    /// interpreter never sees the row itself. Fixed per world — set once at
+    /// init, never rotated.
+    fn digest_salt(&self) -> [u8; 32];
 }
 
 /// The module's effect interface into the world.
@@ -168,6 +288,15 @@ pub trait Host {
     fn spawn(&mut self, projectile: &'static str, heading_deg: f64);
     /// Economy: a completed `flow.move` charges a wave-scaled cost.
     fn charge_move(&mut self);
+    /// A decide frame captured its question: queue the request row (the
+    /// module side dedups by digest — a re-pend on a live request writes
+    /// nothing).
+    fn pend_decision(&mut self, request: DecisionRequest);
+    /// A decide frame timed out and drew its fallback from the hidden
+    /// stream (D5: the draw consumes the stream, never feeds it). The
+    /// module side writes the public fallback answer row and raises
+    /// `worlds.oracle_degraded`.
+    fn fallback_decision(&mut self, digest: String, answer: DecisionAnswer);
 }
 
 /// Checked math: NaN reads as 0, infinities clamp to ±NUM_CAP. Nothing

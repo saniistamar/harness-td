@@ -3,8 +3,8 @@
 //! target selection). Deterministic, in-process, no DB.
 
 use super::compile::{compile, compile_program};
-use super::interpret::{Runtime, current_node, hot_swap, tick_runtime};
-use super::types::{FieldValue, Host, WorldReader, CompiledProgram, NUM_CAP};
+use super::interpret::{DECIDE_TIMEOUT_TICKS, Runtime, current_node, decision_digest, hot_swap, tick_runtime};
+use super::types::{FieldValue, Host, WorldReader, CompiledProgram, DecisionAnswer, DecisionKind, DecisionRequest, NUM_CAP};
 use crate::programs;
 use crate::language::types::{EdgeJson, NodeJson, PinRef, ProgramJson};
 use std::collections::HashMap;
@@ -60,6 +60,11 @@ fn codes(json: &str) -> Vec<&'static str> {
     }
 }
 
+/// The test readers' fixed digest salt (006 R3): every digest assertion
+/// re-derives through the same constant, so the tests pin the shape, not a
+/// literal hash.
+const TEST_SALT: [u8; 32] = [0xA5; 32];
+
 /// Port of the prototype's test reader.
 struct TestReader {
     heading: f64,
@@ -68,11 +73,25 @@ struct TestReader {
     count: f64,
     tick: f64,
     resource: f64,
+    /// Decide answers awaiting their frames (006 P4): `decision_answer`
+    /// pops one — consumption semantics identical to the live reader.
+    answers: HashMap<String, DecisionAnswer>,
+    /// Digests this reader handed out (consumption receipts for tests).
+    taken: Vec<String>,
 }
 
 impl Default for TestReader {
     fn default() -> Self {
-        TestReader { heading: 0.0, bearing: 90.0, distance: 100.0, count: 2.0, tick: 5.0, resource: 12.0 }
+        TestReader {
+            heading: 0.0,
+            bearing: 90.0,
+            distance: 100.0,
+            count: 2.0,
+            tick: 5.0,
+            resource: 12.0,
+            answers: HashMap::new(),
+            taken: Vec::new(),
+        }
     }
 }
 
@@ -101,12 +120,26 @@ impl WorldReader for TestReader {
     fn random(&mut self, min: f64, max: f64) -> f64 {
         (min + max) / 2.0
     }
+    fn decision_answer(&mut self, digest: &str) -> Option<DecisionAnswer> {
+        let answer = self.answers.remove(digest)?;
+        self.taken.push(digest.to_owned());
+        Some(answer)
+    }
+
+    fn digest_salt(&self) -> [u8; 32] {
+        TEST_SALT
+    }
 }
 
 #[derive(Default)]
 struct Recorder {
     fired: Vec<(&'static str, f64)>,
     charges: u32,
+    /// Queued decide requests in capture order (006 P4).
+    pends: Vec<DecisionRequest>,
+    /// Fallback answers drawn on decide timeouts (digest, answer).
+    fallbacks: Vec<(String, DecisionAnswer)>,
+    degraded: bool,
 }
 
 impl Host for Recorder {
@@ -115,6 +148,13 @@ impl Host for Recorder {
     }
     fn charge_move(&mut self) {
         self.charges += 1;
+    }
+    fn pend_decision(&mut self, request: DecisionRequest) {
+        self.pends.push(request);
+    }
+    fn fallback_decision(&mut self, digest: String, answer: DecisionAnswer) {
+        self.fallbacks.push((digest, answer));
+        self.degraded = true;
     }
 }
 
@@ -847,3 +887,502 @@ fn move_destination_clamps_out_of_the_tower_keepout() {
     );
     assert_eq!(rt.y, 0.0);
 }
+
+// ---- decide family (006 P4): pending lifecycle over the oracle queue ----
+
+fn list_field(node: &mut NodeJson, key: &str, value: &[&str]) {
+    node.fields
+        .insert(key.to_string(), FieldValue::List(value.iter().map(|s| s.to_string()).collect()));
+}
+
+/// start → decide.noul(true → rotate 90, false → rotate 10). The a/b value
+/// pins stay unwired (state "0,0").
+fn noul_program() -> String {
+    prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            {
+                let mut d = n("d", "decide.noul", &[]);
+                s_field(&mut d, "instructions", "should I push?");
+                d
+            },
+            n("t", "flow.rotate", &[("deg", 90)]),
+            n("f", "flow.rotate", &[("deg", 10)]),
+        ],
+        vec![
+            e("s", "next", "d", "in"),
+            e("d", "true", "t", "in"),
+            e("d", "false", "f", "in"),
+        ],
+    )
+}
+
+#[test]
+fn decide_noul_pends_serializes_state_and_stays_occupied() {
+    let mut d = n("d", "decide.noul", &[]);
+    s_field(&mut d, "instructions", "should I push?");
+    let json = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            d,
+            n("c7", "value.constant", &[("value", 7)]),
+            n("h", "value.heading", &[]),
+            n("t", "flow.rotate", &[("deg", 90)]),
+            n("f", "flow.rotate", &[("deg", 10)]),
+        ],
+        vec![
+            e("s", "next", "d", "in"),
+            e("c7", "out", "d", "a"),
+            e("h", "out", "d", "b"),
+            e("d", "true", "t", "in"),
+            e("d", "false", "f", "in"),
+        ],
+    );
+    let mut rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    let mut world = TestReader { heading: 90.0, bearing: 90.0, ..TestReader::default() };
+    let mut host = Recorder::default();
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    // The capture queued exactly one request with the serialized pins.
+    assert_eq!(host.pends.len(), 1, "one pend at capture");
+    let req = &host.pends[0];
+    assert_eq!(req.node_id, "d");
+    assert_eq!(req.kind, DecisionKind::Noul);
+    assert_eq!(req.instructions, "should I push?");
+    assert_eq!(req.state, "7,90", "wired pins serialize in declared-pin order");
+    assert_eq!(
+        req.digest,
+        decision_digest(&TEST_SALT, 0, "d", "noul", "7,90", &[], "should I push?", 0.0, 0.0)
+    );
+    assert_eq!(req.requested_at, 5, "the reader's tick stamps the request");
+    // Occupied-while-pending: the frame holds, no wake path.
+    tick_n(&mut rt, 10, &mut world, &mut host);
+    assert_eq!(current_node(&rt), "d", "still pending");
+    assert_eq!(host.pends.len(), 1, "re-checks queue nothing new");
+    assert_eq!(rt.frame.as_ref().unwrap().occupied, 10);
+    assert!(rt.heading == 0.0, "no branch taken yet");
+}
+
+#[test]
+fn decide_noul_consumes_the_answer_and_routes() {
+    let mut rt = Runtime::new(compile_ok(&noul_program()), 0.0, 0.0);
+    let mut host = Recorder::default();
+    let mut world = TestReader::default();
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    let digest = host.pends[0].digest.clone();
+    // The answer arrives between ticks (hydrated ahead of the tick).
+    world.answers.insert(digest.clone(), DecisionAnswer::Bool(true));
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    assert!(world.answers.is_empty(), "the answer was consumed");
+    assert_eq!(world.taken, vec![digest], "exactly the frame's digest");
+    // The true branch is framed now; it completes after its 6-tick cost.
+    tick_n(&mut rt, 6, &mut world, &mut host);
+    assert_eq!(rt.heading, 90.0, "routed true");
+
+    // And the false branch, symmetrically.
+    let mut rt = Runtime::new(compile_ok(&noul_program()), 0.0, 0.0);
+    let mut host = Recorder::default();
+    let mut world = TestReader::default();
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    let digest = host.pends[0].digest.clone();
+    world.answers.insert(digest, DecisionAnswer::Bool(false));
+    tick_n(&mut rt, 7, &mut world, &mut host);
+    assert_eq!(rt.heading, 10.0, "routed false");
+}
+
+#[test]
+fn decide_choice_routes_by_option_index() {
+    let mut d = n("d", "decide.choice", &[]);
+    s_field(&mut d, "instructions", "posture?");
+    list_field(&mut d, "options", &["hold", "retreat"]);
+    let json = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            d,
+            n("h", "flow.rotate", &[("deg", 1)]),
+            n("r", "flow.rotate", &[("deg", 2)]),
+        ],
+        vec![
+            e("s", "next", "d", "in"),
+            e("d", "hold", "h", "in"),
+            e("d", "retreat", "r", "in"),
+        ],
+    );
+    let mut rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    let mut host = Recorder::default();
+    let mut world = TestReader::default();
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    let req = &host.pends[0];
+    assert_eq!(req.kind, DecisionKind::Choice);
+    assert_eq!(req.options, vec!["hold".to_owned(), "retreat".to_owned()]);
+    assert_eq!(req.state, "", "choice declares no value pins");
+    assert_eq!(
+        req.digest,
+        decision_digest(
+            &TEST_SALT,
+            0,
+            "d",
+            "choice",
+            "",
+            &["hold".into(), "retreat".into()],
+            "posture?",
+            0.0,
+            0.0
+        )
+    );
+    world.answers.insert(req.digest.clone(), DecisionAnswer::Index(1));
+    tick_n(&mut rt, 7, &mut world, &mut host);
+    assert_eq!(rt.heading, 2.0, "option index 1 routes the retreat out");
+}
+
+#[test]
+fn decide_score_feeds_value_decision_same_tick() {
+    let mut d = n("d", "decide.score", &[]);
+    s_field(&mut d, "instructions", "threat level?");
+    d.fields.insert("min".into(), FieldValue::Num(0.0));
+    d.fields.insert("max".into(), FieldValue::Num(360.0));
+    let json = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            d,
+            n("r", "flow.rotate", &[]),
+            n("dec", "value.decision", &[]),
+        ],
+        vec![
+            e("s", "next", "d", "in"),
+            e("d", "next", "r", "in"),
+            e("dec", "out", "r", "deg"),
+        ],
+    );
+    let mut rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    let mut host = Recorder::default();
+    let mut world = TestReader::default();
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    let req = &host.pends[0];
+    assert_eq!(req.kind, DecisionKind::Score);
+    assert_eq!((req.min, req.max), (0.0, 360.0), "scale bounds ride the request");
+    world.answers.insert(req.digest.clone(), DecisionAnswer::Num(270.0));
+    // One tick consumes the answer AND captures the next node: the
+    // decision must read fresh, not one tick stale.
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    assert_eq!(rt.decision, 270.0);
+    tick_n(&mut rt, 6, &mut world, &mut host);
+    assert_eq!(rt.heading, 270.0, "value.decision read the fresh answer");
+}
+
+#[test]
+fn decide_timeout_draws_the_fallback_and_degrades() {
+    let mut rt = Runtime::new(compile_ok(&noul_program()), 0.0, 0.0);
+    let mut host = Recorder::default();
+    let mut world = TestReader::default();
+    // Capture (tick 1), occupancy to exactly the timeout (200 occupied
+    // ticks fall on the 5th attempt boundary), then the fallback's branch
+    // completes its rotate cost.
+    tick_n(&mut rt, 1 + DECIDE_TIMEOUT_TICKS as usize + 6, &mut world, &mut host);
+    assert_eq!(host.fallbacks.len(), 1, "one fallback draw at the timeout");
+    assert!(host.degraded, "the fallback raised the degraded flag");
+    let (digest, answer) = &host.fallbacks[0];
+    assert_eq!(*digest, host.pends[0].digest, "the fallback answers the pending digest");
+    assert_eq!(*answer, DecisionAnswer::Bool(false), "the test reader's U(0,1) draw reads 0.5 → false");
+    assert_eq!(rt.heading, 10.0, "the fallback answer routed the false branch");
+    // D5: the fallback drew from the stream (the reader's random) and fed
+    // nothing — the draw is the only oracle-shaped world interaction.
+}
+
+#[test]
+fn decide_score_fallback_stays_in_scale() {
+    let mut d = n("d", "decide.score", &[]);
+    s_field(&mut d, "instructions", "threat level?");
+    d.fields.insert("min".into(), FieldValue::Num(1.0));
+    d.fields.insert("max".into(), FieldValue::Num(5.0));
+    let json = prog_json(
+        vec![n("s", "flow.start", &[]), d, n("w", "flow.wait", &[("t", 1)])],
+        vec![e("s", "next", "d", "in"), e("d", "next", "w", "in")],
+    );
+    let mut rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    let mut host = Recorder::default();
+    let mut world = TestReader::default();
+    tick_n(&mut rt, 1 + DECIDE_TIMEOUT_TICKS as usize, &mut world, &mut host);
+    let (_, answer) = &host.fallbacks[0];
+    assert_eq!(*answer, DecisionAnswer::Num(3.0), "U(1,5) at the reader's mid draw");
+}
+
+#[test]
+fn decide_digests_dedup_identical_questions() {
+    // The same question from the same node digests identically (the dedup
+    // key); a different module, a changed state, a different salt, or an
+    // edited question (instructions, scale bounds) digests differently.
+    let d1 = decision_digest(&TEST_SALT, 1, "d", "noul", "7,90", &[], "", 0.0, 0.0);
+    let d2 = decision_digest(&TEST_SALT, 1, "d", "noul", "7,90", &[], "", 0.0, 0.0);
+    assert_eq!(d1, d2);
+    assert_ne!(
+        d1,
+        decision_digest(&TEST_SALT, 2, "d", "noul", "7,90", &[], "", 0.0, 0.0),
+        "module id separates modules"
+    );
+    assert_ne!(
+        d1,
+        decision_digest(&TEST_SALT, 1, "e", "noul", "7,90", &[], "", 0.0, 0.0),
+        "node id separates nodes"
+    );
+    assert_ne!(
+        d1,
+        decision_digest(&TEST_SALT, 1, "d", "noul", "8,90", &[], "", 0.0, 0.0),
+        "state separates questions"
+    );
+    assert_ne!(
+        d1,
+        decision_digest(&[0u8; 32], 1, "d", "noul", "7,90", &[], "", 0.0, 0.0),
+        "the salt separates worlds"
+    );
+    assert_ne!(
+        d1,
+        decision_digest(&TEST_SALT, 1, "d", "noul", "7,90", &[], "other words", 0.0, 0.0),
+        "edited instructions make a different question (no stale-answer hot-swap)"
+    );
+    assert_ne!(
+        d1,
+        decision_digest(&TEST_SALT, 1, "d", "score", "7,90", &[], "", 0.0, 360.0),
+        "kind and scale bounds separate questions"
+    );
+    assert_ne!(
+        d1,
+        decision_digest(
+            &TEST_SALT,
+            1,
+            "d",
+            "choice",
+            "",
+            &["hold".into(), "retreat".into()],
+            "",
+            0.0,
+            0.0
+        ),
+        "kind and options separate questions"
+    );
+}
+
+#[test]
+fn hot_swap_carries_the_pending_decide_frame() {
+    let mut rt = Runtime::new(compile_ok(&noul_program()), 0.0, 0.0);
+    let mut host = Recorder::default();
+    let mut world = TestReader::default();
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    let digest_before = host.pends[0].digest.clone();
+
+    // A swap whose decide node survives by identity (same id, same type):
+    // the frame carries, the pending request is NOT duplicated, and the
+    // answer still routes — through the NEW program's outs.
+    let mut d = n("d", "decide.noul", &[]);
+    s_field(&mut d, "instructions", "should I push?");
+    let swapped = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            d,
+            n("t", "flow.rotate", &[("deg", 180)]),
+            n("f", "flow.rotate", &[("deg", 10)]),
+        ],
+        vec![
+            e("s", "next", "d", "in"),
+            e("d", "true", "t", "in"),
+            e("d", "false", "f", "in"),
+        ],
+    );
+    hot_swap(&mut rt, compile_ok(&swapped));
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    assert_eq!(current_node(&rt), "d", "the frame carried");
+    assert_eq!(rt.frame.as_ref().unwrap().digest, digest_before, "same digest");
+    assert_eq!(host.pends.len(), 1, "no new request for the carried frame");
+
+    world.answers.insert(digest_before, DecisionAnswer::Bool(true));
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    assert!(world.answers.is_empty(), "the carried frame consumed the answer");
+    tick_n(&mut rt, 6, &mut world, &mut host);
+    assert_eq!(rt.heading, 180.0, "routed through the NEW program's true out");
+}
+
+#[test]
+fn structural_restart_resets_the_consumed_decision() {
+    let mut d = n("d", "decide.score", &[]);
+    s_field(&mut d, "instructions", "threat level?");
+    d.fields.insert("min".into(), FieldValue::Num(1.0));
+    d.fields.insert("max".into(), FieldValue::Num(5.0));
+    let first = prog_json(
+        vec![n("s", "flow.start", &[]), d, n("w", "flow.wait", &[("t", 1)])],
+        vec![e("s", "next", "d", "in"), e("d", "next", "w", "in")],
+    );
+    let mut rt = Runtime::new(compile_ok(&first), 0.0, 0.0);
+    let mut host = Recorder::default();
+    let mut world = TestReader::default();
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    let digest = host.pends[0].digest.clone();
+    world.answers.insert(digest, DecisionAnswer::Num(3.5));
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    assert_eq!(rt.decision, 3.5);
+
+    // A swap whose id no longer names a decide node is a structural
+    // restart: a fresh load starts with a clean decision.
+    hot_swap(&mut rt, compile_ok(&noul_program()));
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    assert_eq!(rt.decision, 0.0, "structural restart resets the decision");
+}
+
+#[test]
+fn re_entry_re_pends_on_the_same_live_digest() {
+    // After the answer consumes and the program loops back to the decide
+    // node, the re-capture digests identically — the module side dedups
+    // onto the live unanswered row from this digest alone.
+    let mut rt = Runtime::new(compile_ok(&noul_program()), 0.0, 0.0);
+    let mut host = Recorder::default();
+    let mut world = TestReader::default();
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    let first = host.pends[0].digest.clone();
+    world.answers.insert(first.clone(), DecisionAnswer::Bool(true));
+    tick_n(&mut rt, 40, &mut world, &mut host); // consume + rotate + restart
+    tick_n(&mut rt, 1, &mut world, &mut host); // re-capture
+    assert_eq!(host.pends.len(), 2, "a re-entry is a new ask");
+    assert_eq!(host.pends[1].digest, first, "identical question, identical digest");
+}
+
+// ---- decide grammar (006 P4a): refusals in deterministic order ----
+
+fn choice_node(id: &str, options: &[&str]) -> NodeJson {
+    let mut d = n(id, "decide.choice", &[]);
+    s_field(&mut d, "instructions", "posture?");
+    list_field(&mut d, "options", options);
+    d
+}
+
+fn choice_program(d: NodeJson) -> String {
+    prog_json(
+        vec![n("s", "flow.start", &[]), d],
+        vec![e("s", "next", "d", "in")],
+    )
+}
+
+#[test]
+fn decide_choice_outs_wire_by_option_name() {
+    let json = choice_program(choice_node("d", &["hold", "retreat", "rush"]));
+    let prog = compile_ok(&json);
+    let d = prog.nodes.get("d").unwrap();
+    for opt in ["hold", "retreat", "rush"] {
+        assert!(d.exec_out.contains_key(opt), "option {} is an exec out", opt);
+    }
+    // A pin that is not a configured option does not exist.
+    let bad = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            choice_node("d", &["hold", "retreat"]),
+            n("h", "flow.rotate", &[]),
+        ],
+        vec![e("s", "next", "d", "in"), e("d", "flee", "h", "in")],
+    );
+    assert_eq!(codes(&bad), vec!["E_BAD_PIN"], "unknown option pin refused");
+}
+
+#[test]
+fn rejects_choice_option_counts_and_shapes() {
+    let one = choice_program(choice_node("d", &["only"]));
+    assert_eq!(codes(&one), vec!["E_DECIDE_OPTIONS"], "one option is not a choice");
+    let mut d = choice_node("d", &["a", "b", "c", "d", "e"]);
+    assert_eq!(codes(&choice_program(d.clone())), vec!["E_DECIDE_OPTIONS"], "five options refused");
+    list_field(&mut d, "options", &["a", "a"]);
+    assert_eq!(
+        codes(&choice_program(d.clone())),
+        vec!["E_DECIDE_OPTIONS"],
+        "duplicate options refused"
+    );
+    list_field(&mut d, "options", &["a", ""]);
+    assert_eq!(codes(&choice_program(d.clone())), vec!["E_DECIDE_OPTIONS"], "empty option refused");
+    // A missing options field refuses on the count rule; a wrong-typed one
+    // also trips the generic field rule.
+    d.fields.remove("options");
+    assert_eq!(codes(&choice_program(d.clone())), vec!["E_DECIDE_OPTIONS"]);
+    d.fields.insert("options".into(), FieldValue::Str("a,b".into()));
+    assert_eq!(
+        codes(&choice_program(d)),
+        vec!["E_DECIDE_OPTIONS", "E_FIELD"],
+        "both the decide rule and the field rule fire"
+    );
+}
+
+#[test]
+fn rejects_empty_instructions_on_the_whole_family() {
+    for key in ["decide.noul", "decide.choice", "decide.score"] {
+        let json = prog_json(
+            vec![n("s", "flow.start", &[]), n("d", key, &[])],
+            vec![e("s", "next", "d", "in")],
+        );
+        let got = codes(&json);
+        assert!(
+            got.contains(&"E_DECIDE_INSTRUCTIONS"),
+            "{key} requires instructions (got {got:?})"
+        );
+        let mut d = n("d", key, &[]);
+        s_field(&mut d, "instructions", "");
+        let json = prog_json(
+            vec![n("s", "flow.start", &[]), d],
+            vec![e("s", "next", "d", "in")],
+        );
+        let got = codes(&json);
+        assert!(got.contains(&"E_DECIDE_INSTRUCTIONS"), "empty string refused (got {got:?})");
+    }
+}
+
+#[test]
+fn rejects_unordered_score_scales() {
+    let mut d = n("d", "decide.score", &[]);
+    s_field(&mut d, "instructions", "threat level?");
+    let base = vec![n("s", "flow.start", &[]), d.clone()];
+    let json = prog_json(base, vec![e("s", "next", "d", "in")]);
+    assert_eq!(codes(&json), vec!["E_DECIDE_SCALE"], "missing bounds default to 0,0");
+    let mut d = d.clone();
+    d.fields.insert("min".into(), FieldValue::Num(5.0));
+    d.fields.insert("max".into(), FieldValue::Num(5.0));
+    let json = prog_json(
+        vec![n("s", "flow.start", &[]), d],
+        vec![e("s", "next", "d", "in")],
+    );
+    assert_eq!(codes(&json), vec!["E_DECIDE_SCALE"], "min == max refused");
+    let mut d = n("d", "decide.score", &[]);
+    s_field(&mut d, "instructions", "threat level?");
+    d.fields.insert("min".into(), FieldValue::Num(5.0));
+    d.fields.insert("max".into(), FieldValue::Num(1.0));
+    let json = prog_json(
+        vec![n("s", "flow.start", &[]), d],
+        vec![e("s", "next", "d", "in")],
+    );
+    assert_eq!(codes(&json), vec!["E_DECIDE_SCALE"], "min > max refused");
+    // An ordered scale compiles.
+    let mut d = n("d", "decide.score", &[]);
+    s_field(&mut d, "instructions", "threat level?");
+    d.fields.insert("min".into(), FieldValue::Num(1.0));
+    d.fields.insert("max".into(), FieldValue::Num(5.0));
+    let json = prog_json(
+        vec![n("s", "flow.start", &[]), d],
+        vec![e("s", "next", "d", "in")],
+    );
+    assert!(codes(&json).is_empty(), "ordered scale accepted");
+}
+
+#[test]
+fn decide_refusals_sort_by_node_then_code() {
+    // Three broken decide nodes: the refusal list comes out node-sorted,
+    // codes byte-identical across runs (the deterministic-order contract).
+    let mut a = n("a", "decide.score", &[]); // scale (bounds missing) + ok instructions
+    let mut c = choice_node("c", &["one"]); // options (instructions ok)
+    let b = n("b", "decide.noul", &[]); // instructions missing
+    s_field(&mut a, "instructions", "ok?");
+    s_field(&mut c, "instructions", "ok?");
+    let json = prog_json(
+        vec![n("s", "flow.start", &[]), a, b, c],
+        vec![e("s", "next", "a", "in")],
+    );
+    let errors = compile(&json).unwrap_err();
+    let got: Vec<(&str, &str)> = errors.iter().map(|e| (e.node.as_deref().unwrap_or(""), e.code)).collect();
+    assert_eq!(
+        got,
+        vec![("a", "E_DECIDE_SCALE"), ("b", "E_DECIDE_INSTRUCTIONS"), ("c", "E_DECIDE_OPTIONS")],
+        "node id order, one rule broken per node"
+    );
+}
+
