@@ -1,0 +1,145 @@
+// The shell's message union (008 P6.3). One union carries the whole shell:
+// the SDK connection's events (D17) plus cannot-reach (R6), the change
+// feed's per-transaction message (P6.2), a mounted process's death report
+// (R4), the editor's program hand-off and the command results (P6.4), and
+// the timers' completions — timers are commands inside their scope.
+//
+// The payload schemas live here because commands and the feed construct
+// these messages and the model echoes several of them verbatim. Their
+// shapes mirror the game tree's projections (game/projections/hud.ts, the
+// event ring of game/schema.ts) and net/refusals' parsed Refusal — the
+// shell never widens what those surfaces already answer.
+
+import { Schema } from "effect";
+import { defineMessageUnion } from "foldkit/message";
+
+// ---- payload schemas ----
+
+/** One parsed server refusal (W4): shaped E_* codes are validation
+ *  refusals, transport failures ride raw with an empty code. */
+export const RefusalRow = Schema.Struct({
+	code: Schema.String,
+	text: Schema.String,
+	node: Schema.optional(Schema.String),
+	validation: Schema.Boolean,
+});
+export type RefusalRow = typeof RefusalRow.Type;
+
+/** One event off the ring (the ring is declared by 008 P5.2; P5.4 is the
+ *  read side): the feed ships the events since the model's cursor with
+ *  every qualifying transaction. `enemyKind` carries the actor's
+ *  archetype — the enemy's `kind`, empty for a module. */
+export const GameEventRow = Schema.Struct({
+	seq: Schema.Number,
+	kind: Schema.String,
+	id: Schema.String,
+	enemyKind: Schema.String,
+	x: Schema.Number,
+	y: Schema.Number,
+	tick: Schema.Number,
+	at: Schema.Number,
+});
+export type GameEventRow = typeof GameEventRow.Type;
+
+/** The HUD summary the feed recomputes per transaction — the shell's only
+ *  window into the game database (008 D2). */
+const WaveModifierRow = Schema.Struct({
+	event: Schema.Struct({
+		tag: Schema.Literals(["None", "Surge", "Armored", "Swarm"]),
+	}),
+	spawnIntervalMult: Schema.Number,
+	hpMult: Schema.Number,
+	speedMult: Schema.Number,
+	mixShift: Schema.Array(Schema.Number),
+	elites: Schema.Boolean,
+});
+
+export const HudSummaryRow = Schema.Struct({
+	wave: Schema.Number,
+	tick: Schema.Number,
+	modifier: Schema.NullOr(WaveModifierRow),
+	roster: Schema.Array(
+		Schema.Struct({
+			id: Schema.Number,
+			x: Schema.Number,
+			y: Schema.Number,
+			targetMode: Schema.String,
+			restarting: Schema.Boolean,
+		}),
+	),
+	counters: Schema.Struct({
+		integrity: Schema.Number,
+		resource: Schema.Number,
+		kills: Schema.Number,
+		waveKills: Schema.Number,
+	}),
+	degraded: Schema.Boolean,
+	stale: Schema.Boolean,
+	restarts: Schema.Number,
+});
+export type HudSummaryRow = typeof HudSummaryRow.Type;
+
+// MESSAGE
+
+export const Message = defineMessageUnion({
+	// The SDK connection's events, mapped in shell/connection.ts (D17).
+	Connected: { identity: Schema.String },
+	Reconnected: { identity: Schema.String },
+	Disconnected: { reason: Schema.String },
+	FailedSubscription: { reason: Schema.String },
+	Applied: {},
+	// R6: the SDK never retries a failed first connection — its connectError
+	// lands here, distinct from transport-stale.
+	CannotReach: { reason: Schema.String },
+	ReleasedGameConnection: {},
+
+	// The change feed (P6.2): one message per qualifying transaction.
+	GotGameChange: {
+		summary: HudSummaryRow,
+		events: Schema.Array(GameEventRow),
+	},
+
+	// The stale heartbeat (D7): the stale flag is a time predicate, so it is
+	// re-evaluated on a timer and shipped only on flips — the plate moves
+	// even when no transaction arrives.
+	StaleChanged: { stale: Schema.Boolean },
+
+	// A mounted process died (R4): the shell shows a plate naming it.
+	ProcessDied: { name: Schema.String },
+
+	// The editor hands the program over exactly once per edit (P6.4): the
+	// debounce carries it to the settle completion, the settle completion
+	// carries it into PushProgram. The model holds no draft.
+	EditedProgram: { programJson: Schema.String },
+	CompletedCancelSettlePush: { programJson: Schema.String },
+	CompletedPushSettle: { programJson: Schema.String },
+
+	// Command results (P6.4): success, refusal, failure per command.
+	SucceededPushProgram: {},
+	RefusedPushProgram: { refusals: Schema.Array(RefusalRow) },
+	FailedPushProgram: { reason: Schema.String },
+	SucceededPlaceModule: {},
+	RefusedPlaceModule: { refusals: Schema.Array(RefusalRow) },
+	FailedPlaceModule: { reason: Schema.String },
+	SucceededRemoveModule: {},
+	RefusedRemoveModule: { refusals: Schema.Array(RefusalRow) },
+	FailedRemoveModule: { reason: Schema.String },
+	SucceededResetWorld: {},
+	RefusedResetWorld: { refusals: Schema.Array(RefusalRow) },
+	FailedResetWorld: { reason: Schema.String },
+
+	// The timers (P6.3): each completion carries what it timed, so a stale
+	// beat cannot clear a younger banner or toast.
+	CompletedBannerHold: { main: Schema.String, sub: Schema.String },
+	CompletedToastHold: { refusals: Schema.Array(RefusalRow) },
+	CompletedLossFlashHold: {},
+	// The arrival arm expires: an applied batch with zero changed rows fires
+	// no GotGameChange to consume the arm, so the hold clears it.
+	CompletedArrivalArmHold: {},
+
+	// The user.
+	ClickedPlay: {},
+	ClickedSpectate: {},
+	SelectedModule: { id: Schema.Number },
+});
+export type Message = typeof Message.Type;

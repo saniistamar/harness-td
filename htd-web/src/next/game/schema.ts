@@ -172,6 +172,9 @@ export interface EventRow {
 	/** The actor as a decimal id string: the module's id for `swapped`, the
 	 *  entity's id for `spawned`/`gone` — the position cannot name it. */
 	id: string;
+	/** The actor's archetype: the enemy row's `kind` for `spawned`/`gone`,
+	 *  empty for a module's `swapped` — the W10 debut gate reads it. */
+	enemyKind: string;
 	x: number;
 	y: number;
 	tick: number;
@@ -301,6 +304,7 @@ export const TABLES_SCHEMA: TablesSchema = {
 		seq: { type: "number" },
 		kind: { type: "string" },
 		id: { type: "string" },
+		enemyKind: { type: "string" },
 		x: { type: "number" },
 		y: { type: "number" },
 		tick: { type: "number" },

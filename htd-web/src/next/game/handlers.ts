@@ -106,6 +106,8 @@ interface PendingEvent {
 	/** The actor as a decimal id string: the module for `swapped`, the
 	 *  entity for `spawned`/`gone` (u64-safe, the row id cannot be it). */
 	id: string;
+	/** The actor's archetype: the enemy's `kind`, empty for a module. */
+	enemyKind: string;
 	x: number;
 	y: number;
 }
@@ -113,6 +115,7 @@ interface PendingEvent {
 /** A gone awaiting the close: the entity's id with its rendered position. */
 interface PendingGone {
 	id: string;
+	enemyKind: string;
 	x: number;
 	y: number;
 }
@@ -130,6 +133,9 @@ interface BurstState {
 	pendingMotion: Map<string, MotionTarget>;
 	pendingGone: PendingGone[];
 	pendingEvents: PendingEvent[];
+	/** Debut events ride outside the W8 gate: the close appends them even
+	 *  on an applied batch (every other row of that batch stays silent). */
+	pendingDebut: PendingEvent[];
 }
 
 /** R8: one writer, created once — the first Handlers instance on a store
@@ -150,6 +156,11 @@ export function createHandlers(
 	/** W8: silent until the first applied batch turns the world live. */
 	let live = false;
 	let appliedBatch = false;
+	/** W10: the archetype debut rides ANY row upsert, outside the W8 gate —
+	 *  a reload into a live game still announces the session's first shield
+	 *  (the old client keyed it on onEnemyUpserted, app.ts:168-173). Every
+	 *  other row of the carrying batch stays silent. */
+	let debutEmitted = false;
 	/** R3: the last `restarts` value the world row carried. */
 	let restartsSeen: number | null = null;
 	let burst: BurstState | null = null;
@@ -168,6 +179,7 @@ export function createHandlers(
 				pendingMotion: new Map(),
 				pendingGone: [],
 				pendingEvents: [],
+				pendingDebut: [],
 			};
 			appliedBatch = false;
 			queueMicrotask(close);
@@ -200,6 +212,11 @@ export function createHandlers(
 				for (const event of current.pendingEvents) {
 					appendEvent(db, current, event, resolvedTick);
 				}
+			}
+			// The debut rides outside the W8 gate: one event, even on an
+			// applied batch (008 premortem F2).
+			for (const event of current.pendingDebut) {
+				appendEvent(db, current, event, tick ?? -1);
 			}
 		} catch {
 			current.failed = true;
@@ -259,6 +276,8 @@ export function createHandlers(
 					current.pendingEvents.push({
 						kind: "swapped",
 						id: m.id.toString(),
+						// Modules carry no archetype: the cell stays empty.
+						enemyKind: "",
 						...pos,
 					});
 				}
@@ -290,6 +309,12 @@ export function createHandlers(
 				putEnemy(db, e);
 				const key = enemyKey(e.id);
 				current.pendingMotion.set(key, { x: e.x, y: e.y });
+				// The session's first shield spawn latches the debut and rides
+				// outside the W8 gate — applied batches included.
+				const isShieldDebut = isNew && e.kind === "shield" && !debutEmitted;
+				if (isShieldDebut) {
+					debutEmitted = true;
+				}
 				// The spawn-time mirror rides the first insert's transaction:
 				// the price, wave, and boundary modifier as they stood at
 				// intake, and never rewritten after (006 D2/P3).
@@ -301,13 +326,19 @@ export function createHandlers(
 						spawnModifier: modifier,
 					});
 				}
-				if (live && !current.applied && isNew) {
-					current.pendingEvents.push({
+				if ((live && !current.applied && isNew) || isShieldDebut) {
+					const spawned = {
 						kind: "spawned",
 						id: e.id.toString(),
+						enemyKind: e.kind,
 						x: e.x,
 						y: e.y,
-					});
+					};
+					if (live && !current.applied) {
+						current.pendingEvents.push(spawned);
+					} else {
+						current.pendingDebut.push(spawned);
+					}
 				}
 			} catch {
 				fail();
@@ -331,7 +362,11 @@ export function createHandlers(
 				// burst deleted.
 				current.pendingMotion.delete(key);
 				if (live && !current.applied) {
-					current.pendingGone.push({ id: e.id.toString(), ...pos });
+					current.pendingGone.push({
+						id: e.id.toString(),
+						enemyKind: e.kind,
+						...pos,
+					});
 				}
 			} catch {
 				fail();
@@ -464,6 +499,7 @@ function appendEvent(
 		seq,
 		kind: event.kind,
 		id: event.id,
+		enemyKind: event.enemyKind,
 		x: event.x,
 		y: event.y,
 		tick,

@@ -460,6 +460,8 @@ describe("event positions", () => {
 		await flush();
 		const gone = goneEvents(r)[0]!;
 		expect(gone.kind).toBe("gone");
+		// The actor's archetype rides the ring (the W10 debut gate reads it).
+		expect(gone.enemyKind).toBe("chaser");
 		expect(gone.x).toBeCloseTo(115, 6);
 		expect(gone.y).toBe(0);
 	});
@@ -477,9 +479,31 @@ describe("modules and swap events", () => {
 		const events = since(r.db, 0);
 		expect(events.map((e) => e.kind)).toEqual(["swapped"]);
 		// The swap names its actor: the module's id — the position cannot.
-		expect(events[0]).toMatchObject({ id: "1", x: 200, y: 0 });
+		expect(events[0]).toMatchObject({ id: "1", x: 200, y: 0, enemyKind: "" });
 		// Re-delivering the same program is not a swap.
 		r.h.moduleUpserted(moduleRow(1, 200, 0, { programJson: '{"version":2}' }));
+		await flush();
+		expect(since(r.db, 0)).toHaveLength(1);
+	});
+});
+
+describe("the archetype debut exemption", () => {
+	test("an applied batch carrying a shield emits exactly that one event", async () => {
+		const r = rig();
+		r.h.markApplied();
+		r.setNow(100);
+		r.h.enemyUpserted(enemy(1, 10, 10, { kind: "chaser" }));
+		r.h.enemyUpserted(enemy(2, 20, 20, { kind: "shield" }));
+		r.h.enemyUpserted(enemy(3, 30, 30, { kind: "shield" }));
+		await flush();
+		const events = since(r.db, 0);
+		expect(events.map((e) => e.kind)).toEqual(["spawned"]);
+		expect(events[0]?.enemyKind).toBe("shield");
+		expect(events[0]?.id).toBe("2");
+		// The debut latches: a later applied batch stays fully silent.
+		r.h.markApplied();
+		r.setNow(150);
+		r.h.enemyUpserted(enemy(4, 40, 40, { kind: "shield" }));
 		await flush();
 		expect(since(r.db, 0)).toHaveLength(1);
 	});

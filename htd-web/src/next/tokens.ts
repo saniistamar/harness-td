@@ -89,6 +89,22 @@ export const EVENTS = {
 	ringCap: 256,
 } as const;
 
+/** Shell beat tokens (008 P6.3): the transient HUD beats live in the model
+ *  and their timers are commands; these are the spans those commands sleep
+ *  for. The banner's span is the fade-in plus the full-opacity hold the
+ *  old client timed separately (300 + 2300, the F14 split). The heartbeat
+ *  re-evaluates the stale predicate when nothing arrives (D7's flag is a
+ *  time predicate); the arrival arm outlives an applied batch with zero
+ *  changed rows by one second. */
+export const SHELL = {
+	bannerMs: 2600,
+	toastMs: 6000,
+	lossFlashMs: 900,
+	pushDebounceMs: 300,
+	staleHeartbeatMs: 500,
+	arrivalArmMs: 1000,
+} as const;
+
 export const FX = {
 	/** Kill burst: expanding ring + cross flash radii, world units. */
 	burst: { inner: 6, outer: 30, cross: 7 },
