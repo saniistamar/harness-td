@@ -2,9 +2,11 @@ defmodule HtdServer.Oracle.Wire do
   @moduledoc """
   Codecs for the module's `/call` surface — the landed contract in
   htd-spacetime/src/oracle.rs (006 P4). The request body is the JSON ARRAY
-  of positional args; procedure answers ride HTTP 200 as `{"Ok": ...}` /
-  `{"Err": "E_*: ..."}`; reducer refusals are error responses carrying the
-  `E_*` message (an ack carries no value).
+  of positional args; procedure answers ride HTTP 200 as the probed sum
+  form `[0, payload]` / `[1, "E_*: ..."]` (v2.16.3, 2026-11-26), with the
+  older `{"Ok": ...}` / `{"Err": "E_*: ..."}` map form still tolerated;
+  reducer refusals are error responses carrying the `E_*` message (an ack
+  carries no value).
 
   Refusal paths and log lines carry refusal CODES and digests only — the
   raw token is a plaintext argument on every privileged call, so it never
@@ -28,24 +30,45 @@ defmodule HtdServer.Oracle.Wire do
   end
 
   # submit_answer(token, digest, answer, source, model) — oracle.rs:157,
-  # exact arg order. The answer is the DecideAnswerTag JSON form: a sum
-  # type rides as {"<Variant>": value} (the {"Ok": ...} Result precedent).
+  # exact arg order. The answer is the DecideAnswerTag JSON form: probed
+  # live on the deployed sprite (2026-11-26) — a tagged sum rides as
+  # {"bool": true} / {"index": n} / {"num": f} (LOWERCASE variant keys;
+  # the capitalized form 400s "unknown variant"), unlike the Result sum
+  # on procedure returns, which rides as [0, v].
   @spec submit_body(String.t(), String.t(), Job.answer(), String.t(), String.t()) :: binary()
   def submit_body(token, digest, {tag, value}, source, model) do
-    Jason.encode!([token, digest, %{Atom.to_string(tag) => value}, source, model])
+    Jason.encode!([
+      token,
+      digest,
+      %{tag |> Atom.to_string() |> String.downcase() => value},
+      source,
+      model
+    ])
   end
 
   @doc """
   Decode one `/call` response. `{:ok, value}` is a procedure return value
   (or `:ack` for a reducer's value-less 200); `{:error, message}` is a
-  refusal — an `{"Err": ...}` body, or the `E_*` code extracted from an
-  error response.
+  refusal — a `[1, ...]` / `{"Err": ...}` body, or the `E_*` code
+  extracted from an error response.
   """
   @spec decode_result(pos_integer(), binary()) :: {:ok, term() | :ack} | {:error, String.t()}
   def decode_result(status, body) when status in 200..299 do
     case Jason.decode(body) do
+      # The live sum form (probed v2.16.3, 2026-11-26): a 2-array with a
+      # numeric variant tag — 0 = Ok, 1 = Err. A nil payload is the
+      # possible reducer ack shape (the committed reducer's landed answer
+      # is a bare 200, empty body — client-api database.rs
+      # reducer_outcome_response); treat it as ack, never as a value: the
+      # runner's submit matches {:ok, :ack} only.
+      {:ok, [0, nil]} -> {:ok, :ack}
+      {:ok, [0, value]} -> {:ok, value}
+      {:ok, [1, message]} when is_binary(message) -> {:error, message}
+
+      # The pre-probe map form, tolerated for older deployments.
       {:ok, %{"Ok" => value}} -> {:ok, value}
       {:ok, %{"Err" => message}} when is_binary(message) -> {:error, message}
+
       {:ok, _other} -> {:ok, :ack}
       {:error, _} -> {:ok, :ack}
     end
@@ -53,6 +76,9 @@ defmodule HtdServer.Oracle.Wire do
 
   def decode_result(status, body) do
     case Jason.decode(body) do
+      {:ok, [1, message]} when is_binary(message) ->
+        {:error, message}
+
       {:ok, %{"Err" => message}} when is_binary(message) ->
         {:error, message}
 

@@ -5,7 +5,7 @@ defmodule HtdServer.FakeOracleStack do
   the P4 verification:
 
     - procedures (`claim_system`, `pending_jobs`): HTTP 200, body
-      `{"Ok": ...}` / `{"Err": "E_*: ..."}`.
+      `[0, payload]` / `[1, "E_*: ..."]` (the probed v2.16.3 sum form).
     - the reducer (`submit_answer`): an ack on 200 (no value); refusals come
       back as error responses carrying the `E_*` message.
     - the gateway: the pinned live shape (conductor steer, 2026-11-26) —
@@ -117,7 +117,7 @@ defmodule HtdServer.FakeOracleStack do
 
       cond do
         not hex_64?(token) ->
-          ok(%{"Err" => "E_BAD_TOKEN: token must be exactly 64 hex chars"}, conn)
+          ok([1, "E_BAD_TOKEN: token must be exactly 64 hex chars"], conn)
 
         is_nil(st.claim_hash) ->
           State.put(agent(),
@@ -125,15 +125,15 @@ defmodule HtdServer.FakeOracleStack do
             claim_responses: ["claimed" | st.claim_responses]
           )
 
-          ok(%{"Ok" => "claimed"}, conn)
+          ok([0, "claimed"], conn)
 
         st.claim_hash == sha256(token) ->
           State.put(agent(), claim_responses: ["verified" | st.claim_responses])
-          ok(%{"Ok" => "verified"}, conn)
+          ok([0, "verified"], conn)
 
         true ->
           State.put(agent(), claim_responses: ["E_BAD_TOKEN" | st.claim_responses])
-          ok(%{"Err" => "E_BAD_TOKEN: system role already claimed with a different token"}, conn)
+          ok([1, "E_BAD_TOKEN: system role already claimed with a different token"], conn)
       end
     end
 
@@ -144,16 +144,16 @@ defmodule HtdServer.FakeOracleStack do
 
       cond do
         is_nil(st.claim_hash) ->
-          ok(%{"Err" => "E_NO_CLAIM: system role not claimed — call claim_system first"}, conn)
+          ok([1, "E_NO_CLAIM: system role not claimed — call claim_system first"], conn)
 
         st.claim_hash == sha256(token) ->
           limit = clamp(limit)
           {jobs, rest} = Enum.split(st.jobs, limit)
           State.update(agent(), &%{&1 | jobs: rest})
-          ok(%{"Ok" => jobs}, conn)
+          ok([0, jobs], conn)
 
         true ->
-          ok(%{"Err" => "E_BAD_TOKEN: token does not match the claimed system role"}, conn)
+          ok([1, "E_BAD_TOKEN: token does not match the claimed system role"], conn)
       end
     end
 

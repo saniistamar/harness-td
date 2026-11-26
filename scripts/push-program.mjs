@@ -3,8 +3,9 @@
 // push-program.mjs — drive the htd module through the public SpacetimeDB API,
 // headless. This script is the proof the push API is agent-usable: it
 // connects anonymously, reads the boot program, hot-swaps a valid program,
-// and asserts the module's structured refusals (E_CYCLE, E_TOO_LARGE) leave
-// the old program running.
+// and asserts the module's structured refusals (E_CYCLE, E_TOO_LARGE and
+// the decide family's E_DECIDE_INSTRUCTIONS/E_DECIDE_OPTIONS/E_DECIDE_SCALE)
+// leave the old program running.
 //
 // Usage:
 //   node scripts/push-program.mjs [--url <base>] [--db <name>]
@@ -69,6 +70,90 @@ const CYCLE_PROGRAM = {
 		{ from: { node: "v1", pin: "out" }, to: { node: "v2", pin: "a" } },
 		{ from: { node: "v2", pin: "out" }, to: { node: "v1", pin: "a" } },
 	],
+};
+
+// 006 P7a: decide-family fixtures, authored per the registry shapes
+// (htd-spacetime/src/language/registry.rs:167-190) and the compiler's
+// decide rules (compile.rs: E_DECIDE_INSTRUCTIONS, E_DECIDE_OPTIONS,
+// E_DECIDE_SCALE). A decide program consults the oracle queue privately:
+// the battery asserts only the public push ack and the swap landing — the
+// queue rows and answers are runner-side state no anonymous agent reads.
+const NOUL_PROGRAM = {
+	version: 1,
+	nodes: [
+		{ id: "n1", type: "flow.start" },
+		{ id: "d1", type: "decide.noul", fields: { instructions: "Is the tower threatened?" } },
+		{ id: "va", type: "value.distance" },
+		{ id: "vb", type: "value.count" },
+		{ id: "t1", type: "flow.rotate", fields: { deg: 90 } },
+		{ id: "f1", type: "flow.rotate", fields: { deg: 10 } },
+	],
+	edges: [
+		{ from: { node: "n1", pin: "next" }, to: { node: "d1", pin: "in" } },
+		{ from: { node: "va", pin: "out" }, to: { node: "d1", pin: "a" } },
+		{ from: { node: "vb", pin: "out" }, to: { node: "d1", pin: "b" } },
+		{ from: { node: "d1", pin: "true" }, to: { node: "t1", pin: "in" } },
+		{ from: { node: "d1", pin: "false" }, to: { node: "f1", pin: "in" } },
+	],
+};
+
+const CHOICE_PROGRAM = {
+	version: 1,
+	nodes: [
+		{ id: "n1", type: "flow.start" },
+		{ id: "d1", type: "decide.choice", fields: { instructions: "Which posture?", options: ["hold", "sweep", "retreat"] } },
+		{ id: "h1", type: "flow.rotate", fields: { deg: 90 } },
+		{ id: "s1", type: "flow.rotate", fields: { deg: 15 } },
+		{ id: "r1", type: "flow.wait", fields: { t: 10 } },
+	],
+	edges: [
+		{ from: { node: "n1", pin: "next" }, to: { node: "d1", pin: "in" } },
+		{ from: { node: "d1", pin: "hold" }, to: { node: "h1", pin: "in" } },
+		{ from: { node: "d1", pin: "sweep" }, to: { node: "s1", pin: "in" } },
+		{ from: { node: "d1", pin: "retreat" }, to: { node: "r1", pin: "in" } },
+	],
+};
+
+const SCORE_PROGRAM = {
+	version: 1,
+	nodes: [
+		{ id: "n1", type: "flow.start" },
+		{ id: "d1", type: "decide.score", fields: { instructions: "Rate the threat 0-10", min: 0, max: 10 } },
+		{ id: "w1", type: "flow.wait", fields: { t: 10 } },
+	],
+	edges: [
+		{ from: { node: "n1", pin: "next" }, to: { node: "d1", pin: "in" } },
+		{ from: { node: "d1", pin: "next" }, to: { node: "w1", pin: "in" } },
+	],
+};
+
+// Refusal shapes (006 P7a): one cause each, so the asserted code is the
+// only error the compiler can raise.
+const ONE_OPTION_CHOICE = {
+	version: 1,
+	nodes: [
+		{ id: "n1", type: "flow.start" },
+		{ id: "d1", type: "decide.choice", fields: { instructions: "Which posture?", options: ["hold"] } },
+	],
+	edges: [{ from: { node: "n1", pin: "next" }, to: { node: "d1", pin: "in" } }],
+};
+
+const EMPTY_INSTRUCTIONS_NOUL = {
+	version: 1,
+	nodes: [
+		{ id: "n1", type: "flow.start" },
+		{ id: "d1", type: "decide.noul", fields: { instructions: "" } },
+	],
+	edges: [{ from: { node: "n1", pin: "next" }, to: { node: "d1", pin: "in" } }],
+};
+
+const UNORDERED_SCALE_SCORE = {
+	version: 1,
+	nodes: [
+		{ id: "n1", type: "flow.start" },
+		{ id: "d1", type: "decide.score", fields: { instructions: "Rate the threat 0-10", min: 10, max: 0 } },
+	],
+	edges: [{ from: { node: "n1", pin: "next" }, to: { node: "d1", pin: "in" } }],
 };
 
 const MAX_PROGRAM_BYTES = 65536;
@@ -376,6 +461,58 @@ async function main() {
 			`programJson=${afterLarge.programJson.length}B`,
 			afterLarge.programJson === nextProgram,
 		);
+
+		// ---- 006 P7a: decide programs push clean through the public door.
+		// Each swap lands; the tick loop keeps advancing while a decide
+		// frame is live (consultation occupies the module frame, not the
+		// world clock). Loop-proof contract: the boot swap still works.
+		let liveProgram = nextProgram;
+		for (const [label, program] of [
+			["decide.noul", JSON.stringify(NOUL_PROGRAM)],
+			["decide.choice", JSON.stringify(CHOICE_PROGRAM)],
+			["decide.score", JSON.stringify(SCORE_PROGRAM)],
+		]) {
+			await c.reducers.pushProgram({ moduleId: mod.id, programJson: program });
+			const landed = await waitFor(
+				`decide swap lands (${label})`,
+				() => moduleRow(mod.id),
+				(m) => m.programJson === program && m.pendingJson === "",
+			);
+			record(
+				`push ${label}: hot-swap lands`,
+				`programJson == pushed (${program.length}B)`,
+				landed.programJson === program ? "applied" : "mismatch",
+				landed.programJson === program,
+			);
+			liveProgram = program;
+		}
+		await tickAdvances("decide program live: tick kept advancing");
+
+		// ---- 006 P7a: the E_DECIDE_* refusals protect the live program,
+		// same pattern as E_CYCLE above: one cause per fixture, the pushed
+		// decide program stays active after each refusal.
+		for (const [code, program, step] of [
+			["E_DECIDE_OPTIONS", JSON.stringify(ONE_OPTION_CHOICE), "push choice with 1 option: refused with E_DECIDE_OPTIONS"],
+			["E_DECIDE_INSTRUCTIONS", JSON.stringify(EMPTY_INSTRUCTIONS_NOUL), "push decide with empty instructions: refused with E_DECIDE_INSTRUCTIONS"],
+			["E_DECIDE_SCALE", JSON.stringify(UNORDERED_SCALE_SCORE), "push score with min >= max: refused with E_DECIDE_SCALE"],
+		]) {
+			const refusal = await refusalOf(() =>
+				c.reducers.pushProgram({ moduleId: mod.id, programJson: program }),
+			);
+			record(
+				step,
+				`refusal contains ${code}`,
+				refusal === undefined ? "no refusal (resolved)" : refusal.slice(0, 80),
+				refusal?.includes(code),
+			);
+			const after = moduleRow(mod.id);
+			record(
+				`${code} refusal: old program still active`,
+				"programJson unchanged, pending empty",
+				`programJson=${after.programJson.length}B pending=${after.pendingJson.length}B`,
+				after.programJson === liveProgram && after.pendingJson === "",
+			);
+		}
 
 		process.exitCode = summarize();
 	} finally {

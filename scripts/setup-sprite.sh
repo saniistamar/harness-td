@@ -286,8 +286,17 @@ claim_once() {
     -H 'Content-Type: application/json' \
     -d "[\"$HTD_SYSTEM_TOKEN\"]") || { CLAIM_OUT="<claim_system call failed>"; return 1; }
   CLAIM_OUT=$out
+  # The live procedure result is a 2-array with a numeric tag: [0, payload]
+  # = Ok, [1, message] = refusal. The pre-probe {"Ok": word} map form stays
+  # tolerated; anything else fails loudly into the diagnostics below.
   word=$(printf '%s' "$out" | python3 -c 'import json,sys
-print(json.load(sys.stdin).get("Ok", ""))' 2>/dev/null) || return 1
+r = json.load(sys.stdin)
+if isinstance(r, list) and len(r) == 2 and r[0] in (0, 1):
+    print(r[1] if r[0] == 0 else "")
+elif isinstance(r, dict):
+    print(r.get("Ok", ""))
+else:
+    sys.exit(1)' 2>/dev/null) || return 1
   case "$word" in
     claimed | verified) log "system role $word (db $STDDB_NAME)"; return 0 ;;
     *) return 1 ;;
@@ -323,7 +332,8 @@ wrong_out=$(curl -sS -X POST "$STDB_URL/v1/database/$STDDB_NAME/call/pending_job
   || die "wrong-token pending_jobs call failed: $wrong_out"
 printf '%s' "$wrong_out" | python3 -c 'import json,sys
 r = json.load(sys.stdin)
-assert "Err" in r, r' || die "a WRONG token was NOT refused on pending_jobs — token RBAC is broken: $wrong_out"
+assert isinstance(r, list) and len(r) == 2 and r[0] == 1 and isinstance(r[1], str) and r[1].startswith("E_BAD_TOKEN"), r' \
+  || die "a WRONG token was NOT refused on pending_jobs — token RBAC is broken: $wrong_out"
 log "queue verified: wrong token refuses (no right-token drain probe — pending_jobs marks dispatched, R7)"
 
 # ---- step 6: htd-server release + env -------------------------------------

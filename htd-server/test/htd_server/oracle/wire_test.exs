@@ -1,8 +1,9 @@
 defmodule HtdServer.Oracle.WireTest do
   # The /call codecs against the landed oracle.rs contract:
-  # positional-arg JSON arrays, {"Ok": ...}/{"Err": "E_*: ..."} procedure
-  # results, E_*-carrying reducer refusals, and the DecideAnswerTag JSON
-  # form {"<Variant>": value} (the {"Ok": ...} sum-type precedent).
+  # positional-arg JSON arrays, [0, v]/[1, "E_*: ..."] procedure results
+  # (probed v2.16.3, 2026-11-26; the {"Ok": ...} map form stays tolerated),
+  # E_*-carrying reducer refusals, and the DecideAnswerTag JSON
+  # form {"<Variant>": value}.
   use ExUnit.Case, async: true
 
   alias HtdServer.Oracle.{Job, Wire}
@@ -35,18 +36,24 @@ defmodule HtdServer.Oracle.WireTest do
 
   test "submit_body is [token, digest, answer, source, model] with the tag JSON form" do
     assert Wire.submit_body(@token, "dg", {:Bool, true}, "jev", "jev-1.14.0") ==
-             ~s(["#{@token}","dg",{"Bool":true},"jev","jev-1.14.0"])
+             ~s(["#{@token}","dg",{"bool":true},"jev","jev-1.14.0"])
 
     assert Wire.submit_body(@token, "dg", {:Index, 2}, "fallback", "") ==
-             ~s(["#{@token}","dg",{"Index":2},"fallback",""])
+             ~s(["#{@token}","dg",{"index":2},"fallback",""])
 
-    assert Wire.submit_body(@token, "dg", {:Num, 2.05}, "jev", "jev-1.14.0") =~ ~s({"Num":2.05})
+    assert Wire.submit_body(@token, "dg", {:Num, 2.05}, "jev", "jev-1.14.0") =~ ~s({"num":2.05})
   end
 
   test "decode_result reads procedure Results and reducer acks" do
+    # The probed live sum form: a 2-array with a numeric variant tag.
+    assert Wire.decode_result(200, ~s([0,"claimed"])) == {:ok, "claimed"}
+    assert Wire.decode_result(200, ~s([0,[{"digest":"d"}]])) == {:ok, [%{"digest" => "d"}]}
+    assert Wire.decode_result(200, ~s([1,"E_BAD_TOKEN: no"])) == {:error, "E_BAD_TOKEN: no"}
+
+    # The pre-probe map form stays tolerated; a payload-less Ok tag is a
+    # possible reducer ack shape, never a value.
     assert Wire.decode_result(200, ~s({"Ok":"claimed"})) == {:ok, "claimed"}
-    assert Wire.decode_result(200, ~s({"Ok":[{"digest":"d"}]})) == {:ok, [%{"digest" => "d"}]}
-    assert Wire.decode_result(200, ~s({"Err":"E_BAD_TOKEN: no"})) == {:error, "E_BAD_TOKEN: no"}
+    assert Wire.decode_result(200, ~s([0,null])) == {:ok, :ack}
     assert Wire.decode_result(200, "") == {:ok, :ack}
   end
 
@@ -54,6 +61,7 @@ defmodule HtdServer.Oracle.WireTest do
     assert Wire.decode_result(500, "E_ANSWERED: request already answered") ==
              {:error, "E_ANSWERED"}
 
+    assert Wire.decode_result(500, ~s([1,"E_ANSWERED: no"])) == {:error, "E_ANSWERED: no"}
     assert Wire.decode_result(500, ~s({"error":"boom"})) == {:error, "E_HTTP_500"}
   end
 

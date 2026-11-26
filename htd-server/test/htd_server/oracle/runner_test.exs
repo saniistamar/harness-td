@@ -74,7 +74,7 @@ defmodule HtdServer.Oracle.RunnerTest do
     # submit_answer arg order per oracle.rs; the model column carries the
     # RESPONSE model, not the requested one (D8 drift visibility)
     assert [submission] = wait_until_one(fn -> FakeOracleStack.submissions(stack) end)
-    assert submission == [@token, @digest_a, %{"Bool" => true}, "jev", "stub-jev-9.9.9"]
+    assert submission == [@token, @digest_a, %{"bool" => true}, "jev", "stub-jev-9.9.9"]
   end
 
   test "drained choice job answers the option index; drained jobs submit FIFO", %{
@@ -89,8 +89,8 @@ defmodule HtdServer.Oracle.RunnerTest do
     start_runner(cfg)
 
     assert [first, second] = wait_until_count(fn -> FakeOracleStack.submissions(stack) end, 2)
-    assert [@token, @digest_a, %{"Index" => 2}, "jev", "stub-jev-9.9.9"] = first
-    assert [@token, @digest_b, %{"Index" => 1}, "jev", "stub-jev-9.9.9"] = second
+    assert [@token, @digest_a, %{"index" => 2}, "jev", "stub-jev-9.9.9"] = first
+    assert [@token, @digest_b, %{"index" => 1}, "jev", "stub-jev-9.9.9"] = second
   end
 
   test "budget exhaustion answers fallback immediately — no gateway hit", %{
@@ -101,7 +101,7 @@ defmodule HtdServer.Oracle.RunnerTest do
     start_runner(cfg, oracle_burst: 0, oracle_rate_limit: 0)
 
     assert [submission] = wait_until_one(fn -> FakeOracleStack.submissions(stack) end)
-    assert [@token, @digest_a, %{"Bool" => bool}, "fallback", ""] = submission
+    assert [@token, @digest_a, %{"bool" => bool}, "fallback", ""] = submission
     assert is_boolean(bool)
     assert FakeOracleStack.gateway_requests(stack) == []
   end
@@ -111,7 +111,7 @@ defmodule HtdServer.Oracle.RunnerTest do
     start_runner(cfg, oracle_gateway_url: nil)
 
     assert [submission] = wait_until_one(fn -> FakeOracleStack.submissions(stack) end)
-    assert [@token, @digest_a, %{"Num" => v}, "fallback", ""] = submission
+    assert [@token, @digest_a, %{"num" => v}, "fallback", ""] = submission
     assert v >= 1.0 and v <= 10.0
     assert FakeOracleStack.gateway_requests(stack) == []
   end
@@ -129,7 +129,7 @@ defmodule HtdServer.Oracle.RunnerTest do
     start_runner(cfg, oracle_gateway_url: "http://127.0.0.1:1/v1/systemone")
 
     assert [submission] = wait_until_one(fn -> FakeOracleStack.submissions(stack) end)
-    assert [@token, @digest_a, %{"Num" => v}, "fallback", ""] = submission
+    assert [@token, @digest_a, %{"num" => v}, "fallback", ""] = submission
     assert v >= 2.0 and v <= 8.0
   end
 
@@ -152,7 +152,7 @@ defmodule HtdServer.Oracle.RunnerTest do
         FakeOracleStack.queue_jobs(stack, [job("choice", @digest_b, options: ["hold", "sally"])])
 
         assert [_, second] = wait_until_count(fn -> FakeOracleStack.submissions(stack) end, 2)
-        assert second == [@token, @digest_b, %{"Index" => 1}, "jev", "stub-jev-9.9.9"]
+        assert second == [@token, @digest_b, %{"index" => 1}, "jev", "stub-jev-9.9.9"]
       end)
 
     assert log =~ "E_NO_CLAIM"
@@ -167,7 +167,7 @@ defmodule HtdServer.Oracle.RunnerTest do
     assert [_, _ | _] = wait_until_count(fn -> FakeOracleStack.gateway_requests(stack) end, 2)
 
     assert [submission] = wait_until_one(fn -> FakeOracleStack.submissions(stack) end)
-    assert submission == [@token, @digest_a, %{"Bool" => true}, "jev", "stub-jev-9.9.9"]
+    assert submission == [@token, @digest_a, %{"bool" => true}, "jev", "stub-jev-9.9.9"]
   end
 
   test "retry-after past the give-up deadline falls back (compressed clock)", %{
@@ -179,7 +179,7 @@ defmodule HtdServer.Oracle.RunnerTest do
     start_runner(cfg, oracle_give_up_ms: 200)
 
     assert [submission] = wait_until_one(fn -> FakeOracleStack.submissions(stack) end)
-    assert [@token, @digest_a, %{"Bool" => _}, "fallback", ""] = submission
+    assert [@token, @digest_a, %{"bool" => _}, "fallback", ""] = submission
     assert length(FakeOracleStack.gateway_requests(stack)) == 1
   end
 
