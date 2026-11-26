@@ -11,17 +11,17 @@ and `prototype/README.md` is the language spec reference.
 
 ## Layout
 
-| Path | Holds |
-| --- | --- |
-| `prototype/` | The 001 prototype: engine, editor, harness. Its README is the language spec. |
-| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard. |
-| `htd-server/` | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`. |
-| `htd-web/` | The SPA: renderer, node editor, program library, SDK client. |
-| `scripts/` | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client). |
-| `docs/` | `architecture.md`, the design record. |
-| `AGENTS.md` | Project intent and repo facts. |
+| Path             | Holds                                                                        |
+| ---------------- | ---------------------------------------------------------------------------- |
+| `prototype/`     | The 001 prototype: engine, editor, harness. Its README is the language spec. |
+| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard.       |
+| `htd-server/`    | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.      |
+| `htd-web/`       | The SPA: renderer, node editor, program library, SDK client.                 |
+| `scripts/`       | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client).      |
+| `docs/`          | `architecture.md`, the design record.                                        |
+| `AGENTS.md`      | Project intent and repo facts.                                               |
 
-Pinned upstream references (SpacetimeDB `v2.16.3`, pi `v1.6.0`,
+Pinned upstream references (SpacetimeDB `v2.16.3`, pi `v1.6.1`,
 sprites-docs, fly-docs) are git submodules under `references/`.
 
 ## Run (local dev)
@@ -40,9 +40,8 @@ Prerequisites:
 
 ```sh
 mise run spacetime start --listen-addr 127.0.0.1:3000 --data-dir /tmp/spacetime-htd  # terminal 1
-cd htd-spacetime                                       # terminal 2
-mise run spacetime publish -s http://127.0.0.1:3000 --yes htd  # after every module change
-cargo test                                             # language, sim, scorecard
+mise run spacetime publish -s http://127.0.0.1:3000 --yes -p htd-spacetime htd  # after every module change
+cargo test --manifest-path htd-spacetime/Cargo.toml  # language, sim, scorecard
 ```
 
 Give the dev server its own `--data-dir`: the CLI locks its default data
@@ -88,7 +87,7 @@ mise exec -- biome check --write .  # format (tabs) and apply safe fixes
 mise exec -- biome check .          # the gate; exits 0 only when clean
 ```
 
-Biome covers the TypeScript, JavaScript, and JSON in the repo.
+Biome covers the TypeScript, JavaScript, JSON, and Markdown in the repo.
 Generated trees stay out: `module_bindings/`, `rust_snapshot.json`,
 `scripts/spacetime.json` (see `biome.json`).
 

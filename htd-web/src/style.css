@@ -114,6 +114,8 @@ body {
 }
 
 #wires .wire.selected {
+  /* biome-ignore lint/complexity/noImportantStyles: the selected state must
+     beat the later equal-specificity .wire.temp and .wire.bool rules. */
   stroke: var(--ok) !important;
 }
 
@@ -297,6 +299,7 @@ body {
   align-items: center;
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: disjoint component subtree (.library-row vs .palette); no cascade overlap. */
 .library-row button {
   background: var(--surface);
   color: var(--fg);
@@ -437,7 +440,9 @@ canvas#field {
   align-items: center;
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: disjoint component subtree (.controls vs .palette and .row); no cascade overlap. */
 .controls button,
+/* biome-ignore lint/style/noDescendingSpecificity: disjoint component subtree (.controls vs .palette and .row); no cascade overlap. */
 .controls select {
   background: var(--surface);
   color: var(--fg);
@@ -590,6 +595,7 @@ canvas#field {
 /* ---- W13: tick-cost badges ---- */
 
 .palette button .cost,
+/* biome-ignore lint/style/noDescendingSpecificity: disjoint component subtrees (.palette, .node-header); no cascade overlap. */
 .node-header .cost {
   color: var(--muted);
   font-size: 10px;

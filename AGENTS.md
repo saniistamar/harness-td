@@ -27,16 +27,16 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 
 ## Map
 
-| Path | Holds |
-| --- | --- |
-| `prototype/` | The 001 prototype: engine, editor, harness. Its README is the language spec. |
-| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard. |
-| `htd-server/` | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`. |
-| `htd-web/` | The SPA: renderer, node editor, program library, SDK client. |
-| `scripts/` | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package. |
-| `docs/` | `architecture.md`, the design record. |
-| `references/` | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi `v1.6.0`, sprites-docs, fly-docs. |
-| `README.md` | How to run, develop, and deploy. The mechanical authority. |
+| Path             | Holds                                                                                   |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| `prototype/`     | The 001 prototype: engine, editor, harness. Its README is the language spec.            |
+| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard.                  |
+| `htd-server/`    | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                 |
+| `htd-web/`       | The SPA: renderer, node editor, program library, SDK client.                            |
+| `scripts/`       | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package. |
+| `docs/`          | `architecture.md`, the design record.                                                   |
+| `references/` | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi `v1.6.1`, sprites-docs, fly-docs. |
+| `README.md`      | How to run, develop, and deploy. The mechanical authority.                              |
 
 ## Orientation
 

@@ -75,10 +75,10 @@ function capture(rt: Runtime, nodeId: string, world: WorldReader): Frame {
 		cond: false,
 		projectile: "bolt",
 	};
-	const projField = node.json.fields?.["projectile"];
+	const projField = node.json.fields?.projectile;
 	if (typeof projField === "string") frame.projectile = projField;
 	try {
-		const degB = node.inputs["deg"];
+		const degB = node.inputs.deg;
 		if (degB) {
 			const v = degB.wire
 				? evalNode(rt.program, degB.wire.node, world)
@@ -86,7 +86,7 @@ function capture(rt: Runtime, nodeId: string, world: WorldReader): Frame {
 			frame.deg =
 				typeof v === "number" && Number.isFinite(v) ? v : v === true ? 1 : 0;
 		}
-		const tB = node.inputs["t"];
+		const tB = node.inputs.t;
 		if (tB) {
 			const v = tB.wire
 				? evalNode(rt.program, tB.wire.node, world)
@@ -94,7 +94,7 @@ function capture(rt: Runtime, nodeId: string, world: WorldReader): Frame {
 			frame.t =
 				typeof v === "number" && Number.isFinite(v) ? v : v === true ? 1 : 0;
 		}
-		const condB = node.inputs["cond"];
+		const condB = node.inputs.cond;
 		if (condB) {
 			const v = condB.wire
 				? evalNode(rt.program, condB.wire.node, world)

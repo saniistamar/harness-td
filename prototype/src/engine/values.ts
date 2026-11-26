@@ -86,9 +86,7 @@ function evalByType(
 		case "value.bearing":
 			return world.bearing();
 		case "value.lead":
-			return world.leadBearing(
-				String(node.json.fields?.["projectile"] ?? "shell"),
-			);
+			return world.leadBearing(String(node.json.fields?.projectile ?? "shell"));
 		case "value.distance":
 			return world.distance();
 		case "value.count":

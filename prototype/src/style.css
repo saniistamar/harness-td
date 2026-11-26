@@ -101,6 +101,8 @@ body {
 }
 
 #wires .wire.selected {
+  /* biome-ignore lint/complexity/noImportantStyles: the selected state must
+     beat the later equal-specificity .wire.temp and .wire.bool rules. */
   stroke: var(--ok) !important;
 }
 
@@ -306,6 +308,7 @@ canvas {
   flex-wrap: wrap;
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: disjoint component subtree (.controls vs .palette); no cascade overlap. */
 .controls button {
   background: #1d2733;
   color: var(--fg);

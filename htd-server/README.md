@@ -24,14 +24,14 @@ writes and the service start sources together: `/srv/htd/secrets.env`
 without `SPA_DIST` and without a backend; page requests then answer
 `404 {"error":"not found"}`.
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `SPACETIME_URL` | `http://127.0.0.1:3000` | Backend for the `/stdb` reverse proxy. `/srv/htd/env`. |
-| `SPA_DIST` | `../htd-web/dist` | Static dist. `Plug.Static` serves its files. The catch-all sends its `index.html`. `/srv/htd/env`. |
-| `PORT` | `4000` (dev), `8080` (prod) | HTTP listen port. `/srv/htd/env`. |
-| `SECRET_KEY_BASE` | none | Required in prod. Generate with `mix phx.gen.secret`. `/srv/htd/secrets.env` (the only secret there). |
-| `READ_TIMEOUT_MS` | `900000` | Client-socket idle ceiling (ms): a client sending nothing for this long is closed; the SDK reconnects and resubscribes. |
-| `PHX_HOST` | `example.com` | Host name for generated URLs. `/srv/htd/env`. |
+| Variable          | Default                     | Meaning                                                                                                                 |
+| ----------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `SPACETIME_URL`   | `http://127.0.0.1:3000`     | Backend for the `/stdb` reverse proxy. `/srv/htd/env`.                                                                  |
+| `SPA_DIST`        | `../htd-web/dist`           | Static dist. `Plug.Static` serves its files. The catch-all sends its `index.html`. `/srv/htd/env`.                      |
+| `PORT`            | `4000` (dev), `8080` (prod) | HTTP listen port. `/srv/htd/env`.                                                                                       |
+| `SECRET_KEY_BASE` | none                        | Required in prod. Generate with `mix phx.gen.secret`. `/srv/htd/secrets.env` (the only secret there).                   |
+| `READ_TIMEOUT_MS` | `900000`                    | Client-socket idle ceiling (ms): a client sending nothing for this long is closed; the SDK reconnects and resubscribes. |
+| `PHX_HOST`        | `example.com`               | Host name for generated URLs. `/srv/htd/env`.                                                                           |
 
 Set `PHX_SERVER=true` to start the web server inside a release.
 
@@ -40,11 +40,11 @@ Set `PHX_SERVER=true` to start the web server inside a release.
 Run from this directory. The project pins the toolchain in
 `projects/harness-td/mise.toml`.
 
-| Command | Effect |
-| --- | --- |
-| `mix setup` | Fetch dependencies. |
-| `mix phx.server` | Dev server on `:4000`. |
-| `mix test` | Test suite. Exits 0 only when all green. |
+| Command                    | Effect                                                                                         |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `mix setup`                | Fetch dependencies.                                                                            |
+| `mix phx.server`           | Dev server on `:4000`.                                                                         |
+| `mix test`                 | Test suite. Exits 0 only when all green.                                                       |
 | `MIX_ENV=prod mix release` | Builds the release tarball `htd_server-<version>.tar`. The appliance setup script installs it. |
 
 ## Routes
@@ -54,10 +54,10 @@ Run from this directory. The project pins the toolchain in
   upgrades keep their subprotocol negotiation. An allowlist restricts the
   surface to the audited SDK requests:
 
-  | Method | Path |
-  | --- | --- |
-  | `POST` | `/v1/identity/websocket-token` |
-  | `GET` | `/v1/database/<name>/subscribe` |
+  | Method | Path                            |
+  | ------ | ------------------------------- |
+  | `POST` | `/v1/identity/websocket-token`  |
+  | `GET`  | `/v1/database/<name>/subscribe` |
 
   Everything else under `/stdb` answers `404 {"error":"not found"}`. This
   includes publish, `/v1/database/*/sql`, `/v1/metrics`, and unknown routes.

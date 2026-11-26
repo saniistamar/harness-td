@@ -221,7 +221,7 @@ export function validate(p: unknown, raw?: string): Issue[] {
 		}
 		const fp = nodeType(from.type).pins.find((q) => q.name === e.from.pin);
 		const tp = nodeType(to.type).pins.find((q) => q.name === e.to.pin);
-		if (!fp || fp.dir !== "out") {
+		if (fp?.dir !== "out") {
 			errors.push({
 				code: "E_BAD_PIN",
 				message: `bad source pin ${e.from.node}.${e.from.pin}`,
@@ -229,7 +229,7 @@ export function validate(p: unknown, raw?: string): Issue[] {
 			});
 			continue;
 		}
-		if (!tp || tp.dir !== "in") {
+		if (tp?.dir !== "in") {
 			errors.push({
 				code: "E_BAD_PIN",
 				message: `bad target pin ${e.to.node}.${e.to.pin}`,

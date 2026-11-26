@@ -45,12 +45,7 @@ export function compileProgram(
 	const err = (message: string, nodeId?: string) =>
 		errors.push({ message, nodeId });
 
-	if (
-		!p ||
-		p.version !== 1 ||
-		!Array.isArray(p.nodes) ||
-		!Array.isArray(p.edges)
-	) {
+	if (p?.version !== 1 || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) {
 		return {
 			ok: false,
 			errors: [{ message: "program must be {version:1, nodes[], edges[]}" }],
@@ -115,9 +110,9 @@ export function compileProgram(
 		}
 		const fp = pin(e.from.node, e.from.pin);
 		const tp = pin(e.to.node, e.to.pin);
-		if (!fp || fp.dir !== "out")
+		if (fp?.dir !== "out")
 			err(`bad source pin ${e.from.node}.${e.from.pin}`, e.from.node);
-		if (!tp || tp.dir !== "in")
+		if (tp?.dir !== "in")
 			err(`bad target pin ${e.to.node}.${e.to.pin}`, e.to.node);
 		if (!fp || !tp || fp.dir !== "out" || tp.dir !== "in") continue;
 		if (fp.kind !== tp.kind) {

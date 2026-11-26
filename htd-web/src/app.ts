@@ -293,7 +293,7 @@ export function bootApp(root: HTMLElement): void {
 	function selectModule(id: number): void {
 		selectedModuleId = id;
 		const m = store.modules.get(id);
-		if (!m || !m.row.programJson) {
+		if (!m?.row.programJson) {
 			// W2: an idle module shows the clear state — never the previous
 			// module's graph, never a stale program waiting to push.
 			editor.clearGraph();

@@ -178,13 +178,18 @@ async function main() {
 	});
 	const c = conn.build();
 	try {
-		const identity =
-			(await waitFor(
-				"onConnect",
-				() => c.identity,
-				(v) => v !== undefined,
-				10_000,
-			).catch(() => null)) ?? (await connected, c.identity);
+		let identity = await waitFor(
+			"onConnect",
+			() => c.identity,
+			(v) => v !== undefined,
+			10_000,
+		).catch(() => null);
+		if (identity === null) {
+			// The wait timed out. Surface the real connect outcome, then read
+			// the identity off the settled connection.
+			await connected;
+			identity = c.identity;
+		}
 		record(
 			"connect: anonymous identity issued",
 			"identity",
@@ -335,7 +340,7 @@ async function main() {
 			cycleRefusal === undefined
 				? "no refusal (resolved)"
 				: cycleRefusal.slice(0, 80),
-			cycleRefusal !== undefined && cycleRefusal.includes("E_CYCLE"),
+			cycleRefusal?.includes("E_CYCLE"),
 		);
 		const afterCycle = moduleRow(mod.id);
 		record(
@@ -362,7 +367,7 @@ async function main() {
 			largeRefusal === undefined
 				? "no refusal (resolved)"
 				: largeRefusal.slice(0, 80),
-			largeRefusal !== undefined && largeRefusal.includes("E_TOO_LARGE"),
+			largeRefusal?.includes("E_TOO_LARGE"),
 		);
 		const afterLarge = moduleRow(mod.id);
 		record(

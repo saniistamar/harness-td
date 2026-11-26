@@ -23,13 +23,13 @@ nodes are pure functions.
 
 ### Flow nodes
 
-|Node|Ticks|Inputs|Exec out|
-|---|---|---|---|
-|`start`|0|—|`next`|
-|`rotate`|6|`deg` (literal or wire)|`next`|
-|`fire`|4|field `type`: `bolt` / `shell` / `beam`|`next`|
-|`wait`|its `t`|`t` (literal or wire)|`next`|
-|`if`|1|`cond` (literal or wire)|`true`, `false`|
+| Node     | Ticks   | Inputs                                  | Exec out        |
+| -------- | ------- | --------------------------------------- | --------------- |
+| `start`  | 0       | —                                       | `next`          |
+| `rotate` | 6       | `deg` (literal or wire)                 | `next`          |
+| `fire`   | 4       | field `type`: `bolt` / `shell` / `beam` | `next`          |
+| `wait`   | its `t` | `t` (literal or wire)                   | `next`          |
+| `if`     | 1       | `cond` (literal or wire)                | `true`, `false` |
 
 ### Value nodes
 
@@ -43,11 +43,11 @@ a wire overrides the literal.
 
 ### Projectiles
 
-|Type|Damage|Behavior|
-|---|---|---|
-|`bolt`|1|fast, single hit|
-|`shell`|3|slow, 45-unit splash|
-|`beam`|2|instant hitscan, 220-unit range|
+| Type    | Damage | Behavior                        |
+| ------- | ------ | ------------------------------- |
+| `bolt`  | 1      | fast, single hit                |
+| `shell` | 3      | slow, 45-unit splash            |
+| `beam`  | 2      | instant hitscan, 220-unit range |
 
 ### Semantics
 
@@ -80,11 +80,22 @@ the old one keeps running.
 
 ```json
 {
-  "version": 1,
-  "nodes": [{ "id": "n1", "type": "flow.rotate", "x": 0, "y": 0,
-              "fields": { "deg": 180 } }],
-  "edges": [{ "from": { "node": "n1", "pin": "next" },
-              "to":   { "node": "n2", "pin": "in" } }]
+	"version": 1,
+	"nodes": [
+		{
+			"id": "n1",
+			"type": "flow.rotate",
+			"x": 0,
+			"y": 0,
+			"fields": { "deg": 180 }
+		}
+	],
+	"edges": [
+		{
+			"from": { "node": "n1", "pin": "next" },
+			"to": { "node": "n2", "pin": "in" }
+		}
+	]
 }
 ```
 
@@ -117,23 +128,23 @@ the lane.
 
 ## Examples
 
-|Program|Idea|Verdict|
-|---|---|---|
-|`guard`|beam inside 220, lead-aimed shells inside 500, sweep when empty|0 leaks everywhere — the flagship|
-|`sentry`|one gated beam straight down the lane|0 leaks, slowest first kill|
-|`hunter`|lead-aimed shells inside 450, else sweep|aces stream/tanks, collapses under `rush` swarms (69% leaks)|
-|`sweeper`|continuous bolt sweep|connects 24–32%, kills nothing — 1 damage chips 3 hp|
-|`spinner`|fires horizontally|0% — its bolts never cross the lane|
+| Program   | Idea                                                            | Verdict                                                      |
+| --------- | --------------------------------------------------------------- | ------------------------------------------------------------ |
+| `guard`   | beam inside 220, lead-aimed shells inside 500, sweep when empty | 0 leaks everywhere — the flagship                            |
+| `sentry`  | one gated beam straight down the lane                           | 0 leaks, slowest first kill                                  |
+| `hunter`  | lead-aimed shells inside 450, else sweep                        | aces stream/tanks, collapses under `rush` swarms (69% leaks) |
+| `sweeper` | continuous bolt sweep                                           | connects 24–32%, kills nothing — 1 damage chips 3 hp         |
+| `spinner` | fires horizontally                                              | 0% — its bolts never cross the lane                          |
 
 The examples are typed constants in `src/examples.ts`, compile-checked
 and score-checked by the test suite.
 
 ## Map
 
-|Path|Holds|
-|---|---|
-|`src/engine/`|Registry, compiler, interpreter, sim — DOM-free, headless-testable|
-|`src/editor/`|The graph editor (plain DOM + SVG, zero deps)|
-|`src/ui/`|Field renderer, HUD, app shell, fixed-timestep loop|
-|`src/harness/`|Headless scenario scorer (`pnpm run sim`)|
-|`tests/`|Vitest suite over the engine + program scorecard|
+| Path           | Holds                                                              |
+| -------------- | ------------------------------------------------------------------ |
+| `src/engine/`  | Registry, compiler, interpreter, sim — DOM-free, headless-testable |
+| `src/editor/`  | The graph editor (plain DOM + SVG, zero deps)                      |
+| `src/ui/`      | Field renderer, HUD, app shell, fixed-timestep loop                |
+| `src/harness/` | Headless scenario scorer (`pnpm run sim`)                          |
+| `tests/`       | Vitest suite over the engine + program scorecard                   |

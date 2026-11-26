@@ -9,7 +9,6 @@
 		"includes": [
 			"**",
 			"!references",
-			"!**/*.md",
 			"!**/module_bindings",
 			"!**/rust_snapshot.json",
 			"!**/spacetime.json"
@@ -17,6 +16,13 @@
 	},
 	"formatter": {
 		"indentStyle": "tab"
+	},
+	"linter": {
+		"rules": {
+			"style": {
+				"noNonNullAssertion": "off"
+			}
+		}
 	},
 	"css": {
 		"formatter": {

@@ -70,12 +70,7 @@ export class Editor {
 	}
 
 	loadProgram(p: ProgramJson): void {
-		if (
-			!p ||
-			p.version !== 1 ||
-			!Array.isArray(p.nodes) ||
-			!Array.isArray(p.edges)
-		)
+		if (p?.version !== 1 || !Array.isArray(p.nodes) || !Array.isArray(p.edges))
 			return;
 		this.entries.clear();
 		this.edges = p.edges.map((e) => ({ from: { ...e.from }, to: { ...e.to } }));
