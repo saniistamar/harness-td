@@ -171,6 +171,162 @@
     "E_BAD_SOURCE",
     "E_BAD_MATERIAL"
   ],
+  "selectVectors": [
+    {
+      "enemies": [
+        {
+          "hp": 5.0,
+          "id": 1,
+          "x": 100.0,
+          "y": 0.0
+        },
+        {
+          "hp": 9.0,
+          "id": 2,
+          "x": 400.0,
+          "y": 0.0
+        }
+      ],
+      "expectedId": 2,
+      "mode": "strongest",
+      "module": {
+        "x": 0.0,
+        "y": 0.0
+      }
+    },
+    {
+      "enemies": [
+        {
+          "hp": 7.0,
+          "id": 4,
+          "x": 0.0,
+          "y": 0.0
+        },
+        {
+          "hp": 7.0,
+          "id": 3,
+          "x": 500.0,
+          "y": 0.0
+        }
+      ],
+      "expectedId": 3,
+      "mode": "strongest",
+      "module": {
+        "x": 0.0,
+        "y": 0.0
+      }
+    },
+    {
+      "enemies": [
+        {
+          "hp": 3.0,
+          "id": 6,
+          "x": 400.0,
+          "y": 0.0
+        },
+        {
+          "hp": 3.0,
+          "id": 5,
+          "x": 100.0,
+          "y": 0.0
+        }
+      ],
+      "expectedId": 5,
+      "mode": "advanced",
+      "module": {
+        "x": 200.0,
+        "y": 0.0
+      }
+    },
+    {
+      "enemies": [
+        {
+          "hp": 3.0,
+          "id": 8,
+          "x": 0.0,
+          "y": 100.0
+        },
+        {
+          "hp": 3.0,
+          "id": 7,
+          "x": 100.0,
+          "y": 0.0
+        }
+      ],
+      "expectedId": 7,
+      "mode": "advanced",
+      "module": {
+        "x": 200.0,
+        "y": 0.0
+      }
+    },
+    {
+      "enemies": [
+        {
+          "hp": 3.0,
+          "id": 10,
+          "x": 100.0,
+          "y": 0.0
+        },
+        {
+          "hp": 3.0,
+          "id": 9,
+          "x": 210.0,
+          "y": 0.0
+        }
+      ],
+      "expectedId": 9,
+      "mode": "nearest",
+      "module": {
+        "x": 200.0,
+        "y": 0.0
+      }
+    },
+    {
+      "enemies": [
+        {
+          "hp": 3.0,
+          "id": 12,
+          "x": 210.0,
+          "y": 0.0
+        },
+        {
+          "hp": 3.0,
+          "id": 11,
+          "x": 190.0,
+          "y": 0.0
+        }
+      ],
+      "expectedId": 11,
+      "mode": "nearest",
+      "module": {
+        "x": 200.0,
+        "y": 0.0
+      }
+    },
+    {
+      "enemies": [
+        {
+          "hp": 3.0,
+          "id": 13,
+          "x": 400.0,
+          "y": 0.0
+        },
+        {
+          "hp": 3.0,
+          "id": 14,
+          "x": 150.0,
+          "y": 0.0
+        }
+      ],
+      "expectedId": 14,
+      "mode": "whichever",
+      "module": {
+        "x": 200.0,
+        "y": 0.0
+      }
+    }
+  ],
   "targetModes": [
     "nearest",
     "strongest",

@@ -77,6 +77,86 @@ fn snapshot_json() -> serde_json::Value {
             })
         })
         .collect();
+    // The selection vectors (008 P5 fix pass): (enemy set, mode, module
+    // position) → expected target id, one or more cases per tie-break rule
+    // of `ModuleReader::select` (world.rs) — strongest hp, advanced
+    // distance, nearest — each with its lower-id tie, plus an unknown mode
+    // reading as nearest. The client's frame projection replays them
+    // against its mirror, so a Rust-side selection change drifts loud on
+    // the TS side. Order within each enemy list puts the "wrong" answer
+    // first, so first-wins cannot fake the comparison rules.
+    let select_vectors = vec![
+        // strongest: the highest hp wins outright.
+        json!({
+            "mode": "strongest",
+            "module": { "x": 0.0, "y": 0.0 },
+            "enemies": [
+                { "id": 1, "x": 100.0, "y": 0.0, "hp": 5.0 },
+                { "id": 2, "x": 400.0, "y": 0.0, "hp": 9.0 }
+            ],
+            "expectedId": 2
+        }),
+        // strongest: an hp tie breaks on the lower id.
+        json!({
+            "mode": "strongest",
+            "module": { "x": 0.0, "y": 0.0 },
+            "enemies": [
+                { "id": 4, "x": 0.0, "y": 0.0, "hp": 7.0 },
+                { "id": 3, "x": 500.0, "y": 0.0, "hp": 7.0 }
+            ],
+            "expectedId": 3
+        }),
+        // advanced: the enemy closest to the tower (0,0) wins.
+        json!({
+            "mode": "advanced",
+            "module": { "x": 200.0, "y": 0.0 },
+            "enemies": [
+                { "id": 6, "x": 400.0, "y": 0.0, "hp": 3.0 },
+                { "id": 5, "x": 100.0, "y": 0.0, "hp": 3.0 }
+            ],
+            "expectedId": 5
+        }),
+        // advanced: a distance tie breaks on the lower id.
+        json!({
+            "mode": "advanced",
+            "module": { "x": 200.0, "y": 0.0 },
+            "enemies": [
+                { "id": 8, "x": 0.0, "y": 100.0, "hp": 3.0 },
+                { "id": 7, "x": 100.0, "y": 0.0, "hp": 3.0 }
+            ],
+            "expectedId": 7
+        }),
+        // nearest: the enemy closest to the MODULE wins.
+        json!({
+            "mode": "nearest",
+            "module": { "x": 200.0, "y": 0.0 },
+            "enemies": [
+                { "id": 10, "x": 100.0, "y": 0.0, "hp": 3.0 },
+                { "id": 9, "x": 210.0, "y": 0.0, "hp": 3.0 }
+            ],
+            "expectedId": 9
+        }),
+        // nearest: a distance tie breaks on the lower id.
+        json!({
+            "mode": "nearest",
+            "module": { "x": 200.0, "y": 0.0 },
+            "enemies": [
+                { "id": 12, "x": 210.0, "y": 0.0, "hp": 3.0 },
+                { "id": 11, "x": 190.0, "y": 0.0, "hp": 3.0 }
+            ],
+            "expectedId": 11
+        }),
+        // An unknown mode reads as nearest.
+        json!({
+            "mode": "whichever",
+            "module": { "x": 200.0, "y": 0.0 },
+            "enemies": [
+                { "id": 13, "x": 400.0, "y": 0.0, "hp": 3.0 },
+                { "id": 14, "x": 150.0, "y": 0.0, "hp": 3.0 }
+            ],
+            "expectedId": 14
+        }),
+    ];
     json!({
         "generatedFrom": "htd-spacetime",
         "nodes": nodes,
@@ -89,6 +169,7 @@ fn snapshot_json() -> serde_json::Value {
         "baseEnemyHp": BASE_ENEMY_HP,
         "projectiles": crate::language::registry::PROJECTILES,
         "targetModes": crate::language::registry::TARGET_MODES,
+        "selectVectors": select_vectors,
         "refusalCodes": REFUSAL_CODES,
     })
 }
