@@ -410,6 +410,10 @@ async function main() {
 			? readFileSync(values.program, "utf8").trim()
 			: DEFAULT_PROGRAM_JSON;
 		const before = world().tickNo;
+		// The push→swap latency (P10.5 MUST 4): t0 at the push call, the
+		// measured ms when the poll observes the swap. The step's existing
+		// 2 s poll ceiling bounds it — a print, not a new budget.
+		const t0 = Date.now();
 		await c.reducers.pushProgram({
 			moduleId: mod.id,
 			programJson: nextProgram,
@@ -419,11 +423,12 @@ async function main() {
 			() => moduleRow(mod.id),
 			(m) => m.programJson === nextProgram && m.pendingJson === "",
 		);
+		const swapMs = Date.now() - t0;
 		record(
 			"push valid program: hot-swap lands",
 			`programJson == pushed (${nextProgram.length}B)`,
 			swapped.programJson.length === nextProgram.length
-				? `applied (${swapped.programJson.length}B)`
+				? `applied (${swapped.programJson.length}B) in ${swapMs}ms`
 				: "mismatch",
 			swapped.programJson === nextProgram,
 		);
