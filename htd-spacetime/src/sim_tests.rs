@@ -411,6 +411,41 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
     assert_eq!(test.db.enemies().identity().filter(id).count(), 0);
 }
 
+#[test]
+fn reset_world_restarts_the_module_numbering() {
+    let test = ctx();
+    boot(&test);
+    // Two placements push the counter past the boot module.
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let id = ctx.database_identity();
+        let mut w = ctx.db.worlds().identity().find(id).unwrap();
+        w.resource = 1_000_000.0;
+        ctx.db.worlds().identity().update(w);
+        Ok(())
+    })
+    .unwrap();
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
+        .expect("first placement");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 0.0, 400.0))
+        .expect("second placement");
+    assert_eq!(module_rows(&test).iter().map(|m| m.id).max(), Some(3));
+
+    reset_world_tx(&test);
+
+    let rows = module_rows(&test);
+    assert_eq!(rows.len(), 1, "one boot module");
+    assert_eq!(rows[0].id, 1, "the boot module is module 1 again");
+    // A placement after the reset continues from 2, without a collision.
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -500.0, 0.0))
+        .expect("placement after the reset");
+    assert_eq!(module_rows(&test).iter().map(|m| m.id).max(), Some(2));
+    // Idempotent: the second reset lands on module 1 again.
+    reset_world_tx(&test);
+    let rows = module_rows(&test);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, 1);
+}
+
 fn reset_world_tx(test: &TestContext) {
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
         reset_world(ctx)

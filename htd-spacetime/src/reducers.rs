@@ -255,11 +255,11 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     }
 
     // Boot preload: one sweeper module east of the tower, nothing staged.
-    let boot_id = w.next_module_id;
-    let mut module = empty_module(boot_id, identity, world::BOOT_MODULE_POS.0, world::BOOT_MODULE_POS.1);
+    // The reset restarts the numbering: the boot module is module 1 again.
+    let mut module = empty_module(1, identity, world::BOOT_MODULE_POS.0, world::BOOT_MODULE_POS.1);
     module.program_json = programs::SWEEPER.to_owned();
     ctx.db.modules().insert(module);
-    w.next_module_id = boot_id + 1;
+    w.next_module_id = 2;
 
     // Boot state (R12 keeps are undone — this is the do-over).
     w.integrity = world::INTEGRITY_MAX;
