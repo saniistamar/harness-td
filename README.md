@@ -11,15 +11,15 @@ and `prototype/README.md` is the language spec reference.
 
 ## Layout
 
-| Path             | Holds                                                                        |
-| ---------------- | ---------------------------------------------------------------------------- |
-| `prototype/`     | The 001 prototype: engine, editor, harness. Its README is the language spec. |
-| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard.       |
-| `htd-server/`    | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.      |
-| `htd-web/`       | The SPA: renderer, node editor, program library, SDK client.                 |
-| `scripts/`       | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client).      |
-| `docs/`          | `architecture.md`, the design record.                                        |
-| `AGENTS.md`      | Project intent and repo facts.                                               |
+| Path             | Holds                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `prototype/`     | The 001 prototype: engine, editor, harness. Its README is the language spec.          |
+| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard.                |
+| `htd-server/`    | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.               |
+| `htd-web/`       | The SPA: the foldkit shell, the game database, the arena and its FX, the node editor. |
+| `scripts/`       | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client).               |
+| `docs/`          | `architecture.md`, the design record.                                                 |
+| `AGENTS.md`      | Project intent and repo facts.                                                        |
 
 Pinned upstream references (SpacetimeDB `v2.16.3`, pi `v1.6.1`,
 sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`,
@@ -74,12 +74,16 @@ The port matters: the dev proxy in `htd-web/vite.config.ts` forwards
 cd htd-web
 mise exec -- pnpm install  # once
 mise exec -- pnpm run dev  # http://localhost:5173
-mise exec -- pnpm test     # editor, refusals, store, snapshot pins
+mise exec -- pnpm test     # story, scene, refusals, rust-snapshot, bindings
 mise exec -- pnpm run build
+mise exec -- pnpm exec tsc -p tsconfig.json --noEmit          # strict, hand-written code
+mise exec -- pnpm exec tsc -p tsconfig.bindings.json --noEmit # base flags, generated tree
 ```
 
 The client talks to `<origin>/stdb/` only. In dev, vite proxies that to
-the frontman, so the browser never needs a second origin.
+the frontman, so the browser never needs a second origin. The strict
+flags (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) gate
+the hand-written code; `src/module_bindings/` keeps the base flags.
 
 ### 4. The prototype suite
 
@@ -132,6 +136,16 @@ cd htd-spacetime && cargo build --release --target wasm32-unknown-unknown
 cd ../htd-server && MIX_ENV=prod mise exec -- mix release --overwrite
 cd ../htd-web && VITE_DB_NAME=htd mise exec -- pnpm run build
 ```
+
+Publish with `wasm-opt` off PATH: the pinned SpacetimeDB CLI optimizes
+the module with `wasm-opt -all -g -O2` before upload when it finds the
+binary, and this host's binaryen produces output the CLI's schema
+inspector rejects (`failed to parse WebAssembly module`). The CLI's own
+fallback — not finding `wasm-opt` — publishes the raw cargo wasm and is
+the sanctioned path here (`env PATH=… mise run spacetime publish …`);
+pin a compatible binaryen if the optimized artifact is wanted
+(`harness-td/008` P10, F1). The deploy ships the RAW cargo wasm either
+way — never the `.opt.wasm` sibling.
 
 Stage the payload and the script on the sprite, then run it:
 

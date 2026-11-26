@@ -60,20 +60,30 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 
 ## Webapp
 
-`htd-web/` runs on foldkit (the shell) with UnoCSS and a TinyBase
-game database. The new application lives under `htd-web/src/next/`
-and serves from `htd-web/next.html` while the cutover pends; the old
-application keeps running from `index.html` until then.
+`htd-web/` runs on foldkit (the shell) with UnoCSS and a TinyBase game
+database. The application is the only one: `htd-web/index.html` boots
+`htd-web/src/entry.ts` and the build emits `index.html` only. The tree
+under `src/`: `entry.ts`, `main.ts` (the shell), `message.ts` (the
+schema-typed messages), `arena/` (the stage and miniature mounts, the
+FX), `editor/` (the draft process), `game/` (the database, its codec,
+handlers, projections, motion), `shell/` (connection, feed, commands,
+refusals), `styles/`, `views/`, `tokens.ts`. `src/module_bindings/` is
+generated. `tests/` holds the node-side pins: refusals, the Rust
+snapshot, the bindings surface.
 
-- The process model: the shell is one foldkit program. Its model
-  holds shell state and the HUD summary. The game world lives in a
-  TinyBase database outside the model. The arena and the editor are
-  their own processes the shell mounts. Props go down, messages come
-  up. The connection's handlers are the only writers of the game
-  database.
+- The process model: the shell is one foldkit program. Its model holds
+  shell state and the HUD summary only. The game world lives in a
+  TinyBase database outside the model. The connection is a managed
+  resource; the arena and the editor are their own processes the shell
+  mounts — the stage in spectate, the workspace's live miniature in
+  play, each with its own profile. Props go down as captured-at-mount
+  args and element commands; messages come up. The connection's
+  handlers are the only writers of the game database, created exactly
+  once at entry start.
 - Every process is a scoped Effect fiber or stream inside its mount,
   resource, or subscription. No bare timers. Nothing outlives its
-  owner.
+  owner. A process catches its own defect, reports one `ProcessDied`,
+  and the shell names it on the plate.
 - Pins: `foldkit` 0.171.0, `effect` 4.1.6, `@effect/platform-browser`
   4.1.6, `@foldkit/vite-plugin` 0.29.1, `unocss` 66.13.0, `tinybase`
   10.1.0. The upstreams sit in `references/` at the same tags.
@@ -84,21 +94,24 @@ application keeps running from `index.html` until then.
   `modifyFields`, the entry and definitions split, commands named for
   the effect they perform.
 - Mount is the escape hatch for an imperative canvas or widget; the
-  arena mounts through `Mount.defineStream`. `foldkit/canvas` stays
-  closed (five shapes, no device-pixel ratio): the arena draws
+  arena and the editor mount through `Mount.defineStream`. `foldkit/canvas`
+  stays closed (five shapes, no device-pixel ratio): the arena draws
   through its own painter module.
-- UnoCSS runs `preset-wind3` (`htd-web/uno.config.ts`). Class
-  extraction reads the TypeScript sources; every class name composed
-  at run time must join the `safelist`. Design tokens are the one
+- UnoCSS runs `preset-wind3` (`htd-web/uno.config.ts`); the theme reads
+  `src/tokens.ts`. Class extraction reads the TypeScript sources; every
+  class name composed at run time must join the `safelist`, and
+  `src/uno-safelist.test.ts` is the guard. Design tokens are the one
   source of colors and curves.
-- Tests: story tests drive `update`, scene tests drive the rendered
-  view, both beside the code; the older pure suites stay under
-  `htd-web/tests/`. Clocks are injected. No test sleeps.
+- Tests: vitest runs two projects — `app` (`src/**/*.test.ts`,
+  happy-dom, foldkit's setup; story tests drive `update`, scene tests
+  drive the rendered view, beside the code) and `node` (`tests/`: the
+  refusal surface, the Rust snapshot pins, the bindings surface).
+  Clocks are injected. No test sleeps.
 - Checks, run in `htd-web/`: `mise exec -- pnpm test`,
-  `mise exec -- pnpm run build`, and `mise exec -- pnpm exec tsc -p
-  tsconfig.next.json --noEmit`. The strict flags live in
-  `htd-web/tsconfig.next.json`; the generated bindings keep the base
-  flags.
+  `mise exec -- pnpm run build`, `mise exec -- pnpm exec tsc -p
+  tsconfig.json --noEmit` (strict flags over hand-written code),
+  `mise exec -- pnpm exec tsc -p tsconfig.bindings.json --noEmit`
+  (base flags over the generated tree).
 
 ## Open questions
 

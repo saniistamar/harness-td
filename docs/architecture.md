@@ -456,44 +456,142 @@ must consume the first before the second asks.
 
 ## The client
 
-`htd-web/` is a Vite + TypeScript SPA whose only runtime dependency is
-the `spacetimedb` SDK at 2.16.3. The generated bindings in
-`src/module_bindings/` follow the regenerate steps in the root README.
+`htd-web/` is the post-cutover SPA: a foldkit shell (`foldkit` 0.171.0)
+over a TinyBase game database (`tinybase` 10.1.0), styled with UnoCSS
+(`preset-wind3`), Effect fibers for every process, and the `spacetimedb`
+SDK at 2.16.3. The application lives directly under `htd-web/src/` —
+`index.html` boots `src/entry.ts` and the build emits `index.html` only.
+The generated bindings in `src/module_bindings/` follow the regenerate
+steps in the root README; they keep the base TypeScript flags under
+`tsconfig.bindings.json`, while the strict flags
+(`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) gate the
+hand-written code through `tsconfig.json`.
 
-### Renderer
+### The process model
 
-The composition follows one idea: everything radiates from the tower —
-spawn rim, module orbits, projectile vectors, kill bursts
-(`harness-td/002 D4`). Flat geometry, a near-mono palette with one
-accent, a glyph table that assigns meaning to shape, and one in-world
-per-module intent affordance: a target line that mirrors the server's
-target formula (`harness-td/002 R23` — rows carry no target id, the
-client re-derives the selection). Palette, spacing, and motion live as
-tokens in `htd-web/src/tokens.ts`. Zero handmade assets.
+The shell is one foldkit program (`src/entry.ts`, `src/main.ts`). Its
+model holds shell state and the HUD summary only — connection status,
+mode, selection, push state, banner, toast, veil. The game world lives
+in the game database outside the model (`harness-td/008 D2`). Three
+kinds of process hang off the shell, each a scoped Effect fiber or
+stream inside its mount, resource, or subscription — no bare timers,
+nothing outlives its owner (`harness-td/008 D2`):
 
-### Interpolation and the resume beat
+- **The connection** is a managed resource (`src/shell/connection.ts`)
+  owning the SDK connection's lifetime only: connect at the start,
+  disconnect at the stop, the SDK's automatic reconnect stays on, no
+  hand-rolled backoff (`harness-td/008 D17`). Its event bindings land on
+  the handlers; a failed first connection or a terminal ending (identity
+  change, protocol close) is `CannotReach` — reload is the remedy —
+  while retrying endings stay transport-stale under the veil
+  (`harness-td/008 R6`, R11).
+- **The arena** runs the frame loop. Spectate mounts the full stage
+  (`src/views/stage.ts`); play swaps the whole wrapper for the workspace
+  and mounts a live miniature with its compact profile
+  (`src/views/workspace.ts`) — the keyed swap unmounts the stage arena
+  (`harness-td/008 R15a`). The capture rig's `?both=1` stress boot keeps
+  both mounted, DEV-only. The arena never writes the store.
+- **The editor** is a mount stream that owns the program draft
+  (`src/editor/mount.ts`). Validation never leaves it: invalid drafts
+  flag the rail locally and never emit. Shell-to-process state rides
+  element commands into a queue the mount's stream consumes — foldkit
+  props are captured at mount and never refreshed
+  (`harness-td/008 R7`).
 
-Rows arrive at 20 Hz. The renderer draws at 60 fps. Interpolation
-spans come from the world row's `tickNo` — the 2.16.3 SDK
-`EventContext` carries no timestamp, so the server's tick counter is
-the stamp (`harness-td/002 R29`). The 50 ms budget clamps, and a
-paused world rests on `cur` and never drifts ahead of the rows
-(`harness-td/002 R25`). On subscribe and resubscribe, the field fades
-back in — the resume beat — so a wake never snaps mid-frame
-(`htd-web/src/app.ts`).
+One writer rule: the store and the handlers are created exactly once at
+entry start, outside every scope; the connection binds SDK events onto
+them; nothing else registers (`harness-td/008 R8`). A defect in a
+process is caught by its own loop, emits one `ProcessDied { name }`, and
+the shell names the dead process on the plate — no auto-restart, reload
+is the remedy (`harness-td/008 R4`).
 
-### The editor
+### The game database and its codec
 
-The editor is the 001 editor's approach, not its code assumed working
-(`harness-td/002 D7`): own DOM + SVG, zero deps, the program JSON as
-the graph model. Validation authority stays in the Rust reducer. The
-client pre-checks in `htd-web/src/editor/validate.ts` mirror
-`compile.rs`'s codes — including the value-cycle DFS and the wired-input
-accounting — so the editor flags exactly what the server would, before
-the round trip. Refusals render with their codes, and a refused push
-holds the "refused" state until the next attempt. The local library
-persists in localStorage and re-checks the `version` field on load
-(`harness-td/002 R26`).
+The game database is a TinyBase store treated as a real in-memory
+database (`src/game/db/store.ts`, `harness-td/008 D5`). The boundary
+codec (`src/game/db/codec.ts`) encodes the module's scalars into cells:
+u64 and bigint ids as decimal strings, binary identities as hex.
+Decoding restores the binding's type, and byte equality is the test.
+Each burst of SDK row callbacks applies as one TinyBase transaction:
+it opens on the first callback of a burst and closes on the microtask
+after the last — the burst boundary is synchronous, no `await` between
+begin and close (`harness-td/008 R9`). The derived tables (motion
+segments, the event ring) write in the same transaction as the rows,
+and a derived row dies in the same transaction as its entity. A handler
+that throws rolls the transaction back; the burst is dropped, counted,
+and reported while the connection stays. The event log is a ring,
+capped at write, kept for the wave. The handlers are the only writers
+(`harness-td/008 D2`); the change feed (`src/shell/feed.ts`) is the
+listener surface and filters empty and rolled-back transactions
+(`harness-td/008 R9`). Frame positions are a transient — never stored.
+
+### The motion view
+
+Rows arrive at 20 Hz; the arena draws at 60 fps. Each moving entity
+carries a synced target and a persistent motion segment: start, target,
+and the server-measured span between the two samples
+(`src/game/projections/frame.ts`, `harness-td/008 D6`). Segments play
+back to back on the frame clock. A segment that starts after the
+previous one ended is a hold; the next segment shortens by a slew token
+to recover part of a hold. The render sits at least one sample behind
+the newest row: no server/client clock mapping exists and there is no
+extrapolation. The tick rate comes from the Rust mirror
+(`rust_snapshot.json`), never a client constant. The resume beat is the
+shell's: `markApplied()` runs inside the SDK's applied event
+(`harness-td/008 R5`), the applied batch lands silently, and the
+arrival banner states the wave, the roll, and the restarts on the first
+summary after it.
+
+### The arena and its FX
+
+The arena stays on Canvas 2D with a hand-written FX module — light,
+impact feedback, particles (`src/arena/fx/`, `harness-td/008 D4`); no
+game engine. The thesis (`harness-td/008 R13`): the tarmac window, where
+hostile against ours, healthy against dying, and about to hit read in
+one glance — bearing and distance radiating from the tower, and every
+kill pays where the eye already is, carried by the Board's income and
+kill counters. The FX reads positions and timing only: the server
+exposes no kill attribution, so impact feedback is a synthesis —
+presence then absence, contact then loss — and nothing claims a damage
+type the client cannot know (`harness-td/008 R10`). Reduced motion gates
+the particles and marks. The glyph contract carries: archetype as vertex
+count, the heading nose tick, health as arc length, the shield as a
+double outline (`harness-td/008 D8`). The perf gate is the p95 of
+advance+render at 200 seeded entities, budget 8 ms, Chrome-gated with
+Firefox rows printed with their environment (`harness-td/008 R14`).
+
+### The editor process
+
+The editor is the workspace behind the Board's gate
+(`harness-td/008 D13`): graph, palette, library, controls, status, a
+compact Board strip, and the live miniature. The mount stream owns the
+draft; the model holds none of it. Validation stays inside the editor
+(`src/editor/validate.ts`): the local pre-checks mirror `compile.rs`'s
+codes — the value-cycle DFS included — so the editor flags exactly what
+the server would before the round trip. A valid edit emits
+`ProgramChanged` once; the shell debounces, then pushes through its
+`PushProgram` command. The rail's states are the honest set: idle,
+pushing…, live ✓, refused, danger (`harness-td/008 W4`). A refusal
+renders with its `E_*` code and holds until the next attempt. The
+library persists in localStorage and re-checks the `version` field on
+load, refusing stale shapes. The oracle consult cost renders on decide
+palette entries.
+
+### The tests
+
+vitest runs two projects (`htd-web/vite.config.ts`,
+`harness-td/008 D12`, R2): `app` — `src/**/*.test.ts` under happy-dom
+with foldkit's setup, story tests driving `update` and scene tests
+driving the rendered view, beside the code they test — and `node` —
+`tests/`, the fs/json pins: the refusal surface
+(`tests/refusals.test.ts`), the Rust snapshot pins
+(`tests/rust-snapshot.test.ts`), and the bindings surface scan
+(`tests/bindings.test.ts`). A build-time guard
+(`src/uno-safelist.test.ts`) proves every class name composed at run
+time joins the UnoCSS safelist. Clocks are injected; no test sleeps.
+The gates: `pnpm test`, `pnpm run build`, `tsc -p tsconfig.json
+--noEmit`, `tsc -p tsconfig.bindings.json --noEmit`, and
+`biome check .` — all through `mise exec -- pnpm exec` where R1 applies.
 
 ### The mirror snapshot
 
