@@ -9,6 +9,7 @@
 
 import { Array as Arr, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
+import { ArenaMount } from "../arena/mount";
 import type { Model } from "../main";
 import type { Message } from "../message";
 import { flapCell } from "./flap";
@@ -54,15 +55,24 @@ export const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 			h.div(
 				[h.Class("stage-frame")],
 				[
-					// The arena mount point (008 P7.3): P8.2's arena mount owns
-					// this element; the canvas and the frame loop land there.
-					h.div([h.Class("arena-mount")], []),
+					// Every overlay child is KEYED: an unkeyed sibling list
+					// realigns by index, so a conditional sibling's unmount
+					// patched a persistent overlay in place — the loss flash
+					// snapped to opacity 1 carrying the banner's beat (008
+					// P8.6 retune 19, live-probed). Keys make each overlay
+					// its own identity: a sibling's unmount removes only the
+					// sibling.
+					h.div(
+						[h.Key("arena"), h.Class("arena-mount"), h.OnMount(ArenaMount())],
+						[],
+					),
 					// The resume veil (W8) renders persistently: the show
 					// class toggles, so the opacity transition fades BOTH
 					// ways — a conditional mount snaps in and out (008 P7.5).
 					// The resting veil leaves the a11y tree (aria-hidden).
 					h.div(
 						[
+							h.Key("veil"),
 							h.Class(
 								[
 									"stage-veil",
@@ -81,6 +91,7 @@ export const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 					Option.isSome(model.banner)
 						? h.div(
 								[
+									h.Key("banner"),
 									h.Class("wave-banner banner-show motion-reduce:motion-still"),
 									h.Role("status"),
 									// One name for the announcement; the cascade
@@ -104,6 +115,7 @@ export const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 					// beat fades in on show and out on clear (008 P7.5).
 					h.div(
 						[
+							h.Key("loss-flash"),
 							h.Class(
 								["loss-flash", model.lossFlash ? "flash-show" : ""]
 									.filter((part) => part.length > 0)
@@ -116,7 +128,7 @@ export const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 					// transport lines — a refused push never renders calm.
 					Option.isSome(model.toast)
 						? h.div(
-								[h.Class("toast-anchor")],
+								[h.Key("toast"), h.Class("toast-anchor")],
 								[
 									h.div(
 										[

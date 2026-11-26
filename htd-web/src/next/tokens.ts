@@ -262,19 +262,226 @@ export const CSS_VARIABLES: Readonly<Record<string, string>> = {
 
 export const FX = {
 	/** Kill burst: expanding ring + cross flash radii, world units. */
-	burst: { inner: 6, outer: 30, cross: 7 },
+	burst: { inner: 6, outer: 30, cross: 7, ms: 420 },
 	/** Spawn pulse at the rim: radii in world units. */
-	spawnPulse: { inner: 12, outer: 26, alpha: 0.5 },
-	/** Projectile trail: how many ticks of travel it traces, at what alpha. */
-	trail: { ticks: 2, alpha: 0.6, widthPx: 2 },
+	spawnPulse: { inner: 12, outer: 26, alpha: 0.5, ms: 650 },
 	/** Beam tracer fade: floor on the fade window, ms. */
 	beam: { fadeMinMs: 150, alpha: 0.9 },
 	/** Glyphs never render smaller than this many screen pixels. */
 	minGlyphPx: 6,
+	/** The guide rings and the spawn rim (the grid FX orbits — never-move 1). */
+	ring: { widthPx: 1, rimDash: [3, 9], rimWidthPx: 1.5 },
+	/** The tower body stroke, screen px. */
+	towerStrokePx: 2,
 	/** The target dash reads at 1× — alpha and stroke, screen px floor. */
 	target: { alpha: 0.85, widthPx: 2, dash: [5, 6] },
 	/** Guide ring for click-to-place (screen-constant stroke). */
 	placeGuide: { alpha: 0.7, widthPx: 2, dash: [10, 8] },
+
+	// ---- the arena's FX vocabulary (008 P8.1 brief) ----
+
+	/** The light: pre-baked radial sprites drawn with `lighter`. One token cap
+	 *  on live pools — overflow drops light, never glyphs. */
+	light: {
+		/** Offscreen sprite edge, screen px — sprites bake once at this size. */
+		spritePx: 128,
+		/** Live light pools cap (the brief's default 64). */
+		poolCap: 64,
+		/** A soft pool under each live beam, stretched along the tracer. */
+		beamPool: { alpha: 0.3, widthMult: 6 },
+		/** The tower's warm pool: radius in world units, alpha per W1 band,
+		 *  guttering in danger (a deterministic two-sine flicker). */
+		towerPool: {
+			radiusWorld: 150,
+			calm: 0.32,
+			warn: 0.2,
+			danger: 0.11,
+			gutterDepth: 0.4,
+			gutterRate1: 0.011,
+			gutterRate2: 0.023,
+		},
+		/** Kill flash: a light bloom at the gone position, scaled by the
+		 *  row's `r`, floor in world units. */
+		killFlash: { alpha: 0.85, radiusPerR: 4.5, radiusFloor: 34, ms: 260 },
+		/** Leak flash at the rim contact: danger light. */
+		leakFlash: { alpha: 0.8, radiusWorld: 80, ms: 420 },
+		/** The hot-swap bloom on the module. */
+		swapBloom: { alpha: 0.7, radiusMult: 2.4, ms: 420 },
+		/** The faint danger-tinted rim pool; brightens with spawn pressure. */
+		rimPool: { alpha: 0.16, alphaPerPressure: 0.5 },
+	},
+
+	/** The particles: pooled emitters, seeded source, injected clock. The
+	 *  live budget is the brief's 512, oldest die first; per-type caps sit
+	 *  beside it. Speeds are world units/second. */
+	particles: {
+		seed: 0x5eed,
+		budget: 512,
+		caps: { spark: 224, spray: 128, shard: 96, dust: 64 },
+		/** The emission cone's half-spread (radians), one token for every
+		 *  burst kind. */
+		spread: 0.9,
+		/** Bolt hit spark: one amber burst at convergence. */
+		spark: { count: 5, speed: 90, lifeMs: 260, radiusPx: 1.6, alpha: 0.9 },
+		/** Shell dust puff: heavier than a bolt at the edge of vision. */
+		dust: { count: 10, speed: 42, lifeMs: 700, radiusPx: 2.4, alpha: 0.32 },
+		/** Kill spray: ivory, count scales with the row's `r`. */
+		spray: {
+			base: 8,
+			perR: 2,
+			speed: 120,
+			lifeMs: 420,
+			radiusPx: 1.4,
+			alpha: 0.95,
+		},
+		/** Shatter shards: the glyph's own vertex count, along the kill's
+		 *  beam vector where one exists, within the cone spread. */
+		shard: { speed: 70, lifeMs: 520, lengthPx: 3.5 },
+		/** Leak sparks at the rim contact. */
+		leakSpark: {
+			count: 14,
+			speed: 140,
+			lifeMs: 420,
+			radiusPx: 1.8,
+			alpha: 0.95,
+		},
+		/** Rim dust on spawn pulses: sparse. */
+		rimDust: { count: 3, speed: 26, lifeMs: 900, radiusPx: 1.5, alpha: 0.3 },
+	},
+
+	/** Projectile trails: a fading ribbon of the last rendered positions
+	 *  (D6 positions only), fading alpha; shell amber-deep, bolt amber. */
+	ribbon: { length: 6, headAlpha: 0.7, tailAlpha: 0.12, widthPx: 2.6 },
+
+	/** The enemy approach trail: inside the final-approach ring a short
+	 *  motion trail tints toward danger — the trail half of "about to
+	 *  hit". The window is ~267 ms at 60 fps: a 4-sample ribbon spanned
+	 *  ~1 screen px at any speed the game produces (re-sit retune 4 —
+	 *  the window token lengthened, the recorded choice). */
+	enemyTrail: {
+		ring: 250,
+		length: 16,
+		widthPx: 1.6,
+		headAlpha: 0.6,
+		tailAlpha: 0.1,
+		dangerMix: 0.55,
+		minSpeed: 8,
+	},
+
+	/** The closing band (the one granted glyph-side encoding): a hostile
+	 *  MOVING toward the tower — aiming within the angle, inside the
+	 *  final-approach ring, above the speed floor — reads a warn-tinted,
+	 *  slightly lengthened nose tick. Purely radial server movement makes
+	 *  the angle alone vacuous (008 P8.6 retune 5). */
+	closing: { angleRad: 0.22, lengthMult: 1.4, tint: 0.65, minSpeed: 30 },
+
+	/** The heading nose tick: from the glyph edge outward. The length
+	 *  clears the closing delta's legibility at full-arena zoom (008 P8.6
+	 *  retune 5). */
+	nose: { from: 0.6, length: 9, widthPx: 1.5 },
+
+	/** The body outline that separates a glyph from the field (the shield
+	 *  draws its own double outline instead). */
+	bodyOutlinePx: 1,
+
+	/** The kill mark strokes: the ring and the cross flash. */
+	mark: { ringPx: 2, crossPx: 1.5 },
+
+	/** The health arc: deceptively simple bands — full HP draws nothing (no
+	 *  halo), warn past half gone, danger in the W1 danger band. */
+	health: {
+		radiusPad: 3,
+		widthPx: 1.5,
+		warnFrac: 0.5,
+		dangerFrac: WARNING.danger / 100,
+	},
+
+	/** The shield's double outline, in its own steel. */
+	shield: { innerMix: 0.3, innerPx: 1, outerPx: 1.5, gapPx: 2 },
+
+	/** Module plates: idle alpha, corner radius, strokes, the needle (its
+	 *  resting alpha and the heat/swap glow it gains), and the staged
+	 *  breathing pulse. */
+	module: {
+		idleAlpha: 0.35,
+		radiusPx: 4,
+		strokeLivePx: 1.5,
+		strokeStagedPx: 2.5,
+		needlePx: 2,
+		needleLen: 5,
+		needleAlpha: 0.7,
+		heatGlow: 0.2,
+		pulseMs: 900,
+		pulseAlpha: 0.8,
+		pulseRadius: 10,
+		pulsePad: 4,
+	},
+
+	/** The hot-swap beat, staged → live: the breathing pulse collapses
+	 *  inward in one one-shot beat (the out curve), with a light bloom on
+	 *  the module, a brighter needle, and the target dash flash (W11). */
+	swap: { collapseMs: 420, dashBoostPx: 2 },
+
+	/** The occupancy marker (D7 cadence): beams attribute to a module by
+	 *  start-point geometry within `snap`; heat decays per sample; the pip
+	 *  alpha and the target dash ride it. */
+	occupancy: {
+		sampleMs: MOTION.highlightMs,
+		snap: 30,
+		decay: 0.55,
+		step: 0.5,
+		pipPx: 2.2,
+	},
+
+	/** The leak beat: contact distance from the tower, the tower pool dim,
+	 *  the tower ring's danger pulse radius, and its span. */
+	leak: {
+		contact: 90,
+		dimMs: 900,
+		dimFloor: 0.45,
+		pulseMs: 650,
+		pulseRadius: 40,
+	},
+
+	/** The vignette and the loss-side kick: a static falloff (a state, not
+	 *  motion), danger-tinted under the W1 danger band, kicked on a leak or
+	 *  an integrity fall — one clamped pulse, rate-limited so a burst of
+	 *  leaks reads as one alarm. */
+	vignette: {
+		edgeAlpha: 0.5,
+		dangerAlpha: 0.28,
+		kickMs: 300,
+		kickAlpha: 0.45,
+		kickEveryMs: 800,
+	},
+
+	/** The resume beat (W8): the first frame after hidden→visible clamps to
+	 *  the token; pooled emitters catch up at most the catch-up token;
+	 *  anything older is discarded — the gap is never replayed. */
+	resume: { clampMs: 100, catchUpMs: 250 },
+
+	/** Impact disambiguation: a beam endpoint within `beamSnap` of the gone
+	 *  point is the kill's beam vector; a projectile inside `converge` and
+	 *  closing is evidence; a projectile within `projectileSnap` of the gone
+	 *  point is the hit. World units. */
+	kill: { beamSnap: 36, converge: 60, projectileSnap: 30 },
+
+	/** The frame-cost probe (P8.4): a capped ring of advance+render wall
+	 *  durations the capture reads. */
+	perfSampleCap: 4096,
+
+	/** The perf field's shape (P8.4): entity count ceiling, the tick span
+	 *  every seed segment travels — EQUAL to the re-issue span, so the
+	 *  windows chain in the rendered clock's domain and the field plays at
+	 *  its own speed on camera (re-sit round 5: a tick-derived 6s span sat
+	 *  pre-start for the whole capture window) — plus the cadence and the
+	 *  tracer/beam counts. */
+	perfEntities: 200,
+	perfTravelTicks: 10,
+	perfReissueMs: 500,
+	perfReissueTicks: 10,
+	perfProjectiles: 14,
+	perfBeams: 8,
 } as const;
 
 /** Easing curves for the decays above: 0→1 elapsed ratio, 1→0 value. */

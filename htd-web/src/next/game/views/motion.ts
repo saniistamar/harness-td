@@ -55,3 +55,37 @@ export function advance(db: GameStore, nowMs: FrameMs): Map<string, Position> {
 	}
 	return positions;
 }
+
+/** The rendered world-space motion an entity plays at `nowMs`: the
+ *  playing segment's direction and speed (the tail counts — a new target
+ *  never pops, and neither does its bearing); at rest the bearing aims at
+ *  the tower from the rendered position with zero speed (008 D8). The
+ *  unnormalized delta is the answer for direction: the renderer
+ *  normalizes and flips for screen; `speed` is world units per second,
+ *  the closing band's movement gate. */
+export interface Bearing {
+	dx: number;
+	dy: number;
+	speed: number;
+}
+
+export function bearingAt(row: MotionRow, nowMs: FrameMs): Bearing {
+	if (nowMs < row.startMs && !row.hold && row.startMs > row.prevStartMs) {
+		const spanMs = row.startMs - row.prevStartMs;
+		const dx = row.startX - row.prevStartX;
+		const dy = row.startY - row.prevStartY;
+		return {
+			dx,
+			dy,
+			speed: spanMs > 0 ? (Math.hypot(dx, dy) / spanMs) * 1000 : 0,
+		};
+	}
+	const dx = row.targetX - row.startX;
+	const dy = row.targetY - row.startY;
+	if (dx !== 0 || dy !== 0) {
+		const spanMs = Math.max(1, row.endMs - row.startMs);
+		return { dx, dy, speed: (Math.hypot(dx, dy) / spanMs) * 1000 };
+	}
+	const pos = positionAt(row, nowMs);
+	return { dx: -pos.x, dy: -pos.y, speed: 0 };
+}

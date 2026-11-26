@@ -28,7 +28,9 @@ export type RefusalRow = typeof RefusalRow.Type;
 /** One event off the ring (the ring is declared by 008 P5.2; P5.4 is the
  *  read side): the feed ships the events since the model's cursor with
  *  every qualifying transaction. `enemyKind` carries the actor's
- *  archetype — the enemy's `kind`, empty for a module. */
+ *  archetype — the enemy's `kind`, empty for a module. `integrityDelta`
+ *  is the carrying burst's tower-integrity change (008 P8: the arena's
+ *  leak beat fires on it; the Board ignores it). */
 export const GameEventRow = Schema.Struct({
 	seq: Schema.Number,
 	kind: Schema.String,
@@ -38,6 +40,7 @@ export const GameEventRow = Schema.Struct({
 	y: Schema.Number,
 	tick: Schema.Number,
 	at: Schema.Number,
+	integrityDelta: Schema.Number,
 });
 export type GameEventRow = typeof GameEventRow.Type;
 
@@ -157,5 +160,13 @@ export const Message = defineMessageUnion({
 	ClickedPlay: {},
 	ClickedSpectate: {},
 	SelectedModule: { id: Schema.Number },
+	// The arena's upward channel (008 P8.2, R7): a ring click while
+	// placement is armed, carrying the click's angle from the tower in
+	// radians — the shell composes the PlaceModule call on the place ring.
+	ClickedRing: { angle: Schema.Number },
+	// The downward channel's completions (R7): ArmPlacement/ClearPlacement
+	// report their dispatch; the model's `placing` flag is the truth.
+	CompletedPlacementArm: {},
+	CompletedPlacementClear: {},
 });
 export type Message = typeof Message.Type;

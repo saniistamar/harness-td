@@ -465,6 +465,53 @@ describe("event positions", () => {
 		expect(gone.x).toBeCloseTo(115, 6);
 		expect(gone.y).toBe(0);
 	});
+
+	test("every event of a burst carries the burst's integrity delta (008 P8)", async () => {
+		const r = rig();
+		liveWorld(r, 100);
+		await flush();
+		// A quiet live burst: the delta is 0.
+		r.setNow(100 * 50 + 50);
+		r.h.enemyUpserted(enemy(1, 100, 0));
+		await flush();
+		expect(since(r.db, 0).at(-1)?.integrityDelta).toBe(0);
+		// The tower takes 7: the burst's events carry -7.
+		r.h.world(worldRow(101, { integrity: 93 }));
+		r.h.enemyUpserted(enemy(2, 120, 0));
+		r.h.enemyDeleted(enemy(2, 120, 0));
+		await flush();
+		const burst = since(r.db, 1);
+		expect(burst.length).toBeGreaterThan(0);
+		for (const event of burst) {
+			expect(event.integrityDelta).toBeCloseTo(-7, 6);
+		}
+		// A quiet burst after: the delta returns to 0, not -7 again.
+		r.h.enemyUpserted(enemy(3, 140, 0));
+		await flush();
+		expect(since(r.db, burst.at(-1)?.seq ?? 0).at(-1)?.integrityDelta).toBe(0);
+	});
+
+	test("a rolled-back burst does not move the integrity baseline", async () => {
+		const r = rig({
+			waveStates: () => {
+				throw new Error("boom");
+			},
+		});
+		liveWorld(r, 100);
+		await flush();
+		// The burst rolls back: its world row (93) never lands, and the
+		// baseline returns to the pre-burst 100.
+		r.h.world(worldRow(101, { integrity: 93 }));
+		r.h.waveState(waveState(neutralModifier)); // throws — burst rolls back
+		await flush();
+		expect(r.h.failedBursts()).toBe(1);
+		// The next good burst reports the full -12 against the pre-burst 100.
+		r.h.world(worldRow(102, { integrity: 88 }));
+		r.h.enemyUpserted(enemy(2, 120, 0));
+		await flush();
+		const events = since(r.db, 0);
+		expect(events.at(-1)?.integrityDelta).toBeCloseTo(-12, 6);
+	});
 });
 
 describe("modules and swap events", () => {

@@ -15,6 +15,7 @@ import {
 	expectIgnored,
 	given,
 	keydown,
+	Mount,
 	role,
 	Subscription,
 	scene,
@@ -22,7 +23,8 @@ import {
 	text,
 } from "foldkit/scene";
 import { describe, test, expect as vexpect, vi } from "vitest";
-
+import { ArmPlacement, ClearPlacement } from "../arena/channel";
+import { ArenaMount } from "../arena/mount";
 import { HoldBanner, HoldToast, init, update, view } from "../main";
 import { type HudSummaryRow, Message } from "../message";
 import { MOTION, RUST } from "../tokens";
@@ -71,12 +73,14 @@ describe("the gate", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			expect(selector("main [aria-expanded]")).toHaveAttr(
 				"aria-expanded",
 				"false",
 			),
 			expect(text("play — manual override")).toExist(),
 			click(selector("main [aria-expanded]")),
+			Command.resolve(ArmPlacement, Message.CompletedPlacementArm()),
 			expect(text("close override")).toExist(),
 			expect(selector("main [aria-expanded]")).toHaveAttr(
 				"aria-expanded",
@@ -89,9 +93,12 @@ describe("the gate", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			click(selector("main [aria-expanded]")),
+			Command.resolve(ArmPlacement, Message.CompletedPlacementArm()),
 			expect(text("close override")).toExist(),
 			keydown(selector("main"), "Escape"),
+			Command.resolve(ClearPlacement, Message.CompletedPlacementClear()),
 			expect(text("play — manual override")).toExist(),
 			expect(selector("main [aria-expanded]")).toHaveAttr(
 				"aria-expanded",
@@ -104,6 +111,7 @@ describe("the gate", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			keydown(selector("main"), "Escape"),
 			expectIgnored(),
 			expect(text("play — manual override")).toExist(),
@@ -116,6 +124,7 @@ describe("the status plate", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.Connected({ identity: "abc123def45678" })),
 			expect(text("connected abc123def4…")).toExist(),
 			expect(text("connected abc123def4…")).toBeVisible(),
@@ -126,6 +135,7 @@ describe("the status plate", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.Connected({ identity: "abc123def45678" })),
 			Subscription.emit(Message.StaleChanged({ stale: true })),
 			expect(text("connected abc123def4… · transport stale")).toExist(),
@@ -138,6 +148,7 @@ describe("the status plate", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.Connected({ identity: "abc123def45678" })),
 			Subscription.emit(Message.Disconnected({ reason: "socket closed" })),
 			expect(text("transport stale — socket closed")).toExist(),
@@ -151,6 +162,7 @@ describe("the status plate", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.Disconnected({ reason: "socket closed" })),
 			Subscription.emit(Message.CannotReach({ reason: "connection refused" })),
 			expect(
@@ -169,6 +181,7 @@ describe("the status plate", () => {
 		scene(
 			{ update, view },
 			given(model),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			expect(text("oracle degraded — random fallback")).toExist(),
 			expect(text("connected abc123def4…")).toExist(),
 		);
@@ -178,6 +191,7 @@ describe("the status plate", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.ProcessDied({ name: "arena" })),
 			Subscription.emit(Message.ProcessDied({ name: "editor" })),
 			expect(text("dead process: arena")).toExist(),
@@ -203,6 +217,7 @@ describe("the roll cell", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.Connected({ identity: "abc" })),
 			Subscription.emit(
 				Message.GotGameChange({ summary: summary(), events: [] }),
@@ -234,6 +249,7 @@ describe("the roll cell", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.Connected({ identity: "abc" })),
 			Subscription.emit(
 				Message.GotGameChange({
@@ -285,6 +301,7 @@ describe("the counters", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.Connected({ identity: "abc" })),
 			// At the boundary the warn band takes the counter...
 			Subscription.emit(
@@ -306,6 +323,7 @@ describe("the counters", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.Connected({ identity: "abc" })),
 			Subscription.emit(
 				Message.GotGameChange({ summary: earning.hud, events: [] }),
@@ -318,6 +336,7 @@ describe("the counters", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			expect(role("img", { name: "wave —" })).toExist(),
 			expect(role("img", { name: "roll —" })).toExist(),
 			// The six counter values read "—": income among them.
@@ -337,6 +356,7 @@ describe("the banner and the toast", () => {
 		scene(
 			{ update, view },
 			given(connected(summary({ wave: 7 })).model),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(
 				Message.GotGameChange({ summary: summary({ wave: 8 }), events: [] }),
 			),
@@ -369,6 +389,7 @@ describe("the banner and the toast", () => {
 		scene(
 			{ update, view },
 			given({ ...connected(summary({ wave: 8 })).model, arrivalPending: true }),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.GotGameChange({ summary: next, events: [] })),
 			expect(role("status", { name: "wave 9" })).toExist(),
 			expect(text("surge — spawns ×1.6 slower · restarts 1")).toExist(),
@@ -391,6 +412,7 @@ describe("the banner and the toast", () => {
 		scene(
 			{ update, view },
 			given(base),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.Connected({ identity: "abc" })),
 			Subscription.emit(Message.RefusedResetWorld({ refusals: [refusal] })),
 			expect(text("the graph cycles")).toExist(),
@@ -409,6 +431,7 @@ describe("the flap cells", () => {
 		scene(
 			{ update, view },
 			given(connected(summary({ wave: 7 })).model),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			expect(role("img", { name: "wave 7" })).toExist(),
 			expect(role("img", { name: "roll —" })).toExist(),
 			expect(role("img", { name: "live" })).toExist(),

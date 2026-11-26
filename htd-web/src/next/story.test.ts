@@ -8,7 +8,9 @@
 import { Option } from "effect";
 import type { StorySimulation } from "foldkit/story";
 import { Command, given, message, model, story } from "foldkit/story";
+import { modifyFields } from "foldkit/struct";
 import { describe, expect, test } from "vitest";
+import { ArmPlacement, ClearPlacement } from "./arena/channel";
 import {
 	ConnectionStatus,
 	HoldArrivalArm,
@@ -27,7 +29,8 @@ import {
 	Message,
 	type RefusalRow,
 } from "./message";
-import { PushProgram } from "./shell/command";
+import { PlaceModule, PushProgram } from "./shell/command";
+import { ARENA } from "./tokens";
 
 const initial: Model = init().model;
 
@@ -68,6 +71,7 @@ function event(overrides: Partial<GameEventRow> = {}): GameEventRow {
 		y: 0,
 		tick: 10,
 		at: 500,
+		integrityDelta: 0,
 		...overrides,
 	};
 }
@@ -916,6 +920,96 @@ describe("the push flow", () => {
 	});
 });
 
+// ---- the seeded boot never flashes red without a reducer loss (retune 19) ----
+
+describe("the loss flash against the seeded boot", () => {
+	test("kills, leaks, and swaps raise no red; a restart alone does", () => {
+		const hud = summary({
+			wave: 9,
+			restarts: 1,
+			counters: { integrity: 56, resource: 240, kills: 1387, waveKills: 214 },
+		});
+		story(
+			update,
+			given(init().model),
+			message(Message.Applied()),
+			Command.resolve(HoldArrivalArm, Message.CompletedArrivalArmHold()),
+			message(Message.GotGameChange({ summary: hud, events: [] })),
+			// The dramas ride one burst: a spawned debut, a kill with
+			// evidence, a leak (the tower takes 8), a hot swap. The red beat
+			// is the RESTART's alone — a leak must not raise it.
+			message(
+				Message.GotGameChange({
+					summary: hud,
+					events: [
+						event({ seq: 2, kind: "spawned", id: "9", enemyKind: "shield" }),
+						event({
+							seq: 3,
+							kind: "gone",
+							id: "201",
+							enemyKind: "chaser",
+							x: 300,
+						}),
+						event({
+							seq: 4,
+							kind: "gone",
+							id: "202",
+							enemyKind: "chaser",
+							x: 70,
+							integrityDelta: -8,
+						}),
+						event({ seq: 5, kind: "swapped", id: "1" }),
+					],
+				}),
+			),
+			// The dramas raise the arrival banner and the debut — resolved
+			// and cleared, the red beat untouched.
+			Command.resolve(
+				HoldBanner,
+				Message.CompletedBannerHold({
+					main: "new archetype: shield",
+					sub: "beams splash off it — shells bite",
+				}),
+			),
+			model((next) => {
+				expect(next.lossFlash).toBe(false);
+				expect(next.cursor).toBe(5);
+			}),
+			// The reducer loss: restarts climb, the red beat fires.
+			message(
+				Message.GotGameChange({
+					summary: summary({
+						wave: 9,
+						restarts: 2,
+						counters: {
+							integrity: 56,
+							resource: 240,
+							kills: 1387,
+							waveKills: 214,
+						},
+					}),
+					events: [],
+				}),
+			),
+			// The red beat is up — assert BEFORE its hold resolves.
+			model((next) => {
+				expect(next.lossFlash).toBe(true);
+			}),
+			Command.resolve(
+				HoldBanner,
+				Message.CompletedBannerHold({
+					main: "wave lost — the tower rebuilds",
+					sub: "restarts: 2",
+				}),
+			),
+			Command.resolve(HoldLossFlash, Message.CompletedLossFlashHold()),
+			model((next) => {
+				expect(next.lossFlash).toBe(false);
+			}),
+		);
+	});
+});
+
 // ---- mode ----
 
 describe("the mode", () => {
@@ -927,12 +1021,40 @@ describe("the mode", () => {
 				expect(next.mode._tag).toBe("Spectate");
 			}),
 			message(Message.ClickedPlay()),
+			Command.resolve(ArmPlacement, Message.CompletedPlacementArm()),
 			model((next) => {
 				expect(next.mode._tag).toBe("Play");
+				// W12: play arms placement — the arena's guide ring gates the
+				// next ring click.
+				expect(next.placing).toBe(true);
 			}),
 			message(Message.ClickedSpectate()),
+			Command.resolve(ClearPlacement, Message.CompletedPlacementClear()),
 			model((next) => {
 				expect(next.mode._tag).toBe("Spectate");
+				expect(next.placing).toBe(false);
+			}),
+		);
+	});
+
+	test("a ring click while armed places at the click angle and disarms (P8.2, R7)", () => {
+		const angle = Math.PI / 2;
+		story(
+			update,
+			given(modifyFields(init().model, { placing: () => true })),
+			message(Message.ClickedRing({ angle })),
+			Command.resolve(ClearPlacement, Message.CompletedPlacementClear()),
+			// The instance form matches the PlaceModule args: the click angle
+			// on the place ring — the geometry assertion and the resolve.
+			Command.resolve(
+				PlaceModule({
+					x: Math.cos(angle) * ARENA.placeRing,
+					y: Math.sin(angle) * ARENA.placeRing,
+				}),
+				Message.SucceededPlaceModule(),
+			),
+			model((next) => {
+				expect(next.placing).toBe(false);
 			}),
 		);
 	});

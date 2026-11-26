@@ -1,0 +1,250 @@
+// The arena loop's contracts (008 P8.2, P8.5): the pause on hidden, the
+// resume beat (the clamped delta, the capped catch-up, a tab restore), R4
+// self-supervision (one ProcessDied, no auto-restart), the resize with
+// the device pixel ratio, and the click path gated on placement.
+
+import { describe, expect, test } from "vitest";
+
+import { createGameStore } from "../game/db/store";
+import { createHandlers } from "../game/handlers";
+import { enemy, flush, scriptedClock, worldRow } from "../game/testing/rows";
+import { Message } from "../message";
+import type { ArenaCommand } from "./channel";
+import { createArenaLoop, type LoopDeps } from "./mount";
+import { stubContext } from "./stub-context";
+
+interface Rig {
+	loop: ReturnType<typeof createArenaLoop>;
+	canvas: { width: number; height: number };
+	ctx: ReturnType<typeof stubContext>;
+	requests: Array<(t: number) => void>;
+	/** The handles tick() canceled — pending = scheduled − canceled. */
+	canceled: unknown[];
+	emit: Message[];
+	inbound: ArenaCommand[];
+	clock: ReturnType<typeof scriptedClock>["clock"];
+	setClock: (ms: number) => void;
+	setHidden: (hidden: boolean) => void;
+	db: ReturnType<typeof createGameStore>;
+}
+
+/** The rig's pending rAF callbacks: scheduled minus canceled. */
+const pendingCount = (r: Rig): number => r.requests.length - r.canceled.length;
+
+const rig = (options: { ctxThrowAt?: number } = {}): Rig => {
+	const db = createGameStore();
+	const { clock, set } = scriptedClock();
+	const canvas = {
+		width: 0,
+		height: 0,
+		style: {},
+		getBoundingClientRect: () => ({
+			left: 0,
+			top: 0,
+			width: 1512,
+			height: 900,
+		}),
+	};
+	let frames = 0;
+	const ctx = stubContext({
+		beforeOp: (op) => {
+			if (op !== "fillRect") return;
+			frames += 1;
+			if (options.ctxThrowAt !== undefined && frames >= options.ctxThrowAt) {
+				throw new Error("the context died");
+			}
+		},
+	});
+	const requests: Array<(t: number) => void> = [];
+	const canceled: unknown[] = [];
+	const emit: Message[] = [];
+	const inbound: ArenaCommand[] = [];
+	let hidden = false;
+	const deps: LoopDeps = {
+		db,
+		clock,
+		requestFrame: (callback) => {
+			requests.push(callback);
+			return requests.length;
+		},
+		cancelFrame: (handle) => {
+			canceled.push(handle);
+		},
+		hidden: () => hidden,
+		reduced: () => false,
+		size: () => ({ width: 1512, height: 900 }),
+		dpr: () => 1,
+		ctx,
+		canvas: canvas as unknown as HTMLCanvasElement,
+		inboundDrain: () => inbound.shift(),
+		emit: (message) => emit.push(message),
+	};
+	const loop = createArenaLoop(deps);
+	return {
+		loop,
+		canvas,
+		ctx,
+		requests,
+		canceled,
+		emit,
+		inbound,
+		clock,
+		setClock: set,
+		setHidden: (value) => {
+			hidden = value;
+		},
+		db,
+	};
+};
+
+/** Seed a live world so the loop's reads have shape. */
+const seedWorld = async (r: Rig): Promise<void> => {
+	const handlers = createHandlers(r.db, r.clock);
+	handlers.markApplied();
+	r.setClock(100 * 50);
+	handlers.world(worldRow(100));
+	await flush();
+};
+
+describe("the arena loop", () => {
+	test("each frame advances and paints through the painter", async () => {
+		const r = rig();
+		await seedWorld(r);
+		r.loop.start();
+		expect(r.requests).toHaveLength(1);
+		r.setClock(100 * 50 + 16);
+		r.requests[0]?.(0);
+		// The DPR transform, then the painter's ground.
+		expect(r.ctx.calls[0]?.op).toBe("setTransform");
+		expect(r.ctx.calls.some((call) => call.op === "fillRect")).toBe(true);
+		// The loop re-arms itself.
+		expect(r.requests).toHaveLength(2);
+	});
+
+	test("the pause on hidden skips the frame without painting", async () => {
+		const r = rig();
+		await seedWorld(r);
+		r.loop.start();
+		const before = r.requests.length;
+		r.setHidden(true);
+		r.setClock(100 * 50 + 5000);
+		r.requests[before - 1]?.(0);
+		expect(r.ctx.calls.some((call) => call.op === "fillRect")).toBe(false);
+	});
+
+	test("a tab restore does not double the loop: one pending rAF after N cycles", async () => {
+		const r = rig();
+		await seedWorld(r);
+		r.loop.start();
+		expect(pendingCount(r)).toBe(1);
+		// The restore path: hide with a callback queued, then the
+		// visibilitychange resume runs a synchronous frame while the parked
+		// callback is still queued — N cycles, and the steady state stays
+		// ONE pending driver (retune 1).
+		r.setHidden(true);
+		for (let cycle = 0; cycle < 12; cycle += 1) {
+			// The parked callback fires (browsers run it through the hide).
+			r.requests.at(-1)?.(0);
+			// The resume's synchronous frame lands on top of it.
+			r.setClock(100 * 50 + 16 * (cycle + 1));
+			r.loop.frame(r.clock.now());
+		}
+		expect(pendingCount(r)).toBe(1);
+	});
+
+	test("a tab restore clamps: the gap paints once and replays nothing", async () => {
+		const r = rig();
+		// A kill event five seconds before the restore — older than the
+		// catch-up token, so the gap is never replayed.
+		const handlers = createHandlers(r.db, r.clock);
+		handlers.markApplied();
+		r.setClock(100 * 50);
+		handlers.world(worldRow(100));
+		await flush();
+		r.setClock(3000);
+		handlers.world(worldRow(100, { integrity: 90 }));
+		handlers.enemyUpserted(enemy(1, 400, 0));
+		handlers.enemyDeleted(enemy(1, 400, 0));
+		await flush();
+		r.loop.start();
+		// The pre-gap frame consumes the ring up to the kill's burst.
+		r.setClock(3100);
+		r.requests[0]?.(0);
+		const burstBefore = r.loop.fx.marks.bursts().length;
+		expect(burstBefore).toBeGreaterThan(0);
+		const paintsBefore = r.ctx.calls.filter(
+			(call) => call.op === "fillRect",
+		).length;
+		// Hidden across the gap: the stage holds (nothing runs).
+		r.setHidden(true);
+		r.setClock(9000);
+		r.requests.at(-1)?.(0);
+		expect(r.ctx.calls.filter((call) => call.op === "fillRect")).toHaveLength(
+			paintsBefore,
+		);
+		// The restore: one frame paints, the mark aged out — the gap was
+		// never replayed.
+		r.setHidden(false);
+		r.setClock(9100);
+		r.requests.at(-1)?.(0);
+		expect(r.ctx.calls.filter((call) => call.op === "fillRect")).toHaveLength(
+			paintsBefore + 1,
+		);
+		expect(r.loop.fx.marks.bursts()).toHaveLength(0);
+	});
+
+	test("a frame defect dies once: one ProcessDied, no auto-restart (R4)", async () => {
+		const r = rig({ ctxThrowAt: 1 });
+		await seedWorld(r);
+		r.loop.start();
+		r.setClock(100 * 50 + 16);
+		r.requests[0]?.(0);
+		expect(r.emit).toEqual([Message.ProcessDied({ name: "arena" })]);
+		const requests = r.requests.length;
+		// A later frame is a no-op: the loop ended.
+		r.requests.at(-1)?.(0);
+		expect(r.requests.length).toBe(requests);
+		expect(r.emit).toHaveLength(1);
+	});
+
+	test("resize applies the device pixel ratio to the backing store", () => {
+		const r = rig();
+		r.loop.resize();
+		expect(r.canvas.width).toBe(1512);
+		expect(r.canvas.height).toBe(900);
+	});
+
+	test("the click reads the ring angle only while placement is armed", async () => {
+		const r = rig();
+		await seedWorld(r);
+		r.loop.start();
+		// Disarmed: no angle.
+		expect(r.loop.click(1000, 300)).toBeNull();
+		// Armed through the downward channel (R7).
+		r.inbound.push({ tag: "armed" });
+		r.setClock(100 * 50 + 16);
+		r.requests.at(-1)?.(0);
+		const angle = r.loop.click(1000, 300);
+		expect(angle).not.toBeNull();
+		// The click sits above the tower's right: a positive, sub-π angle.
+		expect(angle ?? 0).toBeGreaterThan(0);
+		expect(angle ?? 0).toBeLessThan(Math.PI);
+		// Cleared: quiet again.
+		r.inbound.push({ tag: "cleared" });
+		r.requests.at(-1)?.(0);
+		expect(r.loop.click(1000, 300)).toBeNull();
+	});
+
+	test("a dead loop's frozen canvas emits nothing (retune 3)", async () => {
+		const r = rig({ ctxThrowAt: 1 });
+		await seedWorld(r);
+		r.inbound.push({ tag: "armed" });
+		r.loop.start();
+		// The first frame dies on the poisoned context (R4).
+		r.setClock(100 * 50 + 16);
+		r.requests.at(-1)?.(0);
+		expect(r.emit).toEqual([Message.ProcessDied({ name: "arena" })]);
+		// Armed or not, the frozen canvas never places.
+		expect(r.loop.click(1000, 300)).toBeNull();
+	});
+});

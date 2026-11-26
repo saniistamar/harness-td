@@ -19,7 +19,7 @@ import {
 	text,
 } from "foldkit/scene";
 import { describe, test } from "vitest";
-
+import { ArenaMount } from "./arena/mount";
 import type { Model } from "./main";
 import { HoldArrivalArm, init, update, view } from "./main";
 import { Message } from "./message";
@@ -82,6 +82,7 @@ describe("the mounted processes", () => {
 		scene(
 			{ update, view: hostingView },
 			given(init().model),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Mount.resolve(TestProcess, Message.ProcessDied({ name: "arena" })),
 			expect(text("dead process: arena")).toExist(),
 			Mount.expectEnded(TestProcess),
@@ -94,6 +95,7 @@ describe("the shell's view", () => {
 		scene(
 			{ update, view },
 			given(init().model),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.Disconnected({ reason: "socket closed" })),
 			expect(text("reconnecting — the board holds")).toBeVisible(),
 			Subscription.emit(Message.Applied()),
@@ -109,6 +111,7 @@ describe("the shell's view", () => {
 		scene(
 			{ update, view },
 			given(init().model),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			Subscription.emit(Message.Connected({ identity: "abc123def45678" })),
 			expect(text("connected abc123def4…")).toExist(),
 			Subscription.emit(

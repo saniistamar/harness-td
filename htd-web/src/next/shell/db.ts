@@ -22,3 +22,32 @@ export class GameDb extends Context.Service<GameDb, GameDbService>()(
 
 export const gameDb = (service: GameDbService): Layer.Layer<GameDb> =>
 	Layer.succeed(GameDb, service);
+
+// ---- the borrow seam (008 R8/P8) ----
+//
+// foldkit provides resources to Commands and Subscriptions, not to mount
+// streams, so the arena mount and the perf seed cannot read the GameDb
+// service through the runtime context. The entry registers the one
+// created-once service instance here before the runtime starts; both
+// consumers borrow the SAME instance through `borrowGameDb`. Nothing but
+// `entry.ts` may register; nothing here constructs.
+
+let registered: GameDbService | null = null;
+
+/** Register the created-once service (R8: exactly one call, at entry
+ *  start). A second registration is a bug and throws. */
+export const registerGameDb = (service: GameDbService): void => {
+	if (registered !== null) {
+		throw new Error("the game database service is already registered");
+	}
+	registered = service;
+};
+
+/** The created-once service, borrowed (R8). Throws when the entry has not
+ *  run — a caller outside the application's lifetime. */
+export const borrowGameDb = (): GameDbService => {
+	if (registered === null) {
+		throw new Error("the game database service is not registered yet");
+	}
+	return registered;
+};

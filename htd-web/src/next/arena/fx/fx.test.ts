@@ -1,0 +1,248 @@
+// The composer's contracts (008 P8.1, P8.5): the kill/leak/neutral
+// synthesis reads positions and timing only (R10), the resume gate
+// discards anything older than the catch-up token, and the occupancy heat
+// decays what a stall may not.
+
+import { Identity } from "spacetimedb";
+import { describe, expect, test } from "vitest";
+import type { Module } from "../../../module_bindings/types";
+import type { Frame } from "../../game/projections/frame";
+import { moduleKey } from "../../game/schema";
+import { GLYPH, FX as Tokens } from "../../tokens";
+import { createFx } from "./fx";
+
+const IDENTITY = Identity.zero();
+
+const moduleAt = (id: number, x: number, y: number): Module => ({
+	id,
+	identity: IDENTITY,
+	x,
+	y,
+	heading: 0,
+	targetMode: "nearest",
+	programJson: '{"version":1}',
+	pendingJson: "",
+	frameNode: "",
+	frameKey: "",
+	frameTicks: 0,
+	frameDeg: 0,
+	frameT: 0,
+	frameCond: false,
+	frameProjectile: "",
+	frameMode: "",
+	frameTx: 0,
+	frameTy: 0,
+	frameDigest: "",
+	frameOccupied: 0,
+	decision: 0,
+	restarting: false,
+	latch: "",
+	currentNode: "",
+});
+
+const emptyFrame = (): Frame => ({ entities: [], beams: [], targetLines: [] });
+
+const goneEvent = (overrides: {
+	x: number;
+	y: number;
+	integrityDelta?: number;
+	at?: number;
+	enemyKind?: string;
+}) => ({
+	seq: 1,
+	kind: "gone",
+	id: "9",
+	enemyKind: overrides.enemyKind ?? "chaser",
+	x: overrides.x,
+	y: overrides.y,
+	tick: 100,
+	at: overrides.at ?? 1000,
+	integrityDelta: overrides.integrityDelta ?? 0,
+});
+
+describe("the classification (R10: positions and timing only)", () => {
+	test("the tower-hit beat fires on the falling delta alone (retune 8)", () => {
+		const fx = createFx(
+			() => [],
+			() => false,
+		);
+		// A far-out gone in a falling burst: no rim contact, so no danger
+		// flash or leak sparks — but the stage answer (dim, pulse, kick)
+		// still fires on the delta alone.
+		fx.ingestEvents(
+			[goneEvent({ x: -420, y: 260, integrityDelta: -5 })],
+			emptyFrame(),
+			new Map(),
+			1000,
+		);
+		expect(fx.marks.leak(1000)).not.toBeNull();
+		expect(fx.marks.kickAlpha(1050)).toBeGreaterThan(0);
+		expect(fx.lights.live()).toBe(0);
+	});
+
+	test("a gone within contact distance while integrity fell is a leak", () => {
+		const fx = createFx(
+			() => [],
+			() => false,
+		);
+		fx.ingestEvents(
+			[goneEvent({ x: 60, y: 0, integrityDelta: -5 })],
+			emptyFrame(),
+			new Map(),
+			1000,
+		);
+		// No kill mark — a danger flash at the rim contact.
+		expect(fx.marks.bursts()).toHaveLength(0);
+		expect(fx.marks.leak(1000)).not.toBeNull();
+		// The danger light and the leak sparks went out.
+		expect(fx.lights.live()).toBe(1);
+		expect(fx.particles.alive()).toBe(Tokens.particles.leakSpark.count);
+	});
+
+	test("a gone with converging evidence far out is a kill", () => {
+		const fx = createFx(
+			() => [],
+			() => false,
+		);
+		// A bolt converging from the tower side, inside the converge token.
+		const frame = emptyFrame();
+		frame.entities.push({
+			key: "projectiles:1",
+			kind: "projectile",
+			x: 300,
+			y: 0,
+			glyph: {
+				shape: "bolt",
+				sides: 0,
+				radius: GLYPH.bolt,
+				heading: 0,
+				hp: 0,
+				maxHp: 0,
+				elite: false,
+			},
+		});
+		const velocities = new Map([["1", { vx: 1, vy: 0 }]]);
+		fx.ingestEvents([goneEvent({ x: 340, y: 0 })], frame, velocities, 1000);
+		const burst = fx.marks.bursts()[0];
+		expect(burst?.neutral).toBe(false);
+		// Death tells you the archetype twice: the spray scales with r and
+		// the shatter carries the vertex count.
+		expect(fx.lights.live()).toBe(1); // the kill flash
+		expect(fx.particles.alive()).toBe(
+			Tokens.particles.spray.base +
+				Math.round(GLYPH.chaser.r * Tokens.particles.spray.perR) +
+				GLYPH.chaser.sides,
+		);
+	});
+
+	test("a gone with neither proximity nor a converging projectile draws the neutral mark", () => {
+		const fx = createFx(
+			() => [],
+			() => false,
+		);
+		fx.ingestEvents(
+			[goneEvent({ x: -420, y: 260 })],
+			emptyFrame(),
+			new Map(),
+			1000,
+		);
+		expect(fx.marks.bursts()[0]?.neutral).toBe(true);
+		// An honest question mark: no light, no spray.
+		expect(fx.lights.live()).toBe(0);
+		expect(fx.particles.alive()).toBe(0);
+	});
+
+	test("the resume gate discards events older than the catch-up token", () => {
+		const fx = createFx(
+			() => [],
+			() => false,
+		);
+		fx.ingestEvents(
+			[goneEvent({ x: 340, y: 0, at: 1000 - Tokens.resume.catchUpMs - 50 })],
+			emptyFrame(),
+			new Map(),
+			1000,
+		);
+		expect(fx.marks.bursts()).toHaveLength(0);
+		// One tick inside the token still lands.
+		fx.ingestEvents(
+			[
+				goneEvent({
+					x: 340,
+					y: 0,
+					at: 1000 - Tokens.resume.catchUpMs + 10,
+				}),
+			],
+			emptyFrame(),
+			new Map(),
+			1000,
+		);
+		expect(fx.marks.bursts()).toHaveLength(1);
+	});
+});
+
+describe("the occupancy heat (D7 cadence)", () => {
+	test("a beam attributes by start-point geometry and folds at the sample", () => {
+		const modules = [moduleAt(2, 300, 0)];
+		const fx = createFx(
+			() => modules,
+			() => false,
+		);
+		const frame = emptyFrame();
+		frame.beams.push({
+			key: "1",
+			x1: 310,
+			y1: 0,
+			x2: 500,
+			y2: 80,
+			ttl: 10,
+		});
+		fx.observeFrame(frame, 1000);
+		expect(fx.occupancy().get(moduleKey(2)) ?? 0).toBe(0);
+		// The sample boundary folds the pending count in.
+		fx.sampleOccupancy(
+			1000 + Tokens.occupancy.sampleMs,
+			Tokens.occupancy.sampleMs,
+		);
+		expect(fx.occupancy().get(moduleKey(2)) ?? 0).toBeGreaterThan(0);
+	});
+
+	test("a far beam attributes to nobody", () => {
+		const modules = [moduleAt(2, 300, 0)];
+		const fx = createFx(
+			() => modules,
+			() => false,
+		);
+		const frame = emptyFrame();
+		frame.beams.push({ key: "1", x1: -700, y1: 0, x2: -600, y2: 0, ttl: 10 });
+		fx.observeFrame(frame, 1000);
+		fx.sampleOccupancy(
+			1000 + Tokens.occupancy.sampleMs,
+			Tokens.occupancy.sampleMs,
+		);
+		expect(fx.occupancy().size).toBe(0);
+	});
+
+	test("the frame delta clamp bounds what a stall decays", () => {
+		const modules = [moduleAt(2, 300, 0)];
+		const fx = createFx(
+			() => modules,
+			() => false,
+		);
+		const frame = emptyFrame();
+		frame.beams.push({ key: "1", x1: 300, y1: 0, x2: 500, y2: 80, ttl: 10 });
+		fx.observeFrame(frame, 0);
+		fx.sampleOccupancy(Tokens.occupancy.sampleMs, Tokens.occupancy.sampleMs);
+		const hot = fx.occupancy().get(moduleKey(2)) ?? 0;
+		// A five-second hidden gap presents as one clamped delta: the heat
+		// decays by the clamp, not by the gap.
+		fx.sampleOccupancy(Tokens.occupancy.sampleMs + 5000, Tokens.resume.clampMs);
+		const afterGap = fx.occupancy().get(moduleKey(2)) ?? 0;
+		const floor =
+			hot *
+			Tokens.occupancy.decay **
+				(Tokens.resume.clampMs / Tokens.occupancy.sampleMs);
+		expect(afterGap).toBeCloseTo(floor, 6);
+		expect(afterGap).toBeGreaterThan(hot * Tokens.occupancy.decay ** 5);
+	});
+});

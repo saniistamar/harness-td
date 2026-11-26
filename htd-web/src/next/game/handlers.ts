@@ -57,6 +57,7 @@ import {
 	readModule,
 	readMotion,
 	readWaveState,
+	readWorld,
 	readWorldTick,
 	setEventSeq,
 	setLastWorldAtMs,
@@ -130,6 +131,9 @@ interface BurstState {
 	/** R3: a restarts change in the burst clears the field. */
 	restartsChanged: boolean;
 	restartsBefore: number | null;
+	/** 008 P8: the integrity baseline the burst's delta is computed
+	 *  against, restored if the burst rolls back. */
+	integrityBefore: number | null;
 	pendingMotion: Map<string, MotionTarget>;
 	pendingGone: PendingGone[];
 	pendingEvents: PendingEvent[];
@@ -163,6 +167,9 @@ export function createHandlers(
 	let debutEmitted = false;
 	/** R3: the last `restarts` value the world row carried. */
 	let restartsSeen: number | null = null;
+	/** 008 P8 (the leak beat): the last integrity the events ring has
+	 *  reported; the close stamps each burst's delta onto its events. */
+	let integritySeen: number | null = null;
 	let burst: BurstState | null = null;
 
 	/** Opens the burst if none is open and returns it: every callback of a
@@ -176,6 +183,7 @@ export function createHandlers(
 				applied: appliedBatch,
 				restartsChanged: false,
 				restartsBefore: restartsSeen,
+				integrityBefore: integritySeen,
 				pendingMotion: new Map(),
 				pendingGone: [],
 				pendingEvents: [],
@@ -198,6 +206,17 @@ export function createHandlers(
 		try {
 			// Stamps resolve here: the world tick is final for the burst.
 			const tick = readWorldTick(db);
+			// The burst's tower-integrity change rides every event it ships
+			// (008 P8): the arena's leak beat fires on the delta alone, so the
+			// delta must arrive with the burst, not be re-derived later.
+			const world = readWorld(db);
+			const integrityNow =
+				world === null ? current.integrityBefore : world.integrity;
+			const integrityDelta =
+				current.integrityBefore === null || integrityNow === null
+					? 0
+					: integrityNow - current.integrityBefore;
+			integritySeen = integrityNow ?? current.integrityBefore;
 			for (const [key, target] of current.pendingMotion) {
 				writeMotionRecord(db, key, target, tick, current.stamp);
 			}
@@ -206,17 +225,23 @@ export function createHandlers(
 				// R3: a restarts change drops the gone-events silently.
 				if (!current.restartsChanged) {
 					for (const gone of current.pendingGone) {
-						appendEvent(db, current, { kind: "gone", ...gone }, resolvedTick);
+						appendEvent(
+							db,
+							current,
+							{ kind: "gone", ...gone },
+							resolvedTick,
+							integrityDelta,
+						);
 					}
 				}
 				for (const event of current.pendingEvents) {
-					appendEvent(db, current, event, resolvedTick);
+					appendEvent(db, current, event, resolvedTick, integrityDelta);
 				}
 			}
 			// The debut rides outside the W8 gate: one event, even on an
 			// applied batch (008 premortem F2).
 			for (const event of current.pendingDebut) {
-				appendEvent(db, current, event, tick ?? -1);
+				appendEvent(db, current, event, tick ?? -1, 0);
 			}
 		} catch {
 			current.failed = true;
@@ -224,6 +249,7 @@ export function createHandlers(
 		if (current.failed) {
 			failedBursts += 1;
 			restartsSeen = current.restartsBefore;
+			integritySeen = current.integrityBefore;
 		}
 		db.store.finishTransaction(() => current.failed);
 	};
@@ -486,12 +512,14 @@ function writeMotionRecord(
 	putMotion(db, key, row);
 }
 
-/** Append one ring entry; the cap is enforced at write by the store. */
+/** Append one ring entry; the cap is enforced at write by the store. Every
+ *  event of a burst carries the burst's integrity delta (008 P8). */
 function appendEvent(
 	db: GameStore,
 	current: BurstState,
 	event: PendingEvent,
 	tick: number,
+	integrityDelta: number,
 ): void {
 	const seq = getEventSeq(db) + 1;
 	setEventSeq(db, seq);
@@ -504,6 +532,7 @@ function appendEvent(
 		y: event.y,
 		tick,
 		at: current.stamp,
+		integrityDelta,
 	});
 }
 
@@ -531,8 +560,9 @@ const HP_MULT: Record<string, number> = {
 /** The spawn-time max HP (W7, 006 D2/P3): base × waveScale^(spawnWave−1) ×
  *  archetype mult × the intake modifier's hpMult. An elite's own roll is
  *  per-enemy and nowhere derivable, so it prices at the greater of the
- *  formula and the hp the row arrives with. */
-function maxHpAtIntake(e: Enemy, modifierHpMult: number): number {
+ *  formula and the hp the row arrives with. Exported for the perf seed
+ *  (008 P8.4), which prices synthetic rows through the same table. */
+export function maxHpAtIntake(e: Enemy, modifierHpMult: number): number {
 	const wave = Math.max(1, e.spawnWave || 1);
 	const base =
 		RUST.baseEnemyHp *

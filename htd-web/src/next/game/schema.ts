@@ -165,7 +165,9 @@ export interface MotionRow {
 
 /** One ring entry. Positions are rendered positions, not row values
  *  (008 D6); `at` is the burst's apply stamp, `tick` the resolved world
- *  tick at close. */
+ *  tick at close. `integrityDelta` is the burst's tower-integrity change
+ *  (008 P8: the leak beat fires on it alone; every event of a burst
+ *  carries the same delta, 0 when the tower was untouched). */
 export interface EventRow {
 	seq: number;
 	kind: string;
@@ -179,6 +181,7 @@ export interface EventRow {
 	y: number;
 	tick: number;
 	at: number;
+	integrityDelta: number;
 }
 
 /** `enemyMeta` — the spawn-time mirror, keyed with the entity key: what the
@@ -309,6 +312,7 @@ export const TABLES_SCHEMA: TablesSchema = {
 		y: { type: "number" },
 		tick: { type: "number" },
 		at: { type: "number" },
+		integrityDelta: { type: "number" },
 	},
 	[TABLES.enemyMeta]: {
 		maxHp: { type: "number" },

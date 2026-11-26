@@ -17,7 +17,7 @@ import {
 	scriptedClock,
 	worldRow,
 } from "../testing/rows";
-import { advance, positionAt } from "./motion";
+import { advance, bearingAt, positionAt } from "./motion";
 
 const TICK = MOTION.tickMs;
 const SLEW = MOTION.slewMs;
@@ -419,5 +419,43 @@ describe("the clock-free jitter case", () => {
 			x: 40,
 			y: 0,
 		});
+	});
+});
+
+// The bearing view (008 P8: the nose tick and the closing band read it).
+describe("bearingAt", () => {
+	test("a moving segment's bearing is its direction; the tail counts", async () => {
+		const r = rig();
+		await burst(r, 1000, 100, () => {
+			r.h.enemyUpserted(enemy(1, 100, 50));
+		});
+		await burst(r, 1120, 102, () => {
+			r.h.enemyUpserted(enemy(1, 300, 90));
+		});
+		const row = readMotion(r.db, "enemies:1")!;
+		// Mid-segment: the bearing runs start → target.
+		const mid = bearingAt(row, frameMs(1060));
+		expect(mid.dx).toBeCloseTo(200, 6);
+		expect(mid.dy).toBeCloseTo(40, 6);
+		// Before the segment starts, the previous tail still plays — the
+		// bearing plays with it (a new target never pops).
+		const tail = bearingAt(row, frameMs(1010));
+		expect(tail.dx).toBeGreaterThan(0);
+	});
+
+	test("at rest the bearing aims at the tower from the rendered position", async () => {
+		const r = rig();
+		await burst(r, 1000, 100, () => {
+			r.h.enemyUpserted(enemy(1, 120, -40));
+		});
+		await burst(r, 1060, 102, () => {
+			// The same position: a degenerate segment — at rest.
+			r.h.enemyUpserted(enemy(1, 120, -40));
+		});
+		const row = readMotion(r.db, "enemies:1")!;
+		const bearing = bearingAt(row, frameMs(1100));
+		// The tower sits at (0, 0): the bearing points at it.
+		expect(bearing.dx).toBeCloseTo(-120, 6);
+		expect(bearing.dy).toBeCloseTo(40, 6);
 	});
 });

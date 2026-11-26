@@ -23,6 +23,7 @@ import { Command, type Runtime, Subscription, type Update } from "foldkit";
 import type { Document, HtmlBuilder } from "foldkit/html";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
+import { ArmPlacement, ClearPlacement } from "./arena/channel";
 import { getLastWorldAtMs } from "./game/db/store";
 import { modifierLine } from "./game/grammar";
 import {
@@ -33,14 +34,14 @@ import {
 	RefusalRow,
 	type HudSummaryRow as Summary,
 } from "./message";
-import { PushProgram } from "./shell/command";
+import { PlaceModule, PushProgram } from "./shell/command";
 import {
 	connectionSubscriptions,
 	type GameConnectionService,
 } from "./shell/connection";
 import { GameDb } from "./shell/db";
 import { feedSubscriptions } from "./shell/feed";
-import { MOTION, SHELL } from "./tokens";
+import { ARENA, MOTION, SHELL } from "./tokens";
 import { boardView } from "./views/board";
 import { stageView } from "./views/stage";
 
@@ -95,6 +96,9 @@ export const Model = Schema.Struct({
 	deadProcesses: Schema.Array(Schema.String),
 	/** W10: the archetype debut is once per session — the gate lives here. */
 	shieldSeen: Schema.Boolean,
+	/** W12: placement armed — the arena draws the guide ring and the next
+	 *  ring click places. The arena learns it through the R7 channel. */
+	placing: Schema.Boolean,
 });
 export type Model = typeof Model.Type;
 
@@ -129,6 +133,7 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		cursor: 0,
 		deadProcesses: [],
 		shieldSeen: false,
+		placing: false,
 	},
 });
 
@@ -482,14 +487,42 @@ export const update = (model: Model, message: Message) =>
 			model: modifyFields(model, { arrivalPending: () => false }),
 		}),
 		ClickedPlay: () => ({
-			model: modifyFields(model, { mode: () => Mode.Play() }),
+			model: modifyFields(model, {
+				mode: () => Mode.Play(),
+				// W12: play arms placement — the gate is the arena's agency
+				// until the workspace lands (P9); a ring click places at the
+				// click angle on the place ring.
+				placing: () => true,
+			}),
+			commands: [ArmPlacement()],
 		}),
 		ClickedSpectate: () => ({
-			model: modifyFields(model, { mode: () => Mode.Spectate() }),
+			model: modifyFields(model, {
+				mode: () => Mode.Spectate(),
+				placing: () => false,
+			}),
+			commands: [ClearPlacement()],
 		}),
 		SelectedModule: ({ id }) => ({
 			model: modifyFields(model, { selectedModule: () => Option.some(id) }),
 		}),
+		// The arena's upward channel (P8.2, R7): a ring click while armed —
+		// place at the click angle on the place ring, disarm, and clear the
+		// arena's guide ring through the downward channel.
+		ClickedRing: ({ angle }) => ({
+			model: modifyFields(model, { placing: () => false }),
+			commands: [
+				ClearPlacement(),
+				PlaceModule({
+					x: Math.cos(angle) * ARENA.placeRing,
+					y: Math.sin(angle) * ARENA.placeRing,
+				}),
+			],
+		}),
+		// The downward channel's completions: the model's `placing` flag is
+		// the truth; the completions only record the dispatch.
+		CompletedPlacementArm: () => ({ model }),
+		CompletedPlacementClear: () => ({ model }),
 	});
 
 // VIEW
