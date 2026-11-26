@@ -1,9 +1,10 @@
 defmodule HtdServer.Oracle.WireTest do
   # The /call codecs against the landed oracle.rs contract:
   # positional-arg JSON arrays, [0, v]/[1, "E_*: ..."] procedure results
-  # (probed v2.16.3, 2026-11-26; the {"Ok": ...} map form stays tolerated),
-  # E_*-carrying reducer refusals, and the DecideAnswerTag JSON
-  # form {"<Variant>": value}.
+  # (probed v2.16.3, 2026-11-26), empty-body reducer acks, E_*-carrying
+  # reducer refusals, and the DecideAnswerTag JSON form
+  # {"<lowercase variant>": value}. Unrecognised success bodies FAIL
+  # CLOSED (P7 volley).
   use ExUnit.Case, async: true
 
   alias HtdServer.Oracle.{Job, Wire}
@@ -52,7 +53,7 @@ defmodule HtdServer.Oracle.WireTest do
 
     # The pre-probe map form stays tolerated; a payload-less Ok tag is a
     # possible reducer ack shape, never a value.
-    assert Wire.decode_result(200, ~s({"Ok":"claimed"})) == {:ok, "claimed"}
+    assert Wire.decode_result(200, ~s({"Ok":"claimed"})) == {:error, "E_BAD_RESPONSE_SHAPE: unrecognised success body"}
     assert Wire.decode_result(200, ~s([0,null])) == {:ok, :ack}
     assert Wire.decode_result(200, "") == {:ok, :ack}
   end
@@ -65,18 +66,10 @@ defmodule HtdServer.Oracle.WireTest do
     assert Wire.decode_result(500, ~s({"error":"boom"})) == {:error, "E_HTTP_500"}
   end
 
-  test "decode_jobs builds jobs and skips malformed rows" do
-    good = %{
-      "digest" => "dg",
-      "question_kind" => "score",
-      "instructions" => "rate the threat",
-      "options" => [],
-      "min" => 1,
-      "max" => 10,
-      "state" => "hp:0.2",
-      "module_id" => 1,
-      "node_id" => "n9"
-    }
+  test "decode_jobs builds jobs from the live positional form and skips malformed rows" do
+    # The live form (probed 2026-11-26): positional tuples in declared
+    # field order.
+    good = ["dg", "score", "rate the threat", [], 1, 10, "hp:0.2", 1, "n9"]
 
     assert Wire.decode_jobs([good, %{"digest" => "x"}]) ==
              {:ok,
@@ -102,17 +95,7 @@ defmodule HtdServer.Oracle.WireTest do
   end
 
   defp noul_job_row do
-    %{
-      "digest" => "dg2",
-      "question_kind" => "noul",
-      "state" => "ammo:0",
-      "instructions" => "shoot?",
-      "options" => [],
-      "min" => 0,
-      "max" => 0,
-      "module_id" => 7,
-      "node_id" => "n2"
-    }
+    ["dg2", "noul", "shoot?", [], 0, 0, "ammo:0", 7, "n2"]
   end
 
   test "refusal_code is the E_* prefix or a stable class word" do

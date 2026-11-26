@@ -40,7 +40,7 @@ defmodule HtdServer.Oracle.Wire do
     Jason.encode!([
       token,
       digest,
-      %{tag |> Atom.to_string() |> String.downcase() => value},
+      %{tag |> Atom.to_string() |> to_snake_case() => value},
       source,
       model
     ])
@@ -49,28 +49,29 @@ defmodule HtdServer.Oracle.Wire do
   @doc """
   Decode one `/call` response. `{:ok, value}` is a procedure return value
   (or `:ack` for a reducer's value-less 200); `{:error, message}` is a
-  refusal — a `[1, ...]` / `{"Err": ...}` body, or the `E_*` code
-  extracted from an error response.
+  refusal — the live `[1, ...]` sum form, or the `E_*` code extracted from
+  an error response. Unrecognised success bodies FAIL CLOSED (P7 volley):
+  a submit that did not record must not read as success.
   """
   @spec decode_result(pos_integer(), binary()) :: {:ok, term() | :ack} | {:error, String.t()}
   def decode_result(status, body) when status in 200..299 do
-    case Jason.decode(body) do
-      # The live sum form (probed v2.16.3, 2026-11-26): a 2-array with a
-      # numeric variant tag — 0 = Ok, 1 = Err. A nil payload is the
-      # possible reducer ack shape (the committed reducer's landed answer
-      # is a bare 200, empty body — client-api database.rs
-      # reducer_outcome_response); treat it as ack, never as a value: the
-      # runner's submit matches {:ok, :ack} only.
-      {:ok, [0, nil]} -> {:ok, :ack}
-      {:ok, [0, value]} -> {:ok, value}
-      {:ok, [1, message]} when is_binary(message) -> {:error, message}
-
-      # The pre-probe map form, tolerated for older deployments.
-      {:ok, %{"Ok" => value}} -> {:ok, value}
-      {:ok, %{"Err" => message}} when is_binary(message) -> {:error, message}
-
-      {:ok, _other} -> {:ok, :ack}
-      {:error, _} -> {:ok, :ack}
+    # A bare, empty 200 is the landed reducer commit ack (client-api
+    # reducer_outcome_response) — never a value.
+    if String.trim(body) == "" do
+      {:ok, :ack}
+    else
+      case Jason.decode(body) do
+        # The live sum form (probed v2.16.3, 2026-11-26): a 2-array with a
+        # numeric variant tag — 0 = Ok, 1 = Err. A nil payload is the
+        # possible reducer ack shape; treat it as ack, never as a value:
+        # the runner's submit matches {:ok, :ack} only.
+        {:ok, [0, nil]} -> {:ok, :ack}
+        {:ok, [0, value]} -> {:ok, value}
+        {:ok, [1, message]} when is_binary(message) -> {:error, message}
+        {:ok, nil} -> {:ok, :ack}
+        {:ok, _other} -> {:error, "E_BAD_RESPONSE_SHAPE: unrecognised success body"}
+        {:error, _} -> {:error, "E_BAD_RESPONSE_SHAPE: success body is not JSON"}
+      end
     end
   end
 
@@ -104,6 +105,39 @@ defmodule HtdServer.Oracle.Wire do
 
   def decode_jobs(_other), do: {:error, :bad_shape}
 
+  defp decode_job(
+         [
+           digest,
+           kind,
+           instructions,
+           options,
+           min,
+           max,
+           state,
+           module_id,
+           node_id
+         ]
+       )
+       when is_binary(digest) and is_binary(state) and is_binary(instructions) and
+              is_list(options) and kind in ["noul", "choice", "score"] do
+    [
+      %Job{
+        digest: digest,
+        question_kind: kind,
+        state: state,
+        instructions: instructions,
+        options: options,
+        min: to_float(min),
+        max: to_float(max),
+        module_id: module_id,
+        node_id: node_id || ""
+      }
+    ]
+  end
+
+  # Tolerated alternative: the named-object form the fake stack used to
+  # emit before the live probe (kept so a server-side serializer change
+  # degrades loudly in logs, not silently).
   defp decode_job(%{"digest" => digest, "question_kind" => kind, "state" => state} = row)
        when is_binary(digest) and is_binary(state) and kind in ["noul", "choice", "score"] do
     [
@@ -125,6 +159,15 @@ defmodule HtdServer.Oracle.Wire do
 
   defp to_float(n) when is_number(n), do: n * 1.0
   defp to_float(_), do: 0.0
+
+  # The DecideAnswerTag wire form is the snake_case variant name
+  # ({"bool": …}/{"index": …}/{"num": …}) — serde names multi-word
+  # variants snake_case, so "MultiIndex" must become "multi_index".
+  defp to_snake_case(name) do
+    name
+    |> String.replace(~r/([a-z0-9])([A-Z])/, "\\1_\\2")
+    |> String.downcase()
+  end
 
   @doc """
   The refusal code of an error message — the `E_*` prefix only, never the

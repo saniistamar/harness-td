@@ -220,18 +220,22 @@ defmodule HtdServer.Oracle.RunnerTest do
 
   # ---- helpers ---------------------------------------------------------
 
+  # The live wire form (probed on the deployed sprite, 2026-11-26): the
+  # OracleJob rides as a positional tuple in the declared field order —
+  # [digest, kind, instructions, options, min, max, state, module_id,
+  #  node_id] — not a named map.
   defp job(kind, digest, opts \\ []) do
-    %{
-      "digest" => digest,
-      "question_kind" => kind,
-      "instructions" => "decide",
-      "options" => Keyword.get(opts, :options, []),
-      "min" => Keyword.get(opts, :min, 0),
-      "max" => Keyword.get(opts, :max, 0),
-      "state" => "hp:0.5",
-      "module_id" => 1,
-      "node_id" => "n1"
-    }
+    [
+      digest,
+      kind,
+      Keyword.get(opts, :instructions, "decide"),
+      Keyword.get(opts, :options, []),
+      Keyword.get(opts, :min, 0),
+      Keyword.get(opts, :max, 0),
+      "hp:0.5",
+      1,
+      "n1"
+    ]
   end
 
   defp wait_until(fun, timeout \\ 3_000) do
