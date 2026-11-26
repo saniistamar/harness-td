@@ -34,20 +34,20 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
-import PlaceModuleReducer from "./place_module_reducer.ts";
-import PushProgramReducer from "./push_program_reducer.ts";
-import RemoveModuleReducer from "./remove_module_reducer.ts";
-import ResetWorldReducer from "./reset_world_reducer.ts";
+import PlaceModuleReducer from "./place_module_reducer";
+import PushProgramReducer from "./push_program_reducer";
+import RemoveModuleReducer from "./remove_module_reducer";
+import ResetWorldReducer from "./reset_world_reducer";
 
 // Import all procedure arg schemas
 
 // Import all table schema definitions
-import BeamsRow from "./beams_table.ts";
-import EnemiesRow from "./enemies_table.ts";
-import ModulesRow from "./modules_table.ts";
-import ProjectilesRow from "./projectiles_table.ts";
-import WaveStatesRow from "./wave_states_table.ts";
-import WorldsRow from "./worlds_table.ts";
+import BeamsRow from "./beams_table";
+import EnemiesRow from "./enemies_table";
+import ModulesRow from "./modules_table";
+import ProjectilesRow from "./projectiles_table";
+import WaveStatesRow from "./wave_states_table";
+import WorldsRow from "./worlds_table";
 
 /** Type-only namespace exports for generated type groups. */
 

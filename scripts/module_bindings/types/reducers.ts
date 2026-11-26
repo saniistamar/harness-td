@@ -6,10 +6,10 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
-import PlaceModuleReducer from "../place_module_reducer.ts";
-import PushProgramReducer from "../push_program_reducer.ts";
-import RemoveModuleReducer from "../remove_module_reducer.ts";
-import ResetWorldReducer from "../reset_world_reducer.ts";
+import PlaceModuleReducer from "../place_module_reducer";
+import PushProgramReducer from "../push_program_reducer";
+import RemoveModuleReducer from "../remove_module_reducer";
+import ResetWorldReducer from "../reset_world_reducer";
 
 export type PlaceModuleParams = __Infer<typeof PlaceModuleReducer>;
 export type PushProgramParams = __Infer<typeof PushProgramReducer>;

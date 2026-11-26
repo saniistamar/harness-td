@@ -17,7 +17,6 @@ export default __t.row({
   wave: __t.u32(),
   highestWave: __t.u32().name("highest_wave"),
   tickNo: __t.u64().name("tick_no"),
-  rngState: __t.u64().name("rng_state"),
   nextId: __t.u64().name("next_id"),
   nextModuleId: __t.u32().name("next_module_id"),
   spawnInterval: __t.f64().name("spawn_interval"),

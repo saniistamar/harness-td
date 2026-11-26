@@ -1,0 +1,7 @@
+A desktop web app page, edge to edge, 1512x900, no browser window. A game spectator screen.
+
+LEFT 65%: a top-down video game arena on a near-black ground: a small central tower, four faint concentric circles around it, a dotted circle rim near the edges, tiny white triangle enemies walking inward, two small white squares firing thin white beam lines at them, one dashed amber line from a square to a triangle.
+
+RIGHT 35%: a vintage European train-station split-flap departures board, dark charcoal, filling the full height. The board is a vertical stack of just six horizontal display rows. Each row is one long rectangular mechanical plate divided into letter flaps, each flap split across its middle by a thin dark seam line, characters in ivory condensed stencil capitals. Top row is twice as tall as the rest and reads "WAVE 07". Second row reads "00:41". Third row reads "MODULE 1 LIVE". Fourth row reads "INTEGRITY 100". Fifth row reads "RESOURCE 955". Bottom row is one amber flap caught mid-rotation, its top half tilted forward showing "E_CY". The flap seams are crisp and physical; the board looks like metal and noise, like a real station board at night.
+
+No gradients, no glass, no rounded cards, no glow. Matte charcoal, ivory stencil glyphs, one amber accent.

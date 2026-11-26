@@ -1,0 +1,9 @@
+A desktop web app page, edge to edge, 1512x900, no browser window. A live game spectator screen built like a demoscene cracktro title screen: giant bitmap type on an emissive black void, nothing enclosed by boxes.
+
+TOP 35%: one enormous line of chunky ivory pixel-bitmap capitals filling the whole width, reading "WAVE 07", letters riding one shared baseline that continues past both screen edges. Beneath it a smaller bitmap line reading "integrity 100 · resource 955 · income +15".
+
+MIDDLE: the live arena as a wide band: top-down circular arena with faint concentric rings, central tower, small triangle enemies converging inward, amber shell dots arcing, thin ivory beam lines.
+
+BOTTOM 25%: module status lines riding the same baseline at graduated depth: "module 1 — program live" bright ivory, "module 2 — swap staged" dim ash grey, "module 3 — idle" darkest, each line starting with a small amber caret ">" glyph. Far bottom right a tiny amber line mid-blink: "push refused: E_CYCLE".
+
+BACKGROUND: three parallax fields of tiny grey dust specks drifting behind everything. MATERIAL: pure black void, ivory bitmap type, one amber accent. No boxes, no cards, no dividers, no rounded rectangles — type rides baselines, overlap allowed, enclosure never.

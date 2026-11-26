@@ -11,7 +11,8 @@
 			"!references",
 			"!**/module_bindings",
 			"!**/rust_snapshot.json",
-			"!**/spacetime.json"
+			"!**/spacetime.json",
+			"!**/.impeccable"
 		]
 	},
 	"formatter": {

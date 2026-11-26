@@ -24,34 +24,44 @@ export const RUST = {
 } as const;
 
 export const PALETTE = {
-	/** The near-mono base: deep blue-charcoal field. */
-	bg: "#0b0f14",
-	field: "#0d1219",
-	ring: "#233244",
-	ringFaint: "#161f2b",
-	fg: "#d7dee6",
-	muted: "#8a97a5",
-	/** The one accent everything radiating carries. */
-	accent: "#53b6f0",
-	accentDim: "#2b5d80",
-	danger: "#e5534b",
-	ok: "#59c96b",
-	warn: "#f0a353",
-	tower: "#9fb2c6",
-	/** R3 (F17): the shield archetype's own steel — the same near-mono family
-	 *  as everything else, but unmistakably darker than the tower's light
-	 *  grey it used to share (the one archetype that resists beams must not
-	 *  read as a second tower at 1×). */
-	shield: "#4e6478",
-	/** Editor chrome surfaces (W1: the panel joins the palette). */
-	panel: "#141b24",
-	surface: "#1d2733",
-	nodeBg: "#182130",
-	/** Node headers: mono blue tones — the violet family is gone. */
-	flowHeader: "#204b6e",
-	valueHeader: "#31465c",
-	/** Exec wires and pins carry the plain foreground. */
-	wireExec: "#d7dee6",
+	// The Board world: matte cabinet charcoal chrome around a near-black
+	// arena, ivory flap glyphs, one amber signal. The KEYS are load-bearing —
+	// field.ts and the CSS variables read them unchanged; only the values
+	// carry the world.
+	bg: "#101318",
+	/** The arena ground: near-black tarmac under faint warm rings. */
+	field: "#0b0d10",
+	ring: "#2b2f36",
+	ringFaint: "#191d22",
+	/** Ivory — flap glyphs and the exec grammar. */
+	fg: "#e9e3d3",
+	/** Warm plate grey; stays ≥ 4.5:1 on panel and surface. */
+	muted: "#9d9681",
+	/** The one signal: amber — announcements, armed states, the under-face. */
+	accent: "#ffbe5c",
+	accentDim: "#8a5f26",
+	danger: "#e2584a",
+	/** Program-live sage: the roster's LIVE cells and the editor's selected
+	 *  wire state. Deliberately quiet next to the amber signal. */
+	ok: "#95bd74",
+	/** Deeper amber: shells, bool wires, move charges — the accent's shadow. */
+	warn: "#d99a3d",
+	/** Tower body: light ivory-steel. */
+	tower: "#d3cec0",
+	/** The shield archetype's steel — unmistakably darker than the tower's
+	 *  ivory-steel (the one archetype that resists beams must not read as a
+	 *  second tower at 1×). */
+	shield: "#6b7076",
+	/** Cabinet chrome surfaces. */
+	panel: "#151a20",
+	surface: "#1e242b",
+	nodeBg: "#12161b",
+	/** Node headers: amber-olive for flow (programs run the world), slate
+	 *  for value (pure functions). */
+	flowHeader: "#453a20",
+	valueHeader: "#2b323a",
+	/** Exec wires and pins carry the plain ivory. */
+	wireExec: "#e9e3d3",
 } as const;
 
 export const ARENA = {
@@ -77,6 +87,10 @@ export const MOTION = {
 	spawnPulseMs: 650,
 	/** Staged-swap pulse on a module (W11: the hot-swap flash). */
 	swapPulseMs: 900,
+	/** Split-flap leaf fold: one cell flip (the signature announce). */
+	flipMs: 420,
+	/** Stagger between letters flipping in a banner cascade. */
+	flipStaggerMs: 36,
 	/** Resume-beat overlay fade. */
 	resumeFadeMs: 480,
 	/** Refusal toast fade transition. */
@@ -196,6 +210,11 @@ export function applyTokens(): void {
 		["--error", PALETTE.danger],
 		["--ok", PALETTE.ok],
 		["--warn", PALETTE.warn],
+		["--font-flap", '"Saira Condensed", "Arial Narrow", sans-serif'],
+		["--font-ui", '"Saira", system-ui, sans-serif'],
+		["--font-mono", '"Spline Sans Mono", ui-monospace, monospace'],
+		["--dur-flip", `${MOTION.flipMs}ms`],
+		["--dur-flip-stagger", `${MOTION.flipStaggerMs}ms`],
 		["--dur-resume-fade", `${MOTION.resumeFadeMs}ms`],
 		["--dur-refusal-fade", `${MOTION.refusalFadeMs}ms`],
 		["--dur-banner-fade", `${MOTION.bannerFadeMs}ms`],

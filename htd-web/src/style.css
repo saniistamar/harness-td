@@ -1,620 +1,1107 @@
-/* Layout + editor styling. Color values come from tokens.ts through the CSS
- * variables applyTokens() injects; nothing here carries its own palette. */
+/* The Board: layout + editor styling. Color values come from tokens.ts through
+ * the CSS variables applyTokens() injects at boot; nothing here carries its own
+ * palette. The world: matte cabinet chrome around a near-black arena stage,
+ * ivory split-flap cells, one amber signal. The flap fold is the signature —
+ * every semantic state change announces as a flip, never as decoration. */
 
 * {
-  box-sizing: border-box;
+	box-sizing: border-box;
+}
+
+html,
+body {
+	height: 100%;
 }
 
 body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--fg);
-  font: 13px/1.4 system-ui, sans-serif;
+	margin: 0;
+	background: var(--bg);
+	color: var(--fg);
+	font: 14px/1.45 var(--font-ui);
+	/* The browser chrome the incumbent shipped raw: selection, caret,
+	 * scrollbars all carry the cabinet, not platform defaults. */
+	caret-color: var(--accent);
 }
 
-#app {
-  display: flex;
-  height: 100vh;
+::selection {
+	background: var(--accent);
+	color: var(--bg);
 }
 
-/* ---- editor panel: at most a third of the window (D7 layout) ---- */
-
-.editor-panel {
-  width: min(33.33vw, 720px);
-  min-width: 420px;
-  border-right: 1px solid var(--border);
-  background: var(--panel);
-  display: flex;
-  flex-direction: column;
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+	border-radius: 2px;
 }
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: var(--border) transparent;
+}
+
+button,
+input,
+select {
+	font: inherit;
+	color: inherit;
+}
+
+/* ---- the rig: stage + board, override drawer over both ---- */
+
+.rig {
+	position: relative;
+	display: flex;
+	min-height: 100vh;
+	height: 100dvh;
+}
+
+.stage {
+	flex: 1;
+	min-width: 0;
+	padding: 14px;
+}
+
+.stage-frame {
+	position: relative;
+	height: 100%;
+	border: 1px solid var(--border);
+	border-radius: 6px;
+	background: var(--bg);
+	overflow: hidden;
+}
+
+canvas#field {
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+
+/* ---- the board: the cabinet announcing the world ---- */
+
+.board {
+	width: 344px;
+	flex-shrink: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 14px;
+	background: var(--panel);
+	border-left: 1px solid var(--border);
+	overflow-y: auto;
+}
+
+.board-plate {
+	font-family: var(--font-flap);
+	font-weight: 700;
+	font-size: 13px;
+	letter-spacing: 0.22em;
+	color: var(--muted);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	padding: 7px 10px;
+}
+
+.board-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.board-label {
+	font-family: var(--font-mono);
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: var(--muted);
+	min-width: 72px;
+}
+
+.clock-stack {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.clock-cells {
+	display: flex;
+	gap: 3px;
+	justify-content: flex-end;
+}
+
+/* The graticule: stage and board share the wave's 1200-tick frame; twelve
+ * ticks, one per 100. The last three run hot amber. */
+.tick-scale {
+	display: flex;
+	gap: 2px;
+}
+
+.tick-scale i {
+	height: 3px;
+	flex: 1;
+	background: var(--surface);
+	border-radius: 1px;
+}
+
+.tick-scale i.on {
+	background: var(--accent-dim);
+}
+
+.tick-scale i.hot {
+	background: var(--accent);
+}
+
+.board-roster {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	max-height: 26vh;
+	overflow-y: auto;
+	/* The board scrolls; its rows never shrink to fit. */
+	flex-shrink: 0;
+}
+
+.roster-row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.roster-id {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.08em;
+	color: var(--muted);
+}
+
+.roster-state {
+	margin-left: auto;
+	min-width: 64px;
+	text-align: center;
+}
+
+.roster-state.live {
+	color: var(--ok);
+	border-color: color-mix(in srgb, var(--ok) 45%, var(--border));
+}
+
+.roster-state.staged {
+	color: var(--accent);
+	border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.roster-state.idle {
+	color: var(--muted);
+}
+
+.flap.roll-hot {
+	color: var(--accent);
+	border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.board-counters {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 6px 16px;
+}
+
+.counter {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 8px;
+	border-bottom: 1px solid var(--border);
+	padding-bottom: 3px;
+}
+
+.counter b {
+	font-family: var(--font-mono);
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--muted);
+}
+
+.counter span {
+	font-family: var(--font-mono);
+	font-size: 15px;
+	font-variant-numeric: tabular-nums;
+}
+
+.counter span.warn {
+	color: var(--warn);
+}
+
+.counter span.danger {
+	color: var(--error);
+}
+
+.board-status {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	line-height: 1.5;
+	color: var(--muted);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	padding: 8px 10px;
+	min-height: 36px;
+	overflow-wrap: anywhere;
+	margin-top: auto;
+}
+
+.board-status.bad {
+	color: var(--accent);
+	border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+
+.board-gate {
+	font-family: var(--font-flap);
+	font-weight: 600;
+	font-size: 16px;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--accent);
+	background: var(--surface);
+	border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+	border-radius: 4px;
+	padding: 12px;
+	cursor: pointer;
+}
+
+.board-gate:hover {
+	background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.board-gate.open {
+	color: var(--fg);
+	border-color: var(--border);
+	background: var(--panel);
+}
+
+/* ---- the split-flap cell ---- */
+
+.flap {
+	position: relative;
+	display: inline-block;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	color: var(--fg);
+	font-family: var(--font-flap);
+	font-weight: 600;
+	letter-spacing: 0.05em;
+	line-height: 1;
+	text-transform: uppercase;
+	perspective: 320px;
+	overflow: hidden;
+	font-variant-numeric: tabular-nums;
+	box-shadow:
+		inset 0 -10px 14px -12px rgb(0 0 0 / 0.6),
+		inset 0 10px 14px -12px rgb(255 255 255 / 0.05);
+}
+
+.flap-top,
+.flap-bottom {
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 50%;
+	overflow: hidden;
+}
+
+.flap-top {
+	top: 0;
+}
+
+.flap-bottom {
+	bottom: 0;
+}
+
+.flap-top::before,
+.flap-bottom::before {
+	content: attr(data-v);
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: 200%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+/* The bottom half reads the lower half of the glyph: the text box shifts up
+ * by one full cell height. */
+.flap-bottom::before {
+	top: -100%;
+}
+
+/* The amber under-face (the risograph raise): one material overlap, revealed
+ * only while the leaf is mid-fold — the cell's own material carries state. */
+.flap::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: var(--accent);
+	opacity: 0;
+	z-index: 0;
+}
+
+.flap.flipping::before {
+	animation: flap-under var(--dur-flip) linear;
+}
+
+@keyframes flap-under {
+	0%,
+	42% {
+		opacity: 0;
+	}
+
+	58%,
+	78% {
+		opacity: 0.28;
+	}
+
+	100% {
+		opacity: 0;
+	}
+}
+
+.flap-leaf {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	transform-style: preserve-3d;
+	display: none;
+}
+
+.flap.flipping .flap-leaf {
+	display: block;
+	animation: flap-fold var(--dur-flip) cubic-bezier(0.6, 0.05, 0.5, 0.95)
+		forwards;
+}
+
+@keyframes flap-fold {
+	from {
+		transform: rotateX(0deg);
+	}
+
+	to {
+		transform: rotateX(-180deg);
+	}
+}
+
+.flap-leaf-face {
+	position: absolute;
+	inset: 0;
+	background: var(--surface);
+	border-radius: inherit;
+	backface-visibility: hidden;
+}
+
+.flap-leaf-face::before {
+	content: attr(data-v);
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+/* The seam: one dark hairline across the fold line of every cell. */
+.flap::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 50%;
+	height: 1px;
+	transform: translateY(-0.5px);
+	background: rgb(0 0 0 / 0.45);
+	z-index: 3;
+	pointer-events: none;
+}
+
+.flap.xl {
+	height: 64px;
+	min-width: 108px;
+	padding: 0 12px;
+	font-size: 44px;
+	font-weight: 700;
+}
+
+.flap.md {
+	height: 42px;
+	min-width: 34px;
+	padding: 0 6px;
+	font-size: 28px;
+	font-weight: 600;
+}
+
+.flap.sm {
+	height: 30px;
+	min-width: 76px;
+	padding: 0 8px;
+	font-size: 17px;
+}
+
+.flap.xs {
+	height: 26px;
+	padding: 0 7px;
+	font-size: 14px;
+}
+
+/* ---- stage overlays ---- */
+
+.wave-banner {
+	position: absolute;
+	top: 16px;
+	left: 50%;
+	translate: -50% 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	opacity: 0;
+	transition: opacity var(--dur-banner-fade) ease-out;
+	pointer-events: none;
+	z-index: 5;
+}
+
+.wave-banner.show {
+	opacity: 1;
+}
+
+.banner-cells {
+	display: flex;
+	gap: 3px;
+}
+
+.banner-cells .flap {
+	height: 46px;
+	min-width: 26px;
+	padding: 0 4px;
+	font-size: 30px;
+	font-weight: 700;
+}
+
+.banner-cells.compact .flap {
+	height: 34px;
+	min-width: 18px;
+	font-size: 20px;
+}
+
+.banner-cells .gap {
+	width: 10px;
+}
+
+.banner-plain {
+	font-family: var(--font-mono);
+	font-size: 13px;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	color: var(--fg);
+	background: color-mix(in srgb, var(--panel) 88%, transparent);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	padding: 8px 14px;
+}
+
+.banner-sub {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.08em;
+	color: var(--warn);
+	text-transform: uppercase;
+}
+
+/* Resume beat: fade over the field while (re)subscribing; removed by a
+ * transition, never a snap. */
+.resume-veil {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--bg);
+	color: var(--muted);
+	font-family: var(--font-mono);
+	font-size: 12px;
+	letter-spacing: 0.1em;
+	opacity: 1;
+	transition: opacity var(--dur-resume-fade) ease-out;
+	pointer-events: none;
+	z-index: 4;
+}
+
+.resume-veil.show {
+	opacity: 1;
+}
+
+.resume-veil:not(.show) {
+	opacity: 0;
+}
+
+.boot-intro {
+	position: absolute;
+	inset: auto 12px 12px 12px;
+	background: color-mix(in srgb, var(--panel) 94%, transparent);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	padding: 9px 14px;
+	font-size: 13px;
+	color: var(--fg);
+	opacity: 1;
+	transition: opacity var(--dur-intro-fade) ease-out;
+	pointer-events: none;
+	z-index: 4;
+}
+
+.boot-intro.faded {
+	opacity: 0;
+}
+
+.boot-intro b {
+	color: var(--accent);
+	font-weight: 600;
+}
+
+.loss-flash {
+	position: absolute;
+	inset: 0;
+	box-shadow: inset 0 0 60px color-mix(in srgb, var(--error) 55%, transparent);
+	border-radius: 6px;
+	opacity: 0;
+	pointer-events: none;
+	z-index: 6;
+}
+
+.loss-flash.show {
+	opacity: 1;
+	transition: opacity var(--dur-loss-flash) ease-out;
+}
+
+.loss-flash:not(.show) {
+	transition: opacity var(--dur-loss-flash) ease-out;
+}
+
+.toast-anchor {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 12px;
+	display: flex;
+	justify-content: center;
+	pointer-events: none;
+	z-index: 6;
+}
+
+.refusal-surface {
+	background: color-mix(in srgb, var(--panel) 94%, transparent);
+	border: 1px solid var(--error);
+	border-radius: 4px;
+	padding: 6px 12px;
+	max-width: 80%;
+	font-family: var(--font-mono);
+	font-size: 12px;
+	opacity: 0;
+	transform: translateY(6px);
+	transition:
+		opacity var(--dur-refusal-fade) ease-out,
+		transform var(--dur-refusal-fade) ease-out;
+}
+
+.refusal-surface.show {
+	opacity: 1;
+	transform: translateY(0);
+}
+
+.refusal-line {
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+	padding: 1px 0;
+}
+
+.refusal-code {
+	color: var(--error);
+	font-weight: 600;
+}
+
+/* ---- the override drawer: play mode lifts over the stage ---- */
+
+.override {
+	position: absolute;
+	z-index: 20;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: min(430px, 94vw);
+	display: flex;
+	flex-direction: column;
+	background: var(--panel);
+	border-right: 1px solid var(--border);
+	box-shadow: 14px 0 36px rgb(0 0 0 / 0.5);
+	transform: translateX(-103%);
+	transition: transform 260ms cubic-bezier(0.32, 0.72, 0.28, 1);
+}
+
+.rig.override-open .override {
+	transform: translateX(0);
+}
+
+/* ---- editor panel internals (palette, graph, wires, library, controls) ----
+ * The editor keeps its own DOM contract; the cabinet dresses it. */
 
 .palette {
-  border-bottom: 1px solid var(--border);
-  overflow-y: auto;
-  padding: 8px;
-  max-height: 30vh;
-  flex-shrink: 0;
+	border-bottom: 1px solid var(--border);
+	overflow-y: auto;
+	padding: 10px;
+	max-height: 26vh;
+	flex-shrink: 0;
 }
 
 .palette h3 {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-  margin: 12px 4px 4px;
+	font-family: var(--font-mono);
+	font-size: 10px;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.18em;
+	color: var(--muted);
+	margin: 12px 4px 4px;
 }
 
 .palette button {
-  display: inline-block;
-  margin: 2px 2px;
-  padding: 3px 8px;
-  background: var(--surface);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  cursor: pointer;
-  font: inherit;
+	display: inline-block;
+	margin: 2px 2px;
+	padding: 3px 8px;
+	background: var(--surface);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	cursor: pointer;
+	font-size: 12px;
 }
 
 .palette button:hover {
-  border-color: var(--accent);
+	border-color: var(--accent);
 }
 
-/* ---- editor area ---- */
-
 .editor-area-host {
-  flex: 1;
-  min-height: 0;
-  display: flex;
+	flex: 1;
+	min-height: 0;
+	display: flex;
 }
 
 .editor-area {
-  flex: 1;
-  position: relative;
-  overflow: auto;
-  background: var(--bg);
-  outline: none;
+	flex: 1;
+	position: relative;
+	overflow: auto;
+	background: var(--bg);
+	outline: none;
 }
 
 /* W17: the graph wrapper scales to fit the panel width (transform set
-   inline by the editor); the host scrolls past the fit floor. */
+ * inline by the editor); the host scrolls past the fit floor. */
 .editor-area .graph {
-  position: absolute;
-  top: 0;
-  left: 0;
-  transform-origin: 0 0;
+	position: absolute;
+	top: 0;
+	left: 0;
+	transform-origin: 0 0;
 }
 
 #wires {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
 }
 
 #wires .wire {
-  fill: none;
-  pointer-events: none;
+	fill: none;
+	pointer-events: none;
 }
 
 #wires .wire.exec {
-  stroke: var(--wire-exec);
-  stroke-width: 2.5;
+	stroke: var(--wire-exec);
+	stroke-width: 2.5;
 }
 
 #wires .wire.number {
-  stroke: var(--accent);
-  stroke-width: 2;
+	stroke: var(--accent);
+	stroke-width: 2;
 }
 
 #wires .wire.bool {
-  stroke: var(--warn);
-  stroke-width: 2;
+	stroke: var(--warn);
+	stroke-width: 2;
 }
 
 #wires .wire.selected {
-  /* biome-ignore lint/complexity/noImportantStyles: the selected state must
-     beat the later equal-specificity .wire.temp and .wire.bool rules. */
-  stroke: var(--ok) !important;
+	/* biome-ignore lint/complexity/noImportantStyles: the selected state must
+	 * beat the later equal-specificity .wire.temp and .wire.bool rules. */
+	stroke: var(--ok) !important;
 }
 
 #wires .wire.temp {
-  stroke: var(--muted);
-  stroke-width: 2;
-  stroke-dasharray: 4 3;
+	stroke: var(--muted);
+	stroke-width: 2;
+	stroke-dasharray: 4 3;
 }
 
 #wires .wire-hit {
-  fill: none;
-  stroke: transparent;
-  stroke-width: 10;
-  pointer-events: stroke;
-  cursor: pointer;
+	fill: none;
+	stroke: transparent;
+	stroke-width: 10;
+	pointer-events: stroke;
+	cursor: pointer;
 }
 
 /* D1 fix: the interaction layer must never paint over the wire SVG.
-   Nodes re-enable pointer events on themselves; the layer stays transparent
-   to hits so `.wire-hit` paths underneath receive pointerdown. */
+ * Nodes re-enable pointer events on themselves; the layer stays transparent
+ * to hits so `.wire-hit` paths underneath receive pointerdown. */
 .layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
 }
 
 .node {
-  position: absolute;
-  width: 170px;
-  background: var(--node-bg);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  user-select: none;
-  pointer-events: auto;
+	position: absolute;
+	width: 170px;
+	background: var(--node-bg);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	user-select: none;
+	pointer-events: auto;
 }
 
 .node-header {
-  height: 26px;
-  padding: 3px 8px;
-  font-weight: 600;
-  border-bottom: 1px solid var(--border);
-  border-radius: 6px 6px 0 0;
-  cursor: grab;
+	height: 26px;
+	padding: 3px 8px;
+	font-weight: 600;
+	font-size: 12px;
+	border-bottom: 1px solid var(--border);
+	border-radius: 4px 4px 0 0;
+	cursor: grab;
 }
 
 .node.flow > .node-header {
-  background: var(--flow-header);
-  color: var(--fg);
+	background: var(--flow-header);
+	color: var(--fg);
 }
 
 .node.value > .node-header {
-  background: var(--value-header);
-  color: var(--fg);
+	background: var(--value-header);
+	color: var(--fg);
 }
 
 .node.selected {
-  border-color: var(--ok);
+	border-color: var(--ok);
 }
 
 .node.executing {
-  box-shadow: 0 0 0 2px var(--ok), 0 0 12px color-mix(in srgb, var(--ok) 40%, transparent);
+	box-shadow:
+		0 0 0 2px var(--ok),
+		0 0 12px color-mix(in srgb, var(--ok) 40%, transparent);
 }
 
 .node.invalid {
-  box-shadow: 0 0 0 2px var(--error);
+	box-shadow: 0 0 0 2px var(--error);
 }
 
 .row {
-  position: relative;
-  height: 22px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
+	position: relative;
+	height: 22px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 10px;
 }
 
 .row .pin {
-  position: absolute;
-  top: 50%;
-  translate: 0 -50%;
-  width: 13px;
-  height: 13px;
-  border-radius: 50%;
-  border: 2px solid var(--bg);
-  cursor: crosshair;
-  pointer-events: auto;
+	position: absolute;
+	top: 50%;
+	translate: 0 -50%;
+	width: 13px;
+	height: 13px;
+	border-radius: 50%;
+	border: 2px solid var(--bg);
+	cursor: crosshair;
+	pointer-events: auto;
 }
 
 .row .pin.in {
-  left: -7px;
+	left: -7px;
 }
 
 .row .pin.out {
-  right: -7px;
+	right: -7px;
 }
 
 .row .pin.exec {
-  background: var(--wire-exec);
+	background: var(--wire-exec);
 }
 
 .row .pin.number {
-  background: var(--accent);
+	background: var(--accent);
 }
 
 .row .pin.bool {
-  background: var(--warn);
+	background: var(--warn);
 }
 
 .row-label {
-  color: var(--muted);
-  font-size: 12px;
-  white-space: nowrap;
+	color: var(--muted);
+	font-size: 12px;
+	white-space: nowrap;
 }
 
 .row.out-row {
-  justify-content: flex-end;
+	justify-content: flex-end;
 }
 
 .row input[type='number'] {
-  width: 58px;
-  background: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  padding: 1px 4px;
-  font: inherit;
+	width: 58px;
+	background: var(--bg);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 3px;
+	padding: 1px 4px;
+	font: inherit;
 }
 
 .row input[type='checkbox'] {
-  accent-color: var(--accent);
+	accent-color: var(--accent);
 }
 
 .row select {
-  background: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  font: inherit;
+	background: var(--bg);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 3px;
+	font: inherit;
 }
 
 .row input:disabled,
 .row select:disabled {
-  opacity: 0.35;
+	opacity: 0.35;
 }
 
 .editor-status {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  max-height: 130px;
-  overflow: auto;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  border-top: 1px solid var(--border);
-  padding: 4px 10px;
-  font-size: 12px;
-  pointer-events: auto;
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	max-height: 130px;
+	overflow: auto;
+	background: color-mix(in srgb, var(--panel) 92%, transparent);
+	border-top: 1px solid var(--border);
+	padding: 4px 10px;
+	font-family: var(--font-mono);
+	font-size: 11px;
+	pointer-events: auto;
 }
 
 .editor-status .err {
-  color: var(--error);
+	color: var(--error);
 }
 
 .editor-status .ok {
-  color: var(--ok);
+	color: var(--ok);
 }
 
-/* ---- program library ---- */
+.editor-status .idle {
+	color: var(--muted);
+}
+
+.editor-status .pending {
+	color: var(--accent);
+}
+
+.editor-status .pushed {
+	color: var(--ok);
+	font-weight: 600;
+}
+
+.editor-status .danger {
+	color: var(--error);
+	font-weight: 600;
+}
 
 .library {
-  border-top: 1px solid var(--border);
-  padding: 6px 8px;
-  max-height: 22vh;
-  overflow-y: auto;
-  flex-shrink: 0;
+	border-top: 1px solid var(--border);
+	padding: 8px 10px;
+	max-height: 20vh;
+	overflow-y: auto;
+	flex-shrink: 0;
 }
 
 .library-row {
-  display: flex;
-  gap: 4px;
-  align-items: center;
+	display: flex;
+	gap: 4px;
+	align-items: center;
 }
 
 /* biome-ignore lint/style/noDescendingSpecificity: disjoint component subtree (.library-row vs .palette); no cascade overlap. */
 .library-row button {
-  background: var(--surface);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 2px 8px;
-  cursor: pointer;
-  font: inherit;
+	background: var(--surface);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	padding: 2px 8px;
+	cursor: pointer;
+	font-size: 12px;
 }
 
 .library-row button:hover {
-  border-color: var(--accent);
+	border-color: var(--accent);
 }
 
 .library-row .lib-delete {
-  color: var(--error);
-  padding: 2px 6px;
+	color: var(--error);
+	padding: 2px 6px;
 }
-
-/* ---- play column ---- */
-
-.play {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  background: var(--panel);
-  padding: 10px;
-  gap: 8px;
-}
-
-.hud {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.chip {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 3px 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.chip b {
-  color: var(--muted);
-  font-weight: 400;
-  margin-right: 5px;
-}
-
-.field-wrap {
-  position: relative;
-  flex: 1;
-  min-height: 0;
-}
-
-canvas#field {
-  width: 100%;
-  height: 100%;
-  display: block;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--bg);
-}
-
-/* Resume beat: fade over the field while (re)subscribing; removed by a
-   transition, never a snap. */
-.resume-veil {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg);
-  color: var(--muted);
-  font-size: 14px;
-  letter-spacing: 0.06em;
-  opacity: 1;
-  transition: opacity var(--dur-resume-fade) ease-out;
-  pointer-events: none;
-}
-
-.resume-veil.show {
-  opacity: 1;
-}
-
-.resume-veil:not(.show) {
-  opacity: 0;
-}
-
-.toast-anchor {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 12px;
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-}
-
-.refusal-surface {
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
-  border: 1px solid var(--error);
-  border-radius: 6px;
-  padding: 6px 12px;
-  max-width: 80%;
-  font-size: 12px;
-  opacity: 0;
-  transform: translateY(6px);
-  transition: opacity var(--dur-refusal-fade) ease-out, transform var(--dur-refusal-fade) ease-out;
-}
-
-.refusal-surface.show {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.refusal-line {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 1px 0;
-}
-
-.refusal-code {
-  color: var(--error);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ---- controls ---- */
 
 .controls {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  align-items: center;
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+	align-items: center;
+	padding: 10px;
+	border-top: 1px solid var(--border);
+	flex-shrink: 0;
 }
 
 /* biome-ignore lint/style/noDescendingSpecificity: disjoint component subtree (.controls vs .palette and .row); no cascade overlap. */
 .controls button,
 /* biome-ignore lint/style/noDescendingSpecificity: disjoint component subtree (.controls vs .palette and .row); no cascade overlap. */
 .controls select {
-  background: var(--surface);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 4px 10px;
-  cursor: pointer;
-  font: inherit;
+	background: var(--surface);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	padding: 4px 10px;
+	cursor: pointer;
+	font-size: 12px;
 }
 
 .controls button:hover {
-  border-color: var(--accent);
+	border-color: var(--accent);
+}
+
+.controls button.placing {
+	border-color: var(--accent);
+	color: var(--accent);
 }
 
 .controls input.lib-name {
-  background: var(--bg);
-  color: var(--fg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 4px 8px;
-  font: inherit;
-  width: 130px;
+	background: var(--bg);
+	color: var(--fg);
+	border: 1px solid var(--border);
+	border-radius: 4px;
+	padding: 4px 8px;
+	font: inherit;
+	width: 130px;
 }
 
-/* ---- W10 event grammar: banner, loss flash, boot framing ---- */
-
-.wave-banner {
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  translate: -50% 0;
-  background: color-mix(in srgb, var(--panel) 92%, transparent);
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  padding: 6px 16px;
-  font-size: 15px;
-  letter-spacing: 0.08em;
-  opacity: 0;
-  transform: translateY(-6px);
-  /* R3: the fade leg is the short token (≤ 400 ms in, ≤ 400 ms out) — the
-   * hold is full opacity, timed by the HUD (fade + hold), never a CSS
-   * transition stretched over the whole life (F14). */
-  transition: opacity var(--dur-banner-fade) ease-out, transform var(--dur-banner-fade) ease-out;
-  pointer-events: none;
-  text-align: center;
+.place-hint {
+	font-size: 12px;
+	color: var(--accent);
 }
 
-.wave-banner .banner-sub {
-  display: block;
-  font-size: 12px;
-  color: var(--warn);
-  letter-spacing: 0.04em;
-}
-
-.wave-banner.show {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.loss-flash {
-  position: absolute;
-  inset: 0;
-  box-shadow: inset 0 0 60px color-mix(in srgb, var(--error) 55%, transparent);
-  border-radius: 4px;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.loss-flash.show {
-  opacity: 1;
-  transition: opacity var(--dur-loss-flash) ease-out;
-}
-
-.loss-flash:not(.show) {
-  transition: opacity var(--dur-loss-flash) ease-out;
-}
-
-.boot-intro {
-  position: absolute;
-  inset: auto 12px 12px 12px;
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 8px 14px;
-  font-size: 13px;
-  color: var(--fg);
-  opacity: 1;
-  transition: opacity var(--dur-intro-fade) ease-out;
-  pointer-events: none;
-}
-
-.boot-intro.faded {
-  opacity: 0;
-}
-
-.boot-intro b {
-  color: var(--accent);
-}
-
-/* ---- W13/W14: HUD extras ---- */
-
-.chip span.warn {
-  color: var(--warn);
-}
-
-.chip span.danger {
-  color: var(--error);
-}
-
-.timer-chip {
-  min-width: 130px;
-}
-
-.timer-bar {
-  position: relative;
-  height: 6px;
-  margin-top: 4px;
-  background: var(--bg);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.timer-bar i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 100%;
-  background: var(--accent);
-}
-
-/* ---- W4/W18: editor status states ---- */
-
-.editor-status .idle {
-  color: var(--muted);
-}
-
-.editor-status .pending {
-  color: var(--accent);
-}
-
-.editor-status .pushed {
-  color: var(--ok);
-  font-weight: 600;
-}
-
-.editor-status .danger {
-  color: var(--error);
-  font-weight: 600;
-}
-
-/* ---- W13: tick-cost badges ---- */
+/* W13: tick-cost badges. */
 
 .palette button .cost,
 /* biome-ignore lint/style/noDescendingSpecificity: disjoint component subtrees (.palette, .node-header); no cascade overlap. */
 .node-header .cost {
-  color: var(--muted);
-  font-size: 10px;
-  margin-left: 5px;
-  font-variant-numeric: tabular-nums;
+	color: var(--muted);
+	font-size: 10px;
+	margin-left: 5px;
+	font-variant-numeric: tabular-nums;
 }
 
 .node-header .cost.move-charge {
-  color: var(--warn);
+	color: var(--warn);
 }
 
-/* ---- W12: place mode ---- */
+/* ---- narrow rigs: the board stacks under the stage ---- */
 
-.controls button.placing {
-  border-color: var(--accent);
-  color: var(--accent);
+@media (max-width: 900px) {
+	.rig {
+		flex-direction: column;
+	}
+
+	.stage {
+		flex: none;
+		height: 52vh;
+		padding: 10px;
+	}
+
+	.board {
+		width: auto;
+		flex: 1;
+		min-height: 0;
+		gap: 8px;
+		padding: 10px;
+		border-left: none;
+		border-top: 1px solid var(--border);
+	}
+
+	.board-gate {
+		padding: 10px;
+		font-size: 14px;
+	}
+
+	.flap.xl {
+		height: 46px;
+		min-width: 84px;
+		font-size: 30px;
+	}
+
+	.flap.md {
+		height: 34px;
+		min-width: 26px;
+		font-size: 21px;
+	}
+
+	.banner-cells .flap {
+		height: 30px;
+		min-width: 13px;
+		padding: 0 2px;
+		font-size: 17px;
+	}
+
+	.banner-cells .gap {
+		width: 6px;
+	}
+
+	.override {
+		width: 100vw;
+	}
 }
 
-.place-hint {
-  font-size: 12px;
-  color: var(--accent);
+/* ---- reduced motion: the board tells, it does not flip ---- */
+
+@media (prefers-reduced-motion: reduce) {
+	.flap.flipping .flap-leaf {
+		display: none;
+	}
+
+	.flap.flipping::before {
+		animation: none;
+	}
+
+	.override,
+	.resume-veil,
+	.wave-banner,
+	.boot-intro,
+	.refusal-surface {
+		transition: none;
+	}
 }

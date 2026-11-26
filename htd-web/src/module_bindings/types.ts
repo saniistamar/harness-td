@@ -31,6 +31,7 @@ export const Enemy = __t.object("Enemy", {
   hp: __t.f64(),
   r: __t.f64(),
   speed: __t.f64(),
+  elite: __t.bool(),
 });
 export type Enemy = __Infer<typeof Enemy>;
 
@@ -74,6 +75,12 @@ export const Projectile = __t.object("Projectile", {
 });
 export type Projectile = __Infer<typeof Projectile>;
 
+export const RngSecret = __t.object("RngSecret", {
+  identity: __t.identity(),
+  seed: __t.byteArray(),
+});
+export type RngSecret = __Infer<typeof RngSecret>;
+
 export const TickSchedule = __t.object("TickSchedule", {
   scheduledId: __t.u64(),
   identity: __t.identity(),
@@ -81,10 +88,35 @@ export const TickSchedule = __t.object("TickSchedule", {
 });
 export type TickSchedule = __Infer<typeof TickSchedule>;
 
+// The tagged union or sum type for the algebraic type `WaveEvent`.
+export const WaveEvent = __t.enum("WaveEvent", {
+  None: __t.unit(),
+  Surge: __t.unit(),
+  Armored: __t.unit(),
+  Swarm: __t.unit(),
+});
+export type WaveEvent = __Infer<typeof WaveEvent>;
+
+export const WaveModifier = __t.object("WaveModifier", {
+  get event() {
+    return WaveEvent;
+  },
+  spawnIntervalMult: __t.f64(),
+  hpMult: __t.f64(),
+  speedMult: __t.f64(),
+  mixShift: __t.array(__t.f64()),
+  elites: __t.bool(),
+});
+export type WaveModifier = __Infer<typeof WaveModifier>;
+
 export const WaveState = __t.object("WaveState", {
   identity: __t.identity(),
   spawnTimer: __t.f64(),
   waveTimer: __t.u32(),
+  get modifier() {
+    return WaveModifier;
+  },
+  elitesSpawned: __t.u32(),
 });
 export type WaveState = __Infer<typeof WaveState>;
 
@@ -95,7 +127,6 @@ export const World = __t.object("World", {
   wave: __t.u32(),
   highestWave: __t.u32(),
   tickNo: __t.u64(),
-  rngState: __t.u64(),
   nextId: __t.u64(),
   nextModuleId: __t.u32(),
   spawnInterval: __t.f64(),

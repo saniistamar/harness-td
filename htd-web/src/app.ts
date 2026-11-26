@@ -26,7 +26,7 @@ import type { Api, ClientHooks } from "./net/client";
 import { api, connect } from "./net/client";
 import { parseRefusals, refusalToIssue } from "./net/refusals";
 import { drawField } from "./render/field";
-import { Hud, sampleHighlight } from "./render/hud";
+import { Board, sampleHighlight } from "./render/hud";
 import { Library } from "./state/library";
 import { Viewport, WorldStore } from "./state/world-store";
 import { ARENA, MOTION } from "./tokens";
@@ -34,20 +34,22 @@ import "./style.css";
 
 export function bootApp(root: HTMLElement): void {
 	root.innerHTML = `
-    <aside class="editor-panel" id="editor-panel">
-      <div class="palette" id="palette"></div>
-      <div class="editor-area-host" id="editor"></div>
-      <div class="library" id="library"></div>
-    </aside>
-    <main class="play">
-      <div class="hud" id="hud"></div>
-      <div class="field-wrap" id="field-wrap">
-        <canvas id="field"></canvas>
-        <div class="resume-veil" id="resume-veil"><span>reconnecting — resume beat</span></div>
-        <div class="boot-intro" id="boot-intro">the tower holds the line while the world runs — <b>rewrite its modules to survive</b></div>
-        <div class="toast-anchor" id="toast-anchor"></div>
-      </div>
-      <div class="controls" id="controls"></div>
+    <main class="rig" id="rig">
+      <section class="stage">
+        <div class="stage-frame" id="field-wrap">
+          <canvas id="field"></canvas>
+          <div class="resume-veil" id="resume-veil"><span>reconnecting — the board holds</span></div>
+          <div class="boot-intro" id="boot-intro">the tower holds the line while the world runs — <b>rewrite its modules to survive</b></div>
+          <div class="toast-anchor" id="toast-anchor"></div>
+        </div>
+      </section>
+      <aside class="board" id="hud" aria-label="world announcements"></aside>
+      <aside class="override" id="editor-panel" aria-label="play mode — manual override">
+        <div class="palette" id="palette"></div>
+        <div class="editor-area-host" id="editor"></div>
+        <div class="library" id="library"></div>
+        <div class="controls" id="controls"></div>
+      </aside>
     </main>`;
 
 	const store = new WorldStore();
@@ -61,11 +63,36 @@ export function bootApp(root: HTMLElement): void {
 	const canvas = root.querySelector<HTMLCanvasElement>("#field")!;
 	const fieldWrap = root.querySelector<HTMLElement>("#field-wrap")!;
 	const ctx = canvas.getContext("2d")!;
-	const hud = new Hud(
+	const hud = new Board(
 		root.querySelector<HTMLElement>("#hud")!,
 		root.querySelector<HTMLElement>("#toast-anchor")!,
 		fieldWrap,
 	);
+
+	// The gate: play mode lifts the override drawer over the stage. Viewing
+	// stays open; editing stays one deliberate step away (the auth mechanism
+	// is an undecided product fact — the gate renders the affordance only).
+	const rig = root.querySelector<HTMLElement>("#rig")!;
+	const hudRoot = root.querySelector<HTMLElement>("#hud")!;
+	const gate = document.createElement("button");
+	gate.className = "board-gate";
+	gate.type = "button";
+	gate.setAttribute("aria-expanded", "false");
+	gate.textContent = "play — manual override";
+	const setGate = (open: boolean): void => {
+		rig.classList.toggle("override-open", open);
+		gate.classList.toggle("open", open);
+		gate.setAttribute("aria-expanded", String(open));
+		gate.textContent = open ? "close override" : "play — manual override";
+	};
+	gate.addEventListener("click", () =>
+		setGate(!rig.classList.contains("override-open")),
+	);
+	window.addEventListener("keydown", (ev) => {
+		if (ev.key === "Escape" && rig.classList.contains("override-open"))
+			setGate(false);
+	});
+	hudRoot.append(gate);
 
 	// ---- connection ----
 
@@ -89,6 +116,21 @@ export function bootApp(root: HTMLElement): void {
 		hud.setConnection(
 			moduleLine ? `${moduleLine} · ${connLine}` : connLine,
 			connLine.startsWith("connected"),
+		);
+		// The roster rides the same recompute path: one row per module, its
+		// program state — a staged swap outranks a live program, an idle
+		// module announces itself.
+		hud.setRoster(
+			[...store.modules.values()]
+				.map((mv) => ({
+					id: mv.row.id,
+					state: mv.row.pendingJson
+						? ("staged" as const)
+						: mv.row.programJson
+							? ("live" as const)
+							: ("idle" as const),
+				}))
+				.sort((a, b) => a.id - b.id),
 		);
 	};
 
@@ -135,7 +177,13 @@ export function bootApp(root: HTMLElement): void {
 			renderConn();
 		},
 		onWorld: onWorldRow,
-		onWaveState: (ws: WaveState) => store.setWaveState(ws),
+		onWaveState: (ws: WaveState) => {
+			store.setWaveState(ws);
+			// The roll: the wave's boundary announcement, straight off the
+			// row's modifier — the board narrates what the world rolled.
+			const tag = (ws.modifier?.event as { tag?: string } | undefined)?.tag;
+			hud.setModifier(tag ?? null);
+		},
 		onModuleUpserted: (m: Module) => {
 			const inserted = store.moduleUpserted(m);
 			if (inserted) {
