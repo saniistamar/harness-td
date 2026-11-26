@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { KNOWN_CODES } from "../src/net/refusals";
-import { MAX_NODES, MAX_PROGRAM_BYTES } from "../src/next/editor/types";
+import { MAX_NODES, MAX_PROGRAM_BYTES } from "../src/editor/types";
 import snapshot from "../src/rust_snapshot.json";
+import { KNOWN_CODES } from "../src/shell/refusals";
 import { RUST } from "../src/tokens";
 
 // W6: the hand-copied mirrors are dead — every constant the client compiles

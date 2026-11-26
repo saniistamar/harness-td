@@ -1,12 +1,12 @@
 // The Board's UnoCSS theme (008 P7.1). The theme takes everything from
-// `src/next/tokens.ts`: the palette as CSS variables, the type ramps, radii,
+// `src/tokens.ts`: the palette as CSS variables, the type ramps, radii,
 // spacing, the 900px breakpoint, and the flap/banner keyframes. The custom
 // rules carry the flap material, glyph, and seam; the shortcuts carry the
 // named components of DESIGN.md (flap-cell, board-gate, board-status,
 // counter-row, editor-button). The safelist holds every class name the views
 // compose at run time (the interpolation results — static literals in the
 // view sources are extracted straight from `src/**/*.ts`); the build-time
-// guard in `src/next/uno-safelist.test.ts` proves the coverage.
+// guard in `src/uno-safelist.test.ts` proves the coverage.
 
 import { readFileSync } from "node:fs";
 import { defineConfig, presetWind3 } from "unocss";
@@ -17,7 +17,7 @@ import {
 	KEYFRAMES,
 	RAMP,
 	WORKSPACE,
-} from "./src/next/tokens";
+} from "./src/tokens";
 
 // The design-name → CSS-variable map the rules below draw with. Colors are
 // variables, never literals: a retune in PALETTE lands everywhere at once.
@@ -256,6 +256,11 @@ export default defineConfig({
 			{
 				display: "flex",
 				"align-items": "center",
+				// One right edge (P10.4 finish review F4): the row's label keeps
+				// its 72px left seat and the announcement cell joins the
+				// countdown, roster, and counters on the board's right
+				// padding line.
+				"justify-content": "space-between",
 				gap: `${BOARD.space.sm}px`,
 			},
 		],
@@ -477,7 +482,19 @@ export default defineConfig({
 				"font-size": "17px",
 			},
 		],
-		["flap-xs", { height: "26px", padding: "0 7px", "font-size": "14px" }],
+		// The xs floor (P10.4 finish review F3): the only flap size without
+		// a min-width shrank to its padding and center-clipped the roll —
+		// 60px seats a five-letter roll at 14px with the cell's padding.
+		// The roster's xs cells are unaffected (roster-state's 64px wins).
+		[
+			"flap-xs",
+			{
+				height: "26px",
+				"min-width": "60px",
+				padding: "0 7px",
+				"font-size": "14px",
+			},
+		],
 		[
 			"flap-banner",
 			{
@@ -593,6 +610,20 @@ export default defineConfig({
 				display: "block",
 				animation:
 					"flap-fold var(--htd-dur-flip) cubic-bezier(0.6, 0.05, 0.5, 0.95) forwards",
+				"animation-delay":
+					"calc(var(--htd-dur-flip-stagger) * var(--htd-cell-i, 0))",
+			},
+		],
+		[
+			"flap-cascade-hold",
+			{
+				// The cascade hold (P10.4 finish review F5): a cascade cell
+				// waits out its stagger with the plate invisible, so
+				// back-to-back banners never show an all-blank row — each
+				// cell appears exactly when its own fold fires. The hold
+				// arms per cell with the fold's own delay; `backwards` fills
+				// the wait with the hidden first frame.
+				animation: "flap-hold 1ms linear backwards",
 				"animation-delay":
 					"calc(var(--htd-dur-flip-stagger) * var(--htd-cell-i, 0))",
 			},
@@ -779,6 +810,8 @@ export default defineConfig({
 				"font-size": "11px",
 				"letter-spacing": "0.22em",
 				color: v("plate-grey"),
+				// The wordmark never breaks mid-name (P10.4 finish review F1).
+				"white-space": "nowrap",
 			},
 		],
 		[
@@ -804,6 +837,31 @@ export default defineConfig({
 				"white-space": "nowrap",
 				overflow: "hidden",
 				"text-overflow": "ellipsis",
+			},
+		],
+		// The strip's stacked reflow (P10.4 finish review F1): at ≤900px the
+		// rail wraps into three rows — plate + cells, the counters (their
+		// own full row; the digits never yield), and the status flexing
+		// beside the gate — so the workspace's only exit stays reachable at
+		// 390px.
+		[
+			"strip-narrow",
+			{
+				"flex-wrap": "wrap",
+				"row-gap": "4px",
+			},
+		],
+		[
+			"strip-counters-narrow",
+			{
+				"flex-basis": "100%",
+			},
+		],
+		[
+			"strip-status-narrow",
+			{
+				flex: "1",
+				"margin-left": "0",
 			},
 		],
 		// A status line inside the plate: block-level, so the plate stacks
@@ -1289,7 +1347,7 @@ export default defineConfig({
 				// vitest project's config loader, whose import.meta.url shim
 				// is unreliable — anchor on the project root instead. Every
 				// gate and script runs with cwd = htd-web.
-				return readFileSync("src/next/styles/board.css", "utf8");
+				return readFileSync("src/styles/board.css", "utf8");
 			},
 		},
 	],

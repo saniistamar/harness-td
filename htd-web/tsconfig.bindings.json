@@ -1,0 +1,12 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		// The generated tree keeps the base flags: the strict additions
+		// (noUncheckedIndexedAccess, exactOptionalPropertyTypes) gate the
+		// hand-written code only.
+		"noUncheckedIndexedAccess": false,
+		"exactOptionalPropertyTypes": false
+	},
+	"include": ["src/module_bindings"],
+	"exclude": []
+}

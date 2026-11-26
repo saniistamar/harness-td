@@ -17,8 +17,8 @@ export default defineConfig({
 	},
 	test: {
 		// Two projects, not one global environment: happy-dom rewrites
-		// `import.meta.url`, which breaks the old suite's file-reading tests
-		// (programs, registry), and the old `tests/` must stay untouched (D18).
+		// `import.meta.url`, which breaks the fs/json-reading tests
+		// (bindings, refusals, rust snapshot); those pins stay on node.
 		projects: [
 			{
 				test: {

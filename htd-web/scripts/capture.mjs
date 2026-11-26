@@ -1,12 +1,13 @@
-// The Board's capture run (008 P7.4, extended by P8.4): next.html at the
-// two rig viewports, the arrival and the composite scenarios, the perf
-// probe (`--perf N`: five seconds of advance+render wall durations against
-// the seeded `?perf=N` world, median and p95 printed with the H1 stamp),
-// and the frame sequence (`--sequence N`: N frames at a fixed sim
-// interval, plus the reduced-motion variant). The script serves the dev
-// build (`next.html` is not a production input — the build emits
-// index.html only), drives real Chromium, and writes to the siege's
-// capture directory beside the briefs.
+// The Board's capture run (008 P7.4, extended by P8.4): index.html (the
+// root — since the P10.1 cutover the production entry IS the real app)
+// at the two rig viewports, the arrival and the composite scenarios, the
+// perf probe (`--perf N`: five seconds of advance+render wall durations
+// against the seeded `?perf=N` world, median and p95 printed with the H1
+// stamp), and the frame sequence (`--sequence N`: N frames at a fixed
+// sim interval, plus the reduced-motion variant). The script serves the
+// dev build (the production build emits index.html only), drives real
+// Chromium, and writes to the siege's capture directory beside the
+// briefs.
 //
 // Seeding (008 P8.4, landed): `?perf=N` seeds N synthetic entities through
 // the handlers' apply path (dev-only dynamic import), so the arrival and
@@ -116,8 +117,8 @@ const runPerf = async (
 ) => {
 	const url =
 		mode === "play-both"
-			? `${base}/next.html?perf=${count}&both=1`
-			: `${base}/next.html?perf=${count}`;
+			? `${base}/index.html?perf=${count}&both=1`
+			: `${base}/index.html?perf=${count}`;
 	const context = await browser.newContext({ viewport: DESKTOP });
 	const page = await context.newPage();
 	await page.goto(url, { waitUntil: "load" });
@@ -244,7 +245,7 @@ const runSequence = async (base, browser, frames, sequences) => {
 		});
 		const page = await context.newPage();
 		await page.clock.install();
-		await page.goto(`${base}/next.html?perf=200`, { waitUntil: "load" });
+		await page.goto(`${base}/index.html?perf=200`, { waitUntil: "load" });
 		await page.evaluate(() => document.fonts.ready);
 		const seeded = await waitForSeed(page, 200);
 		await page.waitForSelector(".arena-mount canvas", { timeout: 15_000 });
@@ -349,7 +350,7 @@ const runCaptures = async (base, browser) => {
 	};
 
 	// ---- spectate, desktop: the honest boot face at 1512×900 ----
-	await page.goto(`${base}/next.html`, { waitUntil: "load" });
+	await page.goto(`${base}/index.html`, { waitUntil: "load" });
 	await page.evaluate(() => document.fonts.ready);
 	await page.waitForSelector(".board", { timeout: 15_000 });
 	await page.waitForTimeout(SETTLE_MS);
@@ -375,7 +376,7 @@ const runCaptures = async (base, browser) => {
 	// The seed shapes this world (008 P8.4): the capture runs against
 	// ?perf=200, and the banner probe reads the aria-label. The note
 	// carries the seeded truth either way.
-	await page.goto(`${base}/next.html?perf=200`, { waitUntil: "load" });
+	await page.goto(`${base}/index.html?perf=200`, { waitUntil: "load" });
 	await page.evaluate(() => document.fonts.ready);
 	const seeded = await waitForSeed(page, 200);
 	const arrived =

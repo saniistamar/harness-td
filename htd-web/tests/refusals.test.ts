@@ -1,11 +1,22 @@
 import { describe, expect, it } from "vitest";
+import snapshot from "../src/rust_snapshot.json";
 import {
 	formatRefusal,
 	KNOWN_CODES,
 	parseRefusals,
+	type Refusal,
 	refusalToIssue,
-} from "../src/net/refusals";
-import snapshot from "../src/rust_snapshot.json";
+} from "../src/shell/refusals";
+
+/** The sole element, asserted loudly — the callers pin the parsed shape
+ *  in the assertions below (noUncheckedIndexedAccess: a bare index reads
+ *  `Refusal | undefined`). */
+const one = (rs: Array<Refusal>): Refusal => {
+	if (rs.length !== 1 || rs[0] === undefined) {
+		throw new Error("expected exactly one refusal");
+	}
+	return rs[0];
+};
 
 describe("parseRefusals", () => {
 	it("parses a single code: text (node id) as a validation refusal", () => {
@@ -56,7 +67,7 @@ describe("parseRefusals", () => {
 			},
 		]);
 		// The display line carries no badge for transport text.
-		expect(formatRefusal(r[0])).toBe("connection lost mid-call");
+		expect(formatRefusal(one(r))).toBe("connection lost mid-call");
 	});
 
 	it("W4: mixed refusal + transport split correctly", () => {
@@ -94,14 +105,16 @@ describe("parseRefusals", () => {
 	});
 
 	it("maps to issues and formats display lines", () => {
-		const [r] = parseRefusals("E_DIV_ZERO: divides by a static zero (node v9)");
+		const r = one(
+			parseRefusals("E_DIV_ZERO: divides by a static zero (node v9)"),
+		);
 		expect(refusalToIssue(r)).toEqual({
 			code: "E_DIV_ZERO",
 			message: "divides by a static zero",
 			nodeId: "v9",
 		});
 		expect(formatRefusal(r)).toBe("E_DIV_ZERO: divides by a static zero · v9");
-		const [p] = parseRefusals("E_VERSION: program version must be 1");
+		const p = one(parseRefusals("E_VERSION: program version must be 1"));
 		expect(formatRefusal(p)).toBe("E_VERSION: program version must be 1");
 	});
 });
