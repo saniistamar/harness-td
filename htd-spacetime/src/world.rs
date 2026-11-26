@@ -454,6 +454,7 @@ pub const SITUATIONS: &[(&str, SimConfig)] = &[
             enemy_hp: 3.0,
             enemy_speed: 0.6,
             mix: Mix::ChaserOnly,
+            modifier: WaveModifier::NONE,
         },
     ),
     (
@@ -465,6 +466,7 @@ pub const SITUATIONS: &[(&str, SimConfig)] = &[
             enemy_hp: 4.0, // swarm ×0.5 → 2 effective HP
             enemy_speed: 1.0,
             mix: Mix::SwarmOnly,
+            modifier: WaveModifier::NONE,
         },
     ),
     (
@@ -476,6 +478,7 @@ pub const SITUATIONS: &[(&str, SimConfig)] = &[
             enemy_hp: 8.0,
             enemy_speed: 0.4,
             mix: Mix::TankOnly,
+            modifier: WaveModifier::NONE,
         },
     ),
     (
@@ -489,6 +492,7 @@ pub const SITUATIONS: &[(&str, SimConfig)] = &[
             enemy_hp: 2.0,   // ×8 shield mult → 16 effective HP
             enemy_speed: 1.0, // ×0.5 shield mult → 0.5 u/tick, like live wave 8
             mix: Mix::ShieldOnly,
+            modifier: WaveModifier::NONE,
         },
     ),
     (
