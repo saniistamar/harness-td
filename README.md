@@ -40,9 +40,16 @@ Prerequisites:
 
 ```sh
 mise run spacetime start --listen-addr 127.0.0.1:3000 --data-dir /tmp/spacetime-htd  # terminal 1
+export HTD_SEED=<64 hex>  # fixed local value: DEV_SEED_HEX in htd-spacetime/src/sim_tests.rs
 mise run spacetime publish -s http://127.0.0.1:3000 --yes -p htd-spacetime htd  # after every module change
 cargo test --manifest-path htd-spacetime/Cargo.toml  # language, sim, scorecard
 ```
+
+`HTD_SEED` is a required declaration: a publish without it fails
+validation. The module keys its hidden stream from this value at `init`
+(see Configuration below). Local dev exports the fixed `DEV_SEED_HEX`
+constant; the deploy script refuses that constant and generates a fresh
+seed on the sprite.
 
 Give the dev server its own `--data-dir`: the CLI locks its default data
 directory, and a second instance against the default dir refuses to start.
@@ -95,11 +102,22 @@ Generated trees stay out: `module_bindings/`, `rust_snapshot.json`,
 
 `htd-web/src/module_bindings/` and `scripts/module_bindings/` are
 generated from the module schema. After a schema change, run
-`mise run spacetime generate` against the module, then patch the generated imports
-to `.ts` suffixes. The patch is required: `spacetime generate` accepts no
-import-extension flag, and the module-side specifier cannot load outside
-SpacetimeDB's wasm host. See `scripts/spacetime.json` for the generate
-config.
+`mise run spacetime generate` against the module. Two post-steps are
+required.
+
+- Strip the private row types. The generator emits the schema type of
+  every table, including the private `rng_secrets`, `decide_requests`,
+  and `system_auth` rows. Nothing generated references them. Run
+  `node scripts/strip-private-bindings.mjs htd-web/src/module_bindings
+  scripts/module_bindings`. It is idempotent and exits non-zero when a
+  private type survives. The module's freeze test scans the web tree for
+  the same names.
+- Patch the script tree's imports to `.ts` suffixes. Node cannot load the
+  generated extensionless specifiers, and `spacetime generate` accepts no
+  import-extension flag. The web tree keeps its extensionless imports;
+  Vite resolves them.
+
+See `scripts/spacetime.json` for the generate config.
 
 ## Deploy
 
@@ -150,12 +168,45 @@ design: restore the directory or delete the database.
 push script defaults `--db htd`. All three must name the same database, or
 the client shows an offline chip.
 
+## Configuration
+
+The setup script generates the seed and the system token once, persists
+them in `/srv/htd/secrets.env` (mode 600), and reuses them on every
+re-run. A local run exports the values by hand.
+
+| Variable              | Consumer                                   | Meaning                                                                                                                                                                             |
+| --------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HTD_SEED`            | the module, via the publish environment    | Required, 64 hex characters. Keys the hidden stream at `init`. The sprite generates one on first deploy. Local dev exports a fixed dev seed. A publish without it fails validation. |
+| `HTD_SYSTEM_TOKEN`    | `htd-server` and the setup script          | 64 hex characters. The system-role capability that claims and drains the oracle queue. The sprite generates one on first deploy.                                                    |
+| `TYPESAFE_BASE_URL`   | `htd-server`                               | The TypeSafe gateway URL. The script defaults to the sprite gateway recorded in `scripts/setup-sprite.sh`.                                                                          |
+| `TYPESAFE_MODEL`      | `htd-server`                               | The gateway model string. Default `jev-latest`.                                                                                                                                     |
+| `TYPESAFE_RATE_LIMIT` | `htd-server`                               | Gateway calls per minute. Default 60.                                                                                                                                               |
+| `HTD_ORACLE_BURST`    | `htd-server`, from the service environment | The run's token-bucket burst. Default 10.                                                                                                                                           |
+
+### The system role and claim recovery
+
+The database starts unclaimed. The first `claim_system` caller deposits a
+token and holds the role. The claim row stores only `sha256(token)`, and
+every privileged call hashes the presented token and compares in constant
+time. A later claim with the same token verifies. A different token
+refuses with `E_BAD_TOKEN`.
+
+The script claims over loopback before the URL turns public. `/call` stays
+off the public allowlist, so the claim is not reachable through the
+frontman. A lost or rotated token against a claimed database is a
+lockout: delete the database, then re-run the script. The script detects
+the missing database, republishes, and claims the persisted token again.
+
 ## The program API
 
 The module exposes a small reducer surface: `push_program`,
 `place_module`, `remove_module`, `reset_world`
 (`htd-spacetime/src/reducers.rs`). A program is JSON per the language spec
-in `prototype/README.md`.
+in `prototype/README.md`. The oracle adds three procedures
+(`claim_system`, `pending_jobs`, `rotate_seed`) and one reducer
+(`submit_answer`). All four take the system token, and none has a public
+route: they serve only the loopback `/call` surface
+(`htd-spacetime/src/oracle.rs`).
 
 `scripts/push-program.mjs` is the headless proof that the API is
 agent-usable. It connects anonymously, asserts the boot preload, hot-swaps
@@ -186,6 +237,35 @@ Refusal discipline:
   `E_TOO_LARGE` (`htd-spacetime/src/language/compile.rs`). Value
   evaluation caps at 10 000 steps per capture (`E_EVAL_BUDGET`).
 
+## Oracle nodes
+
+`decide.noul`, `decide.choice`, and `decide.score` are flow nodes that ask
+TypeSafe Jev a question through the queue. `value.decision` reads the last
+consumed `decide.score` answer as a number.
+
+- A consult costs 40 ticks. The node stays occupied and re-checks the
+  answer each tick.
+- One decide pends per module. The frame is the only module-side poller.
+- After 200 occupied ticks (10 s) with no answer, the node draws a
+  fallback from the hidden stream and continues.
+- The wired value inputs serialize into the question's state string.
+  `instructions`, the choice options, and the score bounds are node
+  fields.
+- The module makes no external calls. It writes private request rows, and
+  `htd-server` is the only executor (`htd-spacetime/src/oracle.rs`).
+
+### Degradation
+
+`worlds.oracle_degraded` is public. A module-side timeout sets it from
+inside the tick. Any answer ingested with `source = fallback` also sets
+it: no gateway, over budget, a gateway error, a give-up deadline. A
+`source = jev` answer clears it. The HUD shows the "oracle degraded /
+random fallback" chip while the bit is set. The editor marks decide
+nodes.
+
+The answer rows are public and carry `source` and the answering `model`.
+The request rows and the question state stay private.
+
 `docs/architecture.md` records the design: the appliance shape, the
-language model, the wave model, the sandbox boundary, the client, and the
-open debts.
+hidden stream, the language model, the wave model, the oracle queue, the
+sandbox boundary, the client, and the open debts.

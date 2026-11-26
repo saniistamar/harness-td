@@ -1,10 +1,11 @@
 # harness-td architecture
 
-The design record for the sprite appliance first pass. Ground truth:
-the code at the cited paths, and the journal `harness-td/002` (its
+The design record for the sprite appliance. Ground truth:
+the code at the cited paths, and the journals `harness-td/002` (its
 decisions as `harness-td/002 D<k>`, its rulings as `harness-td/002
-R<k>`). Citations resolve against `journals/harness-td/002-sprite-appliance-siege.md`
-in the workshop repo.
+R<k>`) and `harness-td/006` (hidden randomness and the oracle queue).
+Where this document and a 006 Ruling differ, the Ruling wins.
+Citations resolve against `journals/harness-td/` in the workshop repo.
 
 ## The appliance
 
@@ -66,6 +67,11 @@ tests in `htd-server/test/htd_server/route_allowlist_test.exs` freeze
 it: a new entry needs a proxied-route test, and a refused route stays
 404. An SDK update that adds routes makes this loud at the freeze.
 
+This is also the wall that closes the system-role claim window. `/call`
+is not on the allowlist and is loopback-only; a live probe received 404
+at the public door (`harness-td/006 R13`). The oracle procedures ride
+loopback `/call` and gain no public route.
+
 Proxy mechanics:
 
 - `HtdServerWeb.StdbProxy` is a runtime wrapper: it re-reads
@@ -99,6 +105,22 @@ directory is lost while the database still exists, publish fails 403
 by design: restore the directory or delete the database. The script
 never silently re-owns a world (`scripts/setup-sprite.sh`).
 
+Publish also supplies the module's hidden-stream key. `HTD_SEED` is a
+declared required environment key, so the script exports the value from
+`/srv/htd/secrets.env` on every publish, and a publish without it fails
+validation (`harness-td/006 D1`). A data-wiping republish clears stored
+environment values, so the script re-supplies the seed each time.
+
+The deploy order owns the system role (`harness-td/006 D6`). The URL
+stays private while the script publishes, claims the role over loopback,
+and verifies the refusal path. The host flips the URL public last. The
+order is defense in depth. The allowlist is the wall (`harness-td/006
+R13`). A `--delete-data` republish wipes the claim row, and the next
+script run re-claims. A token file lost against a claimed database is a
+lockout: delete the database, then re-run. The script probes for the
+missing database and republishes when the stale module-hash stamp would
+otherwise skip publish (`harness-td/006 R11`).
+
 ## The module
 
 One wasm module owns the language, the world, and the economy
@@ -113,8 +135,52 @@ through the rows without colliding with a database sequence
 The `init` reducer issues the world, starts the 20 Hz tick schedule,
 and preloads the deliberately naive boot program (`SWEEPER` in
 `htd-spacetime/src/programs.rs`) — the world boots beatable and visibly
-leaking (`harness-td/002 D8`). All tables are public; clients subscribe
-to all of them, and the tick reducer writes only what changed.
+leaking (`harness-td/002 D8`).
+
+Clients subscribe to the public tables: the world, waves, modules,
+enemies, projectiles, beams, and oracle answers. Three tables are
+private (`htd-spacetime/src/tables.rs`): `rng_secrets` holds the hidden
+chain key and the digest salt, `decide_requests` holds the oracle queue,
+and `system_auth` holds the claim row. The TS codegen filters private
+tables. The generator still emits their row types, so
+`scripts/strip-private-bindings.mjs` clears those blocks after every
+generate, and a cargo freeze test scans the web bindings for the same
+names (`harness-td/006 D1`, R1). The tick reducer writes only what
+changed.
+
+### The hidden stream
+
+The live world draws from a keyed ChaCha12 forward chain, not from a
+public register (`harness-td/006 D1`). The `init` reducer reads the
+declared required environment key `HTD_SEED` (64 hex characters,
+generated on the sprite host) and XORs it with a publish-timestamp
+stream. Each tick draws 32 fresh bytes and stores them as the next seed
+in `rng_secrets`. Every observable draw of a tick happens before the
+next seed is drawn, so no public row exposes forward state. A wiped and
+republished world gets a new key. `reset_world` keeps the key and lets
+the chain advance, so a reset world never replays spawn angles
+(`harness-td/002 R19`).
+
+Determinism stays at the `SimState::new` seam: the constructor takes the
+32-byte key, so headless runs and tests inject fixed keys, and the
+scorecard stays exact at a fixed seed.
+
+The trust boundary is the sprite host, not the wire. `HTD_SEED` and
+`HTD_SYSTEM_TOKEN` live in `/srv/htd/secrets.env` on the sprite. The
+sprite host and its owner credentials are inside the trust boundary.
+The threat model is the playing agent: a subscriber that reads every
+public row and runs arbitrary programs. A missing or malformed seed
+fails publish validation loudly. The deploy script refuses the module's
+fixed dev-seed constant and all-identical values.
+
+`rotate_seed` XORs 64 hex characters of operator-supplied material into
+the chain (`harness-td/006 R5`). It is a deliberate re-key, not
+autonomous leak recovery: the runner never calls it, and a
+timestamp-derived rotation is brute-forceable offline because public
+spawn rows bracket the tick time. The strong recovery for a suspected
+leak is delete and republish with a fresh `HTD_SEED`, the same path as
+the claim lockout. The digest salt is never rotated, so digests stay
+stable across a re-key.
 
 ### The language model
 
@@ -130,6 +196,15 @@ inside programs), `flow.target` selects a target by mode (`nearest`,
 `strongest`, `advanced`), and `flow.init` is the restart-safe latch
 that runs exactly once per program start. The full catalogue ships in
 `htd-web/src/rust_snapshot.json`.
+
+The 006 extension is the decide family plus its read
+(`harness-td/006 D3`): `decide.noul` (yes/no, with true and false exec
+outs), `decide.choice` (2–4 options, one exec out per option),
+`decide.score` (scale bounds, one `next` exec out), and `value.decision`
+(the last consumed score answer, as a number). Each decide node occupies
+the frame for a 40-tick consult. The registry is the authority
+(`htd-spacetime/src/language/registry.rs`). The oracle section below
+describes the queue behind it.
 
 Caps and discipline:
 
@@ -184,6 +259,22 @@ waves, each stronger, a lost wave restarts with no player progress
 lost, higher waves pay more, and mid-wave editing is expected. The
 persistent rising number is `highest_wave`.
 
+Waves roll from the hidden stream at each boundary
+(`harness-td/006 D2`). The boundary draws three pacing jitters — spawn
+interval, HP, and speed, each ×U(0.85, 1.15) — a band-edge shift of ±0.1
+per mix edge the wave uses, and one event in roughly three waves: surge
+(spawn interval ×1.6), armored (HP ×1.4, speed ×0.75), or swarm (speed
+×1.3, HP ×0.6). The wave row carries the result before the wave's first
+spawn. Elites are two-stage (`harness-td/006 R2`): a 20% boundary roll
+marks an elite wave from wave 6, each spawn then fires an elite with
+p = 1/12, capped at 4 per wave, and elite stats roll at spawn (HP
+×U(1.5, 2.5), speed ×U(1.1, 1.4)).
+
+Publication cadence hides the elite's numbers, not the roll timing. The
+spawn row publishes the stats when the enemy appears, so a spawn-time
+roll hides exactly what a boundary roll hides. Do not cite the
+spawn-time roll as a security property (P3 volley, auditor seat).
+
 Shape (`htd-spacetime/src/world.rs`):
 
 - A wave runs 1200 ticks — 60 s at the 50 ms tick (`harness-td/002
@@ -211,28 +302,163 @@ pause. The resumed tick writes the fresh wave window post-step, so no
 tick burns the reset, and `world.pause_skips` counts the skipped
 ticks (`harness-td/002 R18`). The proof measured a 55.7 s gap as 47
 skipped ticks — skip, not burst. `reset_world` restores boot state and
-preserves `rng_state` and the id counters, so a reset world never
-replays spawn angles or reuses ids (`harness-td/002 R19`).
+keeps the hidden-chain key and the id counters. The chain advances, so
+a reset world never replays spawn angles, and it never reuses ids
+(`harness-td/002 R19`, `harness-td/006 D1`).
 
 ### The scorecard contract
 
-The scorecard pins six programs × four situations as cargo tests
-(`htd-spacetime/src/scorecard.rs`): stream, rush, tanks, and the
-shield analogue. The pins are bounds, not exact zeros — the lane-era
-exact zeros are unsatisfiable on a circular arena, and the bounds
-preserve the teaching contrast: guard and sentry hold everything,
-hunter folds under rush, spinner leaks worst (`harness-td/002 R14`).
-The shield situation breaks guard (shell-primary `mixed` holds it —
-`harness-td/002 R27`). The language is only whole while these programs
-behave as pinned. A retune that shifts a pin must re-pin it
-deliberately.
+The scorecard pins six programs × eight situations as cargo tests
+(`htd-spacetime/src/scorecard.rs`): stream, rush, tanks, and the shield
+analogue, plus the 006 modifier situations. `stream+surge` and
+`armored+tanks` pin the events' nominal rolls. `surge+worst` and
+`armored+worst` pin the composed adverse jitter edge — HP ×1.61, speed
+×0.8625 for armored, spawn interval ×1.36 for surge
+(`harness-td/006 D7`, P3 fix round). The pins are bounds, not exact
+zeros — the lane-era exact zeros are unsatisfiable on a circular arena,
+and the bounds preserve the teaching contrast: guard and sentry hold
+everything, hunter folds under rush, spinner leaks worst
+(`harness-td/002 R14`). The shield situation breaks guard (shell-primary
+`mixed` holds it — `harness-td/002 R27`). The language is only whole
+while these programs behave as pinned. A retune that shifts a pin must
+re-pin it deliberately.
+
+## The oracle
+
+The oracle queue is the module's only egress (`htd-spacetime/src/
+oracle.rs`, `harness-td/006 D3`, D4). The module writes private request
+rows from inside the tick. It never opens a socket: the wasm host
+forbids it, and the design keeps the module external-call-free.
+`htd-server` is the sole executor.
+
+### The queue and the system role
+
+A `decide.*` frame captures its wired value pins into a state string,
+digests the full question, and writes a `decide_requests` row. The frame
+stays occupied and polls each tick, because the interpreter has no
+wake-on-external-event path. One decide pends per module, because the
+single execution frame holds it. A duplicate digest inside the TTL
+re-uses the pending row, so a looping program does not spend twice on
+the same question. A re-ask after the answer landed consumes the stored
+answer in the same window, so no second gateway call happens
+(`harness-td/006 R4`).
+
+`htd-server` claims the system role at boot, drains `pending_jobs` over
+loopback `/call` on its poll interval, calls the TypeSafe gateway, and
+writes answers through `submit_answer`. The role is a capability, not an
+identity (`harness-td/006 D6`, R1). The database starts unclaimed, and
+the first `claim_system` caller deposits a 64-hex token. The row stores
+only `sha256(token)`. Every privileged call hashes the presented token
+and compares in constant time. A later claim with the same token
+verifies. A different token refuses with `E_BAD_TOKEN`. The claim row is
+not world state: `reset_world` preserves it, and a `--delete-data`
+republish wipes it.
+
+The supported recovery for a lost or rotated token is delete and
+republish: delete the database, then re-run `setup-sprite.sh`. The
+script detects the missing database and republishes even when the
+module-hash stamp would skip publish (`harness-td/006 R11`). It then
+claims the persisted token. The verify step calls `claim_system` with
+the right token and `pending_jobs` with a wrong token. It never drains
+with the right token, because a drain marks jobs dispatched
+(at-most-once).
+
+The deploy order closes the claim window as defense in depth: the URL
+stays private while the script publishes and claims, and the host flips
+it public last. The wall is the allowlist, not the order
+(`harness-td/006 R13`).
+
+### The wire facts
+
+The `/call` surface is positional JSON arrays. `POST
+/v1/database/<name>/call/<name>` dispatches reducers first, then
+procedures. A procedure outcome returns HTTP 200 for both its success
+and its refusal; a procedure return rides as a two-element sum from the
+`Result`: `[0, payload]` is the value, `[1, "E_*"]` is the refusal.
+`OracleJob` rides a positional tuple (digest, kind, instructions,
+options, min, max, state, module id, node id). The `DecideAnswerTag`
+argument rides serde snake_case variant keys: `{"bool": true}`,
+`{"index": n}`, `{"num": f}`. A reducer commit ack is a bare empty 200.
+A reducer refusal is HTTP 530 carrying the `E_*` text. Unrecognised
+success bodies fail closed as errors, never as acks (`harness-td/006
+R14`): a submit that did not record must not read as answered.
+
+The public door admits exactly two routes under `/stdb`: the websocket
+token mint and the subscribe upgrade. `/call` is loopback-only. The
+public door 404s it (live probe, `harness-td/006 R13`). The oracle
+procedures therefore have no public route, and the frontman's allowlist
+gains nothing for them.
+
+### The decide digest
+
+`decision_digest` is sha256 over the per-world 32-byte private salt
+prepended to the full question: module id, node id, question kind, state
+string, options, instructions, and the score bounds (`harness-td/006
+R3`). The salt is set once at `init` and never rotated. It lives in
+`rng_secrets`, beside the chain key.
+
+Without the salt, the digest is a public commitment to a
+low-cardinality preimage: a noul state string is two formatted floats of
+publicly derivable sensor values, so a subscriber could verify guesses
+about another agent's question. With the salt, answer timing and values
+stay public by design, but the question link is unverifiable.
+
+The digest column is unique database-wide and omits world identity. That
+is sound only because one database holds one world (`harness-td/006
+R6`). A future siege with rows-per-player worlds in one database must
+fold identity into the digest or move the constraint.
+
+Tripwire: any future value node that reads non-public state and feeds a
+`decide.*` input would turn the public digest into a commitment oracle
+for that state. Fold secrecy into the digest or keep such state out of
+decide inputs.
+
+### The degradation contract
+
+`worlds.oracle_degraded` is public and drives the HUD chip. The module's
+own frame timeout sets it in the tick (`harness-td/006 R9`). Any answer
+ingested with `source = fallback` also sets it, and only a `jev` answer
+clears it during play. `reset_world` starts a fresh world undegraded,
+because degradation is world state, not claim state. The ingestion-time
+rule covers every runner fast-fallback path: dead gateway, over-budget
+request, gateway error, and give-up deadline. A rule on the two
+originally named triggers left the game playing on random draws with no
+indicator.
+
+Fallback answers draw from two agent-opaque sources
+(`harness-td/006 R10`). The module-side timeout draws from the hidden
+chain. The runner-side fallback draws from the host CSPRNG. The runner
+has no wire path to the chain by design. Public answer rows carry
+`source` and the answering `model`, so the degraded steady state stays
+visible in the data.
+
+### Queue timing: TTL, dispatch, and the register
+
+`DECIDE_TTL_SECS` is 30. The single value carries three duties
+(`harness-td/006 D3`, R8): the digest dedup window, the reap horizon for
+orphan request rows (a removed module or an integrity restart), and the
+lifetime of a late answer. The TTL is strictly longer than the 10 s
+frame timeout, so a live frame's request always survives.
+
+Dispatch is at-most-once (`harness-td/006 R7`). `pending_jobs` marks
+rows dispatched when it drains them. A runner crash between drain and
+submit loses that answer. The frame times out to a fallback draw, the
+chip lights, and the frame's re-ask self-heals. At-least-once redelivery
+is rejected as more machinery for a path the degradation contract
+already owns. Each job's give-up clock starts at its own dispatch, so a
+serial drain cannot strand tail jobs on a shared clock
+(`harness-td/006 R12`).
+
+`value.decision` is one last-writer-wins register per module
+(`harness-td/006 R8`). Two `decide.score` nodes in one program share it,
+matching the `target_mode` precedent. A program that needs two scores
+must consume the first before the second asks.
 
 ## The client
 
 `htd-web/` is a Vite + TypeScript SPA whose only runtime dependency is
 the `spacetimedb` SDK at 2.16.3. The generated bindings in
-`src/module_bindings/` carry the import patch described in the root
-README.
+`src/module_bindings/` follow the regenerate steps in the root README.
 
 ### Renderer
 
