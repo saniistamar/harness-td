@@ -3,3 +3,31 @@
 node = "24.22.1"
 pnpm = "12.23.0"
 elixir = "1.19.4"
+"npm:@biomejs/biome" = "2.6.9"
+
+# The SpacetimeDB CLI builds from the pinned reference source (references/spacetimedb).
+# The release tarball binary does not exec on this workstation (workshop journal
+# harness-td/002 R20), so a source build is the only local path.
+[tasks.spacetime-build]
+description = "Build the pinned SpacetimeDB CLI and standalone server from references/spacetimedb"
+sources = [
+  "references/spacetimedb/crates/cli/**/*.rs",
+  "references/spacetimedb/crates/standalone/**/*.rs",
+  "references/spacetimedb/Cargo.toml",
+  "references/spacetimedb/Cargo.lock",
+]
+outputs = [
+  "references/spacetimedb/target/release/spacetimedb-cli",
+  "references/spacetimedb/target/release/spacetimedb-standalone",
+]
+# Built from inside the reference: cargo discovers the repo's .cargo/config.toml
+# (rustflags --cfg tokio_unstable) from the working directory, not --manifest-path.
+run = "cd references/spacetimedb && cargo build --release -p spacetimedb-cli -p spacetimedb-standalone"
+
+# Thin wrapper: `mise run spacetime <args>` runs the pinned CLI.
+# `spacetime start` execs the sibling spacetimedb-standalone binary, so both
+# build outputs must exist (spacetime-build covers that).
+[tasks.spacetime]
+description = "Run the pinned SpacetimeDB CLI (mise run spacetime --version)"
+depends = ["spacetime-build"]
+run = "references/spacetimedb/target/release/spacetimedb-cli"

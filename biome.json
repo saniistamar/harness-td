@@ -1,0 +1,26 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
+	"files": {
+		"includes": [
+			"**",
+			"!references",
+			"!**/*.md",
+			"!**/module_bindings",
+			"!**/rust_snapshot.json",
+			"!**/spacetime.json"
+		]
+	},
+	"formatter": {
+		"indentStyle": "tab"
+	},
+	"css": {
+		"formatter": {
+			"enabled": false
+		}
+	}
+}
