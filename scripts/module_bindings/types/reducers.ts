@@ -10,9 +10,11 @@ import PlaceModuleReducer from "../place_module_reducer.ts";
 import PushProgramReducer from "../push_program_reducer.ts";
 import RemoveModuleReducer from "../remove_module_reducer.ts";
 import ResetWorldReducer from "../reset_world_reducer.ts";
+import SubmitAnswerReducer from "../submit_answer_reducer.ts";
 
 export type PlaceModuleParams = __Infer<typeof PlaceModuleReducer>;
 export type PushProgramParams = __Infer<typeof PushProgramReducer>;
 export type RemoveModuleParams = __Infer<typeof RemoveModuleReducer>;
 export type ResetWorldParams = __Infer<typeof ResetWorldReducer>;
+export type SubmitAnswerParams = __Infer<typeof SubmitAnswerReducer>;
 

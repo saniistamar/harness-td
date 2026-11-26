@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+	isDecide,
 	literalDefault,
 	MOVE,
 	NODE_TYPES,
 	nodeType,
+	pinsFor,
 	START,
 	TARGET,
 } from "../src/editor/registry";
@@ -68,6 +70,83 @@ describe("registry mirror", () => {
 		expect(literalDefault("value.random", "max")).toBe(100);
 		expect(literalDefault("value.add", "a")).toBe(0);
 		expect(literalDefault("flow.if", "cond")).toBe(false);
+	});
+
+	// ---- 006 D3: the decide family ----
+
+	it("mirrors the decide nodes' tick cost and pin shapes", () => {
+		for (const key of ["decide.noul", "decide.choice", "decide.score"]) {
+			const def = nodeType(key);
+			expect(def.ticks, key).toBe(40); // DECIDE_TICKS: 2 s of module attention
+			expect(def.group, key).toBe("flow");
+			expect(def.pins[0], key).toMatchObject({
+				name: "in",
+				kind: "exec",
+				dir: "in",
+			});
+		}
+		const noul = nodeType("decide.noul");
+		expect(noul.pins.map((p) => p.name)).toEqual([
+			"in",
+			"a",
+			"b",
+			"true",
+			"false",
+		]);
+		const outs = noul.pins.filter((p) => p.dir === "out");
+		expect(outs.map((p) => p.name)).toEqual(["true", "false"]);
+		expect(noul.fields!.map((f) => f.key)).toEqual(["instructions"]);
+		expect(nodeType("decide.score").fields!.map((f) => f.key)).toEqual([
+			"instructions",
+			"min",
+			"max",
+		]);
+		expect(nodeType("decide.choice").fields!.map((f) => f.key)).toEqual([
+			"instructions",
+			"options",
+		]);
+	});
+
+	it("carries the value.decision read", () => {
+		const def = nodeType("value.decision");
+		expect(def.group).toBe("value");
+		expect(def.ticks).toBe(1);
+		expect(def.pins).toHaveLength(1);
+		expect(def.pins[0]).toMatchObject({
+			name: "out",
+			kind: "number",
+			dir: "out",
+		});
+	});
+
+	it("marks the whole decide.* family (mirror of registry::is_decide)", () => {
+		expect(isDecide("decide.noul")).toBe(true);
+		expect(isDecide("decide.choice")).toBe(true);
+		expect(isDecide("decide.score")).toBe(true);
+		expect(isDecide("value.decision")).toBe(false);
+		expect(isDecide("flow.if")).toBe(false);
+	});
+
+	it("renders decide.choice exec outs from the node's configured options", () => {
+		const def = nodeType("decide.choice");
+		const fields = { options: ["press", "hold", "retreat"] };
+		const pins = pinsFor(def, fields);
+		// One exec out per option, named by the option — compile.rs synthesizes
+		// the same outs after the static pins.
+		expect(pins.slice(1).map((p) => p.name)).toEqual([
+			"press",
+			"hold",
+			"retreat",
+		]);
+		for (const p of pins.slice(1))
+			expect(p).toMatchObject({ kind: "exec", dir: "out" });
+		// No options configured yet: only the static pins.
+		expect(pinsFor(def, undefined)).toEqual(def.pins);
+		expect(pinsFor(def, { options: "bogus" })).toEqual(def.pins);
+		// Non-choice nodes keep their static pins.
+		expect(pinsFor(nodeType("flow.if"), { options: ["x"] })).toEqual(
+			nodeType("flow.if").pins,
+		);
 	});
 
 	it("the committed snapshot is present and shaped", () => {

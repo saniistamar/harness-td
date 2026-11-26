@@ -14,7 +14,7 @@
 
 import { cellKey, freeSlot, xyToCell } from "./grid";
 import { clearProgram } from "./programs";
-import { literalDefault, nodeType } from "./registry";
+import { isDecide, literalDefault, nodeType, pinsFor } from "./registry";
 import type {
 	EdgeJson,
 	FieldValue,
@@ -290,7 +290,8 @@ export class Editor {
 		let maxX = 2 * NODE_W;
 		let maxY = 4 * 150;
 		for (const e of this.entries.values()) {
-			const rows = e.def.pins.length + (e.def.fields?.length ?? 0);
+			const rows =
+				pinsFor(e.def, e.json.fields).length + (e.def.fields?.length ?? 0);
 			maxX = Math.max(maxX, e.json.x + NODE_W);
 			maxY = Math.max(maxY, e.json.y + HEADER_H + rows * ROW_H + 12);
 		}
@@ -309,9 +310,10 @@ export class Editor {
 	): { x: number; y: number } | null {
 		const e = this.entries.get(nodeId);
 		if (!e) return null;
-		const i = e.def.pins.findIndex((p) => p.name === pinName);
+		const pins = pinsFor(e.def, e.json.fields);
+		const i = pins.findIndex((p) => p.name === pinName);
 		if (i < 0) return null;
-		const p = e.def.pins[i];
+		const p = pins[i];
 		return {
 			x: e.json.x + (p.dir === "out" ? NODE_W - EDGE_R : EDGE_R),
 			y: e.json.y + HEADER_H + i * ROW_H + ROW_H / 2,
@@ -344,6 +346,16 @@ export class Editor {
 		cost.className = "cost";
 		cost.textContent = e.def.ticks !== undefined ? `${e.def.ticks}t` : "~";
 		header.append(cost);
+		// 006: decide nodes consult the oracle queue — the small marker tells
+		// the author the node may occupy the frame for the full timeout and
+		// can fall back to the hidden stream when the oracle is degraded.
+		if (isDecide(e.def.key)) {
+			const consult = document.createElement("span");
+			consult.className = "cost consult";
+			consult.dataset.consult = "";
+			consult.textContent = "oracle";
+			header.append(consult);
+		}
 		if (e.def.key === "flow.move") {
 			const charge = document.createElement("span");
 			charge.className = "cost move-charge";
@@ -354,7 +366,7 @@ export class Editor {
 		header.addEventListener("pointerdown", (ev) => this.startNodeDrag(e, ev));
 		el.append(header);
 
-		for (const p of e.def.pins) {
+		for (const p of pinsFor(e.def, e.json.fields)) {
 			const row = document.createElement("div");
 			row.className = `row ${p.dir === "out" ? "out-row" : "in-row"}`;
 			const dot = document.createElement("span");
@@ -400,7 +412,15 @@ export class Editor {
 			label.textContent = f.label;
 			const value = e.json.fields?.[f.key] ?? f.default;
 			const kind =
-				f.kind === "enum" ? "enum" : f.kind === "bool" ? "bool" : "number";
+				f.kind === "enum"
+					? "enum"
+					: f.kind === "bool"
+						? "bool"
+						: f.kind === "str"
+							? "str"
+							: f.kind === "strlist"
+								? "strlist"
+								: "number";
 			const ctrl = this.makeControl(
 				kind,
 				value,
@@ -421,13 +441,13 @@ export class Editor {
 	}
 
 	private makeControl(
-		kind: "number" | "bool" | "enum",
+		kind: "number" | "bool" | "enum" | "str" | "strlist",
 		value: FieldValue,
 		wired: boolean,
 		commit: (v: FieldValue) => void,
 		options?: string[],
 	): HTMLElement {
-		let ctrl: HTMLInputElement | HTMLSelectElement;
+		let ctrl: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 		if (kind === "enum") {
 			const sel = document.createElement("select");
 			for (const o of options ?? []) {
@@ -439,6 +459,30 @@ export class Editor {
 			sel.value = String(value);
 			sel.addEventListener("change", () => commit(sel.value));
 			ctrl = sel;
+		} else if (kind === "strlist") {
+			// One option per line — options are arbitrary strings, so the
+			// editor never invents a separator inside them.
+			const area = document.createElement("textarea");
+			area.className = "field-list";
+			area.rows = Math.max(2, Array.isArray(value) ? value.length : 2);
+			area.value = Array.isArray(value)
+				? value.filter((o) => typeof o === "string").join("\n")
+				: "";
+			area.addEventListener("change", () => {
+				commit(
+					area.value
+						.split("\n")
+						.map((o) => o.trim())
+						.filter((o) => o !== ""),
+				);
+			});
+			ctrl = area;
+		} else if (kind === "str") {
+			const text = document.createElement("input");
+			text.type = "text";
+			text.value = typeof value === "string" ? value : "";
+			text.addEventListener("change", () => commit(text.value));
+			ctrl = text;
 		} else if (kind === "bool") {
 			const box = document.createElement("input");
 			box.type = "checkbox";
@@ -540,7 +584,9 @@ export class Editor {
 			if (!dropped) return;
 			const targetEntry = this.entries.get(dropped.node);
 			if (!targetEntry) return;
-			const tp = targetEntry.def.pins.find((q) => q.name === dropped.pin);
+			const tp = pinsFor(targetEntry.def, targetEntry.json.fields).find(
+				(q) => q.name === dropped.pin,
+			);
 			if (!tp || tp.dir === fixedDir || tp.kind !== pinKind) return;
 			const from =
 				fixedDir === "out" ? ref : { node: dropped.node, pin: dropped.pin };
@@ -628,7 +674,11 @@ export class Editor {
 
 	private pinKind(ref: PinRef): PinKind {
 		const e = this.entries.get(ref.node);
-		return e?.def.pins.find((p) => p.name === ref.pin)?.kind ?? "exec";
+		return (
+			(e &&
+				pinsFor(e.def, e.json.fields).find((p) => p.name === ref.pin)?.kind) ??
+			"exec"
+		);
 	}
 
 	private onKey(ev: KeyboardEvent): void {

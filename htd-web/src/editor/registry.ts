@@ -3,7 +3,7 @@
 // pin layout, and the light client pre-checks. registry.test.ts pins the key
 // set so a module-side drift surfaces as a red test.
 
-import type { NodeType, PinDef } from "./types";
+import type { FieldValue, NodeType, PinDef } from "./types";
 
 export const START = "flow.start";
 export const ROTATE = "flow.rotate";
@@ -13,6 +13,12 @@ export const IF = "flow.if";
 export const MOVE = "flow.move";
 export const INIT = "flow.init";
 export const TARGET = "flow.target";
+
+// The decide family (006 D3): flow nodes that consult the oracle queue.
+export const DECIDE_NOUL = "decide.noul";
+export const DECIDE_CHOICE = "decide.choice";
+export const DECIDE_SCORE = "decide.score";
+export const DECISION = "value.decision";
 
 export const PROJECTILES = ["bolt", "shell", "beam"] as const;
 export const TARGET_MODES = ["nearest", "strongest", "advanced"] as const;
@@ -264,12 +270,95 @@ export const NODE_TYPES: NodeType[] = [
 		ticks: 1,
 		pins: [boolIn("a"), boolOut],
 	},
+	// ---- decide (006 D3): the oracle queue family, tick cost 40 ----
+	// Yes/no through the queue; the captured a/b pins serialize into the
+	// request's state string; unanswered past the timeout the answer is a
+	// hidden-stream fallback bit.
+	{
+		key: DECIDE_NOUL,
+		group: "flow",
+		label: "decide yes/no",
+		ticks: 40,
+		pins: [
+			execIn,
+			numIn("a"),
+			numIn("b"),
+			{ name: "true", label: "true", kind: "exec", dir: "out" },
+			{ name: "false", label: "false", kind: "exec", dir: "out" },
+		],
+		fields: [{ key: "instructions", label: "ask", kind: "str", default: "" }],
+	},
+	// One-of-N: 2–4 configured options; the exec outs are named by the
+	// options themselves and the editor renders them from the node's
+	// configured options (pinsFor), mirroring the module's synthesized outs.
+	{
+		key: DECIDE_CHOICE,
+		group: "flow",
+		label: "decide choice",
+		ticks: 40,
+		pins: [execIn],
+		fields: [
+			{ key: "instructions", label: "ask", kind: "str", default: "" },
+			{ key: "options", label: "options", kind: "strlist", default: [] },
+		],
+	},
+	// Scale question: min/max config fields; the answer reads later through
+	// value.decision (last-writer-wins per module). One exec out.
+	{
+		key: DECIDE_SCORE,
+		group: "flow",
+		label: "decide score",
+		ticks: 40,
+		pins: [execIn, execNext],
+		fields: [
+			{ key: "instructions", label: "ask", kind: "str", default: "" },
+			{ key: "min", label: "min", kind: "number", default: 0 },
+			{ key: "max", label: "max", kind: "number", default: 10 },
+		],
+	},
+	// The last decision the module received (jev, fallback, or timeout).
+	{
+		key: DECISION,
+		group: "value",
+		label: "decision",
+		ticks: 1,
+		pins: [numOut],
+	},
 ];
 
 export function nodeType(key: string): NodeType {
 	const def = NODE_TYPES.find((t) => t.key === key);
 	if (!def) throw new Error(`unknown node type ${key}`);
 	return def;
+}
+
+/** Mirror of registry.rs `is_decide` — the whole decide.* family. */
+export function isDecide(key: string): boolean {
+	return key.startsWith("decide.");
+}
+
+/** The exec outs of a decide.choice node are named by its configured options
+ *  and synthesized at compile (compile.rs resolves static pins first, then
+ *  the options). This mirror feeds the palette, the wire editor, and the
+ *  validator's pin lookup — nothing wires a pin the module would refuse. */
+export function pinsFor(
+	def: NodeType,
+	fields?: Record<string, FieldValue>,
+): PinDef[] {
+	if (def.key !== DECIDE_CHOICE) return def.pins;
+	const opts = fields?.options;
+	if (!Array.isArray(opts)) return def.pins;
+	return [
+		...def.pins,
+		...opts
+			.filter((o): o is string => typeof o === "string" && o !== "")
+			.map((o) => ({
+				name: o,
+				label: o,
+				kind: "exec" as const,
+				dir: "out" as const,
+			})),
+	];
 }
 
 /** Default literal value for an unwired literal input pin — mirror of the

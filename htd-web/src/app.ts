@@ -26,7 +26,7 @@ import type { Api, ClientHooks } from "./net/client";
 import { api, connect } from "./net/client";
 import { parseRefusals, refusalToIssue } from "./net/refusals";
 import { drawField } from "./render/field";
-import { Hud, sampleHighlight } from "./render/hud";
+import { Hud, modifierLine, sampleHighlight } from "./render/hud";
 import { Library } from "./state/library";
 import { Viewport, WorldStore } from "./state/world-store";
 import { ARENA, MOTION } from "./tokens";
@@ -106,6 +106,8 @@ export function bootApp(root: HTMLElement): void {
 			hud.flashLoss();
 			hud.showBanner("wave lost — the tower rebuilds", `restarts: ${restarts}`);
 		}
+		// 006 D4: the degraded chip rides the world row and nothing else.
+		hud.setDegraded(w.oracleDegraded);
 		seenWave = w.wave;
 		seenRestarts = restarts;
 	};
@@ -135,7 +137,11 @@ export function bootApp(root: HTMLElement): void {
 			renderConn();
 		},
 		onWorld: onWorldRow,
-		onWaveState: (ws: WaveState) => store.setWaveState(ws),
+		onWaveState: (ws: WaveState) => {
+			store.setWaveState(ws);
+			// 006 D2: the wave's rolled modifier — announced while it stands.
+			hud.setModifierLine(modifierLine(ws.modifier));
+		},
 		onModuleUpserted: (m: Module) => {
 			const inserted = store.moduleUpserted(m);
 			if (inserted) {

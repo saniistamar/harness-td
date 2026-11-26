@@ -24,6 +24,53 @@ type Chip = (typeof CHIPS)[number];
 /** Rolling income window: resource samples over the last 30 s. */
 const INCOME_WINDOW_MS = 30_000;
 
+/** The wave event grammar (006 D2): the wave's boundary rolls ride the
+ *  wave_states row; the HUD announces them in the module's voice. Pure
+ *  helper so the copy is testable without a DOM. Returns null when the
+ *  modifier is the untouched NONE/default shape — nothing to announce.
+ *  The multipliers read straight off the row (jitter included), rounded
+ *  for display; the kind decides which paths the line names, matching the
+ *  module's event multipliers (surge owns the interval, armored/swarm own
+ *  HP and speed). */
+export function modifierLine(m: {
+	event?: { tag?: string } | string;
+	spawnIntervalMult: number;
+	hpMult: number;
+	speedMult: number;
+	elites: boolean;
+}): string | null {
+	const tag = typeof m.event === "string" ? m.event : (m.event?.tag ?? "None");
+	const kind = tag.toLowerCase() === "none" ? "steady" : tag.toLowerCase();
+	// Round to two decimals, trim trailing zeros: ×1.6, ×0.75, ×1.07.
+	const fmt = (v: number): string => {
+		const r = Math.round(v * 100) / 100;
+		return String(r);
+	};
+	const live = (v: number): boolean => fmt(v) !== "1";
+	let parts: string[];
+	if (kind === "surge") {
+		parts = [`spawns ×${fmt(m.spawnIntervalMult)} slower`];
+	} else if (kind === "armored") {
+		parts = [`HP ×${fmt(m.hpMult)}`, `speed ×${fmt(m.speedMult)}`];
+	} else if (kind === "swarm") {
+		parts = [`speed ×${fmt(m.speedMult)}`, `HP ×${fmt(m.hpMult)}`];
+	} else {
+		// No event: the rolled pacing jitter is still the wave's own rolls —
+		// announce whichever paths actually moved.
+		const mults = [m.spawnIntervalMult, m.hpMult, m.speedMult];
+		const paths = [
+			`spawns ×${fmt(m.spawnIntervalMult)}`,
+			`HP ×${fmt(m.hpMult)}`,
+			`speed ×${fmt(m.speedMult)}`,
+		];
+		parts = paths.filter((_, i) => live(mults[i]));
+		if (parts.length === 0 && !m.elites) return null;
+	}
+	const body = parts.join(" · ");
+	const elites = m.elites ? (body === "" ? "elites" : " · elites") : "";
+	return `${kind} — ${body}${elites}`;
+}
+
 export class Hud {
 	private values = new Map<Chip, HTMLElement>();
 	private statusEl: HTMLElement;
@@ -31,6 +78,10 @@ export class Hud {
 	private bannerEl: HTMLElement;
 	private bannerSubEl: HTMLElement;
 	private bannerTimer: number | undefined;
+	private modifierEl: HTMLElement;
+	private lastModifierLine: string | null = null;
+	private degradedEl: HTMLElement;
+	private lastDegraded = false;
 	private flashEl: HTMLElement;
 	private flashTimer: number | undefined;
 	private toastTimer: number | undefined;
@@ -94,7 +145,29 @@ export class Hud {
 		this.bannerEl.append(bannerText, this.bannerSubEl);
 		this.flashEl = document.createElement("div");
 		this.flashEl.className = "loss-flash";
-		fieldWrap.append(this.bannerEl, this.flashEl);
+		// 006 D2: the wave's rolled modifier line — persistent while the wave
+		// carries an event or non-default multipliers (the announce-on-arrival
+		// beat itself stays the wave banner's job).
+		this.modifierEl = document.createElement("div");
+		this.modifierEl.className = "modifier-banner";
+		this.modifierEl.dataset.modifierLine = "";
+		this.modifierEl.hidden = true;
+		fieldWrap.append(this.bannerEl, this.modifierEl, this.flashEl);
+
+		// 006 D4: the degraded-oracle chip — visible only while the world row
+		// carries oracle_degraded (the fallback answers indicator).
+		this.degradedEl = document.createElement("div");
+		this.degradedEl.className = "chip degraded";
+		this.degradedEl.dataset.degraded = "";
+		this.degradedEl.setAttribute("role", "status");
+		const degradedLabel = document.createElement("b");
+		degradedLabel.textContent = "oracle degraded";
+		const degradedText = document.createElement("span");
+		degradedText.dataset.hud = "degraded";
+		degradedText.textContent = "random fallback";
+		this.degradedEl.append(degradedLabel, degradedText);
+		this.degradedEl.hidden = true;
+		root.append(this.degradedEl);
 
 		this.toastEl = document.createElement("div");
 		this.toastEl.className = "refusal-surface";
@@ -183,6 +256,28 @@ export class Hud {
 		this.lastConn = text;
 		this.statusEl.textContent = text;
 		this.statusEl.style.color = ok ? "var(--ok)" : "var(--warn)";
+	}
+
+	/** 006 D2: the standing modifier line for the current wave — null hides
+	 *  the banner (untouched NONE/default roll). DOM writes only on change. */
+	setModifierLine(line: string | null): void {
+		if (line === this.lastModifierLine) return;
+		this.lastModifierLine = line;
+		if (line === null) {
+			this.modifierEl.hidden = true;
+			this.modifierEl.textContent = "";
+			return;
+		}
+		this.modifierEl.textContent = line;
+		this.modifierEl.hidden = false;
+	}
+
+	/** 006 D4: the degraded chip reads ONLY worlds.oracle_degraded — no
+	 *  local heuristics anywhere near this bit. */
+	setDegraded(on: boolean): void {
+		if (on === this.lastDegraded) return;
+		this.lastDegraded = on;
+		this.degradedEl.hidden = !on;
 	}
 
 	/** W10/R3: the wave banner — wave N on change, an archetype debut line

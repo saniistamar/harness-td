@@ -38,11 +38,16 @@ import PlaceModuleReducer from "./place_module_reducer";
 import PushProgramReducer from "./push_program_reducer";
 import RemoveModuleReducer from "./remove_module_reducer";
 import ResetWorldReducer from "./reset_world_reducer";
+import SubmitAnswerReducer from "./submit_answer_reducer";
 
 // Import all procedure arg schemas
+import * as ClaimSystemProcedure from "./claim_system_procedure";
+import * as PendingJobsProcedure from "./pending_jobs_procedure";
+import * as RotateSeedProcedure from "./rotate_seed_procedure";
 
 // Import all table schema definitions
 import BeamsRow from "./beams_table";
+import DecideAnswersRow from "./decide_answers_table";
 import EnemiesRow from "./enemies_table";
 import ModulesRow from "./modules_table";
 import ProjectilesRow from "./projectiles_table";
@@ -67,6 +72,23 @@ const tablesSchema = __schema({
       { name: 'beams_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, BeamsRow),
+  decideAnswers: __table({
+    name: 'decide_answers',
+    indexes: [
+      { accessor: 'digest', name: 'decide_answers_digest_idx_btree', algorithm: 'btree', columns: [
+        'digest',
+      ] },
+      { accessor: 'id', name: 'decide_answers_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'decide_answers_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'decide_answers_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, DecideAnswersRow),
   enemies: __table({
     name: 'enemies',
     indexes: [
@@ -139,14 +161,20 @@ const reducersSchema = __reducers(
   __reducerSchema("push_program", PushProgramReducer),
   __reducerSchema("remove_module", RemoveModuleReducer),
   __reducerSchema("reset_world", ResetWorldReducer),
+  __reducerSchema("submit_answer", SubmitAnswerReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
 const proceduresSchema = __procedures(
+  __procedureSchema("claim_system", ClaimSystemProcedure.params, ClaimSystemProcedure.returnType),
+  __procedureSchema("pending_jobs", PendingJobsProcedure.params, PendingJobsProcedure.returnType),
+  __procedureSchema("rotate_seed", RotateSeedProcedure.params, RotateSeedProcedure.returnType),
 );
 
 type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "tables"> & {
   tables: typeof tablesSchema.schemaType.tables & {
+    /** @deprecated Use `decideAnswers` instead. This alias will be removed in the next major version. */
+    readonly "decide_answers": Omit<typeof tablesSchema.schemaType.tables["decideAnswers"], "accessorName"> & { readonly accessorName: "decide_answers" };
     /** @deprecated Use `waveStates` instead. This alias will be removed in the next major version. */
     readonly "wave_states": Omit<typeof tablesSchema.schemaType.tables["waveStates"], "accessorName"> & { readonly accessorName: "wave_states" };
   };
@@ -167,6 +195,7 @@ const REMOTE_MODULE = {
 >;
 
 const tableAccessorAliases = {
+  "decide_answers": "decideAnswers",
   "wave_states": "waveStates",
 } as const;
 
@@ -190,6 +219,8 @@ export type DbView = __DbConnectionImpl<typeof REMOTE_MODULE>["db"];
 
 type __TablesBase = __QueryBuilder<typeof tablesSchema.schemaType>;
 export type Tables = __TablesBase & {
+  /** @deprecated Use `decideAnswers` instead. This alias will be removed in the next major version. */
+  readonly "decide_answers": __TablesBase["decideAnswers"];
   /** @deprecated Use `waveStates` instead. This alias will be removed in the next major version. */
   readonly "wave_states": __TablesBase["waveStates"];
 };

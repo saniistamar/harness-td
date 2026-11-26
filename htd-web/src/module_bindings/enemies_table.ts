@@ -20,4 +20,5 @@ export default __t.row({
   hp: __t.f64(),
   r: __t.f64(),
   speed: __t.f64(),
+  elite: __t.bool(),
 });

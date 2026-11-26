@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Enemy, Module } from "../src/module_bindings/types";
+import type { Enemy, Module, WaveState } from "../src/module_bindings/types";
 import { Viewport, WorldStore } from "../src/state/world-store";
 import { RUST } from "../src/tokens";
 
@@ -69,7 +69,7 @@ function worldRow(tickNo: number, wave = 1, restarts = 0): never {
 		wave,
 		highestWave: wave,
 		tickNo: BigInt(tickNo),
-		rngState: 1,
+		oracleDegraded: false,
 		nextId: 1,
 		nextModuleId: 1,
 		spawnInterval: 40,
@@ -343,7 +343,118 @@ describe("client mirrors", () => {
 			6,
 		);
 	});
+
+	// ---- 006 D2/P3: the boundary rolls ride the pricing ----
+
+	it("prices max hp with the spawn wave's boundary modifier (006 D2)", async () => {
+		const store = new WorldStore({}, clock);
+		// Join mid-wave 2: the live row prices the current wave even before
+		// its attribution microtask drains.
+		store.setWorld(worldRow(100, 2));
+		store.setWaveState(
+			modifier("Surge", { interval: 1.6, hp: 1.05, speed: 0.95 }),
+		);
+		// surge wave 2 chaser: 3 × 1.30 × 1.05
+		expect(store.maxHp(enemy(1, 0, 0, "chaser", 5, 2))).toBeCloseTo(
+			3 * RUST.waveScale * 1.05,
+			6,
+		);
+		await flush(); // the join's roll is now attributed to wave 2
+
+		// The wave 3 boundary rolls armored — attributed to wave 3 at dispatch
+		// end, whichever order the rows landed in.
+		store.setWaveState(
+			modifier("Armored", { interval: 0.9, hp: 1.4, speed: 0.75 }),
+		);
+		store.setWorld(worldRow(101, 3));
+		await flush();
+		// wave-3 tank: 3 × 1.30^2 × 3 × 1.4
+		expect(store.maxHp(enemy(2, 0, 0, "tank", 60, 3))).toBeCloseTo(
+			3 * RUST.waveScale ** 2 * 3 * 1.4,
+			6,
+		);
+		// An old straggler from before the roll keeps its own wave's price:
+		// the wave-2 surge entry still prices wave-2 spawns.
+		expect(store.maxHp(enemy(3, 0, 0, "chaser", 5, 2))).toBeCloseTo(
+			3 * RUST.waveScale * 1.05,
+			6,
+		);
+		// Pre-connect wave-1 rows (never seen rolling, not the current wave)
+		// price neutral rather than inventing a roll.
+		expect(store.maxHp(enemy(4, 0, 0, "chaser", 3, 1))).toBeCloseTo(3, 6);
+
+		// The same roll re-delivered every tick is not a new boundary.
+		store.setWaveState(
+			modifier("Armored", { interval: 0.9, hp: 1.4, speed: 0.75 }),
+		);
+		await flush();
+		// The wave-4 roll re-prices nothing retroactively: wave 3 keeps 1.4.
+		store.setWaveState(
+			modifier("None", { interval: 1.02, hp: 1.1, speed: 0.97 }),
+		);
+		store.setWorld(worldRow(102, 4));
+		await flush();
+		expect(store.maxHp(enemy(2, 0, 0, "tank", 60, 3))).toBeCloseTo(
+			3 * RUST.waveScale ** 2 * 3 * 1.4,
+			6,
+		);
+	});
+
+	it("prices elite rows from their spawn-time hp (006 P3)", async () => {
+		const store = new WorldStore({}, clock);
+		store.setWorld(worldRow(100, 6));
+		store.setWaveState(modifier("None", { elites: true }));
+		// An elite spawning at 20 hp: the row arrives full — that IS the max
+		// (the elite roll is per-enemy and nowhere derivable).
+		// Test fixture completing the row shape the helper predates (elite).
+		const elite = {
+			...enemy(1, 10, 10, "chaser", 20, 6),
+			elite: true,
+		} as unknown as Enemy;
+		store.enemyUpserted(elite);
+		expect(store.maxHp(elite)).toBe(20);
+		// Damage lands (a new row object, lower hp): the price holds.
+		nowMs += 1;
+		const hurt = { ...elite, hp: 12 } as Enemy;
+		store.enemyUpserted(hurt);
+		expect(store.maxHp(hurt)).toBe(20);
+
+		// A straggler first seen already damaged: the formula (no invented
+		// elite factor), floored at the hp the row currently shows.
+		const straggler = {
+			...enemy(2, 0, 0, "chaser", 2, 6),
+			elite: true,
+		} as unknown as Enemy;
+		const base = 3 * RUST.waveScale ** 5;
+		expect(store.maxHp(straggler)).toBe(Math.max(base, 2));
+	});
 });
+
+/** A boundary roll row (006 D2) with the test naming only what matters. */
+function modifier(
+	event: string,
+	{
+		interval = 1,
+		hp = 1,
+		speed = 1,
+		elites = false,
+	}: { interval?: number; hp?: number; speed?: number; elites?: boolean },
+): WaveState {
+	return {
+		identity: {},
+		spawnTimer: 2,
+		waveTimer: 1200,
+		modifier: {
+			event: { tag: event },
+			spawnIntervalMult: interval,
+			hpMult: hp,
+			speedMult: speed,
+			mixShift: [0, 0, 0],
+			elites,
+		},
+		elitesSpawned: 0,
+	} as unknown as WaveState;
+}
 
 describe("viewport", () => {
 	it("centers the tower and scales the arena to fit", () => {

@@ -24,11 +24,33 @@ config :htd_server, HtdServerWeb.Endpoint,
   http: [port: String.to_integer(System.get_env("PORT", "4000"))]
 
 # Runtime knobs, read per boot — never compile-time.
-config :htd_server, :spacetime_url,
-  System.get_env("SPACETIME_URL") || "http://127.0.0.1:3000"
+config :htd_server, :spacetime_url, System.get_env("SPACETIME_URL") || "http://127.0.0.1:3000"
 
-config :htd_server, :spa_dist,
-  System.get_env("SPA_DIST") || Path.expand("../htd-web/dist", File.cwd!())
+config :htd_server,
+       :spa_dist,
+       System.get_env("SPA_DIST") || Path.expand("../htd-web/dist", File.cwd!())
+
+# Oracle runner (006 P5a/D4/D8): the token is the 600 secret; the gateway
+# trio is plain 644 boot env (the gateway attaches the real key server-side).
+# Guarded out of :test (F9): ambient exports on this host — a developer's
+# HTD_SYSTEM_TOKEN, TYPESAFE_BASE_URL, HTD_ORACLE_BURST — must never hijack
+# the suite; tests inject config through runner opts and stay on the
+# neutral config.exs defaults (token nil, no gateway).
+if config_env() != :test do
+  config :htd_server, :oracle_stdb_url, System.get_env("SPACETIME_URL", "http://127.0.0.1:3000")
+  config :htd_server, :oracle_token, System.get_env("HTD_SYSTEM_TOKEN")
+  config :htd_server, :oracle_gateway_url, System.get_env("TYPESAFE_BASE_URL")
+  config :htd_server, :oracle_model, System.get_env("TYPESAFE_MODEL", "jev-latest")
+
+  config :htd_server,
+         :oracle_rate_limit,
+         String.to_integer(System.get_env("TYPESAFE_RATE_LIMIT", "60"))
+
+  # D8's spirit — the burst is a knob too.
+  config :htd_server,
+         :oracle_burst,
+         String.to_integer(System.get_env("HTD_ORACLE_BURST", "10"))
+end
 
 if config_env() == :prod do
   # The secret key base is used to sign/encrypt cookies and other secrets.

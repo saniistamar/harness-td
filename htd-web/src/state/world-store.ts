@@ -23,10 +23,22 @@ import type {
 	Enemy,
 	Module,
 	Projectile,
+	WaveModifier,
 	WaveState,
 	World,
 } from "../module_bindings/types";
 import { ARENA, HP_MULT, MOTION, RUST } from "../tokens";
+
+/** The untouched boundary roll (boot wave 1, resets, and any wave the
+ *  client never saw roll) — no event, no multipliers, no elites. */
+const NEUTRAL_MODIFIER: WaveModifier = {
+	event: { tag: "None" },
+	spawnIntervalMult: 1,
+	hpMult: 1,
+	speedMult: 1,
+	mixShift: [0, 0, 0],
+	elites: false,
+};
 
 export interface Interp {
 	prevX: number;
@@ -105,6 +117,17 @@ export class WorldStore {
 	/** R3: deletes buffered for the batch decision (transaction-local). */
 	private pendingGone: Enemy[] = [];
 	private finalizeScheduled = false;
+	/** 006 D2: per-wave boundary rolls seen since connect — max-HP pricing
+	 *  needs the modifier of the wave an enemy SPAWNED in, and wave_states
+	 *  is one live row (the current wave only). The modifier pairs with the
+	 *  wave number at dispatch end (see setWaveState): the world row that
+	 *  carries the new wave number may arrive before or after this one. */
+	private readonly modifierByWave = new Map<number, WaveModifier>();
+	private lastModifier: WaveModifier | null = null;
+	private pendingModifier: WaveModifier | null = null;
+	/** 006 P3: the elite's stats roll at spawn, so its true max HP is on the
+	 *  row (it arrives full) and nowhere derivable — capture first sight. */
+	private readonly firstHp = new Map<bigint, number>();
 
 	private events: EffectEvents;
 	/** Wall-clock clock — injectable for tests. */
@@ -136,7 +159,23 @@ export class WorldStore {
 	}
 
 	setWaveState(ws: WaveState): void {
+		const prev = this.lastModifier;
 		this.waveState = ws;
+		this.lastModifier = ws.modifier;
+		// The first arrival after a join IS the current wave's roll (the one
+		// live row carries it), and a modifier whose values changed is a
+		// boundary roll. Either way it pairs with the wave number at dispatch
+		// end — both rows of the tick are in by then, whichever order the
+		// callbacks ran in.
+		if (prev === null || !sameModifier(prev, ws.modifier)) {
+			this.pendingModifier = ws.modifier;
+			queueMicrotask(() => {
+				if (!this.pendingModifier) return;
+				const wave = this.world ? Number(this.world.wave) : 1;
+				this.modifierByWave.set(Math.max(1, wave), this.pendingModifier);
+				this.pendingModifier = null;
+			});
+		}
 	}
 
 	/** W8: subscription applied — live-tick effects turn back on. The batch
@@ -182,6 +221,9 @@ export class WorldStore {
 				serverTick: this.serverTick ?? -1,
 				row: e,
 			});
+			// 006 P3: elite stats roll at spawn — the row arrives at full HP,
+			// which IS its max. Capture before any damage lands.
+			this.firstHp.set(e.id, e.hp);
 			if (this.live && !this.applyBatch) {
 				this.spawnPulses.push({ x: e.x, y: e.y, stamp: t });
 				this.events.onEnemySpawned?.(e);
@@ -191,6 +233,7 @@ export class WorldStore {
 
 	enemyDeleted(e: Enemy): void {
 		this.enemies.delete(e.id);
+		this.firstHp.delete(e.id);
 		// W8: the applied subscription batch lands silently. R3: a live-tick
 		// delete buffers until its transaction's callbacks drain — a batch that
 		// carried a restarts change (the restart/reset clear) drops silently,
@@ -348,14 +391,52 @@ export class WorldStore {
 		return best;
 	}
 
-	/** Full HP for a row — priced from the wave the enemy SPAWNED in (W7):
-	 *  base × waveScale^(spawnWave−1) × archetype mult. The render-time wave
-	 *  no longer lies about an enemy that crossed a wave boundary mid-approach. */
+	/** Full HP for a row — priced the way the module prices its spawns (W7,
+	 *  extended by 006 D2/P3): base × waveScale^(spawnWave−1) × archetype
+	 *  mult × the spawn wave's boundary modifier. The elite's own roll is
+	 *  per-enemy and never derivable, so an elite prices from its spawn-time
+	 *  HP (the row arrives full); a straggler first seen already damaged
+	 *  falls back to the formula, floored at the HP it currently shows —
+	 *  the bar never claims damage the row cannot prove. */
 	maxHp(e: Enemy): number {
 		const hpMult = HP_MULT[e.kind] ?? 1.0;
 		const wave = Math.max(1, e.spawnWave || 1);
-		return RUST.baseEnemyHp * RUST.waveScale ** (wave - 1) * hpMult;
+		const mod = this.modifierFor(wave);
+		const base =
+			RUST.baseEnemyHp * RUST.waveScale ** (wave - 1) * hpMult * mod.hpMult;
+		if (e.elite) {
+			const seen = this.firstHp.get(e.id);
+			if (seen !== undefined) return seen;
+			return Math.max(base, e.hp);
+		}
+		return base;
 	}
+
+	/** The boundary roll a wave spawned under: the wave's own entry when it
+	 *  was seen rolling, the live row while it is the current wave, neutral
+	 *  otherwise (pre-connect stragglers from earlier waves). */
+	private modifierFor(wave: number): WaveModifier {
+		const seen = this.modifierByWave.get(wave);
+		if (seen) return seen;
+		if (this.world && Number(this.world.wave) === wave && this.waveState)
+			return this.waveState.modifier;
+		return NEUTRAL_MODIFIER;
+	}
+}
+
+/** 006 D2: value equality on a boundary roll — the row object is new on
+ *  every tick's update, so a changed ROLL (not a changed object) is what
+ *  marks a boundary. */
+function sameModifier(a: WaveModifier, b: WaveModifier): boolean {
+	const tag = (m: WaveModifier): string =>
+		typeof m.event === "string" ? m.event : (m.event?.tag ?? "None");
+	return (
+		tag(a) === tag(b) &&
+		a.hpMult === b.hpMult &&
+		a.speedMult === b.speedMult &&
+		a.spawnIntervalMult === b.spawnIntervalMult &&
+		a.elites === b.elites
+	);
 }
 
 /** True when `candidate` beats `best` under the mode (server tie-break: lower id). */

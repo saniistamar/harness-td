@@ -244,6 +244,28 @@ body {
   font: inherit;
 }
 
+/* 006: free-text (instructions) and one-option-per-line (decide.choice). */
+.row input[type='text'] {
+  width: 110px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font: inherit;
+}
+
+.row textarea.field-list {
+  width: 130px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font: inherit;
+  resize: vertical;
+}
+
 .row input[type='checkbox'] {
   accent-color: var(--accent);
 }
@@ -257,7 +279,8 @@ body {
 }
 
 .row input:disabled,
-.row select:disabled {
+.row select:disabled,
+.row textarea:disabled {
   opacity: 0.35;
 }
 
@@ -605,6 +628,42 @@ canvas#field {
 
 .node-header .cost.move-charge {
   color: var(--warn);
+}
+
+/* ---- 006: decide consult marker, wave modifier banner, degraded chip ---- */
+
+.node-header .cost.consult {
+  color: var(--accent);
+}
+
+.modifier-banner {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  translate: -50% 0;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--accent-dim);
+  border-radius: 4px;
+  padding: 3px 12px;
+  font-size: 12px;
+  letter-spacing: 0.05em;
+  color: var(--fg);
+  pointer-events: none;
+  text-align: center;
+}
+
+.modifier-banner[hidden] {
+  display: none;
+}
+
+.chip.degraded {
+  border-color: var(--warn);
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, var(--surface));
+}
+
+.chip.degraded[hidden] {
+  display: none;
 }
 
 /* ---- W12: place mode ---- */

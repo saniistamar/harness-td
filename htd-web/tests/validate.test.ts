@@ -205,6 +205,191 @@ describe("light client validator", () => {
 		expect(codes(p)).toContain("E_BAD_PIN");
 	});
 
+	// ---- 006 P4a: the decide grammar, mirrored with the module's codes ----
+
+	it("mirrors E_DECIDE_INSTRUCTIONS (family-wide, non-string reads empty)", () => {
+		const missing = prog((q) =>
+			q.nodes.push({ id: "n2", type: "decide.noul", x: 0, y: 0 }),
+		);
+		const issues = validate(missing, JSON.stringify(missing));
+		expect(issues.map((i) => i.code)).toContain("E_DECIDE_INSTRUCTIONS");
+		expect(issues.find((i) => i.code === "E_DECIDE_INSTRUCTIONS")?.nodeId).toBe(
+			"n2",
+		);
+		const empty = prog((q) =>
+			q.nodes.push({
+				id: "n2",
+				type: "decide.score",
+				x: 0,
+				y: 0,
+				fields: { instructions: "", min: 0, max: 10 },
+			}),
+		);
+		expect(codes(empty)).toContain("E_DECIDE_INSTRUCTIONS");
+		// A non-string instructions reads as empty on the module side.
+		const wrongType = prog((q) =>
+			q.nodes.push({
+				id: "n2",
+				type: "decide.choice",
+				x: 0,
+				y: 0,
+				fields: { instructions: 7, options: ["a", "b"] },
+			}),
+		);
+		expect(codes(wrongType)).toContain("E_DECIDE_INSTRUCTIONS");
+		// Filled in: clean.
+		const ok = prog((q) =>
+			q.nodes.push({
+				id: "n2",
+				type: "decide.noul",
+				x: 0,
+				y: 0,
+				fields: { instructions: "is the tower safe?" },
+			}),
+		);
+		expect(codes(ok)).toEqual([]);
+	});
+
+	it("mirrors E_DECIDE_OPTIONS (count, then shape/unique)", () => {
+		const mk = (options: unknown): ProgramJson =>
+			prog((q) =>
+				q.nodes.push({
+					id: "n2",
+					type: "decide.choice",
+					x: 0,
+					y: 0,
+					fields: { instructions: "how?", options } as never,
+				}),
+			);
+		// Missing / non-list reads "got none" — the module's catch-all arm.
+		expect(codes(mk(undefined))).toContain("E_DECIDE_OPTIONS");
+		const noneIssue = validate(mk(undefined), "x").find(
+			(i) => i.code === "E_DECIDE_OPTIONS",
+		);
+		expect(noneIssue?.message).toContain("got none");
+		// Counts outside 2–4 carry the count.
+		const one = validate(mk(["solo"]), "x").find(
+			(i) => i.code === "E_DECIDE_OPTIONS",
+		);
+		expect(one?.message).toBe("decide.choice needs 2–4 options (got 1)");
+		const five = validate(mk(["a", "b", "c", "d", "e"]), "x").find(
+			(i) => i.code === "E_DECIDE_OPTIONS",
+		);
+		expect(five?.message).toBe("decide.choice needs 2–4 options (got 5)");
+		// Valid count but empty or duplicate options: the shape refusal.
+		const emptyOpt = validate(mk(["a", ""]), "x").find(
+			(i) => i.code === "E_DECIDE_OPTIONS",
+		);
+		expect(emptyOpt?.message).toBe(
+			"decide.choice options must be non-empty and distinct strings",
+		);
+		const dup = validate(mk(["a", "a"]), "x").find(
+			(i) => i.code === "E_DECIDE_OPTIONS",
+		);
+		expect(dup?.message).toBe(
+			"decide.choice options must be non-empty and distinct strings",
+		);
+		// 2 valid options: clean.
+		expect(codes(mk(["press", "hold"]))).toEqual([]);
+	});
+
+	it("mirrors E_DECIDE_SCALE (ordered finite bounds; missing reads 0)", () => {
+		const mk = (fields: Record<string, unknown>): ProgramJson =>
+			prog((q) =>
+				q.nodes.push({
+					id: "n2",
+					type: "decide.score",
+					x: 0,
+					y: 0,
+					fields: fields as never,
+				}),
+			);
+		const inverted = validate(
+			mk({ instructions: "rate", min: 5, max: -1 }),
+			"x",
+		);
+		expect(inverted.map((i) => i.code)).toContain("E_DECIDE_SCALE");
+		expect(inverted.find((i) => i.code === "E_DECIDE_SCALE")?.message).toBe(
+			"decide.score scale must be ordered bounds min < max (got 5 … -1)",
+		);
+		// Equal bounds refuse; missing bounds read the module's 0 fallback.
+		expect(codes(mk({ instructions: "rate", min: 3, max: 3 }))).toContain(
+			"E_DECIDE_SCALE",
+		);
+		expect(codes(mk({ instructions: "rate" }))).toContain("E_DECIDE_SCALE");
+		const bad = mk({ instructions: "rate", min: 1, max: Number.NaN });
+		expect(codes(bad)).toContain("E_DECIDE_SCALE");
+		// Ordered bounds: clean.
+		expect(codes(mk({ instructions: "rate", min: 0, max: 10 }))).toEqual([]);
+	});
+
+	it("accepts option exec outs and refuses non-option pins (compile.rs's synthesized outs)", () => {
+		const choice = {
+			id: "n2",
+			type: "decide.choice",
+			x: 0,
+			y: 0,
+			fields: { instructions: "how?", options: ["press", "hold"] },
+		};
+		const wired = prog((q) => {
+			q.nodes.push(choice);
+			q.nodes.push({ id: "n3", type: "flow.fire", x: 0, y: 0 });
+			q.edges.push(
+				{ from: { node: "n1", pin: "next" }, to: { node: "n2", pin: "in" } },
+				{ from: { node: "n2", pin: "press" }, to: { node: "n3", pin: "in" } },
+			);
+		});
+		expect(codes(wired)).toEqual([]);
+		// An out named by nothing configured is a bad pin, like the module.
+		const phantom = prog((q) => {
+			q.nodes.push(choice);
+			q.nodes.push({ id: "n3", type: "flow.fire", x: 0, y: 0 });
+			q.edges.push({
+				from: { node: "n2", pin: "retreat" },
+				to: { node: "n3", pin: "in" },
+			});
+		});
+		expect(codes(phantom)).toContain("E_BAD_PIN");
+		// Two wires off one option out is the exec multi-out refusal.
+		const multi = prog((q) => {
+			q.nodes.push(choice);
+			q.nodes.push(
+				{ id: "n3", type: "flow.fire", x: 0, y: 0 },
+				{ id: "n4", type: "flow.rotate", x: 0, y: 0, fields: {} },
+			);
+			q.edges.push(
+				{ from: { node: "n2", pin: "press" }, to: { node: "n3", pin: "in" } },
+				{ from: { node: "n2", pin: "press" }, to: { node: "n4", pin: "in" } },
+			);
+		});
+		expect(codes(multi)).toContain("E_MULTI_OUT");
+	});
+
+	it("flags str/strlist field shapes with the E_FIELD vocabulary", () => {
+		const badInstructions = prog((q) =>
+			q.nodes.push({
+				id: "n2",
+				type: "decide.noul",
+				x: 0,
+				y: 0,
+				fields: { instructions: 42 },
+			}),
+		);
+		const issues = validate(badInstructions, JSON.stringify(badInstructions));
+		expect(issues.map((i) => i.code)).toContain("E_FIELD");
+		const badOptions = prog((q) =>
+			q.nodes.push({
+				id: "n2",
+				type: "decide.choice",
+				x: 0,
+				y: 0,
+				fields: { instructions: "q", options: "two" },
+			}),
+		);
+		const optionIssues = validate(badOptions, JSON.stringify(badOptions));
+		expect(optionIssues.map((i) => i.code)).toContain("E_FIELD");
+	});
+
 	it("sorts per-node errors before program-level ones", () => {
 		const p = prog((q) => q.nodes.push({ id: "n2", type: "nope", x: 0, y: 0 }));
 		const issues = validate({ ...p, edges: "x" }, JSON.stringify(p));

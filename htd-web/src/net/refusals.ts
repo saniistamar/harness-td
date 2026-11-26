@@ -63,6 +63,16 @@ export const KNOWN_CODES: Record<string, true> = {
 	E_MODULE_CAP: true,
 	E_TOWER: true,
 	E_POOR: true,
+	// 006 — the decide grammar and the oracle queue's system surface.
+	E_DECIDE_OPTIONS: true,
+	E_DECIDE_INSTRUCTIONS: true,
+	E_DECIDE_SCALE: true,
+	E_NO_CLAIM: true,
+	E_BAD_TOKEN: true,
+	E_NO_REQUEST: true,
+	E_ANSWERED: true,
+	E_BAD_SOURCE: true,
+	E_BAD_MATERIAL: true,
 };
 
 /** One display line per refusal: badge code + server text (+ node id when

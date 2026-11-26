@@ -8,7 +8,7 @@ export const MAX_NODES = 256;
 export const MAX_PROGRAM_BYTES = 65_536;
 
 export type PinKind = "exec" | "number" | "bool";
-export type FieldValue = number | string | boolean;
+export type FieldValue = number | string | boolean | string[];
 
 export interface PinRef {
 	node: string;
@@ -46,7 +46,9 @@ export interface PinDef {
 export interface FieldDef {
 	key: string;
 	label: string;
-	kind: "number" | "bool" | "enum";
+	/** "str" — free string (`instructions`); "strlist" — list of strings
+	 *  (`decide.choice` options); both mirror the module's FieldKind. */
+	kind: "number" | "bool" | "enum" | "str" | "strlist";
 	options?: string[];
 	default: FieldValue;
 }

@@ -6,7 +6,13 @@
 // accounting counts RAW edges (exactly compile.rs's `p.edges.iter().any`),
 // so the editor flags precisely what the server would.
 
-import { nodeType } from "./registry";
+import {
+	DECIDE_CHOICE,
+	DECIDE_SCORE,
+	isDecide,
+	nodeType,
+	pinsFor,
+} from "./registry";
 import type {
 	EdgeJson,
 	Issue,
@@ -37,11 +43,75 @@ function checkNode(id: string, n: NodeJson, errors: Issue[]): void {
 				? typeof v !== "string" || !f.options?.includes(v)
 				: f.kind === "number"
 					? typeof v !== "number" || !Number.isFinite(v)
-					: typeof v !== "boolean";
+					: f.kind === "str"
+						? typeof v !== "string"
+						: f.kind === "strlist"
+							? !Array.isArray(v)
+							: typeof v !== "boolean";
 		if (bad) {
 			errors.push({
 				code: "E_FIELD",
 				message: `field ${f.key} has the wrong type`,
+				nodeId: id,
+			});
+		}
+	}
+	// Decide rules (006 P4a), mirrored from compile.rs's decide block — the
+	// module is the authority; the codes and order match its refusals.
+	// instructions non-empty on the whole family (a non-string reads empty
+	// there: `.map(as_str).unwrap_or("")`).
+	if (isDecide(def.key)) {
+		const ins = n.fields?.instructions;
+		if (typeof ins !== "string" || ins === "") {
+			errors.push({
+				code: "E_DECIDE_INSTRUCTIONS",
+				message:
+					"instructions must be a non-empty string — the question the oracle is asked",
+				nodeId: id,
+			});
+		}
+	}
+	if (def.key === DECIDE_CHOICE) {
+		const opts = n.fields?.options;
+		if (!Array.isArray(opts)) {
+			errors.push({
+				code: "E_DECIDE_OPTIONS",
+				message: "decide.choice needs 2–4 options (got none)",
+				nodeId: id,
+			});
+		} else {
+			const countOk = opts.length >= 2 && opts.length <= 4;
+			const shapeOk = opts.every((o) => typeof o === "string" && o !== "");
+			const uniqueOk =
+				new Set(opts.filter((o) => typeof o === "string")).size === opts.length;
+			if (!countOk) {
+				errors.push({
+					code: "E_DECIDE_OPTIONS",
+					message: `decide.choice needs 2–4 options (got ${opts.length})`,
+					nodeId: id,
+				});
+			} else if (!shapeOk || !uniqueOk) {
+				errors.push({
+					code: "E_DECIDE_OPTIONS",
+					message:
+						"decide.choice options must be non-empty and distinct strings",
+					nodeId: id,
+				});
+			}
+		}
+	}
+	if (def.key === DECIDE_SCORE) {
+		// Missing bounds read 0 like the module's field_num_val fallback.
+		const num = (key: string): number => {
+			const v = n.fields?.[key];
+			return typeof v === "number" && Number.isFinite(v) ? v : 0;
+		};
+		const min = num("min");
+		const max = num("max");
+		if (!(Number.isFinite(min) && Number.isFinite(max) && min < max)) {
+			errors.push({
+				code: "E_DECIDE_SCALE",
+				message: `decide.score scale must be ordered bounds min < max (got ${min} … ${max})`,
 				nodeId: id,
 			});
 		}
@@ -83,8 +153,12 @@ function findValueCycle(
 		let fp: PinDef | undefined;
 		let tp: PinDef | undefined;
 		try {
-			fp = nodeType(from.type).pins.find((q) => q.name === e.from.pin);
-			tp = nodeType(to.type).pins.find((q) => q.name === e.to.pin);
+			fp = pinsFor(nodeType(from.type), from.fields).find(
+				(q) => q.name === e.from.pin,
+			);
+			tp = pinsFor(nodeType(to.type), to.fields).find(
+				(q) => q.name === e.to.pin,
+			);
 		} catch {
 			continue; // unknown node type: reported by the node pass, not here
 		}
@@ -219,8 +293,12 @@ export function validate(p: unknown, raw?: string): Issue[] {
 			});
 			continue;
 		}
-		const fp = nodeType(from.type).pins.find((q) => q.name === e.from.pin);
-		const tp = nodeType(to.type).pins.find((q) => q.name === e.to.pin);
+		const fp = pinsFor(nodeType(from.type), from.fields).find(
+			(q) => q.name === e.from.pin,
+		);
+		const tp = pinsFor(nodeType(to.type), to.fields).find(
+			(q) => q.name === e.to.pin,
+		);
 		if (fp?.dir !== "out") {
 			errors.push({
 				code: "E_BAD_PIN",

@@ -9,9 +9,17 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
+import {
+  WaveModifier,
+} from "./types";
+
 
 export default __t.row({
   identity: __t.identity().primaryKey(),
   spawnTimer: __t.f64().name("spawn_timer"),
   waveTimer: __t.u32().name("wave_timer"),
+  get modifier() {
+    return WaveModifier;
+  },
+  elitesSpawned: __t.u32().name("elites_spawned"),
 });

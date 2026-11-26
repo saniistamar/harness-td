@@ -6,5 +6,14 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all procedure arg schemas
+import * as ClaimSystemProcedure from "../claim_system_procedure.ts";
+import * as PendingJobsProcedure from "../pending_jobs_procedure.ts";
+import * as RotateSeedProcedure from "../rotate_seed_procedure.ts";
 
+export type ClaimSystemArgs = __Infer<typeof ClaimSystemProcedure.params>;
+export type ClaimSystemResult = __Infer<typeof ClaimSystemProcedure.returnType>;
+export type PendingJobsArgs = __Infer<typeof PendingJobsProcedure.params>;
+export type PendingJobsResult = __Infer<typeof PendingJobsProcedure.returnType>;
+export type RotateSeedArgs = __Infer<typeof RotateSeedProcedure.params>;
+export type RotateSeedResult = __Infer<typeof RotateSeedProcedure.returnType>;
 
