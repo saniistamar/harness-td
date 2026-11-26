@@ -10,7 +10,10 @@ use crate::tables::{
     beams, enemies, modules, projectiles, rng_secrets, tick_schedule, wave_states, worlds, Enemy,
     Module, TickSchedule, World,
 };
-use crate::world::{SimConfig, SimState, expand_key_u64, BASE_SPAWN_INTERVAL, INTEGRITY_MAX, WAVE_DURATION_TICKS};
+use crate::world::{
+    SimConfig, SimState, expand_key_u64, BASE_SPAWN_INTERVAL, INTEGRITY_MAX, WAVE_DURATION_TICKS,
+    WAVE_SCALE,
+};
 use spacetimedb::test_utils::{TestAuth, TestContext};
 use spacetimedb::{ScheduleAt, Table, TimeDuration, Timestamp};
 use std::time::Duration;
@@ -268,6 +271,7 @@ fn depleted_integrity_restarts_the_wave_with_progress_kept() {
             hp: 100.0,
             r: 10.0,
             speed: 0.0,
+            elite: false,
         });
         Ok(())
     })
@@ -366,6 +370,7 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
             hp: 100.0,
             r: 10.0,
             speed: 0.0,
+            elite: false,
         });
         Ok(())
     })
@@ -520,6 +525,7 @@ fn shields_spawn_only_from_wave_8_and_shrug_off_beams() {
         r: 16.0,
         speed: 0.0,
         spawn_wave: 8,
+        elite: false,
     };
     state.enemies.push(enemy);
     for _ in 0..120 {
@@ -730,6 +736,166 @@ fn republish_with_the_same_seed_never_replays() {
     assert_ne!(republished_seed, rekeyed_seed);
 }
 
+// ---- dynamic waves (006 P3) ----
+
+#[test]
+fn modifier_row_lands_before_the_waves_first_spawn() {
+    use crate::world::EnemyKind;
+    // 006 D2: at the boundary tick the wave_states row already carries the
+    // new wave's rolls — event, multipliers, mix shifts, elite flag — while
+    // no enemy of that wave exists yet; the wave's first spawn then prices
+    // from exactly those multipliers.
+    let test = ctx_at(1_700_000_000_000_000);
+    boot(&test);
+    step(&test, 1200);
+    let id = spacetimedb::Identity::ZERO;
+    assert_eq!(world_row(&test).wave, 2, "the boundary tick advanced the wave");
+    let ws = test.db.wave_states().identity().find(id).expect("wave state");
+    // Wave 2's exact roll at this pinned publish instant: no event, three
+    // jitter draws, no mix edges (the wave-2 band is chaser-only), no
+    // elite roll below wave 6.
+    assert_eq!(ws.modifier.event, crate::tables::WaveEvent::None);
+    assert_eq!(ws.modifier.spawn_interval_mult, 0.94906714896468092);
+    assert_eq!(ws.modifier.hp_mult, 1.09273360842036782);
+    assert_eq!(ws.modifier.speed_mult, 1.03251711217865938);
+    assert_eq!(ws.modifier.mix_shift, vec![0.0, 0.0, 0.0]);
+    assert!(!ws.modifier.elites, "no elite roll below wave 6");
+    let wave2 = |test: &TestContext| -> Vec<Enemy> {
+        test.db.enemies().identity().filter(id).filter(|e| e.spawn_wave == 2).collect()
+    };
+    assert!(
+        wave2(&test).is_empty(),
+        "the row lands at the boundary tick — before the wave's first spawn"
+    );
+
+    // The first wave-2 spawn consumed the row's multipliers: its hp/speed
+    // equal the base curve × the boundary rolls, bit for bit.
+    step(&test, 40);
+    let spawns = wave2(&test);
+    assert!(!spawns.is_empty(), "the wave's first spawn landed");
+    let base_hp = 3.0 * WAVE_SCALE.powi(1) * ws.modifier.hp_mult; // hp_at(2) × jitter
+    let base_speed = 0.8 * ws.modifier.speed_mult;
+    for e in &spawns {
+        let kind = EnemyKind::parse(&e.kind);
+        assert_eq!(e.hp, base_hp * kind.hp_mult(), "spawn priced from the row: {}", e.id);
+        assert_eq!(e.speed, base_speed * kind.speed_mult(), "spawn priced from the row: {}", e.id);
+        assert!(!e.elite, "wave 2 cannot carry elites");
+    }
+    assert!(
+        test.db.wave_states().identity().find(id).unwrap().modifier == ws.modifier,
+        "the boundary rolls stay for the whole wave"
+    );
+}
+
+#[test]
+fn elite_stats_differ_from_the_boundary_view() {
+    // 006 D2: an elite wave announces only the flag at the boundary — the
+    // wave-level multipliers stay inside the jitter×event bands — while the
+    // spawned row is where the elite's hp/speed first appear, ×U(1.5, 2.5)
+    // and ×U(1.1, 1.4) on the rolled archetype, at most 4 per wave attempt.
+    use crate::world::{ELITE_CAP_PER_WAVE, EnemyKind, WAVE_ELITE_FROM};
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(16), programs::MIXED);
+    for _ in 0..60_000 {
+        state.step();
+        if state.modifier.elites {
+            break;
+        }
+    }
+    assert!(state.modifier.elites, "seed 16 rolls an elite wave in-window");
+    let wave = state.wave;
+    assert!(wave >= WAVE_ELITE_FROM, "elite flags roll from wave 6: {wave}");
+    // The boundary view: wave-level pacing only — no elite stat can hide in
+    // it (jitter × event bands cap the multipliers far below the elite's).
+    let m = state.modifier;
+    assert!((0.85 * 0.6..=1.15 * 1.4).contains(&m.hp_mult), "boundary hp_mult is wave-level: {}", m.hp_mult);
+    assert!((0.85 * 0.6..=1.15 * 1.3).contains(&m.speed_mult), "boundary speed_mult is wave-level: {}", m.speed_mult);
+
+    // Record every spawn of the elite wave until it ends (restarts give the
+    // wave fresh attempts; the cap is per attempt).
+    let mut spawns: Vec<(EnemyKind, f64, f64, bool, u64)> = Vec::new();
+    let mut seen = state.next_id - 1;
+    let mut per_attempt: std::collections::HashMap<u64, u32> = std::collections::HashMap::new();
+    for _ in 0..40_000 {
+        state.step();
+        for e in &state.enemies {
+            if e.id > seen {
+                seen = e.id;
+                spawns.push((e.kind, e.hp, e.speed, e.elite, state.restarts));
+                if e.elite {
+                    *per_attempt.entry(state.restarts).or_insert(0) += 1;
+                }
+            }
+        }
+        if state.wave != wave {
+            break;
+        }
+    }
+    assert!(!spawns.is_empty(), "the elite wave spawned");
+    assert!(spawns.iter().any(|(_, _, _, elite, _)| *elite), "elites spawned in the flagged wave");
+    for (kind, hp, speed, elite, _) in &spawns {
+        let base_hp = 3.0 * crate::world::WAVE_SCALE.powi(wave as i32 - 1) * m.hp_mult * kind.hp_mult();
+        let base_speed = 0.8 * kind.speed_mult() * m.speed_mult;
+        if *elite {
+            let hp_ratio = hp / base_hp;
+            let speed_ratio = speed / base_speed;
+            assert!(
+                (1.5..=2.5).contains(&hp_ratio),
+                "elite hp is ×U(1.5, 2.5) on the rolled archetype: {hp_ratio}"
+            );
+            assert!(
+                (1.1..=1.4).contains(&speed_ratio),
+                "elite speed is ×U(1.1, 1.4): {speed_ratio}"
+            );
+        } else {
+            assert_eq!(*hp, base_hp, "non-elites price exactly from the boundary view");
+            assert_eq!(*speed, base_speed, "non-elites price exactly from the boundary view");
+        }
+    }
+    for (attempt, count) in per_attempt {
+        assert!(
+            count <= ELITE_CAP_PER_WAVE,
+            "at most 4 elites per wave attempt: wave {wave} attempt {attempt} spawned {count}"
+        );
+    }
+}
+
+#[test]
+fn rolled_waves_replay_identically_under_a_fixed_seed() {
+    // 006 D7 carrying P2's seam: with the same injected key the whole rolled
+    // transcript — boundary modifiers and every spawn's rolled stats —
+    // replays identically across two fresh worlds, rolls on.
+    let key = expand_key_u64(2026);
+    let run = || -> (Vec<(u64, String, f64, f64, bool, u32)>, Vec<crate::world::WaveModifier>) {
+        let mut state = SimState::new(SimConfig::live(), key, programs::MIXED);
+        let mut spawns = Vec::new();
+        let mut modifiers = Vec::new();
+        let mut seen = state.next_id - 1;
+        let mut wave = state.wave;
+        for _ in 0..2600 {
+            state.step();
+            for e in &state.enemies {
+                if e.id > seen {
+                    seen = e.id;
+                    spawns.push((e.id, e.kind.as_str().to_owned(), e.hp, e.speed, e.elite, e.spawn_wave));
+                }
+            }
+            if state.wave != wave {
+                wave = state.wave;
+                modifiers.push(state.modifier);
+            }
+        }
+        (spawns, modifiers)
+    };
+    let (spawns_a, modifiers_a) = run();
+    let (spawns_b, modifiers_b) = run();
+    assert!(spawns_a.len() >= 60, "two waves' worth of spawns to compare: {}", spawns_a.len());
+    assert_eq!(spawns_a, spawns_b, "same key: identical rolled spawn transcript");
+    assert_eq!(modifiers_a, modifiers_b, "same key: identical boundary rolls");
+    assert_eq!(modifiers_a.len(), 2, "both boundaries rolled");
+    assert_ne!(modifiers_a[0], modifiers_a[1], "each boundary rolls its own modifier");
+    assert_ne!(modifiers_a[0], crate::world::WaveModifier::NONE, "the roll actually moved off NONE");
+}
+
 /// Read-only view shim: `spawn_sequence` wants a `SimState`, the reducer test
 /// has rows — reconstruct just the enemy field it reads.
 fn enemy_field(test: &TestContext) -> SimState {
@@ -748,6 +914,7 @@ fn enemy_field(test: &TestContext) -> SimState {
             r: r.r,
             speed: r.speed,
             spawn_wave: r.spawn_wave,
+            elite: r.elite,
         })
         .collect();
     state

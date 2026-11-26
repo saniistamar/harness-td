@@ -1,11 +1,15 @@
 //! The pinned scorecard — the port of `prototype/tests/harness.test.ts`.
-//! Six programs × four situations (stream / rush / tanks / shield analogues
-//! over the circular arena), 3000 ticks, seed 2026, all through the same
-//! pure sim core the scheduled tick runs. The language is only whole while
-//! the contrast contract holds: guard/sentry hold the early-wave situations,
-//! hunter folds under pressure, spinner is the worst, the naive boot sweeper
-//! connects but cannot clear, and the M3 shield situation breaks the stock
-//! beam-only guard while the mixed shell+beam program holds it.
+//! Six programs × eight situations (stream / rush / tanks / shield analogues
+//! over the circular arena; the 006 D7 modifier pins, where stream+surge /
+//! armored+tanks are the events' *nominal* rolls and surge+worst /
+//! armored+worst compose the adverse jitter edge for the *envelope worst
+//! case*), 3000 ticks, seed 2026, all
+//! through the same pure sim core the scheduled tick runs. The language is
+//! only whole while the contrast contract holds: guard/sentry hold the
+//! early-wave situations, hunter folds under pressure, spinner is the worst,
+//! the naive boot sweeper connects but cannot clear, and the M3 shield
+//! situation breaks the stock beam-only guard while the mixed shell+beam
+//! program holds it.
 //!
 //! Bounds re-taken for 006 D1: the draws now come from the keyed ChaCha12
 //! chain (`expand_key_u64(2026)`), so stream-dependent numbers moved while
@@ -26,7 +30,21 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("spinner", programs::SPINNER),
 ];
 
-const SITUATIONS: &[&str] = &["stream", "rush", "tanks", "shield"];
+/// Eight situations: the four 002 pins, the two 006 D7 event-nominal
+/// modifier situations, and the two 006 D7 envelope worst-case situations —
+/// the boundary rolls pinned at their exact multipliers (no jitter, no
+/// wobble) so the table stays exact at the fixed seed through the
+/// `World::new` seam.
+const SITUATIONS: &[&str] = &[
+    "stream",
+    "rush",
+    "tanks",
+    "shield",
+    "stream+surge",
+    "armored+tanks",
+    "surge+worst",
+    "armored+worst",
+];
 
 fn all_rows() -> Vec<ScenarioRow> {
     let mut rows = Vec::new();
@@ -166,6 +184,91 @@ fn scorecard_table_is_pinned() {
     assert!(sw.hits > 30, "sweeper connects: {} hits", sw.hits);
     assert!(sw.killed < 10, "sweeper cannot clear: {} killed", sw.killed);
     assert!(sw.leaked > 30, "sweeper leaks a lot: {}", sw.leaked);
+
+    // The 006 D7 modifier pins: the event-nominal situations
+    // (stream+surge / armored+tanks) and the envelope worst-case situations
+    // (surge+worst / armored+worst, the adverse jitter edge composed on).
+    // The boundary rolls are pinned at their exact multipliers (no jitter,
+    // no mix wobble) so the modifier paths are exact at the fixed seed.
+
+    // stream+surge — event-nominal: the surge event multiplies the spawn
+    // interval by 1.6,
+    // i.e. spawns arrive at ×1/1.6 rate: the spawn column pins 47 for every
+    // program (down from stream's 75). The holders still hold; the naive
+    // programs still fail.
+    for r in rows.iter().filter(|r| r.situation == "stream+surge") {
+        assert_eq!(r.spawned, 47, "surge pins the ×1/1.6 rate: {} spawned for {}", r.spawned, r.program);
+    }
+    for program in ["guard", "sentry", "mixed"] {
+        let r = get(program, "stream+surge");
+        assert_eq!(r.leaked, 0, "{program} holds stream+surge: {} leaked", r.leaked);
+        assert!(r.first_kill_tick.is_some(), "{program} engages in stream+surge");
+    }
+    assert!(get("sweeper", "stream+surge").leaked > 20, "sweeper still leaks under surge");
+    let sp_ss = get("spinner", "stream+surge");
+    assert!(sp_ss.leaked > 20, "spinner still fails under surge: {} leaked", sp_ss.leaked);
+    assert_eq!(sp_ss.killed, 0, "spinner kills nothing under surge");
+
+    // armored+tanks — event-nominal: the armored event stacks HP ×1.4
+    // (tanks carry 8 × 3 × 1.4 = 33.6 effective HP) and speed ×0.75
+    // (0.2 u/tick: 0.4 base × the tank's ⅔ kind ratio × 0.75): the crawl
+    // outruns the 3000-tick clock so nothing arrives — nobody leaks — while
+    // the kill column pins who can crack the armor in-window (the shell
+    // paths: guard/hunter/mixed clear the 14 tanks that close in; the
+    // beam-only sentry, the bolt sweeper and the misaimed spinner resolve
+    // none).
+    for r in rows.iter().filter(|r| r.situation == "armored+tanks") {
+        assert_eq!(r.spawned, 100, "armored leaves pacing alone: {} spawned for {}", r.spawned, r.program);
+        assert_eq!(r.leaked, 0, "armored tanks never arrive in-window: {} leaked for {}", r.leaked, r.program);
+    }
+    for program in ["guard", "hunter", "mixed"] {
+        let r = get(program, "armored+tanks");
+        assert!(r.killed >= 10, "{program} cracks armored tanks: {} killed", r.killed);
+    }
+    for program in ["sentry", "sweeper", "spinner"] {
+        let r = get(program, "armored+tanks");
+        assert_eq!(r.killed, 0, "{program} resolves no armored tank: {} killed", r.killed);
+    }
+
+    // surge+worst — the envelope worst case: the surge interval ×1.6
+    // composed with the adverse interval-jitter edge ×0.85 → ×1.36, the
+    // fastest rate the live surge can roll: the spawn column pins 55 for
+    // every program (nominal pins 47). The holders still hold — hunter
+    // rides out the slow column too — and the naive programs still fail.
+    for r in rows.iter().filter(|r| r.situation == "surge+worst") {
+        assert_eq!(r.spawned, 55, "the ×1/1.36 envelope rate pins: {} spawned for {}", r.spawned, r.program);
+    }
+    for program in ["guard", "sentry", "hunter", "mixed"] {
+        let r = get(program, "surge+worst");
+        assert_eq!(r.leaked, 0, "{program} holds surge+worst: {} leaked", r.leaked);
+        assert!(r.first_kill_tick.is_some(), "{program} engages in surge+worst");
+    }
+    assert!(get("sweeper", "surge+worst").leaked > 20, "sweeper still leaks under the surge envelope");
+    let sp_sw = get("spinner", "surge+worst");
+    assert!(sp_sw.leaked > 20, "spinner still fails under the surge envelope: {} leaked", sp_sw.leaked);
+    assert_eq!(sp_sw.killed, 0, "spinner kills nothing under the surge envelope");
+
+    // armored+worst — the envelope worst case: armored HP ×1.4 / speed
+    // ×0.75 composed with the adverse HP-and-speed jitter edge ×1.15 →
+    // HP ×1.61 (tanks carry 8 × 3 × 1.61 = 38.64 effective HP), speed
+    // ×0.8625 (0.23 u/tick: 0.4 base × 0.8625 × the tank's ⅔ kind ratio).
+    // Pacing stays neutral (the spawn column still pins 100), the crawl
+    // still outruns the clock so nobody leaks, and the shell paths crack
+    // more of the column than nominal — the slower crawl sits in band
+    // longer — while the beam-only sentry, the bolt sweeper and the
+    // misaimed spinner still resolve none.
+    for r in rows.iter().filter(|r| r.situation == "armored+worst") {
+        assert_eq!(r.spawned, 100, "armored leaves pacing alone at the envelope edge: {} spawned for {}", r.spawned, r.program);
+        assert_eq!(r.leaked, 0, "envelope tanks never arrive in-window: {} leaked for {}", r.leaked, r.program);
+    }
+    for program in ["guard", "hunter", "mixed"] {
+        let r = get(program, "armored+worst");
+        assert!(r.killed >= 15, "{program} cracks envelope-armored tanks: {} killed", r.killed);
+    }
+    for program in ["sentry", "sweeper", "spinner"] {
+        let r = get(program, "armored+worst");
+        assert_eq!(r.killed, 0, "{program} resolves no envelope-armored tank: {} killed", r.killed);
+    }
 
     // spinner — the old naive baseline fires through the tower line: almost
     // no connections, no clears, and the worst leak count of the table.

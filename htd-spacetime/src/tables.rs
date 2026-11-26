@@ -7,7 +7,7 @@
 //! sim's id space round-trips through the rows without colliding with any
 //! database sequence.
 
-use spacetimedb::{Identity, ScheduleAt, table};
+use spacetimedb::{Identity, ScheduleAt, SpacetimeType, table};
 
 /// One row per world. `identity` is the partition key.
 #[table(accessor = worlds, public)]
@@ -61,6 +61,33 @@ pub struct RngSecret {
     pub seed: Vec<u8>,
 }
 
+/// The boundary rolls of the wave in progress (006 D2), mirrored from
+/// `world::WaveModifier` (the pure core keeps no spacetime types — the
+/// reducer converts in `wave_modifier_row` / `wave_modifier_core`). The
+/// elite *stats* are deliberately absent: they roll at spawn time, so the
+/// boundary view announces only the flag.
+#[derive(Debug, Clone, PartialEq, SpacetimeType)]
+pub enum WaveEvent {
+    None,
+    Surge,
+    Armored,
+    Swarm,
+}
+
+#[derive(Debug, Clone, PartialEq, SpacetimeType)]
+pub struct WaveModifier {
+    pub event: WaveEvent,
+    pub spawn_interval_mult: f64,
+    pub hp_mult: f64,
+    pub speed_mult: f64,
+    /// Mix::Wave band-edge shifts; fixed-size arrays have no SpacetimeType
+    /// impl on the pinned version, so the three slots ride a Vec (trailing
+    /// slots unused where a band has fewer edges: wave ≤2 leaves all three
+    /// 0.0, waves 3–4 leave slots 1–2).
+    pub mix_shift: Vec<f64>,
+    pub elites: bool,
+}
+
 /// Per-world wave pacing.
 #[table(accessor = wave_states, public)]
 #[derive(Debug, Clone, PartialEq)]
@@ -69,6 +96,12 @@ pub struct WaveState {
     pub identity: Identity,
     pub spawn_timer: f64,
     pub wave_timer: u32,
+    /// The wave in progress' boundary rolls, written at the boundary tick —
+    /// before the wave's first spawn.
+    pub modifier: WaveModifier,
+    /// Elites already spawned in the current wave attempt (the elite cap);
+    /// survives enemy deaths so the cap holds across the wave.
+    pub elites_spawned: u32,
 }
 
 /// A defense module: position, heading, the active program, the staged hot
@@ -124,6 +157,9 @@ pub struct Enemy {
     pub hp: f64,
     pub r: f64,
     pub speed: f64,
+    /// Elite spawn (006 D2): hp/speed on this row are the elite's rolled
+    /// stats — never announced at the wave boundary.
+    pub elite: bool,
 }
 
 #[table(accessor = projectiles, public)]

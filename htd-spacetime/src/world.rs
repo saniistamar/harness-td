@@ -29,6 +29,27 @@ pub const BASE_ENEMY_SPEED: f64 = 0.8;
 pub const WAVE_SCALE: f64 = 1.30;
 /// Spawn interval never drops below this many ticks.
 pub const MIN_SPAWN_INTERVAL: f64 = 2.0;
+/// Wave-boundary pacing jitter band (006 D2): interval, HP and speed each
+/// multiply by U(1−W, 1+W) — three draws at the boundary.
+pub const WAVE_JITTER: f64 = 0.15;
+/// Waves fire a named event roughly one wave in three; when one fires the
+/// kind is equal-weight among surge / armored / swarm.
+pub const WAVE_EVENT_P: f64 = 1.0 / 3.0;
+/// Mix::Wave band edges shift by at most this many probability points at
+/// the boundary (clamped to [0, 1], edges kept ordered).
+pub const WAVE_MIX_SHIFT: f64 = 0.1;
+/// Elite waves: the flag can roll from this wave on, ~20% per wave.
+pub const WAVE_ELITE_FROM: u32 = 6;
+pub const WAVE_ELITE_P: f64 = 0.2;
+/// Elite policy — TUNABLE (006 P3): on an elite wave each spawn rolls
+/// ~1-in-12 (`ELITE_SPAWN_P`) to be an elite, capped at
+/// `ELITE_CAP_PER_WAVE` per wave; an elite is the rolled archetype with
+/// HP ×U(1.5, 2.5) and speed ×U(1.1, 1.4). The stats roll at spawn time
+/// from the hidden chain — they are never announced at the boundary.
+pub const ELITE_SPAWN_P: f64 = 1.0 / 12.0;
+pub const ELITE_CAP_PER_WAVE: u32 = 4;
+pub const ELITE_HP_MULT: (f64, f64) = (1.5, 2.5);
+pub const ELITE_SPEED_MULT: (f64, f64) = (1.1, 1.4);
 /// A wave runs this long before advancing (60 s at 20 Hz).
 pub const WAVE_DURATION_TICKS: u32 = 1200;
 /// Tower integrity; a depleted tower restarts the wave.
@@ -108,7 +129,9 @@ impl EnemyKind {
             _ => EnemyKind::Chaser,
         }
     }
-    fn hp_mult(self) -> f64 {
+    /// HP as a ratio of the wave's effective base HP (crate-visible so the
+    /// tests can price expected rows).
+    pub(crate) fn hp_mult(self) -> f64 {
         match self {
             EnemyKind::Chaser => 1.0,
             EnemyKind::Swarm => 0.5,
@@ -116,8 +139,9 @@ impl EnemyKind {
             EnemyKind::Shield => 8.0,
         }
     }
-    /// Speed as a ratio of the world's baseline enemy speed.
-    fn speed_mult(self) -> f64 {
+    /// Speed as a ratio of the world's baseline enemy speed (crate-visible
+    /// so the tests can price expected rows).
+    pub(crate) fn speed_mult(self) -> f64 {
         match self {
             EnemyKind::Chaser => 1.0,
             EnemyKind::Swarm => 5.0 / 3.0,
@@ -168,6 +192,9 @@ pub struct Enemy {
     /// The wave this enemy spawned in (M2): the client prices max HP from
     /// it, so render-time rings never lie about a boundary-crossing enemy.
     pub spawn_wave: u32,
+    /// Elite spawn (006 D2): the boundary announced only the wave's elite
+    /// flag — this row is where the elite's stats first become public.
+    pub elite: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -217,6 +244,144 @@ pub struct ModuleUnit {
     pub rt: Runtime,
 }
 
+/// A named wave event rolled at the boundary (006 D2). Hidden until it
+/// happens, announced on the wave_states row before the wave's first spawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WaveEvent {
+    /// No event this wave.
+    None,
+    /// Spawn interval ×1.6 — spawns arrive at ×1/1.6 rate.
+    Surge,
+    /// HP ×1.4, speed ×0.75.
+    Armored,
+    /// Speed ×1.3, HP ×0.6.
+    Swarm,
+}
+
+impl WaveEvent {
+    /// The event's multipliers stacked on the pacing jitter (and thus on
+    /// top of WAVE_SCALE, which stays beneath both).
+    fn interval_mult(self) -> f64 {
+        match self {
+            WaveEvent::Surge => 1.6,
+            _ => 1.0,
+        }
+    }
+    fn hp_mult(self) -> f64 {
+        match self {
+            WaveEvent::Armored => 1.4,
+            WaveEvent::Swarm => 0.6,
+            _ => 1.0,
+        }
+    }
+    fn speed_mult(self) -> f64 {
+        match self {
+            WaveEvent::Armored => 0.75,
+            WaveEvent::Swarm => 1.3,
+            _ => 1.0,
+        }
+    }
+}
+
+/// One wave's boundary rolls (006 D2), drawn from the hidden chain in a
+/// fixed order after the module loop restores the field: three pacing
+/// jitters (interval, HP, speed — each ×U(0.85, 1.15)), the event pair
+/// (~1-in-3 fires; equal weight among surge/armored/swarm), one Mix::Wave
+/// band-edge shift per edge the new wave's band uses, and — from wave 6 —
+/// the elite flag. Multipliers stack on WAVE_SCALE; elite stats never
+/// appear here — they roll at spawn (see the ELITE_* policy constants).
+/// The reducer publishes the struct on the wave_states row at the boundary
+/// tick; the scorecard situations pin exact multipliers from it — the two
+/// event-nominal pins and the two envelope worst-case pins.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WaveModifier {
+    pub event: WaveEvent,
+    /// Interval, HP and speed multipliers: jitter ×U(0.85, 1.15) × the
+    /// event's multiplier (1.0 where the event leaves a path alone).
+    pub spawn_interval_mult: f64,
+    pub hp_mult: f64,
+    pub speed_mult: f64,
+    /// Mix::Wave band-edge shifts in probability points, one draw per edge
+    /// the wave's band uses (waves 3–4 use [0], 5–7 [0..2], 8+ all three);
+    /// unused entries stay 0.0. Spawn resolves base + shift per edge.
+    pub mix_shift: [f64; 3],
+    /// The wave carries elites — per-spawn stats roll at spawn time.
+    pub elites: bool,
+}
+
+impl WaveModifier {
+    /// No rolls yet: boot wave 1, resets, and scorecard situations without
+    /// a preset — every multiplier neutral.
+    pub const NONE: Self = Self {
+        event: WaveEvent::None,
+        spawn_interval_mult: 1.0,
+        hp_mult: 1.0,
+        speed_mult: 1.0,
+        mix_shift: [0.0; 3],
+        elites: false,
+    };
+    /// The surge event's nominal rolls, pinned exactly for the scorecard:
+    /// interval ×1.6, everything else neutral. Mid-band, not the envelope —
+    /// the live surge spans interval ×[1.36, 1.84] once jitter composes.
+    pub const SURGE: Self = Self {
+        event: WaveEvent::Surge,
+        spawn_interval_mult: 1.6,
+        hp_mult: 1.0,
+        speed_mult: 1.0,
+        mix_shift: [0.0; 3],
+        elites: false,
+    };
+    /// The armored event's nominal rolls, pinned exactly for the scorecard:
+    /// HP ×1.4, speed ×0.75. Mid-band — the live armored spans HP
+    /// ×[1.19, 1.61] / speed ×[0.6375, 0.8625] once jitter composes.
+    pub const ARMORED: Self = Self {
+        event: WaveEvent::Armored,
+        spawn_interval_mult: 1.0,
+        hp_mult: 1.4,
+        speed_mult: 0.75,
+        mix_shift: [0.0; 3],
+        elites: false,
+    };
+    /// The surge envelope worst case, pinned exactly for the scorecard: the
+    /// event's interval ×1.6 composed with the adverse interval-jitter edge
+    /// ×0.85 → ×1.36, the fastest rate the live surge can roll.
+    pub const SURGE_WORST: Self = Self {
+        event: WaveEvent::Surge,
+        spawn_interval_mult: 0.85 * 1.6, // 1.36
+        hp_mult: 1.0,
+        speed_mult: 1.0,
+        mix_shift: [0.0; 3],
+        elites: false,
+    };
+    /// The armored envelope worst case, pinned exactly for the scorecard:
+    /// the event's HP ×1.4 / speed ×0.75 composed with the adverse
+    /// HP-and-speed jitter edge ×1.15 → HP ×1.61, speed ×0.8625. Pacing
+    /// stays neutral, like the live armored roll.
+    pub const ARMORED_WORST: Self = Self {
+        event: WaveEvent::Armored,
+        spawn_interval_mult: 1.0,
+        hp_mult: 1.15 * 1.4, // 1.61
+        speed_mult: 1.15 * 0.75, // 0.8625
+        mix_shift: [0.0; 3],
+        elites: false,
+    };
+}
+
+/// The Mix::Wave progression curve's base band edges (M4/M3), ordered
+/// [chaser|swarm, swarm|tank, tank|shield]; a band uses as many as it has.
+/// The boundary shifts each edge by its `mix_shift` draw.
+fn mix_edges_for_band(wave: u32) -> &'static [f64] {
+    if wave <= 2 {
+        &[]
+    } else if wave <= 4 {
+        &[0.6]
+    } else if wave < 8 {
+        &[0.45, 0.8]
+    } else {
+        &[0.4, 0.7, 0.9]
+    }
+}
+
 /// Enemy archetype mix policy. `Wave` is the live progression curve; the
 /// scorecard situations pin a single archetype like the prototype did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,6 +405,11 @@ pub struct SimConfig {
     pub enemy_hp: f64,
     pub enemy_speed: f64,
     pub mix: Mix,
+    /// Preset boundary rolls for the wave modifier paths (006 D7): the
+    /// scorecard's nominal and envelope-worst-case situations pin exact
+    /// multipliers; live worlds carry NONE here — their modifier rolls at
+    /// the boundary onto the sim state, hydrated from the wave_states row.
+    pub modifier: WaveModifier,
 }
 
 impl SimConfig {
@@ -252,6 +422,7 @@ impl SimConfig {
             enemy_hp: BASE_ENEMY_HP,
             enemy_speed: BASE_ENEMY_SPEED,
             mix: Mix::Wave,
+            modifier: WaveModifier::NONE,
         }
     }
 
@@ -270,7 +441,9 @@ impl SimConfig {
     }
 }
 
-/// The scorecard situations — the stream/rush/tanks analogues.
+/// The scorecard situations — the stream/rush/tanks analogues, the two
+/// event-nominal pins (stream+surge, armored+tanks) and the two envelope
+/// worst-case pins (surge+worst, armored+worst).
 pub const SITUATIONS: &[(&str, SimConfig)] = &[
     (
         "stream",
@@ -318,6 +491,68 @@ pub const SITUATIONS: &[(&str, SimConfig)] = &[
             mix: Mix::ShieldOnly,
         },
     ),
+    (
+        // 006 D7 event-nominal pin: the stream pacing with the surge
+        // event's bare interval multiplier — spawns arrive at ×1/1.6 rate.
+        // No jitter, no mix wobble: the situation pins the multiplier's
+        // exact effect at the fixed seed.
+        "stream+surge",
+        SimConfig {
+            waves_enabled: false,
+            integrity_enabled: false,
+            spawn_interval: 40.0,
+            enemy_hp: 3.0,
+            enemy_speed: 0.6,
+            mix: Mix::ChaserOnly,
+            modifier: WaveModifier::SURGE,
+        },
+    ),
+    (
+        // 006 D7 event-nominal pin: the tanks pacing with the armored
+        // event's bare multipliers — HP ×1.4 on the ×3 tank curve,
+        // speed ×0.75 on the already-slow crawl.
+        "armored+tanks",
+        SimConfig {
+            waves_enabled: false,
+            integrity_enabled: false,
+            spawn_interval: 30.0,
+            enemy_hp: 8.0,
+            enemy_speed: 0.4,
+            mix: Mix::TankOnly,
+            modifier: WaveModifier::ARMORED,
+        },
+    ),
+    (
+        // 006 D7 envelope worst case: surge composed with the adverse
+        // interval-jitter edge — interval ×1.36 (0.85 × 1.6), the fastest
+        // rate the live surge can roll. Nominal stream pacing otherwise.
+        "surge+worst",
+        SimConfig {
+            waves_enabled: false,
+            integrity_enabled: false,
+            spawn_interval: 40.0,
+            enemy_hp: 3.0,
+            enemy_speed: 0.6,
+            mix: Mix::ChaserOnly,
+            modifier: WaveModifier::SURGE_WORST,
+        },
+    ),
+    (
+        // 006 D7 envelope worst case: armored composed with the adverse
+        // HP-and-speed jitter edge — HP ×1.61 (1.15 × 1.4) on the ×3 tank
+        // curve, speed ×0.8625 (1.15 × 0.75) on the crawl. Pacing stays
+        // neutral, like the live armored roll.
+        "armored+worst",
+        SimConfig {
+            waves_enabled: false,
+            integrity_enabled: false,
+            spawn_interval: 30.0,
+            enemy_hp: 8.0,
+            enemy_speed: 0.4,
+            mix: Mix::TankOnly,
+            modifier: WaveModifier::ARMORED_WORST,
+        },
+    ),
 ];
 
 pub fn situation(name: &str) -> SimConfig {
@@ -363,6 +598,13 @@ pub struct SimState {
     /// Kills in the current wave only; resets when the wave number changes
     /// or a wave restarts (M1).
     pub wave_kills: u32,
+    /// The current wave's boundary rolls (006 D2): boot and scoring runs
+    /// start at the config's preset (NONE or a pinned worst case); live
+    /// worlds re-roll at every wave boundary and hydrate from the row.
+    pub modifier: WaveModifier,
+    /// Elites already spawned in the current wave attempt (elite cap);
+    /// resets at the boundary and on an integrity restart, like wave_kills.
+    pub elites_spawned: u32,
     pub modules: Vec<ModuleUnit>,
     pub enemies: Vec<Enemy>,
     pub projectiles: Vec<Projectile>,
@@ -392,6 +634,8 @@ impl SimState {
             restarts: 0,
             kills_lifetime: 0,
             wave_kills: 0,
+            modifier: config.modifier,
+            elites_spawned: 0,
             modules: Vec::new(),
             enemies: Vec::new(),
             projectiles: Vec::new(),
@@ -412,6 +656,66 @@ impl SimState {
         rt.error = error;
         self.modules.push(ModuleUnit { id: self.next_module_id, rt });
         self.next_module_id += 1;
+    }
+
+    /// The wave's effective spawn interval: the WAVE_SCALE curve × the
+    /// boundary rolls, floored at MIN_SPAWN_INTERVAL.
+    fn spawn_interval_now(&self, wave: u32) -> f64 {
+        (self.config.spawn_interval_at(wave) * self.modifier.spawn_interval_mult)
+            .max(MIN_SPAWN_INTERVAL)
+    }
+
+    /// The wave's effective base HP: the WAVE_SCALE curve × the boundary
+    /// rolls (the kind's ratio applies on top at spawn).
+    fn hp_now(&self, wave: u32) -> f64 {
+        self.config.hp_at(wave) * self.modifier.hp_mult
+    }
+
+    /// The wave's effective speed for a kind: baseline × kind ratio × the
+    /// boundary rolls.
+    fn speed_now(&self, kind: EnemyKind) -> f64 {
+        self.config.enemy_speed * kind.speed_mult() * self.modifier.speed_mult
+    }
+
+    /// The boundary rolls (006 D2) in fixed draw order: three pacing
+    /// jitters, the event pair, one mix-edge shift per edge the new wave's
+    /// band uses, then — from wave 6 — the elite flag. Runs in step() after
+    /// the module loop restored the chain field, spelled like every chain
+    /// draw: a module-loop draw would panic instead of reading a
+    /// placeholder stream.
+    fn roll_wave_modifier(&mut self, wave: u32) -> WaveModifier {
+        let rng = self
+            .rng
+            .as_mut()
+            .expect("chain drawn while parked — a module-loop draw would read an agent-known stream");
+        let spawn_interval_mult = wave_jitter(rng);
+        let hp_mult = wave_jitter(rng);
+        let speed_mult = wave_jitter(rng);
+        let event = if draw01(rng) < WAVE_EVENT_P {
+            let pick = 3.0 * draw01(rng);
+            if pick < 1.0 {
+                WaveEvent::Surge
+            } else if pick < 2.0 {
+                WaveEvent::Armored
+            } else {
+                WaveEvent::Swarm
+            }
+        } else {
+            WaveEvent::None
+        };
+        let mut mix_shift = [0.0; 3];
+        for slot in mix_shift.iter_mut().take(mix_edges_for_band(wave).len()) {
+            *slot = WAVE_MIX_SHIFT * (2.0 * draw01(rng) - 1.0);
+        }
+        let elites = wave >= WAVE_ELITE_FROM && draw01(rng) < WAVE_ELITE_P;
+        WaveModifier {
+            event,
+            spawn_interval_mult: spawn_interval_mult * event.interval_mult(),
+            hp_mult: hp_mult * event.hp_mult(),
+            speed_mult: speed_mult * event.speed_mult(),
+            mix_shift,
+            elites,
+        }
     }
 
     /// Advance the world by one 50 ms tick.
@@ -462,7 +766,7 @@ impl SimState {
         // 2. Wave spawn.
         self.spawn_timer -= 1.0;
         if self.spawn_timer <= 0.0 {
-            self.spawn_timer += self.config.spawn_interval_at(self.wave);
+            self.spawn_timer += self.spawn_interval_now(self.wave);
             self.spawn_enemy();
         }
 
@@ -501,25 +805,38 @@ impl SimState {
                 self.wave += 1;
                 self.highest_wave = self.highest_wave.max(self.wave);
                 self.wave_timer = WAVE_DURATION_TICKS;
-                self.spawn_timer = self.config.spawn_interval_at(self.wave);
+                // The boundary rolls (006 D2): the new wave's pacing jitter,
+                // event, mix wobble and elite flag draw from the chain here,
+                // after the module loop restored the field, and publish on
+                // the wave_states row before the wave's first spawn. Elite
+                // stats are not part of this — they roll at spawn time.
+                self.modifier = self.roll_wave_modifier(self.wave);
+                self.elites_spawned = 0;
+                self.spawn_timer = self.spawn_interval_now(self.wave);
                 self.wave_kills = 0; // M1: per-wave measurement resets on change
             }
         }
         if self.config.integrity_enabled && self.integrity <= 0.0 {
             // Wave restart: all progress KEPT (resources, modules, programs,
             // highest_wave); the wave number stays and the pressure resumes.
+            // The boundary rolls stay — the same wave re-runs with its
+            // announced modifier; only the elite quota starts over.
             self.restarts += 1;
             self.integrity = INTEGRITY_MAX;
             self.enemies.clear();
             self.projectiles.clear();
             self.beams.clear();
-            self.spawn_timer = self.config.spawn_interval_at(self.wave);
+            self.spawn_timer = self.spawn_interval_now(self.wave);
             self.wave_timer = WAVE_DURATION_TICKS;
             self.wave_kills = 0; // the wave starts over — its kills do too
+            self.elites_spawned = 0;
         }
     }
 
     fn spawn_enemy(&mut self) {
+        // Draw order per spawn: kind roll (Mix::Wave), spawn angle, then —
+        // elite waves only — the elite fire and its two stat draws. All from
+        // the chain, in tick order.
         let wave = self.wave;
         let kind = match self.config.mix {
             Mix::ChaserOnly => EnemyKind::Chaser,
@@ -528,28 +845,37 @@ impl SimState {
             Mix::ShieldOnly => EnemyKind::Shield,
             Mix::Wave => {
                 let r = draw01(self.rng.as_mut().expect("chain drawn while parked — a module-loop draw would read an agent-known stream"));
+                // Band edges: base curve shifted by the boundary's mix
+                // jitter, each clamped to [0, 1] and kept ordered.
+                let mut edge = [0.0f64; 3];
+                let mut prev = 0.0;
+                for (i, base) in mix_edges_for_band(wave).iter().enumerate() {
+                    let e = (base + self.modifier.mix_shift[i]).clamp(0.0, 1.0).max(prev);
+                    edge[i] = e;
+                    prev = e;
+                }
                 if wave <= 2 {
                     EnemyKind::Chaser
                 } else if wave <= 4 {
-                    if r < 0.6 {
+                    if r < edge[0] {
                         EnemyKind::Chaser
                     } else {
                         EnemyKind::Swarm
                     }
                 } else if wave < 8 {
-                    if r < 0.45 {
+                    if r < edge[0] {
                         EnemyKind::Chaser
-                    } else if r < 0.8 {
+                    } else if r < edge[1] {
                         EnemyKind::Swarm
                     } else {
                         EnemyKind::Tank
                     }
                     // M3: shields join from wave 8 — roughly one spawn in ten.
-                } else if r < 0.40 {
+                } else if r < edge[0] {
                     EnemyKind::Chaser
-                } else if r < 0.70 {
+                } else if r < edge[1] {
                     EnemyKind::Swarm
-                } else if r < 0.90 {
+                } else if r < edge[2] {
                     EnemyKind::Tank
                 } else {
                     EnemyKind::Shield
@@ -557,8 +883,24 @@ impl SimState {
             }
         };
         let angle = draw01(self.rng.as_mut().expect("chain drawn while parked — a module-loop draw would read an agent-known stream")) * std::f64::consts::TAU;
-        let hp = self.config.hp_at(wave) * kind.hp_mult();
-        let speed = self.config.enemy_speed * kind.speed_mult();
+        let mut hp = self.hp_now(wave) * kind.hp_mult();
+        let mut speed = self.speed_now(kind);
+        // Elite stats roll at spawn (006 D2): the boundary announced only
+        // the wave's elite flag. TUNABLE policy — see the ELITE_* constants.
+        let mut elite = false;
+        if self.modifier.elites
+            && self.elites_spawned < ELITE_CAP_PER_WAVE
+            && draw01(self.rng.as_mut().expect("chain drawn while parked — a module-loop draw would read an agent-known stream")) < ELITE_SPAWN_P
+        {
+            let rng = self
+                .rng
+                .as_mut()
+                .expect("chain drawn while parked — a module-loop draw would read an agent-known stream");
+            elite = true;
+            self.elites_spawned += 1;
+            hp *= ELITE_HP_MULT.0 + (ELITE_HP_MULT.1 - ELITE_HP_MULT.0) * draw01(rng);
+            speed *= ELITE_SPEED_MULT.0 + (ELITE_SPEED_MULT.1 - ELITE_SPEED_MULT.0) * draw01(rng);
+        }
         self.enemies.push(Enemy {
             id: self.next_id,
             kind,
@@ -568,6 +910,7 @@ impl SimState {
             r: kind.radius(),
             speed,
             spawn_wave: wave,
+            elite,
         });
         self.next_id += 1;
     }
@@ -875,6 +1218,12 @@ impl WorldReader for ModuleReader<'_> {
 /// sites. Draw formulas and bands moved unchanged; only the stream differs.
 pub fn draw01(rng: &mut ChaCha12Rng) -> f64 {
     (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// One pacing-jitter draw: U(1−WAVE_JITTER, 1+WAVE_JITTER) — the boundary
+/// rolls three of these (interval, HP, speed).
+fn wave_jitter(rng: &mut ChaCha12Rng) -> f64 {
+    1.0 - WAVE_JITTER + 2.0 * WAVE_JITTER * draw01(rng)
 }
 
 /// Expand a 64-bit seed into a 32-byte key: the u64 written little-endian
