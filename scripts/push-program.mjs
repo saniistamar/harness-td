@@ -82,7 +82,11 @@ const NOUL_PROGRAM = {
 	version: 1,
 	nodes: [
 		{ id: "n1", type: "flow.start" },
-		{ id: "d1", type: "decide.noul", fields: { instructions: "Is the tower threatened?" } },
+		{
+			id: "d1",
+			type: "decide.noul",
+			fields: { instructions: "Is the tower threatened?" },
+		},
 		{ id: "va", type: "value.distance" },
 		{ id: "vb", type: "value.count" },
 		{ id: "t1", type: "flow.rotate", fields: { deg: 90 } },
@@ -101,7 +105,14 @@ const CHOICE_PROGRAM = {
 	version: 1,
 	nodes: [
 		{ id: "n1", type: "flow.start" },
-		{ id: "d1", type: "decide.choice", fields: { instructions: "Which posture?", options: ["hold", "sweep", "retreat"] } },
+		{
+			id: "d1",
+			type: "decide.choice",
+			fields: {
+				instructions: "Which posture?",
+				options: ["hold", "sweep", "retreat"],
+			},
+		},
 		{ id: "h1", type: "flow.rotate", fields: { deg: 90 } },
 		{ id: "s1", type: "flow.rotate", fields: { deg: 15 } },
 		{ id: "r1", type: "flow.wait", fields: { t: 10 } },
@@ -118,7 +129,11 @@ const SCORE_PROGRAM = {
 	version: 1,
 	nodes: [
 		{ id: "n1", type: "flow.start" },
-		{ id: "d1", type: "decide.score", fields: { instructions: "Rate the threat 0-10", min: 0, max: 10 } },
+		{
+			id: "d1",
+			type: "decide.score",
+			fields: { instructions: "Rate the threat 0-10", min: 0, max: 10 },
+		},
 		{ id: "w1", type: "flow.wait", fields: { t: 10 } },
 	],
 	edges: [
@@ -133,7 +148,11 @@ const ONE_OPTION_CHOICE = {
 	version: 1,
 	nodes: [
 		{ id: "n1", type: "flow.start" },
-		{ id: "d1", type: "decide.choice", fields: { instructions: "Which posture?", options: ["hold"] } },
+		{
+			id: "d1",
+			type: "decide.choice",
+			fields: { instructions: "Which posture?", options: ["hold"] },
+		},
 	],
 	edges: [{ from: { node: "n1", pin: "next" }, to: { node: "d1", pin: "in" } }],
 };
@@ -151,7 +170,11 @@ const UNORDERED_SCALE_SCORE = {
 	version: 1,
 	nodes: [
 		{ id: "n1", type: "flow.start" },
-		{ id: "d1", type: "decide.score", fields: { instructions: "Rate the threat 0-10", min: 10, max: 0 } },
+		{
+			id: "d1",
+			type: "decide.score",
+			fields: { instructions: "Rate the threat 0-10", min: 10, max: 0 },
+		},
 	],
 	edges: [{ from: { node: "n1", pin: "next" }, to: { node: "d1", pin: "in" } }],
 };
@@ -492,9 +515,21 @@ async function main() {
 		// same pattern as E_CYCLE above: one cause per fixture, the pushed
 		// decide program stays active after each refusal.
 		for (const [code, program, step] of [
-			["E_DECIDE_OPTIONS", JSON.stringify(ONE_OPTION_CHOICE), "push choice with 1 option: refused with E_DECIDE_OPTIONS"],
-			["E_DECIDE_INSTRUCTIONS", JSON.stringify(EMPTY_INSTRUCTIONS_NOUL), "push decide with empty instructions: refused with E_DECIDE_INSTRUCTIONS"],
-			["E_DECIDE_SCALE", JSON.stringify(UNORDERED_SCALE_SCORE), "push score with min >= max: refused with E_DECIDE_SCALE"],
+			[
+				"E_DECIDE_OPTIONS",
+				JSON.stringify(ONE_OPTION_CHOICE),
+				"push choice with 1 option: refused with E_DECIDE_OPTIONS",
+			],
+			[
+				"E_DECIDE_INSTRUCTIONS",
+				JSON.stringify(EMPTY_INSTRUCTIONS_NOUL),
+				"push decide with empty instructions: refused with E_DECIDE_INSTRUCTIONS",
+			],
+			[
+				"E_DECIDE_SCALE",
+				JSON.stringify(UNORDERED_SCALE_SCORE),
+				"push score with min >= max: refused with E_DECIDE_SCALE",
+			],
 		]) {
 			const refusal = await refusalOf(() =>
 				c.reducers.pushProgram({ moduleId: mod.id, programJson: program }),

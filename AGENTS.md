@@ -35,7 +35,7 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 | `htd-web/`       | The SPA: renderer, node editor, program library, SDK client.                            |
 | `scripts/`       | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package. |
 | `docs/`          | `architecture.md`, the design record.                                                   |
-| `references/` | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi `v1.6.1`, sprites-docs, fly-docs. |
+| `references/`    | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi `v1.6.1`, sprites-docs, fly-docs. |
 | `README.md`      | How to run, develop, and deploy. The mechanical authority.                              |
 
 ## Orientation
