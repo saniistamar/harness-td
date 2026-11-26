@@ -27,16 +27,16 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 
 ## Map
 
-| Path             | Holds                                                                                   |
-| ---------------- | --------------------------------------------------------------------------------------- |
-| `prototype/`     | The 001 prototype: engine, editor, harness. Its README is the language spec.            |
-| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard.                  |
-| `htd-server/`    | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                 |
-| `htd-web/`       | The SPA: renderer, node editor, program library, SDK client.                            |
-| `scripts/`       | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package. |
-| `docs/`          | `architecture.md`, the design record.                                                   |
-| `references/`    | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi `v1.6.1`, sprites-docs, fly-docs. |
-| `README.md`      | How to run, develop, and deploy. The mechanical authority.                              |
+| Path             | Holds                                                                                                                                                                            |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prototype/`     | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                     |
+| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard.                                                                                                           |
+| `htd-server/`    | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                          |
+| `htd-web/`       | The SPA: renderer, node editor, program library, SDK client.                                                                                                                     |
+| `scripts/`       | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package.                                                                                          |
+| `docs/`          | `architecture.md`, the design record.                                                                                                                                            |
+| `references/`    | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`. |
+| `README.md`      | How to run, develop, and deploy. The mechanical authority.                                                                                                                       |
 
 ## Orientation
 
@@ -57,6 +57,48 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 - The formatting gate is `mise exec -- biome check .` (tabs).
   Generated trees stay out of biome: `module_bindings/`,
   `rust_snapshot.json`, `scripts/spacetime.json` (see `biome.json`).
+
+## Webapp
+
+`htd-web/` runs on foldkit (the shell) with UnoCSS and a TinyBase
+game database. The new application lives under `htd-web/src/next/`
+and serves from `htd-web/next.html` while the cutover pends; the old
+application keeps running from `index.html` until then.
+
+- The process model: the shell is one foldkit program. Its model
+  holds shell state and the HUD summary. The game world lives in a
+  TinyBase database outside the model. The arena and the editor are
+  their own processes the shell mounts. Props go down, messages come
+  up. The connection's handlers are the only writers of the game
+  database.
+- Every process is a scoped Effect fiber or stream inside its mount,
+  resource, or subscription. No bare timers. Nothing outlives its
+  owner.
+- Pins: `foldkit` 0.171.0, `effect` 4.1.6, `@effect/platform-browser`
+  4.1.6, `@foldkit/vite-plugin` 0.29.1, `unocss` 66.13.0, `tinybase`
+  10.1.0. The upstreams sit in `references/` at the same tags.
+  Imports come from the npm packages, never from `references/`.
+- Follow the conventions template at
+  `references/foldkit/packages/create-foldkit-app/templates/base/FOLDKIT.md`:
+  a Schema-typed model, `defineMessageUnion`, `Message.match`,
+  `modifyFields`, the entry and definitions split, commands named for
+  the effect they perform.
+- Mount is the escape hatch for an imperative canvas or widget; the
+  arena mounts through `Mount.defineStream`. `foldkit/canvas` stays
+  closed (five shapes, no device-pixel ratio): the arena draws
+  through its own painter module.
+- UnoCSS runs `preset-wind3` (`htd-web/uno.config.ts`). Class
+  extraction reads the TypeScript sources; every class name composed
+  at run time must join the `safelist`. Design tokens are the one
+  source of colors and curves.
+- Tests: story tests drive `update`, scene tests drive the rendered
+  view, both beside the code; the older pure suites stay under
+  `htd-web/tests/`. Clocks are injected. No test sleeps.
+- Checks, run in `htd-web/`: `mise exec -- pnpm test`,
+  `mise exec -- pnpm run build`, and `mise exec -- pnpm exec tsc -p
+  tsconfig.next.json --noEmit`. The strict flags live in
+  `htd-web/tsconfig.next.json`; the generated bindings keep the base
+  flags.
 
 ## Open questions
 

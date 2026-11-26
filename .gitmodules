@@ -12,3 +12,15 @@
 	path = references/fly-docs
 	url = https://github.com/superfly/docs.git
 	branch = main
+[submodule "references/foldkit"]
+	path = references/foldkit
+	url = https://github.com/foldkit/foldkit.git
+[submodule "references/unocss"]
+	path = references/unocss
+	url = https://github.com/unocss/unocss.git
+[submodule "references/tinybase"]
+	path = references/tinybase
+	url = https://github.com/tinyplex/tinybase.git
+[submodule "references/effect"]
+	path = references/effect
+	url = https://github.com/Effect-TS/effect.git

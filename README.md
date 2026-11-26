@@ -22,7 +22,9 @@ and `prototype/README.md` is the language spec reference.
 | `AGENTS.md`      | Project intent and repo facts.                                               |
 
 Pinned upstream references (SpacetimeDB `v2.16.3`, pi `v1.6.1`,
-sprites-docs, fly-docs) are git submodules under `references/`.
+sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`,
+tinybase `v10.1.0`, effect `effect@4.1.6`) are git submodules under
+`references/`.
 
 ## Run (local dev)
 
