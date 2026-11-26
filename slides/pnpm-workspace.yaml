@@ -1,0 +1,3 @@
+permissions:
+  '@open-slide/core':
+    skills: true
