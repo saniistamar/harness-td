@@ -21,8 +21,8 @@ and `prototype/README.md` is the language spec reference.
 | `docs/` | `architecture.md`, the design record. |
 | `AGENTS.md` | Project intent and repo facts. |
 
-Pinned upstream references (SpacetimeDB `v2.16.3`, sprites-docs, fly-docs)
-live in the workshop repo at `priv/harness-td/references/`.
+Pinned upstream references (SpacetimeDB `v2.16.3`, pi `v1.6.0`,
+sprites-docs, fly-docs) are git submodules under `references/`.
 
 ## Run (local dev)
 
@@ -31,16 +31,18 @@ Prerequisites:
 - [mise](https://mise.jdx.dev). `mise.toml` pins node 24.22.1, pnpm
   12.23.0, elixir 1.19.4.
 - Rust stable through rustup. The module builds with cargo, not mise.
-- A SpacetimeDB CLI. The workstation carries 2.8.1 on `$PATH`
-  (`spacetime --version`). The release pin is `v2.16.3`.
+- The SpacetimeDB CLI builds from the pinned submodule source: run
+  `mise run spacetime-build` once, then `mise run spacetime <args>`.
+  The release pin is `v2.16.3`. The release tarball binary does not
+  exec on this workstation (workshop journal `harness-td/002`, R20).
 
 ### 1. SpacetimeDB and the module
 
 ```sh
-spacetime start --listen-addr 127.0.0.1:3000 --data-dir /tmp/spacetime-htd  # terminal 1
-cd htd-spacetime                                # terminal 2
-spacetime publish -s http://127.0.0.1:3000 --yes htd  # after every module change
-cargo test                                      # language, sim, scorecard
+mise run spacetime start --listen-addr 127.0.0.1:3000 --data-dir /tmp/spacetime-htd  # terminal 1
+cd htd-spacetime                                       # terminal 2
+mise run spacetime publish -s http://127.0.0.1:3000 --yes htd  # after every module change
+cargo test                                             # language, sim, scorecard
 ```
 
 Give the dev server its own `--data-dir`: the CLI locks its default data
@@ -79,11 +81,22 @@ mise exec -- pnpm install  # once
 mise exec -- pnpm test     # 001 engine, editor, harness tests
 ```
 
+### 5. Format and lint
+
+```sh
+mise exec -- biome check --write .  # format (tabs) and apply safe fixes
+mise exec -- biome check .          # the gate; exits 0 only when clean
+```
+
+Biome covers the TypeScript, JavaScript, and JSON in the repo.
+Generated trees stay out: `module_bindings/`, `rust_snapshot.json`,
+`scripts/spacetime.json` (see `biome.json`).
+
 ### Regenerating client bindings
 
 `htd-web/src/module_bindings/` and `scripts/module_bindings/` are
 generated from the module schema. After a schema change, run
-`spacetime generate` against the module, then patch the generated imports
+`mise run spacetime generate` against the module, then patch the generated imports
 to `.ts` suffixes. The patch is required: `spacetime generate` accepts no
 import-extension flag, and the module-side specifier cannot load outside
 SpacetimeDB's wasm host. See `scripts/spacetime.json` for the generate
@@ -148,7 +161,8 @@ in `prototype/README.md`.
 `scripts/push-program.mjs` is the headless proof that the API is
 agent-usable. It connects anonymously, asserts the boot preload, hot-swaps
 a valid program, and asserts structured refusals. Exit 0 means every
-assertion passed.
+assertion passed. Install the script package's deps once:
+`cd scripts && mise exec -- pnpm install`.
 
 ```sh
 node scripts/push-program.mjs --url http://127.0.0.1:8080/stdb/ --reset
