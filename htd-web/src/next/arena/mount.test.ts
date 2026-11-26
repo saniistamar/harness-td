@@ -63,6 +63,7 @@ const rig = (options: { ctxThrowAt?: number } = {}): Rig => {
 	const deps: LoopDeps = {
 		db,
 		clock,
+		processName: "arena",
 		requestFrame: (callback) => {
 			requests.push(callback);
 			return requests.length;
@@ -79,7 +80,7 @@ const rig = (options: { ctxThrowAt?: number } = {}): Rig => {
 		inboundDrain: () => inbound.shift(),
 		emit: (message) => emit.push(message),
 	};
-	const loop = createArenaLoop(deps);
+	const loop = createArenaLoop(deps, "stage");
 	return {
 		loop,
 		canvas,

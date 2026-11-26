@@ -15,6 +15,16 @@ import { defineMessageUnion } from "foldkit/message";
 
 // ---- payload schemas ----
 
+/** One library entry the editor process mirrors into the model (008 P9.3):
+ *  the render data only — names and stamps. The saved programs themselves
+ *  never ride the model (the draft and the library live in the editor
+ *  process; the model carries what the view draws). */
+export const LibraryEntryRow = Schema.Struct({
+	name: Schema.String,
+	savedAt: Schema.Number,
+});
+export type LibraryEntryRow = typeof LibraryEntryRow.Type;
+
 /** One parsed server refusal (W4): shaped E_* codes are validation
  *  refusals, transport failures ride raw with an empty code. */
 export const RefusalRow = Schema.Struct({
@@ -126,12 +136,30 @@ export const Message = defineMessageUnion({
 	// A mounted process died (R4): the shell shows a plate naming it.
 	ProcessDied: { name: Schema.String },
 
-	// The editor hands the program over exactly once per edit (P6.4): the
+	// The editor process (P9.3, R7): ProgramChanged replaces the P6.4
+	// EditedProgram — the mount emits it after its own validation (W5 stays
+	// inside the editor), carrying the program once per valid edit. The
 	// debounce carries it to the settle completion, the settle completion
-	// carries it into PushProgram. The model holds no draft.
-	EditedProgram: { programJson: Schema.String },
+	// into PushProgram. The model holds no draft.
+	ProgramChanged: { programJson: Schema.String },
 	CompletedCancelSettlePush: { programJson: Schema.String },
 	CompletedPushSettle: { programJson: Schema.String },
+
+	// The workspace's controls (P9.4): the shelf and the arena rail speak
+	// upward; the update answers through commands (R7's downward channel).
+	SelectedExample: { name: Schema.String },
+	RequestedSave: { name: Schema.String },
+	RequestedPlace: { mode: Schema.Literals(["click", "auto"]) },
+	RequestedRemove: {},
+	RequestedReset: {},
+	RequestedAddNode: { typeKey: Schema.String },
+	RequestedClearProgram: {},
+	RequestedLibraryLoad: { name: Schema.String },
+	RequestedLibraryRemove: { name: Schema.String },
+	SaveNameChanged: { name: Schema.String },
+	// The editor process mirrors its library's render data after any
+	// mutation (save, remove) and once at mount.
+	LibraryChanged: { entries: Schema.Array(LibraryEntryRow) },
 
 	// Command results (P6.4): success, refusal, failure per command.
 	SucceededPushProgram: {},
@@ -168,5 +196,14 @@ export const Message = defineMessageUnion({
 	// report their dispatch; the model's `placing` flag is the truth.
 	CompletedPlacementArm: {},
 	CompletedPlacementClear: {},
+	// The editor channel's completions (P9.3, R7): each dispatch reports;
+	// the editor's own DOM (its status rail, its draft) is the truth the
+	// dispatch lands on.
+	CompletedEditorStatus: {},
+	CompletedEditorLoad: {},
+	CompletedEditorAdd: {},
+	CompletedEditorClear: {},
+	CompletedEditorSave: {},
+	CompletedEditorForget: {},
 });
 export type Message = typeof Message.Type;

@@ -13,7 +13,7 @@ import type { Module } from "../../module_bindings/types";
 import type { Frame, FrameEntity } from "../game/projections/frame";
 import type { Bearing } from "../game/views/motion";
 import { GLYPH, mixHex, PALETTE, FX as Tokens } from "../tokens";
-import { createFx } from "./fx/fx";
+import { createFx, type Fx } from "./fx/fx";
 import { createSprites } from "./fx/sprites";
 import { bandOf, paint } from "./render";
 import {
@@ -123,8 +123,9 @@ const paintFrame = (
 		reduced?: boolean;
 		placing?: boolean;
 		now?: number;
+		profile?: "stage" | "compact";
 		/** Seed the composer (marks, heat) before the frame paints. */
-		seedFx?: (fx: ReturnType<typeof createFx>) => void;
+		seedFx?: (fx: Fx) => void;
 	} = {},
 ): StubContext => {
 	const ctx = stubContext();
@@ -143,6 +144,7 @@ const paintFrame = (
 		placing: options.placing ?? false,
 		reduced: options.reduced ?? false,
 		now: options.now ?? 5000,
+		profile: options.profile ?? "stage",
 	});
 	return ctx;
 };
@@ -228,6 +230,7 @@ describe("the paint order that is law", () => {
 			placing: false,
 			reduced: false,
 			now: 5000,
+			profile: "stage",
 		});
 		// The ground is the first call; the rings' arcs precede any light.
 		expect(ctx.calls[0]?.op).toBe("fillRect");
@@ -303,6 +306,7 @@ describe("the carried glyph encoding (008 D8)", () => {
 				placing: false,
 				reduced: false,
 				now: 5000,
+				profile: "stage",
 			});
 			const fill = ctx.calls.findIndex((call) => call.op === "fill");
 			const moveTo = ctx.calls.findIndex(
@@ -597,6 +601,7 @@ describe("reduced motion", () => {
 				placing: false,
 				reduced,
 				now,
+				profile: "stage",
 			});
 			const marks = ctx.calls.filter(
 				(call) =>
@@ -651,10 +656,162 @@ describe("the vignette", () => {
 			placing: false,
 			reduced: false,
 			now: 5050,
+			profile: "stage",
 		});
 		// The leak beat: the danger flash light and the kick pulse.
 		expect(
 			ctx.calls.filter((call) => call.op === "drawImage").length,
 		).toBeGreaterThan(3);
+	});
+});
+
+describe("the compact profile (008 P9)", () => {
+	/** A kill far out (neutral: no converging projectile) and a leak at
+	 *  the rim contact with a falling delta — the dropped layers' full
+	 *  stage state, seeded at the paint stamp. */
+	const seedKillAndLeak = (fx: Fx): void => {
+		fx.ingestEvents(
+			[
+				{
+					seq: 1,
+					kind: "gone",
+					id: "1",
+					enemyKind: "chaser",
+					x: 340,
+					y: 0,
+					tick: 1,
+					at: 5000,
+					integrityDelta: 0,
+				},
+				{
+					seq: 2,
+					kind: "gone",
+					id: "2",
+					enemyKind: "chaser",
+					x: 60,
+					y: 0,
+					tick: 1,
+					at: 5000,
+					integrityDelta: -5,
+				},
+			],
+			frameWith(),
+			new Map(),
+			5000,
+		);
+	};
+
+	test("compact drops the light pools, kill marks, and vignette; stage keeps them", () => {
+		const stage = paintFrame(frameWith(), {
+			now: 5050,
+			seedFx: seedKillAndLeak,
+		});
+		const compact = paintFrame(frameWith(), {
+			now: 5050,
+			profile: "compact",
+			seedFx: seedKillAndLeak,
+		});
+		// Stage: tower + rim pools, the leak flash, the vignette; the
+		// kill's ring + cross strokes; the frame closes on the vignette.
+		expect(
+			stage.calls.filter((call) => call.op === "drawImage").length,
+		).toBeGreaterThan(3);
+		expect(stage.calls.some((call) => call.op === "lineTo")).toBe(true);
+		expect(stage.calls.at(-1)?.op).toBe("drawImage");
+		// Compact: the one kept pool is the rim's pressure brightening (a
+		// leak-geometry keep); no flashes, no vignette, no kill cross — and
+		// the tower's leak pulse still arcs danger.
+		expect(
+			compact.calls.filter((call) => call.op === "drawImage"),
+		).toHaveLength(1);
+		expect(compact.calls.some((call) => call.op === "lineTo")).toBe(false);
+		expect(compact.calls.at(-1)?.op).not.toBe("drawImage");
+		expect(
+			compact.calls.some(
+				(call) =>
+					call.op === "arc" && call.state.strokeStyle === PALETTE.danger,
+			),
+		).toBe(true);
+	});
+
+	test("compact keeps the beam tracers and target dashes; drops ribbons and trails", () => {
+		// A projectile (ribbon history) and an enemy inside the approach
+		// ring moving fast enough for the trail gate; a beam and a target
+		// line paint in both profiles.
+		const traced = (): Frame => {
+			const frame = frameWith(
+				{
+					key: "projectiles:1",
+					kind: "projectile",
+					x: 300,
+					y: 0,
+					glyph: {
+						shape: "bolt",
+						sides: 0,
+						radius: GLYPH.bolt,
+						heading: 0,
+						hp: 0,
+						maxHp: 0,
+						elite: false,
+					},
+				},
+				{
+					key: "enemies:1",
+					kind: "enemy",
+					x: 200,
+					y: 0,
+					glyph: {
+						shape: "chaser",
+						sides: GLYPH.chaser.sides,
+						radius: GLYPH.chaser.r,
+						heading: 0,
+						hp: 100,
+						maxHp: 100,
+						elite: false,
+					},
+				},
+			);
+			frame.beams.push({
+				key: "7",
+				x1: 300,
+				y1: 0,
+				x2: 500,
+				y2: 80,
+				ttl: 10,
+			});
+			frame.targetLines.push({
+				moduleKey: "modules:1",
+				from: { x: 400, y: 0 },
+				to: { x: 200, y: 0 },
+			});
+			return frame;
+		};
+		// Two observations give the ribbon its second point (the trail
+		// histories only stroke from two points on).
+		const seedTrails = (fx: Fx): void => {
+			fx.observeFrame(traced(), 1000);
+			fx.observeFrame(traced(), 1016);
+		};
+		const stage = paintFrame(traced(), { now: 1016, seedFx: seedTrails });
+		const compact = paintFrame(traced(), {
+			now: 1016,
+			profile: "compact",
+			seedFx: seedTrails,
+		});
+		const lineTos = (ctx: StubContext): number =>
+			ctx.calls.filter((call) => call.op === "lineTo").length;
+		// Stage strokes the beam tracer, the dash, the ribbon, the trail,
+		// and the glyphs; compact strokes the beam tracer, the dash, and
+		// the glyphs — the ribbon and trail segments are the difference.
+		expect(lineTos(stage)).toBeGreaterThan(lineTos(compact));
+		// The kept tracers: the beam's accent stroke and the dashed
+		// target line paint in compact too.
+		expect(
+			compact.calls.some(
+				(call) =>
+					call.op === "stroke" && call.state.strokeStyle === PALETTE.accent,
+			),
+		).toBe(true);
+		expect(compact.calls.some((call) => call.op === "setLineDash")).toBe(true);
 	});
 });

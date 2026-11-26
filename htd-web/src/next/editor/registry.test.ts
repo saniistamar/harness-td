@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import snapshot from "../../rust_snapshot.json";
 import {
 	isDecide,
 	literalDefault,
@@ -9,8 +10,7 @@ import {
 	pinsFor,
 	START,
 	TARGET,
-} from "../src/editor/registry";
-import snapshot from "../src/rust_snapshot.json";
+} from "./registry";
 
 // W6: the Rust catalogue (htd-spacetime/src/language/registry.rs) is the
 // authority, and its emitted snapshot (rust_snapshot.json) is the pin —
@@ -50,11 +50,11 @@ describe("registry mirror", () => {
 	});
 
 	it("keeps enum options in sync with the module vocabulary", () => {
-		expect(nodeType("flow.fire").fields![0].options).toEqual([
+		expect(nodeType("flow.fire").fields![0]!.options).toEqual([
 			...snap.projectiles,
 		]);
-		expect(nodeType(TARGET).fields![0].options).toEqual([...snap.targetModes]);
-		expect(nodeType("value.lead").fields![0].options).toEqual([
+		expect(nodeType(TARGET).fields![0]!.options).toEqual([...snap.targetModes]);
+		expect(nodeType("value.lead").fields![0]!.options).toEqual([
 			...snap.projectiles,
 		]);
 	});
@@ -150,12 +150,14 @@ describe("registry mirror", () => {
 	});
 
 	it("the committed snapshot is present and shaped", () => {
-		// Read through node:fs to prove the FILE on disk is what vitest resolved.
+		// Read through node:fs to prove the FILE on disk is what vitest
+		// resolved. The read is cwd-anchored: the vitest split moves this
+		// suite into the `app` happy-dom project, where import.meta.url is
+		// an http URL — unusable for node:fs. Every gate and script runs
+		// with cwd = htd-web (the same anchor uno.config's preflight
+		// cites), so the relative path is the real file on disk.
 		const raw = JSON.parse(
-			readFileSync(
-				new URL("../src/rust_snapshot.json", import.meta.url),
-				"utf8",
-			),
+			readFileSync("src/rust_snapshot.json", "utf8"),
 		) as Snap;
 		expect(raw.generatedFrom).toBe("htd-spacetime");
 		expect(raw.nodes.length).toBeGreaterThan(0);

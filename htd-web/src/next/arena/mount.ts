@@ -29,12 +29,17 @@ import { moduleKey, projectileKey } from "../game/schema";
 import { type Bearing, bearingAt } from "../game/views/motion";
 import { Message } from "../message";
 import { borrowGameDb } from "../shell/db";
-import { RUST, FX as Tokens } from "../tokens";
+import { ARENA, RUST, FX as Tokens } from "../tokens";
 import { type ArenaCommand, bindArenaChannel } from "./channel";
-import { createFx, type Fx } from "./fx/fx";
+import { createFx, FX_PROFILES, type Fx } from "./fx/fx";
 import { createSprites } from "./fx/sprites";
 import { paint } from "./render";
 import { makeViewport, toWorld, type Viewport } from "./viewport";
+
+/** The arena's paint profiles (008 P9): the stage's full tarmac and the
+ *  workspace miniature's compact one — same glyph contract, dropped FX
+ *  layers. */
+export type ArenaProfile = "stage" | "compact";
 
 // ---- the frame-cost probe (P8.4) ----
 //
@@ -44,19 +49,24 @@ import { makeViewport, toWorld, type Viewport } from "./viewport";
 
 declare global {
 	interface Window {
-		__htdPerf?: { frames: number[] };
+		__htdPerf?: { frames: number[]; compact: number[] };
 		__htdPerfSeed?: number;
 		__htdClosing?: number;
 	}
 }
 
-const recordProbe = (durationMs: number): void => {
+const recordProbe = (durationMs: number, profile: ArenaProfile): void => {
 	if (!import.meta.env.DEV) return;
 	if (typeof window === "undefined") return;
-	if (window.__htdPerf === undefined) window.__htdPerf = { frames: [] };
+	if (window.__htdPerf === undefined)
+		window.__htdPerf = { frames: [], compact: [] };
 	const probe = window.__htdPerf;
 	probe.frames.push(durationMs);
 	if (probe.frames.length > Tokens.perfSampleCap) probe.frames.shift();
+	if (profile === "compact") {
+		probe.compact.push(durationMs);
+		if (probe.compact.length > Tokens.perfSampleCap) probe.compact.shift();
+	}
 };
 
 /** The closing probe (re-sit round 5, self-enforcing): the count of
@@ -132,6 +142,9 @@ type ArenaEmit =
  *  canvas context, and the downward queue's drain. */
 export interface LoopDeps {
 	readonly db: GameStore;
+	/** The process name the death report carries (008 P9: the loop is
+	 *  shared by the stage and the miniature factories). */
+	readonly processName: string;
 	readonly clock: Clock;
 	readonly requestFrame: (callback: (t: number) => void) => unknown;
 	readonly cancelFrame: (handle: unknown) => void;
@@ -163,9 +176,16 @@ export interface ArenaLoop {
 	readonly fx: Fx;
 }
 
-export const createArenaLoop = (deps: LoopDeps): ArenaLoop => {
+export const createArenaLoop = (
+	deps: LoopDeps,
+	profile: ArenaProfile,
+): ArenaLoop => {
 	const sprites = createSprites();
-	const fx = createFx(() => readModules(deps.db), deps.reduced);
+	const fx = createFx(
+		() => readModules(deps.db),
+		deps.reduced,
+		FX_PROFILES[profile],
+	);
 	let vp: Viewport = makeViewport(1, 1);
 	let lastNow: FrameMs | null = null;
 	let running = false;
@@ -173,6 +193,10 @@ export const createArenaLoop = (deps: LoopDeps): ArenaLoop => {
 	let rafHandle: unknown = null;
 	let cursor = latestSeq(deps.db);
 	let placing = false;
+	// The one fade-in (008 R15a): the canvas mounts at opacity 0; the
+	// first painted frame flips it once and the token's transition does
+	// the rest — both profiles, never per frame.
+	let painted = false;
 
 	const resize = (): void => {
 		const { width, height } = deps.size();
@@ -263,16 +287,21 @@ export const createArenaLoop = (deps: LoopDeps): ArenaLoop => {
 					placing,
 					reduced: deps.reduced(),
 					now,
+					profile,
 				});
+				if (!painted) {
+					painted = true;
+					deps.canvas.style.opacity = "1";
+				}
 			}
-			recordProbe(deps.clock.now() - t0);
+			recordProbe(deps.clock.now() - t0, profile);
 		} catch (error) {
 			// R4: the mount supervises its own loop — one death report, the
 			// loop ends, no auto-restart. Reload is the remedy.
 			died = true;
 			stop();
 			console.error("[arena] the frame loop died", error);
-			deps.emit(Message.ProcessDied({ name: "arena" }));
+			deps.emit(Message.ProcessDied({ name: deps.processName }));
 			return;
 		}
 		tick();
@@ -330,102 +359,122 @@ const readWaveStateRow = (db: GameStore): WaveStateCells | null =>
 		? (db.store.getRow("waveStates", "waveState") as unknown as WaveStateCells)
 		: null;
 
-// ---- the mount ----
+// ---- the mounts ----
 
-/** The arena mount: the stage's mount point. The canvas and the loop live
- *  and die with the element (the stream's scope); the view-state stream
- *  pauses the loop for historical renders. */
-export const ArenaMount = defineStream("arena", {
-	messages: [Message.ClickedRing, Message.ProcessDied],
-	execute: ({ element, viewStateChanges }) =>
-		Stream.callback<ArenaEmit>((queue) =>
-			Effect.acquireRelease(
-				Effect.sync(() => {
-					const { db, clock } = borrowGameDb();
+/** The one arena mount factory, parameterized by process name and
+ *  profile (008 P9): the stage's full tarmac and the workspace miniature
+ *  are the same stream — canvas and loop live and die with the element
+ *  (the stream's scope); the view-state stream pauses the loop for
+ *  historical renders. */
+const arenaMount = (processName: string, profile: ArenaProfile) =>
+	defineStream(processName, {
+		messages: [Message.ClickedRing, Message.ProcessDied],
+		execute: ({ element, viewStateChanges }) =>
+			Stream.callback<ArenaEmit>((queue) =>
+				Effect.acquireRelease(
+					Effect.sync(() => {
+						const { db, clock } = borrowGameDb();
 
-					// The canvas: owned by the mount, sized to its element.
-					const canvas = document.createElement("canvas");
-					canvas.style.display = "block";
-					canvas.style.width = "100%";
-					canvas.style.height = "100%";
-					element.appendChild(canvas);
-					const ctx = canvas.getContext("2d");
+						// The canvas: owned by the mount, sized to its element.
+						const canvas = document.createElement("canvas");
+						canvas.style.display = "block";
+						canvas.style.width = "100%";
+						canvas.style.height = "100%";
+						// The one fade-in (008 R15a): opacity 0 at mount, flipped
+						// to 1 on the first painted frame — the token's transition
+						// carries the beat, both profiles.
+						canvas.style.opacity = "0";
+						canvas.style.transition = `opacity ${ARENA.fadeInMs}ms ease`;
+						element.appendChild(canvas);
+						const ctx = canvas.getContext("2d");
 
-					// The downward channel (R7): the queue the loop drains.
-					const inbound: ArenaCommand[] = [];
-					const unbind = bindArenaChannel(element, (command) => {
-						inbound.push(command);
-					});
+						// The downward channel (R7): the queue the loop drains.
+						const inbound: ArenaCommand[] = [];
+						const unbind = bindArenaChannel(element, (command) => {
+							inbound.push(command);
+						});
 
-					const loop = createArenaLoop({
-						db,
-						clock,
-						requestFrame: (callback) => requestAnimationFrame(callback),
-						cancelFrame: (handle) => cancelAnimationFrame(handle as number),
-						hidden: () => document.visibilityState === "hidden",
-						reduced: () =>
-							window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-						size: () => ({
-							width: element.clientWidth,
-							height: element.clientHeight,
-						}),
-						dpr: () => window.devicePixelRatio || 1,
-						ctx,
-						canvas,
-						inboundDrain: () => inbound.shift(),
-						emit: (message) => Queue.offerUnsafe(queue, message),
-					});
+						const loop = createArenaLoop(
+							{
+								db,
+								clock,
+								processName,
+								requestFrame: (callback) => requestAnimationFrame(callback),
+								cancelFrame: (handle) => cancelAnimationFrame(handle as number),
+								hidden: () => document.visibilityState === "hidden",
+								reduced: () =>
+									window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+								size: () => ({
+									width: element.clientWidth,
+									height: element.clientHeight,
+								}),
+								dpr: () => window.devicePixelRatio || 1,
+								ctx,
+								canvas,
+								inboundDrain: () => inbound.shift(),
+								emit: (message) => Queue.offerUnsafe(queue, message),
+							},
+							profile,
+						);
 
-					// Clicks: the click's angle, emitted only while armed (W12).
-					const onClick = (event: MouseEvent): void => {
-						const angle = loop.click(event.clientX, event.clientY);
-						if (angle !== null) {
-							Queue.offerUnsafe(queue, Message.ClickedRing({ angle }));
-						}
-					};
-					canvas.addEventListener("click", onClick);
+						// Clicks: the click's angle, emitted only while armed (W12).
+						const onClick = (event: MouseEvent): void => {
+							const angle = loop.click(event.clientX, event.clientY);
+							if (angle !== null) {
+								Queue.offerUnsafe(queue, Message.ClickedRing({ angle }));
+							}
+						};
+						canvas.addEventListener("click", onClick);
 
-					// Resize with the device pixel ratio; the manual resume frame
-					// on visible gives the resume beat its stamp (rAF is cold
-					// across the gap, so the first frame is driven here).
-					const observer = new ResizeObserver(() => loop.resize());
-					observer.observe(element);
-					const onVisibility = (): void => {
-						if (document.visibilityState === "visible") {
-							loop.frame(clock.now());
-						}
-					};
-					document.addEventListener("visibilitychange", onVisibility);
+						// Resize with the device pixel ratio; the manual resume frame
+						// on visible gives the resume beat its stamp (rAF is cold
+						// across the gap, so the first frame is driven here).
+						const observer = new ResizeObserver(() => loop.resize());
+						observer.observe(element);
+						const onVisibility = (): void => {
+							if (document.visibilityState === "visible") {
+								loop.frame(clock.now());
+							}
+						};
+						document.addEventListener("visibilitychange", onVisibility);
 
-					// A paused historical render stops the loop; a resumed live
-					// view restarts it. The fiber is interrupted at release.
-					const viewStateFiber = Effect.runFork(
-						Stream.runForEach(viewStateChanges, (viewState) =>
-							Effect.sync(() => {
-								if (viewState === "Paused") loop.stop();
-								else loop.start();
-							}),
-						),
-					);
+						// A paused historical render stops the loop; a resumed live
+						// view restarts it. The fiber is interrupted at release.
+						const viewStateFiber = Effect.runFork(
+							Stream.runForEach(viewStateChanges, (viewState) =>
+								Effect.sync(() => {
+									if (viewState === "Paused") loop.stop();
+									else loop.start();
+								}),
+							),
+						);
 
-					loop.start();
-					return {
-						viewStateFiber,
-						cleanup: (): void => {
-							loop.stop();
-							observer.disconnect();
-							document.removeEventListener("visibilitychange", onVisibility);
-							canvas.removeEventListener("click", onClick);
-							unbind();
-							canvas.remove();
-						},
-					};
-				}),
-				(resource) =>
-					Effect.gen(function* () {
-						yield* Fiber.interrupt(resource.viewStateFiber);
-						resource.cleanup();
+						loop.start();
+						return {
+							viewStateFiber,
+							cleanup: (): void => {
+								loop.stop();
+								observer.disconnect();
+								document.removeEventListener("visibilitychange", onVisibility);
+								canvas.removeEventListener("click", onClick);
+								unbind();
+								canvas.remove();
+							},
+						};
 					}),
+					(resource) =>
+						Effect.gen(function* () {
+							yield* Fiber.interrupt(resource.viewStateFiber);
+							resource.cleanup();
+						}),
+				),
 			),
-		),
-});
+	});
+
+/** The stage's arena mount: the full profile (008 P9). */
+export const ArenaMount = arenaMount("arena", "stage");
+
+/** The workspace miniature's arena mount: the compact profile (008 P9),
+ *  same glyph contract, dropped FX layers, the named "arena-mini"
+ *  element the channel's mini dispatch addresses. */
+export const MiniatureArenaMount = arenaMount("arena-mini", "compact");

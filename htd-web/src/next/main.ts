@@ -24,17 +24,32 @@ import type { Document, HtmlBuilder } from "foldkit/html";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
 import { ArmPlacement, ClearPlacement } from "./arena/channel";
+import {
+	EditorAddNode,
+	EditorClearProgram,
+	EditorForget,
+	type EditorIssueRow,
+	EditorLoad,
+	EditorSave,
+	EditorStatus,
+} from "./editor/channel";
 import { getLastWorldAtMs } from "./game/db/store";
 import { modifierLine } from "./game/grammar";
 import {
 	type GameEventRow,
 	HudSummaryRow,
+	LibraryEntryRow,
 	Message,
 	type RefusalRow as Refusal,
 	RefusalRow,
 	type HudSummaryRow as Summary,
 } from "./message";
-import { PlaceModule, PushProgram } from "./shell/command";
+import {
+	PlaceModule,
+	PushProgram,
+	RemoveModule,
+	ResetWorld,
+} from "./shell/command";
 import {
 	connectionSubscriptions,
 	type GameConnectionService,
@@ -44,6 +59,7 @@ import { feedSubscriptions } from "./shell/feed";
 import { ARENA, MOTION, SHELL } from "./tokens";
 import { boardView } from "./views/board";
 import { stageView } from "./views/stage";
+import { workspaceView } from "./views/workspace";
 
 // MODEL
 
@@ -99,6 +115,14 @@ export const Model = Schema.Struct({
 	/** W12: placement armed — the arena draws the guide ring and the next
 	 *  ring click places. The arena learns it through the R7 channel. */
 	placing: Schema.Boolean,
+	/** P9.4: the workspace's render data. The editor process owns the draft
+	 *  and the saved programs; the model mirrors only what the shelf draws
+	 *  (names and stamps), the save input's text, and the examples select's
+	 *  pick counter (it re-keys the select so loading resets to the
+	 *  placeholder). */
+	library: Schema.Array(LibraryEntryRow),
+	saveName: Schema.String,
+	examplesPick: Schema.Number,
 });
 export type Model = typeof Model.Type;
 
@@ -121,7 +145,8 @@ const emptySummary: Summary = {
 export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 	model: {
 		status: ConnectionStatus.Connecting(),
-		mode: Mode.Spectate(),
+		// The capture rig's stress probe boots into play with both arenas.
+		mode: BOTH_MODE ? Mode.Play() : Mode.Spectate(),
 		selectedModule: Option.none(),
 		push: PushState.Idle(),
 		banner: Option.none(),
@@ -134,6 +159,9 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		deadProcesses: [],
 		shieldSeen: false,
 		placing: false,
+		library: [],
+		saveName: "",
+		examplesPick: 0,
 	},
 });
 
@@ -196,6 +224,22 @@ const transportRow = (reason: string): Refusal => ({
 	validation: false,
 });
 
+/** The editor's status-rail lines speak the same refusal grammar as the
+ * toast: validation codes keep their `E_*` badges, transport failures
+ * ride raw (W4's honesty — nothing renders calm against a refused chip). */
+const refusalToIssue = (refusal: Refusal): typeof EditorIssueRow.Type => ({
+	code: refusal.code,
+	message: refusal.text,
+	nodeId: refusal.node ?? null,
+});
+
+/** The editor rail mirrors the shell's push truth through the R7 channel
+ * (the rail is the editor's own DOM — the model cannot draw inside it). */
+export const railStatus = (
+	kind: "issues" | "pushed",
+	refusals: ReadonlyArray<Refusal> = [],
+) => EditorStatus({ kind, issues: Arr.map(refusals, refusalToIssue) });
+
 const rosterIds = (summary: Summary): Array<number> =>
 	Arr.map(summary.roster, (module) => module.id);
 
@@ -245,7 +289,7 @@ const refusedPush = (
 		push: () => PushState.Refused({ refusals }),
 		toast: () => Option.some(refusals),
 	}),
-	commands: [HoldToast({ refusals })],
+	commands: [HoldToast({ refusals }), railStatus("issues", refusals)],
 });
 
 const failedPush = (model: Model, reason: string): UpdateReturn => {
@@ -255,7 +299,7 @@ const failedPush = (model: Model, reason: string): UpdateReturn => {
 			push: () => PushState.Failed({ reason }),
 			toast: () => Option.some(refusals),
 		}),
-		commands: [HoldToast({ refusals })],
+		commands: [HoldToast({ refusals }), railStatus("issues", refusals)],
 	};
 };
 
@@ -273,19 +317,20 @@ const failedCommand = (model: Model, reason: string): UpdateReturn =>
 const startPush = (model: Model, programJson: string): UpdateReturn => {
 	const target = pushTarget(model);
 	if (Option.isNone(target)) {
+		const refusals: ReadonlyArray<Refusal> = [
+			{
+				code: "E_NO_MODULE",
+				text: "no module to program yet",
+				validation: true,
+			},
+		];
 		return {
 			model: modifyFields(model, {
-				push: () =>
-					PushState.Refused({
-						refusals: [
-							{
-								code: "E_NO_MODULE",
-								text: "no module to program yet",
-								validation: true,
-							},
-						],
-					}),
+				push: () => PushState.Refused({ refusals }),
 			}),
+			// The rail carries the refusal the old editor showed (W4: the
+			// author reads it where they edit).
+			commands: [railStatus("issues", refusals)],
 		};
 	}
 	return {
@@ -437,7 +482,11 @@ export const update = (model: Model, message: Message) =>
 				deadProcesses: (dead) => [...dead, name],
 			}),
 		}),
-		EditedProgram: ({ programJson }) => ({
+		// The editor process (P9.3): ProgramChanged arrives once per valid
+		// edit — validation stays inside the editor (W5), so the shell only
+		// settles and pushes. The W4 "pushing…" state rides the editor's own
+		// rail (its emit set it) and the model's push state here.
+		ProgramChanged: ({ programJson }) => ({
 			model: modifyFields(model, { push: () => PushState.Pushing() }),
 			commands: [
 				SettlePush.Interrupt(() =>
@@ -450,9 +499,11 @@ export const update = (model: Model, message: Message) =>
 			commands: [SettlePush({ programJson })],
 		}),
 		CompletedPushSettle: ({ programJson }) => startPush(model, programJson),
-		// W10: "pushed ✓" persists until the next edit.
+		// W10: the pushed state persists until the next edit; R15c renders it
+		// "live ✓" — the rail learns it through the channel.
 		SucceededPushProgram: () => ({
 			model: modifyFields(model, { push: () => PushState.Pushed() }),
+			commands: [railStatus("pushed")],
 		}),
 		RefusedPushProgram: ({ refusals }) => refusedPush(model, refusals),
 		FailedPushProgram: ({ reason }) => failedPush(model, reason),
@@ -523,6 +574,88 @@ export const update = (model: Model, message: Message) =>
 		// the truth; the completions only record the dispatch.
 		CompletedPlacementArm: () => ({ model }),
 		CompletedPlacementClear: () => ({ model }),
+		// The editor channel's completions (P9.3, R7): each dispatch reports;
+		// the editor's own DOM — its rail, its draft — is the truth.
+		CompletedEditorStatus: () => ({ model }),
+		CompletedEditorLoad: () => ({ model }),
+		CompletedEditorAdd: () => ({ model }),
+		CompletedEditorClear: () => ({ model }),
+		CompletedEditorSave: () => ({ model }),
+		CompletedEditorForget: () => ({ model }),
+
+		// ---- the workspace's controls (P9.4) ----
+
+		// The examples ladder: loading one is an editor-process load (the mount
+		// owns the shipped programs) that pushes — the old app's behavior,
+		// carried. The pick counter re-keys the select to its placeholder.
+		SelectedExample: ({ name }) => ({
+			model: modifyFields(model, { examplesPick: (n) => n + 1 }),
+			commands: [EditorLoad({ sourceTag: "example", name })],
+		}),
+		RequestedLibraryLoad: ({ name }) => ({
+			model,
+			commands: [EditorLoad({ sourceTag: "library", name })],
+		}),
+		RequestedLibraryRemove: ({ name }) => ({
+			model,
+			commands: [EditorForget({ name })],
+		}),
+		// A save persists the editor's draft (the mount reads it); the mount
+		// mirrors the fresh list back through LibraryChanged.
+		RequestedSave: ({ name }) => ({ model, commands: [EditorSave({ name })] }),
+		RequestedAddNode: ({ typeKey }) => ({
+			model,
+			commands: [EditorAddNode({ typeKey })],
+		}),
+		// W18: clear arms the editor's red danger state; the push that commits
+		// the disarm is the author's next edit, never the button.
+		RequestedClearProgram: () => ({
+			model,
+			commands: [EditorClearProgram()],
+		}),
+		// W12 placement agency: the button arms the miniature's guide ring; the
+		// next ring click places AT the click angle (the arena's ClickedRing).
+		// "auto" keeps the old random-angle behavior.
+		RequestedPlace: ({ mode }) => {
+			if (mode === "auto") {
+				const angle = Math.random() * Math.PI * 2;
+				return {
+					model,
+					commands: [
+						PlaceModule({
+							x: Math.cos(angle) * ARENA.placeRing,
+							y: Math.sin(angle) * ARENA.placeRing,
+						}),
+					],
+				};
+			}
+			return model.placing
+				? {
+						model: modifyFields(model, { placing: () => false }),
+						commands: [ClearPlacement()],
+					}
+				: {
+						model: modifyFields(model, { placing: () => true }),
+						commands: [ArmPlacement()],
+					};
+		},
+		// The push target rules apply to removal too: the selected module if it
+		// still lives, otherwise the lowest live one. No module, no call.
+		RequestedRemove: () => {
+			const target = pushTarget(model);
+			return Option.isSome(target)
+				? { model, commands: [RemoveModule({ moduleId: target.value })] }
+				: { model };
+		},
+		RequestedReset: () => ({ model, commands: [ResetWorld()] }),
+		SaveNameChanged: ({ name }) => ({
+			model: modifyFields(model, { saveName: () => name }),
+		}),
+		// The editor mirrors its library's render data (names and stamps) after
+		// any mutation and once at mount.
+		LibraryChanged: ({ entries }) => ({
+			model: modifyFields(model, { library: () => [...entries] }),
+		}),
 	});
 
 // VIEW
@@ -533,24 +666,54 @@ const modeLabel = (mode: Mode): string =>
 		Play: () => "playing",
 	});
 
-// The Board rig (008 P7.3): stage + board, spectate-first (D8). The views
-// read the model — stage.ts carries the arena mount point, the veil, the
-// banner, and the toast; board.ts carries the cabinet with the status plate
-// and the gate. Escape closes the workspace (D13: the gate reports
-// `aria-expanded`); the handler runs only while play mode is open.
+// The capture rig's stress probe (008 R15a): DEV-only. `?both=1` boots
+// straight into play mode with the STAGE arena kept mounted beside the
+// workspace, so the perf probe can measure BOTH arenas together — the
+// production workspace never mounts two (R15a: the stage arena unmounts
+// while the workspace is open).
+const BOTH_MODE =
+	import.meta.env.DEV &&
+	typeof location !== "undefined" &&
+	new URLSearchParams(location.search).has("both");
+
+// The Board rig (008 P7.3) vs the workspace (008 P9.4): spectate renders
+// stage + board inside one keyed wrapper; play swaps the whole wrapper for
+// the workspace — the keyed swap unmounts the stage arena (R15a) and the
+// board, and mounts the miniature. Escape closes the workspace (D13: the
+// gate reports `aria-expanded`); the handler runs only while play mode is
+// open.
 
 export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 	title: `Harness TD — ${modeLabel(model.mode)} (wave ${model.hud.wave})`,
 	body: h.main(
 		[
-			h.Class("rig board-down:rig-stacked"),
+			...(BOTH_MODE ? [h.Class("rig board-down:rig-stacked")] : []),
 			h.OnKeyDownPreventDefault((key) =>
 				key === "Escape" && model.mode._tag === "Play"
 					? Option.some(Message.ClickedSpectate())
 					: Option.none(),
 			),
 		],
-		[stageView(model, h), boardView(model, h)],
+		model.mode._tag === "Play"
+			? [
+					workspaceView(model, h),
+					...(BOTH_MODE
+						? [
+								h.keyed("div")(
+									"both-stage",
+									[h.Class("both-stage")],
+									[stageView(model, h)],
+								),
+							]
+						: []),
+				]
+			: [
+					h.keyed("div")(
+						"spectate",
+						[h.Class("rig board-down:rig-stacked")],
+						[stageView(model, h), boardView(model, h)],
+					),
+				],
 	),
 });
 

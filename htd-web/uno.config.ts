@@ -16,6 +16,7 @@ import {
 	FONTS,
 	KEYFRAMES,
 	RAMP,
+	WORKSPACE,
 } from "./src/next/tokens";
 
 // The design-name → CSS-variable map the rules below draw with. Colors are
@@ -70,6 +71,17 @@ const COMPOSED = [
 	"veil-show",
 	"flash-show",
 	"toast-show",
+	// The editor's runtime compositions (P9): the header family and the
+	// wire kinds are interpolated from data — the workspace's editor walk
+	// (uno-safelist.test.ts) proves them against the generator at build
+	// time. (wire-bool keeps its rule — the moved vocabulary — but composes
+	// on no wire today: every bool pin is an input, and a wire's kind reads
+	// its FROM pin.)
+	"node-header-flow",
+	"node-header-value",
+	"wire-exec",
+	"wire-number",
+	"wire-selected",
 ];
 
 /** The `board-down:` variant: the rig stacks at ≤ 900px (BOARD.breakpointPx).
@@ -747,6 +759,9 @@ export default defineConfig({
 		[
 			"strip",
 			{
+				// The workspace's top rail (P9.4): the strip seats across all
+				// three columns of the ruled grid.
+				"grid-area": "strip",
 				display: "flex",
 				"align-items": "center",
 				gap: `${BOARD.space.sm}px`,
@@ -774,6 +789,9 @@ export default defineConfig({
 				"font-variant-numeric": "tabular-nums",
 				color: v("ivory"),
 				"white-space": "nowrap",
+				// The pay line never yields its digits (the P9.1 pay clause):
+				// the connection status beside it carries the ellipsis.
+				"flex-shrink": "0",
 			},
 		],
 		[
@@ -791,6 +809,401 @@ export default defineConfig({
 		// A status line inside the plate: block-level, so the plate stacks
 		// its connection, oracle, and dead-process lines.
 		["status-line", { display: "block" }],
+
+		// ---- the editor's markers and controls (P9.4: the styles move from
+		// the old stylesheet into these rules — same values, the tokens'
+		// names) ----
+		[
+			"editor-area",
+			{
+				flex: "1",
+				position: "relative",
+				"min-height": "0",
+				overflow: "auto",
+				background: v("cabinet"),
+				outline: "none",
+			},
+		],
+		// W17: the graph wrapper scales (and, since P9.2, pans) through one
+		// inline transform set by the editor; the host scrolls past the fit
+		// floor.
+		[
+			"graph",
+			{ position: "absolute", top: "0", left: "0", "transform-origin": "0 0" },
+		],
+		[
+			"wires",
+			{
+				position: "absolute",
+				inset: "0",
+				width: "100%",
+				height: "100%",
+				"pointer-events": "none",
+			},
+		],
+		["wire", { fill: "none", "pointer-events": "none" }],
+		["wire-exec", { stroke: v("wire-exec"), "stroke-width": "2.5" }],
+		["wire-number", { stroke: v("amber"), "stroke-width": "2" }],
+		["wire-bool", { stroke: v("amber-deep"), "stroke-width": "2" }],
+		[
+			"wire-selected",
+			{
+				// The selected state must beat the later equal-specificity
+				// wire-temp and wire-bool rules, hence the !important — the
+				// old stylesheet carried the same beat.
+				stroke: `${v("sage-live")} !important`,
+			},
+		],
+		[
+			"wire-temp",
+			{
+				stroke: v("plate-grey"),
+				"stroke-width": "2",
+				"stroke-dasharray": "4 3",
+			},
+		],
+		[
+			"wire-hit",
+			{
+				fill: "none",
+				stroke: "transparent",
+				"stroke-width": "10",
+				"pointer-events": "stroke",
+				cursor: "pointer",
+			},
+		],
+		// D1: the interaction layer never paints over the wire SVG; nodes
+		// re-enable pointer events on themselves.
+		["layer", { position: "absolute", inset: "0", "pointer-events": "none" }],
+		[
+			"node",
+			{
+				position: "absolute",
+				width: "170px",
+				background: v("editor-node"),
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.lg}px`,
+				"user-select": "none",
+				"pointer-events": "auto",
+			},
+		],
+		[
+			"node-header",
+			{
+				height: "26px",
+				padding: "3px 8px",
+				"font-weight": "600",
+				"border-bottom": `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.lg}px ${BOARD.radius.lg}px 0 0`,
+				cursor: "grab",
+			},
+		],
+		["node-header-flow", { background: v("flow-header"), color: v("ivory") }],
+		["node-header-value", { background: v("value-header"), color: v("ivory") }],
+		["node-selected", { "border-color": v("sage-live") }],
+		[
+			"node-executing",
+			{
+				"box-shadow": `0 0 0 2px ${v("sage-live")}, 0 0 12px color-mix(in srgb, ${v("sage-live")} 40%, transparent)`,
+			},
+		],
+		["node-invalid", { "box-shadow": `0 0 0 2px ${v("danger")}` }],
+		[
+			"row",
+			{
+				position: "relative",
+				height: "22px",
+				display: "flex",
+				"align-items": "center",
+				gap: "6px",
+				padding: "0 10px",
+			},
+		],
+		[
+			"row-label",
+			{ color: v("plate-grey"), "font-size": "12px", "white-space": "nowrap" },
+		],
+		["out-row", { "justify-content": "flex-end" }],
+		[
+			"pin",
+			{
+				position: "absolute",
+				top: "50%",
+				translate: "0 -50%",
+				width: "13px",
+				height: "13px",
+				"border-radius": "50%",
+				border: `2px solid ${v("cabinet")}`,
+				cursor: "crosshair",
+				"pointer-events": "auto",
+			},
+		],
+		["pin-in", { left: "-7px" }],
+		["pin-out", { right: "-7px" }],
+		["pin-exec", { background: v("wire-exec") }],
+		["pin-number", { background: v("amber") }],
+		["pin-bool", { background: v("amber-deep") }],
+		// The editor's inputs (P9.4's letter): text inputs, the field-list
+		// textarea, and the disabled state — one material, flat tokens.
+		[
+			"field-input",
+			{
+				background: v("cabinet"),
+				color: v("ivory"),
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.sm}px`,
+				padding: "1px 4px",
+				font: "inherit",
+			},
+		],
+		["field-num", { width: "58px" }],
+		["field-text", { width: "110px" }],
+		["field-list", { width: "130px", resize: "vertical" }],
+		["field-disabled", { opacity: "0.35" }],
+		// The status rail: the editor's own bottom edge (the workspace's
+		// center zone), W4's five states riding flat tokens.
+		[
+			"editor-status",
+			{
+				position: "absolute",
+				left: "0",
+				right: "0",
+				bottom: "0",
+				"max-height": "130px",
+				overflow: "auto",
+				background: `color-mix(in srgb, ${v("panel")} 92%, transparent)`,
+				"border-top": `1px solid ${v("ring")}`,
+				padding: "4px 10px",
+				"font-size": "12px",
+				"pointer-events": "auto",
+			},
+		],
+		["status-err", { color: v("danger") }],
+		["status-idle", { color: v("plate-grey") }],
+		["status-pending", { color: v("amber") }],
+		["status-pushed", { color: v("sage-live"), "font-weight": "600" }],
+		["status-danger", { color: v("danger"), "font-weight": "600" }],
+		// The price tags (W13 + the ruled `~` grammar): one badge grammar on
+		// node headers and palette entries alike.
+		[
+			"cost",
+			{
+				color: v("plate-grey"),
+				"font-size": "10px",
+				"margin-left": "5px",
+				"font-variant-numeric": "tabular-nums",
+			},
+		],
+		["consult", { color: v("amber") }],
+		["move-charge", { color: v("amber-deep") }],
+
+		// ---- the workspace (P9.4, the ruled four-zone layout) ----
+		[
+			"workspace",
+			{
+				display: "grid",
+				flex: "1",
+				"min-width": "0",
+				height: "100dvh",
+				"min-height": "100vh",
+				"grid-template-columns": `${WORKSPACE.miniPx}px minmax(0, 1fr) ${WORKSPACE.shelfPx}px`,
+				"grid-template-rows": "auto minmax(0, 1fr)",
+				"grid-template-areas": '"strip strip strip" "mini graph shelf"',
+				background: v("panel"),
+			},
+		],
+		// Mobile ≤900px: one scrollable column — strip, miniature (short
+		// fixed band), arena rail, graph (flex 1), status, shelf.
+		[
+			"workspace-stacked",
+			{
+				display: "flex",
+				flex: "none",
+				"flex-direction": "column",
+				height: "auto",
+				"min-height": "100dvh",
+				"overflow-y": "auto",
+				"grid-template-columns": "none",
+				"grid-template-rows": "none",
+				"grid-template-areas": "none",
+			},
+		],
+		[
+			"mini-col",
+			{
+				"grid-area": "mini",
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.sm}px`,
+				padding: "14px",
+				"border-right": `1px solid ${v("ring")}`,
+				"min-height": "0",
+				background: v("panel"),
+			},
+		],
+		[
+			"mini-col-stacked",
+			{
+				padding: "10px",
+				"border-right": "none",
+				"border-bottom": `1px solid ${v("ring")}`,
+			},
+		],
+		[
+			"mini-frame",
+			{
+				position: "relative",
+				flex: "1",
+				"min-height": "0",
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.lg}px`,
+				background: v("arena-ground"),
+				overflow: "hidden",
+			},
+		],
+		// The mobile band: short and fixed — the rings must still read
+		// (WORKSPACE.miniBandPx; the token carries the number).
+		["mini-band", { flex: "none", height: `${WORKSPACE.miniBandPx}px` }],
+		[
+			"arena-rail",
+			{
+				display: "flex",
+				"align-items": "center",
+				"flex-wrap": "wrap",
+				gap: "6px",
+			},
+		],
+		[
+			"rail-select",
+			{
+				background: v("surface"),
+				color: v("ivory"),
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.md}px`,
+				padding: "3px 6px",
+				font: "inherit",
+			},
+		],
+		[
+			"place-hint",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"graph-zone",
+			{
+				"grid-area": "graph",
+				position: "relative",
+				display: "flex",
+				"flex-direction": "column",
+				padding: "14px",
+				"min-height": "0",
+				"min-width": "0",
+				gap: `${BOARD.space.xs}px`,
+			},
+		],
+		[
+			"graph-zone-stacked",
+			{ flex: "1", padding: "10px", "min-height": "340px" },
+		],
+		[
+			"bench-line",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+				"letter-spacing": "0.08em",
+				color: v("plate-grey"),
+				padding: "0 2px",
+			},
+		],
+		[
+			"shelf",
+			{
+				"grid-area": "shelf",
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.sm}px`,
+				padding: "14px",
+				"border-left": `1px solid ${v("ring")}`,
+				background: v("panel"),
+				"overflow-y": "auto",
+				"min-height": "0",
+			},
+		],
+		[
+			"shelf-row",
+			{
+				display: "flex",
+				"align-items": "center",
+				"flex-wrap": "wrap",
+				gap: "6px",
+			},
+		],
+		[
+			"shelf-empty",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"palette",
+			{
+				"overflow-y": "auto",
+				padding: "8px",
+				"max-height": "38vh",
+				"flex-shrink": "0",
+			},
+		],
+		[
+			"palette-head",
+			{
+				"font-size": "11px",
+				"text-transform": "uppercase",
+				"letter-spacing": "0.08em",
+				color: v("plate-grey"),
+				margin: "12px 4px 4px",
+			},
+		],
+		[
+			"library",
+			{
+				"border-top": `1px solid ${v("ring")}`,
+				padding: "6px 8px",
+				"max-height": "22vh",
+				"overflow-y": "auto",
+				"flex-shrink": "0",
+			},
+		],
+		["library-row", { display: "flex", gap: "4px", "align-items": "center" }],
+		["lib-name", { flex: "1", "min-width": "120px" }],
+		[
+			"lib-delete",
+			{
+				color: v("danger"),
+				padding: "2px 6px",
+				cursor: "pointer",
+				background: "transparent",
+				border: "none",
+			},
+		],
+		// The capture rig's stress probe (R15a): the stage arena kept beside
+		// the workspace under DEV's ?both=1. Never mounted in production.
+		[
+			"both-stage",
+			{
+				flex: "1",
+				"min-width": "0",
+				display: "flex",
+				"flex-direction": "column",
+				padding: "14px",
+				"border-left": `1px solid ${v("ring")}`,
+			},
+		],
 
 		// ---- the crash face (P7.3): the dark plate outside the runtime ----
 		[

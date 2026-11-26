@@ -39,6 +39,7 @@ import type {
 	WaveState,
 	World,
 } from "../../../module_bindings/types";
+import { EXAMPLES } from "../../editor/programs";
 import { borrowGameDb } from "../../shell/db";
 import { MOTION, RUST, FX as Tokens } from "../../tokens";
 import { maxHpAtIntake } from "../handlers";
@@ -110,7 +111,12 @@ const moduleAt = (id: number, angle: number, radius: number): Module => ({
 	y: Math.sin(angle) * radius,
 	heading: (angle * 180) / Math.PI,
 	targetMode: "nearest",
-	programJson: '{"version":1}',
+	// The seeded modules carry the BOOT SWEEPER as their live program (the
+	// shipped example the module boots with — reducers.rs's boot preload):
+	// the workspace opens on the selected module's row, so the rig's bench
+	// photographs the ruled first content (the dressed bench), not a stub
+	// the editor would refuse.
+	programJson: JSON.stringify(EXAMPLES.sweeper),
 	pendingJson: "",
 	frameNode: "",
 	frameKey: "",
@@ -426,10 +432,12 @@ export const ArenaSeed: ArenaSeed = {
 						}, 850);
 						window.setTimeout(() => {
 							// Module 1's staged program goes live (the collapse
-							// beat, the bloom).
+							// beat, the bloom). The swapped row carries a real
+							// program — the server would never store an invalid
+							// one, and the workspace re-reads this row on open.
 							handlers.moduleUpserted({
 								...moduleAt(1, moduleAngles[0] ?? 0, 400),
-								programJson: '{"version":2}',
+								programJson: JSON.stringify(EXAMPLES.spinner),
 								pendingJson: "",
 							});
 						}, 1050);

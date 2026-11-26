@@ -7,7 +7,7 @@ import {
 	SLOT_ROW_H,
 	slotToXY,
 	xyToCell,
-} from "../src/editor/grid";
+} from "./grid";
 
 describe("grid slots (P2 defect D2 fix)", () => {
 	it("starts at the origin cell", () => {

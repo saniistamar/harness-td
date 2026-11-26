@@ -16,6 +16,7 @@ import { createGenerator } from "unocss";
 import { describe, expect, test } from "vitest";
 
 import config from "../../uno.config";
+import { Editor } from "./editor/editor";
 import { init, view } from "./main";
 import type { HudSummaryRow, Message } from "./message";
 import { FLAP_TAG } from "./views/flap";
@@ -189,6 +190,22 @@ const MODELS: Array<{ name: string; model: typeof base }> = [
 			hud: summary({ wave: 2 }),
 		},
 	},
+	{
+		name: "the workspace dressed: banner over the miniature, toast at the rail",
+		model: {
+			...base,
+			mode: { _tag: "Play" } as typeof base.mode,
+			status: status("Connected", { identity: "abc123def45678" }),
+			hud: summary({ wave: 3, incomePerMin: 42, restarts: 1 }),
+			banner: Option.some({ main: "module 1 program live", sub: "" }),
+			toast: Option.some([
+				{ code: "E_CYCLE", text: "the graph cycles", validation: true },
+			]),
+			placing: true,
+			library: [{ name: "guard-rewrite", savedAt: 1 }],
+			saveName: "my line",
+		},
+	},
 ];
 
 /** The class list the flap element builds imperatively — happy-dom upgrades
@@ -221,12 +238,107 @@ const elementTokens = (): Set<string> => {
 	return tokens;
 };
 
+/** The class list the editor process builds imperatively (P9.4: the
+ *  styles moved into UnoCSS, so the editor's composed names carry the same
+ *  build-time proof). The real Editor mounts in happy-dom, drives every
+ *  state family — nodes of both groups, the decide consult badge, the
+ *  move charge, a wired literal (the disabled state), every W4 status, a
+ *  selected node, an executing node, wires of all three kinds — and its
+ *  DOM joins the extracted set. The wrapper carries the workspace class,
+ *  the scope setMoveCharge reads. */
+const editorTokens = (): Set<string> => {
+	const tokens = new Set<string>();
+	const workspace = document.createElement("div");
+	workspace.className = "workspace";
+	const area = document.createElement("div");
+	area.className = "editor-area";
+	workspace.append(area);
+	document.body.append(workspace);
+	const editor = new Editor(area);
+	// The walk runs after every state flip: the status rail REPLACES its
+	// spans per state, so only the last call's classes would survive a
+	// single walk.
+	const walk = (): void => {
+		for (const node of [
+			workspace,
+			...workspace.querySelectorAll<HTMLElement>("*"),
+			...workspace.querySelectorAll<SVGElement>("*"),
+		]) {
+			for (const name of node.classList) tokens.add(name);
+		}
+	};
+	editor.loadProgram({
+		version: 1,
+		nodes: [
+			{ id: "n1", type: "flow.start", x: 24, y: 24 },
+			{
+				id: "n2",
+				type: "flow.move",
+				x: 214,
+				y: 24,
+				fields: { tx: 100, ty: 0 },
+			},
+			{ id: "n3", type: "flow.wait", x: 404, y: 24, fields: { t: 10 } },
+			{
+				id: "n4",
+				type: "decide.choice",
+				x: 594,
+				y: 24,
+				fields: { instructions: "ask", options: ["press", "hold"] },
+			},
+			{
+				id: "n5",
+				type: "value.random",
+				x: 24,
+				y: 174,
+				fields: { min: 0, max: 100 },
+			},
+			{ id: "n6", type: "flow.if", x: 214, y: 174 },
+		],
+		edges: [
+			{ from: { node: "n1", pin: "next" }, to: { node: "n2", pin: "in" } },
+			{ from: { node: "n2", pin: "next" }, to: { node: "n3", pin: "in" } },
+			{ from: { node: "n3", pin: "next" }, to: { node: "n4", pin: "in" } },
+			// A number wire and a bool wire: all three kinds compose — and
+			// n6's cond is a WIRED literal, so its control renders the
+			// disabled state.
+			{ from: { node: "n5", pin: "out" }, to: { node: "n6", pin: "cond" } },
+		],
+	});
+	editor.addNode("flow.fire");
+	editor.addNode("value.add");
+	editor.addNode("value.random");
+	editor.setHighlight("n1");
+	// A node click selects — the selection family composes (node-selected,
+	// and the wires' wire-selected through applySelection).
+	workspace
+		.querySelector<HTMLElement>(".node[data-id='n1']")
+		?.dispatchEvent(new PointerEvent("pointerdown"));
+	walk();
+	editor.showStatus("pending");
+	walk();
+	editor.showStatus("pushed");
+	walk();
+	editor.showStatus("danger");
+	walk();
+	editor.showStatus("idle");
+	walk();
+	// The issues state carries the invalid-node tint and the err lines.
+	editor.showStatus("issues", [
+		{ code: "E_CYCLE", message: "the graph cycles", nodeId: "n1" },
+	]);
+	editor.setMoveCharge(3);
+	walk();
+	return tokens;
+};
+
 describe("the safelist guard", () => {
 	test("every composed class name generates CSS", async () => {
 		// The builder the views take is message-typed; inertHtml's universe
 		// is `never`, which carries every attribute constructor unchanged.
 		const h = inertHtml as unknown as HtmlBuilder<Message>;
 		const tokens = elementTokens();
+		for (const name of editorTokens()) tokens.add(name);
 		for (const { model } of MODELS) {
 			const rendered = view(model, h);
 			tokensOf(rendered.body as VNode, tokens);
@@ -262,6 +374,24 @@ describe("the safelist guard", () => {
 			"flap-under-glint",
 			"board-promise",
 			"board-down:flap-xl-narrow",
+			// The editor's composed families (the walk must have seen them).
+			"node-header-flow",
+			"node-header-value",
+			"node-selected",
+			"node-executing",
+			"node-invalid",
+			"wire-exec",
+			"wire-number",
+			"wire-hit",
+			"field-input",
+			"field-list",
+			"field-disabled",
+			"status-pushed",
+			"status-danger",
+			"cost",
+			"consult",
+			"move-charge",
+			"workspace",
 		]) {
 			expect(
 				tokens.has(probe),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ProgramJson } from "../src/editor/types";
-import { Library } from "../src/state/library";
+import { Library } from "./library";
+import type { ProgramJson } from "./types";
 
 function memoryStore(): {
 	getItem(key: string): string | null;
@@ -27,7 +27,7 @@ describe("program library", () => {
 		lib.save("guard-rewrite", prog);
 		const list = lib.list();
 		expect(list).toHaveLength(1);
-		expect(list[0].name).toBe("guard-rewrite");
+		expect(list[0]!.name).toBe("guard-rewrite");
 		const res = lib.load("guard-rewrite");
 		expect(res.entry?.program).toEqual(prog);
 	});
@@ -70,6 +70,6 @@ describe("program library", () => {
 		);
 		const list = new Library(store).list();
 		expect(list).toHaveLength(1);
-		expect(list[0].name).toBe("ok");
+		expect(list[0]!.name).toBe("ok");
 	});
 });

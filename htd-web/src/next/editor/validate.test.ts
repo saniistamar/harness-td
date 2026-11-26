@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ProgramJson } from "../src/editor/types";
-import { validate } from "../src/editor/validate";
+import type { ProgramJson } from "./types";
+import { validate } from "./validate";
 
 const start: ProgramJson = {
 	version: 1,
@@ -41,7 +41,7 @@ describe("light client validator", () => {
 		);
 		const issues = validate(p, JSON.stringify(p));
 		expect(issues.map((i) => i.code)).toEqual(["E_UNKNOWN_NODE"]);
-		expect(issues[0].nodeId).toBe("n2");
+		expect(issues[0]!.nodeId).toBe("n2");
 	});
 
 	it("refuses duplicate ids", () => {
@@ -393,6 +393,6 @@ describe("light client validator", () => {
 	it("sorts per-node errors before program-level ones", () => {
 		const p = prog((q) => q.nodes.push({ id: "n2", type: "nope", x: 0, y: 0 }));
 		const issues = validate({ ...p, edges: "x" }, JSON.stringify(p));
-		expect(issues[issues.length - 1].code).toBe("E_MALFORMED");
+		expect(issues[issues.length - 1]!.code).toBe("E_MALFORMED");
 	});
 });

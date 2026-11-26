@@ -55,6 +55,11 @@ export interface PaintInput {
 	readonly placing: boolean;
 	readonly reduced: boolean;
 	readonly now: number;
+	/** Which profile paints: the compact miniature skips the dropped
+	 *  layers (008 P9) — the light pools, the tracers' ribbons and
+	 *  approach trails, the kill marks, the particles, the vignette, and
+	 *  the kick. Everything else paints unchanged in both. */
+	readonly profile: "stage" | "compact";
 }
 
 const BAND_TOWER_ALPHA = {
@@ -301,54 +306,58 @@ const drawTracers = (
 	ctx.lineCap = "butt";
 	ctx.globalAlpha = 1;
 
-	// Projectile ribbons: the last rendered positions (D6), tapering;
-	// shell amber-deep, bolt amber.
-	for (const [key, history] of fx.ribbons()) {
-		const head = history.points[history.points.length - 1];
-		if (head === undefined || history.points.length < 2) continue;
-		const entity = frame.entities.find(
-			(e) => e.key === key && e.kind === "projectile",
-		);
-		const deep = entity?.glyph.shape === "shell";
-		strokeTrail(
-			ctx,
-			vp,
-			history,
-			deep ? PALETTE.warn : PALETTE.accent,
-			Tokens.ribbon.headAlpha,
-			Tokens.ribbon.tailAlpha,
-			Tokens.ribbon.widthPx,
-		);
-	}
+	// The compact profile drops the ribbons and the approach trails
+	// (008 P9); the beam tracers and the target dashes above stay.
+	if (input.profile !== "compact") {
+		// Projectile ribbons: the last rendered positions (D6), tapering;
+		// shell amber-deep, bolt amber.
+		for (const [key, history] of fx.ribbons()) {
+			const head = history.points[history.points.length - 1];
+			if (head === undefined || history.points.length < 2) continue;
+			const entity = frame.entities.find(
+				(e) => e.key === key && e.kind === "projectile",
+			);
+			const deep = entity?.glyph.shape === "shell";
+			strokeTrail(
+				ctx,
+				vp,
+				history,
+				deep ? PALETTE.warn : PALETTE.accent,
+				Tokens.ribbon.headAlpha,
+				Tokens.ribbon.tailAlpha,
+				Tokens.ribbon.widthPx,
+			);
+		}
 
-	// The enemy approach trail: inside the final-approach ring, tinted
-	// toward danger — the trail half of "about to hit". The speed gate
-	// reads motion, not history age.
-	const tint = mixHex(
-		PALETTE.accent,
-		PALETTE.danger,
-		Tokens.enemyTrail.dangerMix,
-	);
-	for (const history of fx.trails().values()) {
-		const points = history.points;
-		const first = points[0];
-		const last = points[points.length - 1];
-		if (first === undefined || last === undefined || points.length < 2)
-			continue;
-		const span = last.at - first.at;
-		if (span <= 0) continue;
-		const speed =
-			(Math.hypot(last.x - first.x, last.y - first.y) / span) * 1000;
-		if (speed < Tokens.enemyTrail.minSpeed) continue;
-		strokeTrail(
-			ctx,
-			vp,
-			history,
-			tint,
-			Tokens.enemyTrail.headAlpha,
-			Tokens.enemyTrail.tailAlpha,
-			Tokens.enemyTrail.widthPx,
+		// The enemy approach trail: inside the final-approach ring, tinted
+		// toward danger — the trail half of "about to hit". The speed gate
+		// reads motion, not history age.
+		const tint = mixHex(
+			PALETTE.accent,
+			PALETTE.danger,
+			Tokens.enemyTrail.dangerMix,
 		);
+		for (const history of fx.trails().values()) {
+			const points = history.points;
+			const first = points[0];
+			const last = points[points.length - 1];
+			if (first === undefined || last === undefined || points.length < 2)
+				continue;
+			const span = last.at - first.at;
+			if (span <= 0) continue;
+			const speed =
+				(Math.hypot(last.x - first.x, last.y - first.y) / span) * 1000;
+			if (speed < Tokens.enemyTrail.minSpeed) continue;
+			strokeTrail(
+				ctx,
+				vp,
+				history,
+				tint,
+				Tokens.enemyTrail.headAlpha,
+				Tokens.enemyTrail.tailAlpha,
+				Tokens.enemyTrail.widthPx,
+			);
+		}
 	}
 
 	// Target dashes: module → selected enemy at rendered positions; the
@@ -659,43 +668,47 @@ const drawMarks = (
 
 	// Kill marks: the carried ring + cross, floored at the glyph floor
 	// (W16). Neutral marks (the ambiguity rule) draw without any light —
-	// the light layer simply never received them.
-	for (const burst of fx.marks.bursts()) {
-		const t = input.reduced
-			? 1
-			: Math.min(1, (input.now - burst.born) / Tokens.burst.ms);
-		const a = CURVES.out(t);
-		const sx = toScreenX(vp, burst.x);
-		const sy = toScreenY(vp, burst.y);
-		ctx.globalAlpha = a;
-		ctx.strokeStyle = PALETTE.accent;
-		ctx.lineWidth = Tokens.mark.ringPx;
-		ctx.beginPath();
-		ctx.arc(
-			sx,
-			sy,
-			Math.max(
-				Tokens.minGlyphPx,
-				len(vp, Tokens.burst.inner + Tokens.burst.outer * (1 - a)),
-			),
-			0,
-			Math.PI * 2,
-		);
-		ctx.stroke();
-		ctx.lineWidth = Tokens.mark.crossPx;
-		const d = Math.max(Tokens.minGlyphPx, len(vp, Tokens.burst.cross * a));
-		ctx.beginPath();
-		ctx.moveTo(sx - d, sy - d);
-		ctx.lineTo(sx + d, sy + d);
-		ctx.moveTo(sx + d, sy - d);
-		ctx.lineTo(sx - d, sy + d);
-		ctx.stroke();
-		ctx.globalAlpha = 1;
-	}
+	// the light layer simply never received them. The compact profile
+	// drops them (008 P9) — the marks stay ingested; only this layer is
+	// skipped.
+	if (input.profile !== "compact") {
+		for (const burst of fx.marks.bursts()) {
+			const t = input.reduced
+				? 1
+				: Math.min(1, (input.now - burst.born) / Tokens.burst.ms);
+			const a = CURVES.out(t);
+			const sx = toScreenX(vp, burst.x);
+			const sy = toScreenY(vp, burst.y);
+			ctx.globalAlpha = a;
+			ctx.strokeStyle = PALETTE.accent;
+			ctx.lineWidth = Tokens.mark.ringPx;
+			ctx.beginPath();
+			ctx.arc(
+				sx,
+				sy,
+				Math.max(
+					Tokens.minGlyphPx,
+					len(vp, Tokens.burst.inner + Tokens.burst.outer * (1 - a)),
+				),
+				0,
+				Math.PI * 2,
+			);
+			ctx.stroke();
+			ctx.lineWidth = Tokens.mark.crossPx;
+			const d = Math.max(Tokens.minGlyphPx, len(vp, Tokens.burst.cross * a));
+			ctx.beginPath();
+			ctx.moveTo(sx - d, sy - d);
+			ctx.lineTo(sx + d, sy + d);
+			ctx.moveTo(sx + d, sy - d);
+			ctx.lineTo(sx - d, sy + d);
+			ctx.stroke();
+			ctx.globalAlpha = 1;
+		}
 
-	// The particles draw last in the marks layer: sparks, spray, shards,
-	// dust — the impact feedback lives on top of the field.
-	fx.particles.draw(ctx, vp, input.now);
+		// The particles draw last in the marks layer: sparks, spray,
+		// shards, dust — the impact feedback lives on top of the field.
+		fx.particles.draw(ctx, vp, input.now);
+	}
 };
 
 const drawVignette = (
@@ -729,18 +742,10 @@ export const paint = (
 ): void => {
 	const band = bandOf(input.integrity);
 	const occupancy = fx.occupancy();
+	// The compact miniature (008 P9) drops the light pools and the
+	// vignette; the pool-dim beat reads only the dropped tower pool.
+	const compact = input.profile === "compact";
 	const leak = fx.marks.leak(input.now);
-	// The tower pool dims for a beat, easing back to full over the token.
-	const dim =
-		leak !== null && input.now < leak.dimUntil
-			? (() => {
-					const age = input.now - (leak.dimUntil - Tokens.leak.dimMs);
-					const t = Math.min(1, Math.max(0, age / Tokens.leak.dimMs));
-					return (
-						Tokens.leak.dimFloor + (1 - Tokens.leak.dimFloor) * CURVES.out(t)
-					);
-				})()
-			: 1;
 	const pulseT =
 		leak !== null && input.now < leak.pulseUntil
 			? 1 -
@@ -755,11 +760,35 @@ export const paint = (
 
 	// Light: the tower's warm pool, the rim pool, the beam pools, then the
 	// pooled flashes — all before any glyph (light never paints over one,
-	// never reduces its contrast).
-	drawTowerPool(ctx, input.vp, sprites, band, dim, input.now, input.reduced);
-	drawRimPool(ctx, input.vp, sprites, input.pressure);
-	drawBeamPools(ctx, input.vp, sprites, input.frame, fx.beamSeen(), input.now);
-	fx.lights.draw(ctx, input.vp, sprites, input.now);
+	// never reduces its contrast). The compact profile drops the light
+	// pools (008 P9) but keeps the leak geometry's spawn-rim pressure
+	// brightening — the rim pool is that keep (008 R15a).
+	if (compact) {
+		drawRimPool(ctx, input.vp, sprites, input.pressure);
+	} else {
+		// The tower pool dims for a beat, easing back to full over the token.
+		const dim =
+			leak !== null && input.now < leak.dimUntil
+				? (() => {
+						const age = input.now - (leak.dimUntil - Tokens.leak.dimMs);
+						const t = Math.min(1, Math.max(0, age / Tokens.leak.dimMs));
+						return (
+							Tokens.leak.dimFloor + (1 - Tokens.leak.dimFloor) * CURVES.out(t)
+						);
+					})()
+				: 1;
+		drawTowerPool(ctx, input.vp, sprites, band, dim, input.now, input.reduced);
+		drawRimPool(ctx, input.vp, sprites, input.pressure);
+		drawBeamPools(
+			ctx,
+			input.vp,
+			sprites,
+			input.frame,
+			fx.beamSeen(),
+			input.now,
+		);
+		fx.lights.draw(ctx, input.vp, sprites, input.now);
+	}
 
 	drawTracers(ctx, input.vp, input.frame, fx, input, occupancy);
 
@@ -798,7 +827,7 @@ export const paint = (
 	drawTower(ctx, input.vp, input.integrity, pulseT);
 
 	drawMarks(ctx, input.vp, fx, input);
-	drawVignette(ctx, input.vp, sprites, fx, band, input.now);
+	if (!compact) drawVignette(ctx, input.vp, sprites, fx, band, input.now);
 };
 
 // The composer's trail history, re-typed here for the painter's inputs.

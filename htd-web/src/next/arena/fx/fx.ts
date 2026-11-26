@@ -25,6 +25,44 @@ interface OccupancyEntry {
 	pending: number;
 }
 
+/** Which FX systems a profile carries (008 P9): a false system holds
+ *  EMPTY state and no-ops its ingest/step — a pooled emitter never
+ *  allocates. Occupancy and beamSeen are never flag-gated (the pip and
+ *  the dash read them in both profiles). Marks are not flag-gated either:
+ *  the leak beat, the swap collapse, and the spawn pulses are ruled keeps
+ *  (008 R15a) and live there; the kill marks and the vignette kick drop
+ *  at the paint layer instead. */
+export interface FxFlags {
+	readonly particles: boolean;
+	readonly lights: boolean;
+	readonly trails: boolean;
+}
+
+/** The stage carries every system; the compact miniature drops the
+ *  pooled ones (008 P9). */
+export const FX_PROFILES: Record<"stage" | "compact", FxFlags> = {
+	stage: { particles: true, lights: true, trails: true },
+	compact: { particles: false, lights: false, trails: false },
+};
+
+/** The dropped system: empty state, every entry point a no-op — nothing
+ *  here allocates. */
+const noParticles = (): Particles => ({
+	emit: () => {},
+	alive: () => 0,
+	step: () => {},
+	draw: () => {},
+	clear: () => {},
+});
+
+const noLights = (): Lights => ({
+	add: () => {},
+	live: () => 0,
+	step: () => {},
+	draw: () => {},
+	clear: () => {},
+});
+
 export interface Fx {
 	/** Diff one frame: beam appearances (tracer fades + occupancy
 	 *  attribution) and trail histories. */
@@ -119,9 +157,10 @@ const RadiusOf: Record<string, number> = {
 export const createFx = (
 	modulesReader: () => Module[],
 	reduced: () => boolean,
+	flags: FxFlags = FX_PROFILES.stage,
 ): Fx => {
-	const lights = createLights();
-	const particles = createParticles(reduced);
+	const lights = flags.lights ? createLights() : noLights();
+	const particles = flags.particles ? createParticles(reduced) : noParticles();
 	const marks = createMarks();
 	const heat = new Map<string, number>();
 	const pendingBeams = new Map<string, OccupancyEntry>();
@@ -157,8 +196,6 @@ export const createFx = (
 		observeFrame: (frame, now): void => {
 			const modules = modulesReader();
 			const liveBeams = new Set<string>();
-			const liveProjectiles = new Set<string>();
-			const liveEnemies = new Set<string>();
 			for (const beam of frame.beams) {
 				liveBeams.add(beam.key);
 				if (!seen.has(beam.key)) {
@@ -174,35 +211,41 @@ export const createFx = (
 			for (const key of seen.keys()) {
 				if (!liveBeams.has(key)) seen.delete(key);
 			}
-			for (const entity of frame.entities) {
-				if (entity.kind === "projectile") {
-					liveProjectiles.add(entity.key);
-					pushTrail(
-						ribbonHistories,
-						entity.key,
-						entity,
-						now,
-						Tokens.ribbon.length,
-					);
-				} else if (entity.kind === "enemy") {
-					liveEnemies.add(entity.key);
-					// The approach trail: only inside the final-approach ring.
-					if (
-						entity.x * entity.x + entity.y * entity.y <=
-						Tokens.enemyTrail.ring * Tokens.enemyTrail.ring
-					) {
+			// The trail histories (D6 rendered positions): a dropped system
+			// never collects — no history maps fill, no pruning sets build.
+			if (flags.trails) {
+				const liveProjectiles = new Set<string>();
+				const liveEnemies = new Set<string>();
+				for (const entity of frame.entities) {
+					if (entity.kind === "projectile") {
+						liveProjectiles.add(entity.key);
 						pushTrail(
-							trailHistories,
+							ribbonHistories,
 							entity.key,
 							entity,
 							now,
-							Tokens.enemyTrail.length,
+							Tokens.ribbon.length,
 						);
+					} else if (entity.kind === "enemy") {
+						liveEnemies.add(entity.key);
+						// The approach trail: only inside the final-approach ring.
+						if (
+							entity.x * entity.x + entity.y * entity.y <=
+							Tokens.enemyTrail.ring * Tokens.enemyTrail.ring
+						) {
+							pushTrail(
+								trailHistories,
+								entity.key,
+								entity,
+								now,
+								Tokens.enemyTrail.length,
+							);
+						}
 					}
 				}
+				pruneHistories(ribbonHistories, liveProjectiles);
+				pruneHistories(trailHistories, liveEnemies);
 			}
-			pruneHistories(ribbonHistories, liveProjectiles);
-			pruneHistories(trailHistories, liveEnemies);
 		},
 
 		ingestEvents: (events, frame, velocities, now): void => {

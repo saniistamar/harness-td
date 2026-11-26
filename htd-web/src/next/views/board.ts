@@ -17,9 +17,10 @@
 import { Array as Arr, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
-import { type HudSummaryRow, Message } from "../message";
+import type { HudSummaryRow, Message } from "../message";
 import { MOTION, RUST, WARNING } from "../tokens";
 import { flapCell } from "./flap";
+import { gateView } from "./gate";
 
 /** W7: wave 0 is the projection's no-world answer — the board renders "—"
  *  until a world row lands. */
@@ -216,7 +217,6 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const values = counterValues(model.hud);
 	const roll = rollValue(model.hud);
 	const world = hasWorld(model.hud);
-	const play = model.mode._tag === "Play";
 	return h.aside(
 		[
 			h.Class("board board-down:board-stacked"),
@@ -314,18 +314,9 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 				[h.Class(plateClass(model)), h.Role("status")],
 				statusLines(model, h),
 			),
-			h.button(
-				[
-					h.Class(
-						["board-gate hover:gate-hover", play ? "gate-open" : ""]
-							.filter((part) => part.length > 0)
-							.join(" "),
-					),
-					h.Attribute("aria-expanded", String(play)),
-					h.OnClick(play ? Message.ClickedSpectate() : Message.ClickedPlay()),
-				],
-				[play ? "close override" : "play — manual override"],
-			),
+			// The gate, seated from the one shared builder (P9.4: one gate,
+			// two seats — the strip renders the same builder).
+			gateView(model, h),
 		],
 	);
 };

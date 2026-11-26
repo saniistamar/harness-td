@@ -1,22 +1,25 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { clearProgram, EXAMPLES } from "../src/editor/programs";
-import { validate } from "../src/editor/validate";
+import { clearProgram, EXAMPLES } from "./programs";
+import { validate } from "./validate";
 
 /** Extract the r#"..."# program constants from the module source so the
  * editor's example ports are pinned byte-equal (after JSON parse) to what
- * the server ships. */
+ * the server ships.
+ *
+ * Read is cwd-anchored: the vitest split moves this suite into the `app`
+ * happy-dom project, where import.meta.url is an http URL — unusable for
+ * node:fs. Every gate and script runs with cwd = htd-web (the same anchor
+ * uno.config's preflight cites), so the relative path resolves to the real
+ * file on disk. */
 function serverProgram(name: string): unknown {
-	const src = readFileSync(
-		new URL("../../htd-spacetime/src/programs.rs", import.meta.url),
-		"utf8",
-	);
+	const src = readFileSync("../htd-spacetime/src/programs.rs", "utf8");
 	const m = new RegExp(
 		`pub const ${name.toUpperCase()}: &str = r#"(.*?)"#;`,
 		"s",
 	).exec(src);
 	if (!m) throw new Error(`programs.rs has no ${name}`);
-	return JSON.parse(m[1]);
+	return JSON.parse(m[1]!);
 }
 
 describe("example program ports", () => {
@@ -45,7 +48,7 @@ describe("example program ports", () => {
 		const clear = clearProgram();
 		expect(validate(clear, JSON.stringify(clear))).toEqual([]);
 		expect(clear.nodes).toHaveLength(1);
-		expect(clear.nodes[0].type).toBe("flow.start");
+		expect(clear.nodes[0]!.type).toBe("flow.start");
 		expect(clear.edges).toHaveLength(0);
 	});
 });

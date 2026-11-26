@@ -9,7 +9,7 @@ import type { Module } from "../../../module_bindings/types";
 import type { Frame } from "../../game/projections/frame";
 import { moduleKey } from "../../game/schema";
 import { GLYPH, FX as Tokens } from "../../tokens";
-import { createFx } from "./fx";
+import { createFx, type Fx } from "./fx";
 
 const IDENTITY = Identity.zero();
 
@@ -244,5 +244,144 @@ describe("the occupancy heat (D7 cadence)", () => {
 				(Tokens.resume.clampMs / Tokens.occupancy.sampleMs);
 		expect(afterGap).toBeCloseTo(floor, 6);
 		expect(afterGap).toBeGreaterThan(hot * Tokens.occupancy.decay ** 5);
+	});
+});
+
+describe("the compact profile (008 P9)", () => {
+	/** The compact miniature's composer: every pooled system dropped. */
+	const compactFx = (modules: Module[] = []): Fx =>
+		createFx(
+			() => modules,
+			() => false,
+			{ particles: false, lights: false, trails: false },
+		);
+
+	/** A projectile and an enemy inside the final-approach ring. */
+	const movingFrame = (): Frame => {
+		const frame = emptyFrame();
+		frame.entities.push(
+			{
+				key: "projectiles:1",
+				kind: "projectile",
+				x: 300,
+				y: 0,
+				glyph: {
+					shape: "bolt",
+					sides: 0,
+					radius: GLYPH.bolt,
+					heading: 0,
+					hp: 0,
+					maxHp: 0,
+					elite: false,
+				},
+			},
+			{
+				key: "enemies:1",
+				kind: "enemy",
+				x: 200,
+				y: 0,
+				glyph: {
+					shape: "chaser",
+					sides: GLYPH.chaser.sides,
+					radius: GLYPH.chaser.r,
+					heading: 0,
+					hp: 100,
+					maxHp: 100,
+					elite: false,
+				},
+			},
+		);
+		return frame;
+	};
+
+	test("the dropped systems hold empty state and no-op", () => {
+		const fx = compactFx();
+		fx.particles.emit({
+			kind: "rim",
+			x: 0,
+			y: 0,
+			angle: 0,
+			count: 8,
+			now: 1000,
+		});
+		expect(fx.particles.alive()).toBe(0);
+		fx.particles.step(3000);
+		expect(fx.particles.alive()).toBe(0);
+		fx.lights.add({
+			key: "kill",
+			x: 0,
+			y: 0,
+			radius: 10,
+			alpha: 1,
+			born: 1000,
+			ttl: 100,
+		});
+		expect(fx.lights.live()).toBe(0);
+		fx.lights.step(3000);
+		expect(fx.lights.live()).toBe(0);
+		// No trail histories collect — the ribbon and approach-trail maps
+		// stay empty across frames.
+		fx.observeFrame(movingFrame(), 1000);
+		fx.observeFrame(movingFrame(), 1016);
+		expect(fx.ribbons().size).toBe(0);
+		expect(fx.trails().size).toBe(0);
+		// The event ingest runs its classification; the dropped systems
+		// never fill and the kept marks still land.
+		fx.ingestEvents(
+			[goneEvent({ x: -420, y: 260, integrityDelta: -5 })],
+			emptyFrame(),
+			new Map(),
+			1000,
+		);
+		expect(fx.marks.bursts()).toHaveLength(1);
+		expect(fx.marks.leak(1000)).not.toBeNull();
+		expect(fx.particles.alive()).toBe(0);
+		expect(fx.lights.live()).toBe(0);
+		fx.step(3000);
+		expect(fx.particles.alive()).toBe(0);
+		expect(fx.lights.live()).toBe(0);
+	});
+
+	test("occupancy heat and beamSeen stay active in compact", () => {
+		const modules = [moduleAt(2, 300, 0)];
+		const fx = compactFx(modules);
+		const frame = emptyFrame();
+		frame.beams.push({
+			key: "7",
+			x1: 300,
+			y1: 0,
+			x2: 500,
+			y2: 80,
+			ttl: 10,
+		});
+		fx.observeFrame(frame, 1000);
+		// beamSeen: the tracer fade and the occupancy attribution read it.
+		expect(fx.beamSeen().get("7")).toBe(1000);
+		fx.sampleOccupancy(
+			1000 + Tokens.occupancy.sampleMs,
+			Tokens.occupancy.sampleMs,
+		);
+		expect(fx.occupancy().get(moduleKey(2)) ?? 0).toBeGreaterThan(0);
+	});
+
+	test("the stage profile still collects what compact drops", () => {
+		const fx = createFx(
+			() => [],
+			() => false,
+		);
+		const frame = movingFrame();
+		frame.beams.push({
+			key: "7",
+			x1: 300,
+			y1: 0,
+			x2: 500,
+			y2: 80,
+			ttl: 10,
+		});
+		fx.observeFrame(frame, 1000);
+		fx.observeFrame(frame, 1016);
+		expect(fx.ribbons().size).toBe(1);
+		expect(fx.trails().size).toBe(1);
+		expect(fx.beamSeen().get("7")).toBe(1000);
 	});
 });

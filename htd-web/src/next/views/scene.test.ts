@@ -24,7 +24,8 @@ import {
 } from "foldkit/scene";
 import { describe, test, expect as vexpect, vi } from "vitest";
 import { ArmPlacement, ClearPlacement } from "../arena/channel";
-import { ArenaMount } from "../arena/mount";
+import { ArenaMount, MiniatureArenaMount } from "../arena/mount";
+import { EditorMount } from "../editor/mount";
 import { HoldBanner, HoldToast, init, update, view } from "../main";
 import { type HudSummaryRow, Message } from "../message";
 import { MOTION, RUST } from "../tokens";
@@ -81,6 +82,12 @@ describe("the gate", () => {
 			expect(text("play — manual override")).toExist(),
 			click(selector("main [aria-expanded]")),
 			Command.resolve(ArmPlacement, Message.CompletedPlacementArm()),
+			// The keyed swap unmounts the stage arena and mounts the
+			// workspace's miniature + editor (R15a) — resolve both.
+			Mount.resolveAll([MiniatureArenaMount, Message.CompletedPlacementArm()]),
+			Mount.resolveAll([EditorMount, Message.LibraryChanged({ entries: [] })]),
+			// The keyed swap unmounted the stage arena — acknowledge it.
+			Mount.expectEnded(ArenaMount),
 			expect(text("close override")).toExist(),
 			expect(selector("main [aria-expanded]")).toHaveAttr(
 				"aria-expanded",
@@ -96,9 +103,17 @@ describe("the gate", () => {
 			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			click(selector("main [aria-expanded]")),
 			Command.resolve(ArmPlacement, Message.CompletedPlacementArm()),
+			Mount.resolveAll([MiniatureArenaMount, Message.CompletedPlacementArm()]),
+			Mount.resolveAll([EditorMount, Message.LibraryChanged({ entries: [] })]),
+			Mount.expectEnded(ArenaMount),
 			expect(text("close override")).toExist(),
 			keydown(selector("main"), "Escape"),
 			Command.resolve(ClearPlacement, Message.CompletedPlacementClear()),
+			// Escape swapped the wrapper back: the workspace's mounts ended
+			// and the stage arena remounted (R15a's return beat).
+			Mount.expectEnded(MiniatureArenaMount),
+			Mount.expectEnded(EditorMount),
+			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			expect(text("play — manual override")).toExist(),
 			expect(selector("main [aria-expanded]")).toHaveAttr(
 				"aria-expanded",

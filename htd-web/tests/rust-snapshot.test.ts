@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_NODES, MAX_PROGRAM_BYTES } from "../src/editor/types";
 import { KNOWN_CODES } from "../src/net/refusals";
+import { MAX_NODES, MAX_PROGRAM_BYTES } from "../src/next/editor/types";
 import snapshot from "../src/rust_snapshot.json";
 import { RUST } from "../src/tokens";
 

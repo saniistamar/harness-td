@@ -9,6 +9,7 @@ import type { Model } from "../main";
 import type { Message } from "../message";
 import { connectionText, DASH, hasWorld, plateIsHot, rollValue } from "./board";
 import { flapCell } from "./flap";
+import { gateView } from "./gate";
 
 export const stripView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const hud = model.hud;
@@ -32,7 +33,9 @@ export const stripView = (model: Model, h: HtmlBuilder<Message>): Html => {
 				[h.Class("strip-counters")],
 				[
 					hasWorld(hud)
-						? `integrity ${Math.round(hud.counters.integrity)} · resource ${Math.floor(hud.counters.resource)} · kills ${hud.counters.kills}`
+						? `integrity ${Math.round(hud.counters.integrity)} · resource ${Math.floor(hud.counters.resource)} · kills ${hud.counters.kills} · ${
+								hud.incomePerMin === null ? DASH : `+${hud.incomePerMin}/min`
+							} · restarts ${hud.restarts}`
 						: "no world yet",
 				],
 			),
@@ -44,6 +47,9 @@ export const stripView = (model: Model, h: HtmlBuilder<Message>): Html => {
 				],
 				[connectionText(model)],
 			),
+			// The gate's second seat (P9.4): the workspace's top rail carries
+			// the same builder the Board renders — one gate, two seats.
+			gateView(model, h),
 		],
 	);
 };

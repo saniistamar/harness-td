@@ -20,6 +20,7 @@ import {
 	init,
 	type Model,
 	PushState,
+	railStatus,
 	SettlePush,
 	update,
 } from "./main";
@@ -658,7 +659,7 @@ describe("the push flow", () => {
 		story(
 			update,
 			given({ ...initial, hud: summary({ roster: rosterOf([4, 2]) }) }),
-			message(Message.EditedProgram({ programJson: '{"version":1}' })),
+			message(Message.ProgramChanged({ programJson: '{"version":1}' })),
 			model((next) => {
 				expect(next.push._tag).toBe("Pushing");
 			}),
@@ -683,6 +684,7 @@ describe("the push flow", () => {
 				expect(pushedModuleId).toBe(2);
 			}),
 			Command.resolve(PushProgram, Message.SucceededPushProgram()),
+			Command.resolve(railStatus("pushed"), Message.CompletedEditorStatus()),
 			model((next) => {
 				expect(next.push._tag).toBe("Pushed");
 			}),
@@ -698,7 +700,7 @@ describe("the push flow", () => {
 				hud: summary({ roster: rosterOf([4, 2]) }),
 				selectedModule: Option.some(4),
 			}),
-			message(Message.EditedProgram({ programJson: "{}" })),
+			message(Message.ProgramChanged({ programJson: "{}" })),
 			Command.resolve(
 				SettlePush.Interrupt(() =>
 					Message.CompletedCancelSettlePush({ programJson: "{}" }),
@@ -717,6 +719,7 @@ describe("the push flow", () => {
 				expect(pushedModuleId).toBe(4);
 			}),
 			Command.resolve(PushProgram, Message.SucceededPushProgram()),
+			Command.resolve(railStatus("pushed"), Message.CompletedEditorStatus()),
 		);
 	});
 
@@ -724,7 +727,7 @@ describe("the push flow", () => {
 		story(
 			update,
 			given(init().model),
-			message(Message.EditedProgram({ programJson: "{}" })),
+			message(Message.ProgramChanged({ programJson: "{}" })),
 			Command.resolve(
 				SettlePush.Interrupt(() =>
 					Message.CompletedCancelSettlePush({ programJson: "{}" }),
@@ -741,6 +744,17 @@ describe("the push flow", () => {
 					next.push._tag === "Refused" ? next.push.refusals[0]?.code : "",
 				).toBe("E_NO_MODULE");
 			}),
+			// The editor rail carries the refusal where the author edits (W4).
+			Command.resolve(
+				railStatus("issues", [
+					{
+						code: "E_NO_MODULE",
+						text: "no module to program yet",
+						validation: true,
+					},
+				]),
+				Message.CompletedEditorStatus(),
+			),
 			Command.expectNone(),
 		);
 	});
@@ -754,6 +768,10 @@ describe("the push flow", () => {
 				push: PushState.Pushing(),
 			}),
 			message(Message.RefusedPushProgram({ refusals: [cycleRefusal] })),
+			Command.resolve(
+				railStatus("issues", [cycleRefusal]),
+				Message.CompletedEditorStatus(),
+			),
 			model((next) => {
 				expect(next.push._tag).toBe("Refused");
 				expect(next.toast._tag).toBe("Some");
@@ -778,6 +796,10 @@ describe("the push flow", () => {
 				push: PushState.Pushing(),
 			}),
 			message(Message.FailedPushProgram({ reason: "network unreachable" })),
+			Command.resolve(
+				railStatus("issues", [transportRefusal]),
+				Message.CompletedEditorStatus(),
+			),
 			model((next) => {
 				expect(next.push._tag).toBe("Failed");
 				expect(next.push._tag === "Failed" ? next.push.reason : "").toBe(
@@ -797,6 +819,10 @@ describe("the push flow", () => {
 			update,
 			given({ ...initial, hud: summary({ roster: rosterOf([1]) }) }),
 			message(Message.RefusedPushProgram({ refusals: [cycleRefusal] })),
+			Command.resolve(
+				railStatus("issues", [cycleRefusal]),
+				Message.CompletedEditorStatus(),
+			),
 			// The stale beat names the transport toast while the cycle toast
 			// holds — the guard keeps the younger toast.
 			Command.resolve(

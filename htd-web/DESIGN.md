@@ -98,7 +98,7 @@ harness-td's web face is a station board at night: a matte charcoal cabinet anno
 - Split-flap cells carry all announcements; the fold is the only expressive motion.
 - One amber signal on an ivory-on-charcoal world; sage reserved for program-live.
 - Self-hosted condensed stencil grotesque for announcements; mono for data; workhorse sans for prose.
-- Spectate-first rig: stage + board; the editor rides in an override drawer behind a gate.
+- Spectate-first rig: stage + board; play opens a full-window workspace (strip, miniature, graph, shelf) behind the one amber gate.
 
 ## Colors
 
@@ -113,7 +113,7 @@ A near-black, warm-charcoal world with ivory glyphs and a single amber signal; a
 
 ### Neutrals
 - **Cabinet** (#101318): page and editor ground (`--bg`).
-- **Panel** (#151a20): board and drawer chrome (`--panel`).
+- **Panel** (#151a20): board and workspace chrome (`--panel`).
 - **Surface** (#1e242b): raised plates — flap cells, buttons, status (`--surface`).
 - **Editor Node** (#12161b): node-graph ground (`--node-bg`).
 - **Ring** (#2b2f36) / **Ring Faint** (#191d22): structural hairlines and faint arena guides (`--border`).
@@ -134,11 +134,13 @@ Self-hosted via @fontsource (zero runtime CDN). Three families, one job each.
 
 ## Layout
 
-The rig is a flex row at full viewport height (`100dvh` with a `min-height: 100vh` fallback): stage (`flex: 1`, 14px padding) + fixed 344px board column. The stage frame is the arena window (1px ring border, 6px radius, near-black ground). The board stacks its rows top to bottom: wordmark plate → wave headline → clock + tick graticule → roll → module roster → counters → status → gate. At ≤900px the rig stacks: stage holds 52vh, the board takes the rest, paddings tighten to 10px/8px, flap sizes step down. The override drawer overlays from the left (`min(430px, 94vw)`, full-height on mobile) and never reflows the stage.
+The rig is a flex row at full viewport height (`100dvh` with a `min-height: 100vh` fallback): stage (`flex: 1`, 14px padding) + fixed 344px board column. The stage frame is the arena window (1px ring border, 6px radius, near-black ground). The board stacks its rows top to bottom: wordmark plate → wave headline → clock + tick graticule → roll → module roster → counters → status → gate. At ≤900px the rig stacks: stage holds 52vh, the board takes the rest, paddings tighten to 10px/8px, flap sizes step down. Play swaps the whole rig for the workspace — the stage arena unmounts and the miniature mounts in its place.
+
+The workspace is a full-window grid on the same cabinet: the strip seats as the full-width top rail with the gate at its right end; the left column holds the arena miniature at the Board's 344px width token (spatial memory — the arena never changes size across the gate) with the arena rail (module select, place at click, place auto, remove module, reset world, placement hint) beneath it; the graph takes the center at maximum area with the status rail on its bottom edge; the right shelf orders palette (flow, then value) → examples → library. At ≤900px it stacks one scrollable column in the same order — strip, miniature (a short fixed band, the rings still read), arena rail, graph (flex 1), status, shelf. The workspace never reflows the board: the board is gone while it is open, and the gate's second seat closes it.
 
 ## Elevation & Depth
 
-Depth is physical, not layered-UI. Flap cells carry two inset shadows (a dark lower lip and a faint upper sheen) plus a 1px dark seam across the fold line — they read as plates, not cards. The override drawer is the one offset shadow in the system (`14px 0 36px rgb(0 0 0 / 0.5)`): a panel physically lifted over the stage. The loss flash is an inset red bloom on the stage frame. No ambient drop shadows anywhere else.
+Depth is physical, not layered-UI. Flap cells carry two inset shadows (a dark lower lip and a faint upper sheen) plus a 1px dark seam across the fold line — they read as plates, not cards. The workspace is the cabinet opened up, not a lifted panel: it keeps the flap plates' inset shadows and the 1px ring borders — no offset shadow anywhere in the system. The loss flash is an inset red bloom on the stage frame. No ambient drop shadows anywhere else.
 
 ## Shapes
 
@@ -151,8 +153,8 @@ Radius 4px on everything plate-like (flap cells, buttons, inputs, status, toast)
 - **Tick graticule**: 12 hairline ticks under the clock — one per 100 of the wave's 1200-tick span; elapsed ticks tint `--accent-dim`, the last three run hot `--accent`.
 - **Roster row**: mono module id left, folding state cell right (min-width 64px); LIVE sage / STAGED amber / IDLE grey.
 - **Counters**: 2-column grid of hairline-underlined label/value rows; tabular numerals; integrity alone takes the warn/danger text bands (the W1 threshold system).
-- **Status + gate**: the status plate and the amber PLAY — manual override gate cluster at the board's bottom rail; the gate toggles the override drawer and reports `aria-expanded`.
-- **Override drawer**: cabinet panel sliding over the stage (260ms cubic-bezier(0.32, 0.72, 0.28, 1)); hosts the unchanged node editor (palette, graph, library, controls) dressed in the cabinet tokens.
+- **Status + gate**: the status plate and the amber PLAY — manual override gate cluster at the board's bottom rail; the gate opens the workspace and reports `aria-expanded`. The gate is one builder with two seats: the Board renders it in spectate, the workspace's strip renders it while open ("close override").
+- **Workspace**: the full-window editing bench (strip / miniature + arena rail / graph + status rail / shelf) behind the gate. The miniature is the arena's second mount with a compact profile — the glyph contract, the leak geometry, the occupancy pip, and placement keep; particles, trails, light pools, bloom, vignette, kick, and kill marks drop; it never blurs. The banner cascade folds over the miniature (one cascade builder, two stages); the refusal toast anchors at the status rail.
 - **Banner**: per-letter flap cascade over the stage (36ms stagger); past 24 characters it reads as one plain mono plate. Sub-line mono amber.
 - **Refusal toast**: cabinet plate with danger border and mono code badges, `role="alert"`.
 

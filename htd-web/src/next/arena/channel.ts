@@ -18,12 +18,17 @@ export type ArenaCommand =
 	| { readonly tag: "armed" }
 	| { readonly tag: "cleared" };
 
-/** The stage's arena mount point — the element the ArenaMount owns.
- *  SINGLE-TARGET CONSTRAINT, with a P9 obligation: there is exactly one
- *  arena mount today; when the workspace adds the miniature arena (two
- *  mounts), dispatch must address a NAMED element (an id per mount), not
- *  this class-wide selector. */
-const ARENA_MOUNT_SELECTOR = ".arena-mount";
+/** Which arena mount point a command addresses: the stage's arena or the
+ *  workspace miniature (008 P9, the recorded P8 obligation — dispatch
+ *  addresses a NAMED element id per mount, never a class-wide selector). */
+export type ArenaTarget = "stage" | "mini";
+
+/** The named mount points (views/stage.ts owns "arena-stage"; the
+ *  workspace miniature's plate owns "arena-mini"). */
+const ARENA_TARGET_IDS: Record<ArenaTarget, string> = {
+	stage: "arena-stage",
+	mini: "arena-mini",
+};
 
 /** The queue the mount's stream consumes, keyed by the element it owns. */
 const receivers = new WeakMap<Element, (command: ArenaCommand) => void>();
@@ -40,21 +45,22 @@ export const bindArenaChannel = (
 	};
 };
 
-/** The Command side: dispatch to the element into its queue. No element,
- *  no queue — the dispatch is a no-op (the plate names the dead process;
- *  the arm is never silently armed against nothing). */
-const dispatch = (command: ArenaCommand): void => {
-	const element = document.querySelector(ARENA_MOUNT_SELECTOR);
+/** The Command side: dispatch to the named element into its queue. No
+ *  element, no queue — the dispatch is a no-op (the plate names the dead
+ *  process; the arm is never silently armed against nothing). */
+const dispatch = (target: ArenaTarget, command: ArenaCommand): void => {
+	const element = document.getElementById(ARENA_TARGET_IDS[target]);
 	if (element === null) return;
 	receivers.get(element)?.(command);
 };
 
 /** Arm placement: the arena draws the guide ring and emits ClickedRing on
- *  the next ring click. */
+ *  the next ring click. In play mode the workspace miniature is the
+ *  placement surface — the stage is never armed anymore (008 P9). */
 export const ArmPlacement = Command.define("ArmPlacement", {
 	messages: [Message.CompletedPlacementArm],
 	execute: Effect.sync(() => {
-		dispatch({ tag: "armed" });
+		dispatch("mini", { tag: "armed" });
 		return Message.CompletedPlacementArm();
 	}),
 });
@@ -63,7 +69,7 @@ export const ArmPlacement = Command.define("ArmPlacement", {
 export const ClearPlacement = Command.define("ClearPlacement", {
 	messages: [Message.CompletedPlacementClear],
 	execute: Effect.sync(() => {
-		dispatch({ tag: "cleared" });
+		dispatch("mini", { tag: "cleared" });
 		return Message.CompletedPlacementClear();
 	}),
 });

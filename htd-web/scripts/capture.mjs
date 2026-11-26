@@ -102,44 +102,73 @@ const waitForSeed = async (page, count) => {
 /** --perf N: five seconds of frames from the probe ring; prints the
  *  browser-stamped row (H1 stamp, median, p95); exits 1 outside the
  *  budget or when the seed missed (a near-empty field's p95 is a vacuous
- *  pass — retune 16). */
-const runPerf = async (base, browser, count, browserName, results) => {
+ *  pass — retune 16). mode "play-both" (008 P9.4/R15a): the DEV ?both=1
+ *  boot keeps the STAGE arena mounted beside the workspace, so the probe
+ *  measures BOTH arenas together — the stress ceiling, never play mode's
+ *  resting cost; the compact profile's frame share prints with it. */
+const runPerf = async (
+	base,
+	browser,
+	count,
+	browserName,
+	results,
+	mode = "spectate",
+) => {
+	const url =
+		mode === "play-both"
+			? `${base}/next.html?perf=${count}&both=1`
+			: `${base}/next.html?perf=${count}`;
 	const context = await browser.newContext({ viewport: DESKTOP });
 	const page = await context.newPage();
-	await page.goto(`${base}/next.html?perf=${count}`, { waitUntil: "load" });
+	await page.goto(url, { waitUntil: "load" });
 	await page.evaluate(() => document.fonts.ready);
 	const seeded = await waitForSeed(page, count);
 	if (!seeded) {
 		await context.close();
 		console.error(
-			`perf[${browserName}]: the ?perf=${count} seed never landed — refusing to measure an empty field`,
+			`perf[${browserName}:${mode}]: the ?perf=${count} seed never landed — refusing to measure an empty field`,
 		);
 		process.exitCode = 1;
 		return;
 	}
 	// The truth about the entity count: the seed clamps to its token.
 	const seededCount = await page.evaluate(() => globalThis.__htdPerfSeed ?? 0);
-	await page.waitForSelector(".arena-mount canvas", {
-		timeout: 15_000,
-	});
+	if (mode === "play-both") {
+		// Both mounts must be live, or the row is not the both-arenas truth.
+		await page.waitForSelector('[id="arena-stage"] canvas', {
+			timeout: 15_000,
+		});
+		await page.waitForSelector('[id="arena-mini"] canvas', {
+			timeout: 15_000,
+		});
+		await page.waitForSelector(".editor-area", { timeout: 15_000 });
+	} else {
+		await page.waitForSelector(".arena-mount canvas", {
+			timeout: 15_000,
+		});
+	}
 	await page.waitForTimeout(SETTLE_MS);
 	const samples = [];
+	const compactSamples = [];
 	const t0 = Date.now();
 	while (Date.now() - t0 < PERF_WINDOW_MS) {
 		const chunk = await page.evaluate(() => {
 			const probe = globalThis.__htdPerf;
-			if (!probe) return [];
+			if (!probe) return { frames: [], compact: [] };
 			const frames = probe.frames;
 			probe.frames = [];
-			return frames;
+			const compact = probe.compact ?? [];
+			probe.compact = [];
+			return { frames, compact };
 		});
-		samples.push(...chunk);
+		samples.push(...chunk.frames);
+		compactSamples.push(...chunk.compact);
 	}
 	const gpu = await gpuString(page);
 	const stamp = `host: H1 | cpu: ${cpuString()} | gpu: ${gpu}`;
 	await context.close();
 	if (samples.length === 0) {
-		console.error(`perf[${browserName}]: no frames recorded`);
+		console.error(`perf[${browserName}:${mode}]: no frames recorded`);
 		process.exitCode = 1;
 		return;
 	}
@@ -153,16 +182,29 @@ const runPerf = async (base, browser, count, browserName, results) => {
 			? `${count} entities`
 			: `${seededCount} entities (requested ${count} — clamped by the seed's token)`;
 	console.log(
-		`perf[${browserName}]: ${entities} | frames: ${samples.length} | median: ${median.toFixed(2)}ms | p95: ${p95.toFixed(2)}ms`,
+		`perf[${browserName}:${mode}]: ${entities} | frames: ${samples.length} | median: ${median.toFixed(2)}ms | p95: ${p95.toFixed(2)}ms`,
 	);
+	// The compact profile's frame share prints from the probe (the P9.1
+	// council's residual 3): the miniature's median against the combined
+	// median, and its share of the sampled frames.
+	if (compactSamples.length > 0) {
+		const compactSorted = [...compactSamples].sort((a, b) => a - b);
+		const compactMedian = compactSorted[Math.floor(compactSorted.length / 2)];
+		const share = (compactSamples.length / samples.length) * 100;
+		console.log(
+			`  compact profile: frames ${compactSamples.length} (${share.toFixed(0)}% of sampled) | median ${compactMedian.toFixed(2)}ms vs combined ${median.toFixed(2)}ms`,
+		);
+	}
 	console.log(stamp);
 	console.log(
 		`budget: p95 <= ${BUDGET_P95_MS}ms — ${p95 <= BUDGET_P95_MS ? "inside" : "MISSED"}`,
 	);
 	results.push({
 		browser: browserName,
+		mode,
 		entities: seededCount,
 		frames: samples.length,
+		compactFrames: compactSamples.length,
 		medianMs: Number(median.toFixed(2)),
 		p95Ms: Number(p95.toFixed(2)),
 		budget: p95 <= BUDGET_P95_MS ? "inside" : "missed",
@@ -381,6 +423,46 @@ const runCaptures = async (base, browser) => {
 		path: resolve(CAPTURES_DIR, "composite-banner-perf.png"),
 	});
 
+	// ---- play, desktop: the workspace open on the live program (P9.4) ----
+	// The gate is the one amber click; R15a: the stage arena unmounts and
+	// the miniature mounts with the arena's one fade-in — the settle waits
+	// out the fade. The editor loads the selected module's program
+	// silently; the notes name the clock (screenshots judge no motion).
+	await page.click(".board-gate");
+	const workspaceUp = await page
+		.waitForSelector(".workspace", { timeout: 15_000 })
+		.then(() => true)
+		.catch(() => false);
+	if (!workspaceUp) {
+		notes.push(
+			"play: the workspace never mounted after the gate click — the capture is invalid",
+		);
+		process.exitCode = 1;
+	}
+	const miniUp = await page
+		.waitForSelector('[id="arena-mini"] canvas', { timeout: 15_000 })
+		.then(() => true)
+		.catch(() => false);
+	await page.waitForTimeout(SETTLE_MS);
+	await page.screenshot({
+		path: resolve(CAPTURES_DIR, "play-desktop.png"),
+	});
+	notes.push(
+		"play: the workspace open (strip, miniature, graph, shelf); the stage arena unmounted (R15a); the miniature mounted " +
+			(miniUp ? "with its canvas live" : "WITHOUT a canvas — the mount failed"),
+	);
+
+	// ---- play, mobile: the stacked workspace at 390×844 ----
+	await page.setViewportSize(MOBILE);
+	await page.waitForTimeout(SETTLE_MS);
+	await page.screenshot({
+		path: resolve(CAPTURES_DIR, "play-mobile.png"),
+	});
+	await page.setViewportSize(DESKTOP);
+	notes.push(
+		"play captures: screenshots on the WALL clock — no motion judged (the seed's drama timers ride wall time; the dual-clock note)",
+	);
+
 	await context.close();
 	return notes;
 };
@@ -403,15 +485,20 @@ const run = async () => {
 			// the recorded flag, not a skip.
 			await runPerf(base, chrome, perfFlag, "chrome", perfRows);
 			await runPerf(base, fx, perfFlag, "firefox", perfRows);
+			// The play-mode stress row (P9.4/R15a): BOTH arenas together —
+			// the capture rig's stress ceiling, chrome-gated like the exit.
+			await runPerf(base, chrome, perfFlag, "chrome", perfRows, "play-both");
 			await writeFile(
 				resolve(CAPTURES_DIR, "perf.json"),
 				`${JSON.stringify(
 					{
 						measuredAt: new Date().toISOString(),
 						budgetP95Ms: BUDGET_P95_MS,
-						// R14: the latest Chrome row is the P8 exit row —
-						// kick-inclusive; Firefox rows are environment-
-						// limited (recorded), their true gate runs headed.
+						// R14: the Chrome rows are the exit rows — the spectate
+						// row is the P8 kick-inclusive gate, the play-both row
+						// is P9.4's both-arenas stress ceiling; Firefox rows
+						// are environment-limited (recorded), their true gate
+						// runs headed.
 						exitRow: "chrome",
 						rows: perfRows,
 					},
@@ -450,6 +537,8 @@ const run = async () => {
 					"spectate-mobile.png",
 					"arrival-desktop.png",
 					"composite-banner-perf.png",
+					"play-desktop.png",
+					"play-mobile.png",
 				],
 				notes,
 				perf: await sidecar("perf.json"),

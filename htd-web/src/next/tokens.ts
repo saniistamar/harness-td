@@ -80,6 +80,10 @@ export const ARENA = {
 	/** The placement guide ring — click-to-place puts the module at the
 	 *  click angle on this radius. */
 	placeRing: 400,
+	/** The ONE fade-in (008 R15a): the arena canvas — stage and miniature
+	 *  alike — mounts at opacity 0 and fades in once, on the first painted
+	 *  frame (the resume beat's own veil rides beside it, never on it). */
+	fadeInMs: 480,
 } as const;
 
 /** Motion tokens (008 D6): the tick quantum the segments play against, the
@@ -157,6 +161,21 @@ export const BOARD = {
 	breakpointPx: 900,
 	radius: { sm: 3, md: 4, lg: 6 },
 	space: { xs: 4, sm: 8, md: 12, lg: 14 },
+} as const;
+
+/** The workspace's layout tokens (008 P9.4, the ruled layout): the
+ *  miniature column keeps the Board's 344px width token (spatial memory —
+ *  the arena never changes size across the gate); the shelf is the right
+ *  rail's width; the mobile band is the miniature's short fixed height
+ *  (the rings must still read at 220px). */
+export const WORKSPACE = {
+	/** The miniature's width — the Board column's token, one width for
+	 *  both modes. */
+	miniPx: 344,
+	/** The shelf's fixed width. */
+	shelfPx: 280,
+	/** The miniature's fixed mobile band height (≤900px). */
+	miniBandPx: 220,
 } as const;
 
 /** The three self-hosted faces (DESIGN.md Typography): condensed stencil
