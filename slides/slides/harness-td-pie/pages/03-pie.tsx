@@ -40,7 +40,7 @@ function BigPie({ integrity }: { integrity: number }) {
 const STATES = [
   ['FULL', '100', 'the crust ring is whole · six slice lines'],
   ['AFTER A LEAK', '−5', 'the ring shortens · one wedge marked for the loss'],
-  ['RETRY', '100', 'health refills · wave restarts at slot 0 · number stays'],
+  ['RETRY', '100', 'health refills · the wave re-plans · nothing rolls back · number stays'],
 ] as const;
 
 const PieDetail: Page = () => (
@@ -68,10 +68,10 @@ const PieDetail: Page = () => (
         </Frame>
       }
     >
-      <Margin kind="rule" cite="world.rs:862-877">
+      <Margin kind="rule" cite="harness-td/018 D2">
         <Claim kind="settled" />
-        At zero the field clears, integrity refills to 100 and the wave restarts at slot 0 with its number unchanged. The drawing shows
-        a retry; it does not show a repair rule.
+        At zero the field clears, integrity refills to 100 and the wave re-plans with nothing rolled back — its number stays, the
+        clock keeps running. The drawing shows a retry; it does not show a repair rule.
       </Margin>
       <Margin kind="skin" cite="harness-td-pie · this spread">
         <Claim kind="proposed" />

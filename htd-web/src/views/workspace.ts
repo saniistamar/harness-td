@@ -18,7 +18,7 @@
 
 import { Array as Arr, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
-import { MiniatureArenaMount } from "../arena/mount";
+import { MiniatureArenaMount } from "../arena/mounts";
 import { EDITOR_SURFACE_ID } from "../editor/channel";
 import { costBadge, DYNAMIC_COST_TITLE, moveChargeOf } from "../editor/cost";
 import { EditorMount } from "../editor/mount";

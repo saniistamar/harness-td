@@ -9,7 +9,7 @@ import Spread from '../components/Spread';
 import WeaponWire from '../components/WeaponWire';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
-// One record argues the shape; the database deck tabulates all four.
+// One record argues the shape; the catalog holds all four.
 const WEAPON = content.weapons.find((weapon) => weapon.id === 'beam')!;
 
 const Weapons: Page = () => (
@@ -17,7 +17,7 @@ const Weapons: Page = () => (
 		<Head
 			kicker="09 · the weapons"
 			title="a weapon is a node"
-			lede="Four families are value nodes. They plug into the fire node’s weapon input. value.if selects between them, so one fire node can switch mid-program. The family records live in the harness-td-content database."
+			lede="Four families are value nodes. They plug into the fire node’s weapon input. value.if selects between them, so one fire node can switch mid-program. The records are authored data."
 		/>
 		<Spread
 			frame={
@@ -37,13 +37,13 @@ const Weapons: Page = () => (
 							<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 7 }}>
 								<div style={{ fontFamily: DISPLAY, fontSize: 22, fontWeight: 600 }}>the rest is data</div>
 								<div style={{ ...monoStyle, fontSize: 9, color: C.muted, marginTop: 4 }}>
-									{content.weapons.length} families · one value node each · every record carries family, shape, energy, lead and a note · deck: harness-td-content
+									{content.weapons.length} families · one value node each · every record carries family, shape, energy, lead and a note
 								</div>
 							</div>
 						</div>
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 8, display: 'flex', justifyContent: 'space-between', gap: 14 }}>
 							<span style={{ ...monoStyle, fontSize: 10, color: C.muted }}>
-								<Claim kind="proposed" />upgraded variants are separate unlocked node types · higher energy, better stats
+								<Claim kind="proposed" />variant nodes are a priced re-unlock of the same family record · a stat axis is design, not data
 								<br />
 								both wired weapon nodes count toward the load-time allocation — breadth competes with depth
 								<br />
@@ -63,10 +63,11 @@ const Weapons: Page = () => (
 				stats and the energy cost. <span style={{ color: 'var(--osd-accent)' }}>value.if</span> makes
 				the choice a value.
 			</Margin>
-			<Margin kind="source" cite="htd-kernel/src/language.rs:27-31; harness-td/014 D5">
+			<Margin kind="source" cite="harness-td/018 D7; harness-td/014 D5">
 				<Claim kind="settled" />
-				The current fire node carries a bolt/shell enum field. The registry already types pins; the
-				weapon input is the extension that makes the family a node.
+				Each family is a value node whose descriptor resolves its weapon record at boot: the node pays
+				its own energy, the wired record adds its draw. The fire node stays in the frame; the weapon
+				changes underneath it.
 			</Margin>
 		</Spread>
 		<Footer />

@@ -9,9 +9,9 @@ import Spread from '../components/Spread';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
 const CAPS = [
-	['start', '4', '—'],
-	['modules I', '5', '240c'],
-	['modules II', '6', '360c'],
+	['boot (the free kit)', '5', '—'],
+	['modules II', '6', '55c'],
+	['tier ladder', '7 → 10', '60c ×2 · bound 4'],
 ] as const;
 
 const COSTS = ['10', '20', '40', '80', '160', '320'] as const;
@@ -28,7 +28,7 @@ const Modules: Page = () => (
 				<Frame tag="MECHANISM 07 — MODULE CAP">
 					<div style={{ display: 'flex', gap: 16, height: '100%', padding: 18, boxSizing: 'border-box' }}>
 						<div style={{ width: 400, minWidth: 0 }}>
-							<Field enemies={3} modules={4} />
+							<Field enemies={3} modules={5} />
 						</div>
 						<div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
 							<div>
@@ -90,10 +90,11 @@ const Modules: Page = () => (
 				exponential ladder. The one wallet makes a second module compete with an energy tier; its
 				program also draws from the shared pool.
 			</Margin>
-			<Margin kind="source" cite="world.rs:61-84; reducers.rs:186-216">
+			<Margin kind="source" cite="harness-td/018 R19; harness-td/018 R45">
 				<Claim kind="settled" />
 				Placement is server-authorized, uses the keepout and arena clamp, and refunds nothing on
-				removal. The cap check moves from a constant to a world field.
+				removal. The cap gates at its home: E_MODULE_CAP at placement against the live cap, E_ENERGY
+				at the load.
 			</Margin>
 		</Spread>
 		<Footer />

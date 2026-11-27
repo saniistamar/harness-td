@@ -29,7 +29,7 @@ const WaveAI: Page = () => (
 		<Head
 			kicker="06 · the wave AI"
 			title="it reads the defense, not the author"
-			lede="At each slot the AI scores the affordable squads against the public defense. The hidden chain breaks the tie. The reason is revealed after the spawn."
+			lede="At the boundary the planner reads the typed defense profile and picks a multiset of squads within the budget; the hidden chain breaks the tie. The plan is hidden until each spawn fires — and no reason is ever printed."
 		/>
 		<Spread
 			frame={
@@ -93,11 +93,11 @@ const WaveAI: Page = () => (
 							</div>
 							<div style={{ border: `1px solid var(--osd-accent)`, background: C.node, padding: '12px 14px' }}>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-									<span style={{ ...labelStyle, fontSize: 10 }}>03 · spawn one</span>
+									<span style={{ ...labelStyle, fontSize: 10 }}>03 · fire the plan</span>
 									<Claim kind="proposed" />
 								</div>
 								<div style={{ fontFamily: DISPLAY, fontSize: 25, fontWeight: 600, marginTop: 9 }}>shield wall</div>
-								<div style={{ fontFamily: MONO, fontSize: 10, color: 'var(--osd-accent)', marginTop: 3 }}>22 pt · shield-front</div>
+								<div style={{ fontFamily: MONO, fontSize: 10, color: 'var(--osd-accent)', marginTop: 3 }}>22 pt · shield-front · slot 3</div>
 								<svg viewBox="0 0 240 110" style={{ width: '100%', height: 100, display: 'block', marginTop: 6 }} aria-hidden>
 									<path d="M20 14 Q120 -2 220 14" fill="none" stroke={C.ring} strokeWidth={1} strokeDasharray="4 5" />
 									<g transform="translate(120 44)"><EnemyGlyph shape="ring" scale={0.52} /></g>
@@ -105,34 +105,39 @@ const WaveAI: Page = () => (
 									<g transform="translate(158 82)"><EnemyGlyph shape="hexagon" scale={0.48} /></g>
 								</svg>
 								<div style={{ ...monoStyle, fontSize: 10, color: C.muted, marginTop: 7, lineHeight: 1.55 }}>
-									reason row: squad id + exploited defense tag · rendered as prose
+									the counter read: glyph and formation say the squad at game speed
+									<br />
+									no reason row · no printed why · the composition rides the wave-clear row
 								</div>
 								<div style={{ borderTop: `1px solid ${C.ring}`, marginTop: 9, paddingTop: 7, ...monoStyle, fontSize: 9, color: C.muted }}>
-									next slot: hidden until spawn
+									the plan is hidden until each spawn fires
 								</div>
 							</div>
 						</div>
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 10, display: 'flex', justifyContent: 'space-between', gap: 16 }}>
 							<span style={{ ...monoStyle, fontSize: 11, color: C.muted }}>
-								<Claim kind="proposed" />the AI receives a typed defense profile · no prose, prompts or journal handle
+								<Claim kind="proposed" />the planner receives a typed defense profile · no prose, prompts or journal handle
 							</span>
 							<span style={{ ...monoStyle, fontSize: 11, color: 'var(--osd-accent)' }}>
-								a mid-wave load changes the next slot’s choice
+								a mid-wave load shapes the next attempt’s or wave’s plan, never the plan in flight
 							</span>
 						</div>
 					</div>
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D1">
+			<Margin kind="rule" cite="harness-td/018 D1; harness-td/018 D6">
 				<Claim kind="proposed" />
-				The AI is old-fashioned: a scoring table over authored squads, not a model. It reacts to the
-				defense, so a balanced program can force a bad choice. Squad profiles are public; the scoring
-				weights are not. The matrix on this page is the designer’s sketch.
+				The planner is old-fashioned: a scoring table over authored squads, not a model. It reacts to
+				the defense, so a balanced program can force a bad plan. Squad profiles are public; the
+				weights are not. The reason row retires: each squad must read as a counter at game speed
+				through glyph and formation. The matrix on this page is the designer’s sketch.
 			</Margin>
-			<Margin kind="source" cite="harness-td/006 D1; harness-td/014 D8">
+			<Margin kind="source" cite="harness-td/006 D1; harness-td/018 R56">
 				<Claim kind="proposed" />
-				The hidden chain breaks ties and sets bearings, with a per-attempt nonce. The reason row is a structured squad id and exploited defense tag, rendered as prose; it is the spectator’s window into the AI and arrives after the spawn.
+				The hidden chain breaks the top-band tie and sets the bearings, seeded by a per-attempt nonce.
+				The plan’s boundary is private, so no honest pressure read exists — the slot marks own the
+				timing; the rim never explains.
 			</Margin>
 		</Spread>
 		<Footer />

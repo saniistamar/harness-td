@@ -19,7 +19,7 @@ import {
 	text,
 } from "foldkit/scene";
 import { describe, test } from "vitest";
-import { ArenaMount } from "./arena/mount";
+import { ArenaMount } from "./arena/mounts";
 import type { Model } from "./main";
 import { HoldArrivalArm, init, update, view } from "./main";
 import { Message } from "./message";

@@ -7,13 +7,14 @@ import Table, { type Col } from '../components/Table';
 import { content } from '../../data';
 import { C, MONO, base, monoStyle } from '../theme';
 
-const fireOptions =
-	content.nodes.find((n) => n.key === 'flow.fire')?.fields.find((f) => f.key === 'projectile')?.options ?? [];
-const leadOptions =
-	content.nodes.find((n) => n.key === 'value.lead')?.fields.find((f) => f.key === 'projectile')?.options ?? [];
+const descriptors = content.nodes
+	.filter((n) => n.key.startsWith('weapon.'))
+	.map((n) => n.key.replace('weapon.', ''))
+	.sort();
+const DESCRIPTORS = descriptors.join(' · weapon.');
 
 const cols: Col[] = [
-	{ key: 'id', label: 'id · projectile key', width: 0.9 },
+	{ key: 'id', label: 'id · the key the language wires', width: 0.9 },
 	{ key: 'family', label: 'family', width: 0.7 },
 	{ key: 'name', label: 'name', width: 0.7 },
 	{ key: 'shape', label: 'shape', width: 0.8 },
@@ -28,7 +29,7 @@ const Weapons: Page = () => (
 		<Head
 			kicker="05 · weapons"
 			title="four families"
-			lede="The id is the key the program language wires into flow.fire and value.lead; the family is the deck's tactical axis. Energy is the draw on the module's budget, wired or not."
+			lede="The id is the key a weapon.* descriptor node resolves; the descriptor wires into flow.fire and value.lead. Energy is the draw on the module's budget — the node's own plus its wired record's."
 		/>
 		<div style={{ marginTop: 24, flex: 1, minHeight: 0 }}>
 			<Frame tag="ARTIFACT 05 — THE WEAPON TABLE">
@@ -39,21 +40,21 @@ const Weapons: Page = () => (
 						<div style={{ border: `1px solid ${C.ring}`, background: C.node, borderRadius: 'var(--osd-radius)', padding: '12px 14px' }}>
 							<div style={{ ...monoStyle, fontSize: 12, color: C.muted }}>
 								<Claim kind="settled" />
-								flow.fire wires <span style={{ color: 'var(--osd-accent)' }}>{fireOptions.join(' · ')}</span> — exactly the
-								sim's implemented projectiles
+								flow.fire takes a <span style={{ color: 'var(--osd-accent)' }}>weapon input pin</span> — programs wire the
+								descriptor nodes weapon.{DESCRIPTORS}
 							</div>
 						</div>
 						<div style={{ border: `1px solid ${C.ring}`, background: C.node, borderRadius: 'var(--osd-radius)', padding: '12px 14px' }}>
 							<div style={{ ...monoStyle, fontSize: 12, color: C.muted }}>
 								<Claim kind="settled" />
-								value.lead binds the same set: <span style={{ color: 'var(--osd-accent)' }}>{leadOptions.join(' · ')}</span> —
-								lead factors travel with the weapon record
+								value.lead binds the same weapon pin — lead factors travel with the weapon record
 							</div>
 						</div>
 					</div>
 					<div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 12, paddingTop: 8, borderTop: `1px solid ${C.ring}` }}>
-						<Claim kind="settled" />the cone is a weapon record outside the wired option set — the catalog holds it, the fire
-						node does not list it
+						<Claim kind="settled" />every family is a wireable descriptor — the cone (weapon.wave) loads and fires as an
+						honest no-op: the sim delivers beam, bolt and shell, so a cone shot spends its ticks and counts no shot
+						(the recorded gap)
 					</div>
 				</div>
 			</Frame>

@@ -9,13 +9,15 @@ import { C, DISPLAY, MONO, base, monoStyle } from '../theme';
 
 const ROWS = [
 	['enemies deal damage over time', 'contact removes the enemy · its authored leak value leaves integrity', 'settled'],
-	['you repair the tower', 'no repair · at zero, integrity refills and the wave restarts at slot 0', 'settled'],
+	['you repair the tower', 'no repair · at zero, integrity refills and the wave re-plans', 'settled'],
 	['enemies damage modules', 'enemies never target modules', 'settled'],
 	['the world runs while away', 'the world freezes · no offline progress', 'settled'],
-	['incremental means offline accrual', 'incremental means the tree and the wave ladder · the world freezes', 'proposed'],
+	['incremental means offline accrual', 'incremental means the tree and the endless wave ladder · the world freezes', 'proposed'],
 	['the browser edits programs', 'the browser reads · the agent loads through the public API', 'proposed'],
 	['the agent runs inside the game', 'the agent is a player outside · no runtime, no transcript', 'proposed'],
-	['a wave is a fixed timer', 'a wave is a point budget on a slot lane · the lane is the clock', 'proposed'],
+	['a wave is a fixed timer', 'a wave is planned at the boundary over slot cooldowns · the stopwatch is the clock', 'proposed'],
+	['you can stay on a wave on purpose', 'staying is unprofitable, not blocked · leaks bite, a death costs time, the clear gates the wave end', 'proposed'],
+	['later waves pay more', 'bounty is flat: a kill pays points / 2 · income grows with the budget alone', 'proposed'],
 ] as const;
 
 const Limits: Page = () => (
@@ -43,10 +45,10 @@ const Limits: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/011 D3; harness-td/014 D1">
+			<Margin kind="rule" cite="harness-td/018 D2; harness-td/018 D3; harness-td/011 D3">
 				<Claim kind="proposed" />
 				The wave restart, the no-repair rule and the no-module-damage rule survive. This pass retires
-				the fixed timer and the no-upgrades limit.
+				the fixed timer, the pay rise and the profit of staying on a wave.
 			</Margin>
 			<Margin kind="source" cite="docs/architecture.md § The debts; harness-td/012 D1">
 				<Claim kind="settled" />

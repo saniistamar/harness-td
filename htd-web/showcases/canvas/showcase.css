@@ -1,0 +1,129 @@
+/* The canvas showcase's chrome (dev-only): three crops of one read-only
+   program. The program grammar itself renders in the editor's own classes
+   (the uno shortcuts); only the gallery layout lives here. */
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+}
+
+.cv-shell {
+	display: flex;
+	flex-direction: column;
+	height: 100dvh;
+	background: var(--htd-cabinet, #101318);
+	color: var(--htd-ivory, #e9e3d3);
+	font-family: "Saira Condensed", sans-serif;
+}
+
+.cv-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	padding: 10px 16px;
+	border-bottom: 1px solid var(--htd-ring, #2b2f36);
+}
+
+.cv-headline {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+
+.cv-brand {
+	font-family: "Spline Sans Mono", monospace;
+	font-size: 12px;
+	color: var(--htd-plate-grey, #9d9681);
+}
+
+.cv-slash {
+	color: var(--htd-ring, #2b2f36);
+}
+
+.cv-title {
+	margin: 0;
+	font-size: 18px;
+	font-weight: 600;
+}
+
+.cv-meta {
+	display: flex;
+	gap: 8px;
+}
+
+.cv-badge {
+	font-family: "Spline Sans Mono", monospace;
+	font-size: 10px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--htd-plate-grey, #9d9681);
+	border: 1px solid var(--htd-ring, #2b2f36);
+	border-radius: 4px;
+	padding: 2px 8px;
+}
+
+.cv-badge-quiet {
+	color: var(--htd-sage-live, #95bd74);
+}
+
+.cv-main {
+	display: grid;
+	grid-template-columns: 220px 340px 1fr;
+	gap: 10px;
+	padding: 12px 16px;
+	flex: 1;
+	min-height: 0;
+}
+
+.cv-crop {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	border: 1px solid var(--htd-ring, #2b2f36);
+	border-radius: 6px;
+	background: var(--htd-panel, #151a20);
+	overflow: hidden;
+}
+
+.cv-crop-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--htd-ring, #2b2f36);
+	font-family: "Spline Sans Mono", monospace;
+	font-size: 10px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--htd-plate-grey, #9d9681);
+}
+
+.cv-crop-label {
+	color: var(--htd-amber, #ffbe5c);
+}
+
+.cv-host {
+	flex: 1;
+	min-height: 0;
+	position: relative;
+}
+
+.cv-host-strip {
+	min-width: 0;
+}
+
+/* The read-only canvas fills its host box; the lib renders into it. */
+.cv-host > .editor-area {
+	position: absolute;
+	inset: 0;
+}
+
+.cv-error {
+	padding: 8px 10px;
+	font-family: "Spline Sans Mono", monospace;
+	font-size: 11px;
+	color: var(--htd-danger, #e2584a);
+}

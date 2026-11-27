@@ -1,4 +1,5 @@
 import type { Page } from '@open-slide/core';
+import { content } from '../../data';
 import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
@@ -7,10 +8,16 @@ import Margin from '../components/Margin';
 import Spread from '../components/Spread';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
+// The module's tick quantum (htd-spacetime snapshot.rs; not part of data/game).
+const TICK_MS = 50;
+const W1 = content.waves.anchors[0];
+const COOLDOWN = content.waves.cooldownTicks;
+const COOLDOWN_S = (COOLDOWN * TICK_MS) / 1000;
+
 const STEPS = [
 	{ tag: 'PLAYER', title: 'steers', note: 'outside the browser' },
 	{ tag: 'AGENT', title: 'queries · acts', note: 'a player through the public API' },
-	{ tag: 'WORLD', title: 'spends points', note: 'the wave AI buys squads' },
+	{ tag: 'WORLD', title: 'spends points', note: 'the wave AI plans the wave at the boundary' },
 	{ tag: 'JOURNAL', title: 'records', note: 'system facts + agent prose' },
 	{ tag: 'BROWSER', title: 'watches', note: 'read-only · no controls' },
 ] as const;
@@ -20,7 +27,7 @@ const Premise: Page = () => (
 		<Head
 			kicker="01 · premise"
 			title="the tower is a program"
-			lede="Waves are point budgets spent by a squad AI. The agent plays through the public API. The browser only watches. This document is the argument; the records live in the harness-td-content database."
+			lede="Waves are point budgets spent by a squad AI. The agent plays through the public API. The browser only watches. This document is the argument."
 		/>
 		<Spread
 			frame={
@@ -43,17 +50,17 @@ const Premise: Page = () => (
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 14, display: 'flex', alignItems: 'baseline', gap: 12 }}>
 							<span style={{ ...labelStyle, fontSize: 11 }}>a wave is a budget</span>
 							<span style={{ ...monoStyle, fontSize: 14, color: C.ivory }}>
-								12 points · 2 spawn slots · every 5 s
+								w{W1.wave} · {W1.budget} points · {W1.slots} slots · each slot cools down {COOLDOWN} ticks ({COOLDOWN_S} s)
 							</span>
 							<span style={{ ...monoStyle, fontSize: 11, color: C.muted, marginLeft: 'auto' }}>
-								the next squad stays hidden
+								the plan is hidden until each spawn fires
 							</span>
 						</div>
 						<div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
 							{[
-								['points', 'a wave’s challenge budget; squads cost points'],
-								['slots', 'the spawn opportunities; one squad per slot'],
-								['squads', 'premade formations; the AI picks one per slot'],
+								['points', 'a wave’s challenge budget; the planner buys squads within it'],
+								['slots', 'the spawn opportunities; a spawn spends one slot and starts its cooldown'],
+								['squads', 'premade formations; the planner picks a multiset at the boundary'],
 							].map(([name, note]) => (
 								<div key={name} style={{ border: `1px solid ${C.ring}`, background: C.node, padding: '12px 14px' }}>
 									<div style={{ fontFamily: DISPLAY, fontSize: 24, fontWeight: 600 }}>{name}</div>

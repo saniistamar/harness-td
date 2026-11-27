@@ -140,6 +140,10 @@ export default defineConfig({
 				// `src/` tree already matches the rule above; this keeps any
 				// future playground file outside `src/` in the scan too.
 				/\/editor-playground\/.*\.[jt]s($|\?)/,
+				// The dev showcases (018 P8): same treatment — the showcases'
+				// own files join the scan, the lib files under `src/` they
+				// import are already covered.
+				/\/showcases\/.*\.[jt]s($|\?)/,
 				/\.(vue|svelte|[jt]sx|mdx?|astro|elm|php|phtml|marko|html)($|\?)/,
 			],
 			exclude: [/\/node_modules\//],

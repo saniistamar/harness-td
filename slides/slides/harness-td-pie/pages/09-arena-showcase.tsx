@@ -9,6 +9,7 @@ import Spread from '../components/Spread';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
 const CUES = [
+	['00', 'counter', 'glyph and formation read the squad before it engages — the legibility gate'],
 	['01', 'spawn', 'a squad enters on the rim · bearing and formation'],
 	['02', 'beam', 'hitscan line · impact mark · shield front resists'],
 	['03', 'bullet', 'tracer · single impact · the cheap answer'],
@@ -76,7 +77,7 @@ const ArenaShowcase: Page = () => (
 										</div>
 									))}
 									<div style={{ ...monoStyle, fontSize: 8.5, color: C.muted, marginTop: 5, borderTop: `1px solid ${C.ring}`, paddingTop: 4 }}>
-										live: Canvas 2D, solid strokes, min 1.5 px at the board strip · motion tokens: hold 120 ms · slew 80 ms · flash 90 ms · reduced-motion keeps marks
+										live: Canvas 2D, solid strokes, min 1.5 px at the board strip · shipped motion tokens: slew 16 ms · loss flash 900 ms · refusal fade 160 ms · reduced-motion keeps marks
 									</div>
 								</div>
 							</div>

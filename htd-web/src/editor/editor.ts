@@ -15,6 +15,16 @@
 //        scale); toLocal reads the pan; the DEV pan probe instruments the
 //        gestures and the fit loads (window.__htdPanProbe).
 
+// The graph geometry is the canvas lib's (018 P8.2): the editor and the
+// read-only renderer draw ONE grammar from one set of constants.
+import {
+	contentExtents,
+	FIT_MIN_SCALE,
+	fitScale,
+	MIN_EXTENTS,
+	pinPoint,
+	wirePath,
+} from "../canvas/geometry";
 import { costBadge, DYNAMIC_COST_TITLE } from "./cost";
 import { cellKey, freeSlot, xyToCell } from "./grid";
 import { clearProgram } from "./programs";
@@ -32,12 +42,6 @@ import type {
 } from "./types";
 import { PROGRAM_VERSION } from "./types";
 
-const NODE_W = 170;
-const HEADER_H = 26;
-const ROW_H = 22;
-const EDGE_R = 7; // pin center inset from the node edge
-/** W17: scale-to-fit floor — below this the graph pans instead of shrinking. */
-const FIT_MIN_SCALE = 0.45;
 /** P9.2: the pan probe's ring caps (DEV instrumentation only). */
 const PAN_PROBE_CAP = 200;
 
@@ -110,7 +114,7 @@ export class Editor {
 	private pan = { x: 0, y: 0 };
 	/** P9.2: the content extents fitToPanel measured (content px); the pan
 	 * clamp reads them against the viewport. */
-	private fitMax = { x: 2 * NODE_W, y: 4 * 150 };
+	private fitMax = { x: MIN_EXTENTS.x, y: MIN_EXTENTS.y };
 	/** P9.2: the editor handler that claimed the live gesture — written on
 	 * each pointerdown path, read by the DEV ring, cleared on pointerup. */
 	private probeClaim: string | null = null;
@@ -360,22 +364,23 @@ export class Editor {
 	 * transform — and re-clamps against the fresh extents (ordinary
 	 * re-renders keep the pan; loads reset it before render). */
 	private fitToPanel(): void {
-		let maxX = 2 * NODE_W;
-		let maxY = 4 * 150;
-		for (const e of this.entries.values()) {
-			const rows =
-				pinsFor(e.def, e.json.fields).length + (e.def.fields?.length ?? 0);
-			maxX = Math.max(maxX, e.json.x + NODE_W);
-			maxY = Math.max(maxY, e.json.y + HEADER_H + rows * ROW_H + 12);
-		}
+		const entries = [...this.entries.values()];
+		const extents = contentExtents(
+			entries.map((e) => ({
+				x: e.json.x,
+				y: e.json.y,
+				rows:
+					pinsFor(e.def, e.json.fields).length + (e.def.fields?.length ?? 0),
+			})),
+		);
 		const w = this.root.clientWidth || 1;
-		const scale = Math.max(FIT_MIN_SCALE, Math.min(1, w / maxX));
+		const scale = fitScale(w, extents.x);
 		this.scale = scale;
-		this.fitMax.x = maxX;
-		this.fitMax.y = maxY;
+		this.fitMax.x = extents.x;
+		this.fitMax.y = extents.y;
 		this.graph.style.transformOrigin = "0 0";
-		this.graph.style.height = `${maxY}px`;
-		this.graph.style.width = `${maxX}px`;
+		this.graph.style.height = `${extents.y}px`;
+		this.graph.style.width = `${extents.x}px`;
 		this.setPan(this.pan.x, this.pan.y);
 	}
 
@@ -502,11 +507,7 @@ export class Editor {
 		const pins = pinsFor(e.def, e.json.fields);
 		const i = pins.findIndex((p) => p.name === pinName);
 		if (i < 0) return null;
-		const p = pins[i]!;
-		return {
-			x: e.json.x + (p.dir === "out" ? NODE_W - EDGE_R : EDGE_R),
-			y: e.json.y + HEADER_H + i * ROW_H + ROW_H / 2,
-		};
+		return pinPoint(e.json, i, pins[i]!.dir);
 	}
 
 	private render(): void {
@@ -784,7 +785,7 @@ export class Editor {
 			const b = this.toLocal(m.clientX, m.clientY);
 			path.setAttribute(
 				"d",
-				this.wirePath(fixedDir === "out" ? a : b, fixedDir === "out" ? b : a),
+				wirePath(fixedDir === "out" ? a : b, fixedDir === "out" ? b : a),
 			);
 		};
 		const up = (u: PointerEvent) => {
@@ -833,14 +834,6 @@ export class Editor {
 		};
 	}
 
-	private wirePath(
-		a: { x: number; y: number },
-		b: { x: number; y: number },
-	): string {
-		const dx = Math.min(120, Math.max(30, Math.abs(b.x - a.x) / 2));
-		return `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
-	}
-
 	private dropEdges(side: "from" | "to", ref: PinRef): void {
 		const before = this.edges.length;
 		this.edges = this.edges.filter(
@@ -861,7 +854,7 @@ export class Editor {
 			const b = this.pinPos(e.to.node, e.to.pin);
 			if (!a || !b) return;
 			const kind = this.pinKind(e.from);
-			const d = this.wirePath(a, b);
+			const d = wirePath(a, b);
 			const path = document.createElementNS(
 				"http://www.w3.org/2000/svg",
 				"path",

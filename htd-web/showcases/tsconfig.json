@@ -1,0 +1,4 @@
+{
+	"extends": "../tsconfig.json",
+	"include": ["arena", "canvas", "vite.config.ts"]
+}

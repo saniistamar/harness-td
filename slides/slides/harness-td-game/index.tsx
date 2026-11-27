@@ -14,7 +14,7 @@ import Player from './pages/12-player';
 import Journal from './pages/13-journal';
 import Scorecard from './pages/14-scorecard';
 import Limits from './pages/15-limits';
-import Open from './pages/16-open';
+import Run from './pages/16-open';
 import { design } from './theme';
 
 export { design };
@@ -40,5 +40,5 @@ export default [
 	Journal,
 	Scorecard,
 	Limits,
-	Open,
+	Run,
 ] satisfies Page[];

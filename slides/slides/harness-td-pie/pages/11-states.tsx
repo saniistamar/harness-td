@@ -20,22 +20,23 @@ const JOURNAL_STATES = [
 	['load refused', 'E_* code and measured edge on the row', true],
 	['load accepted', 'energy in force · weapon wiring named', false],
 	['purchase', 'node · cost · cap change', false],
-	['tower death', 'restart at slot 0 · budget kept', true],
+	['wave clear', 'the split and the squad multiset on the row', false],
+	['tower death', 'nothing rolls back · the wave re-plans · the clock keeps running', true],
 ] as const;
 
 const CONNECTIONS = [
 	['—', 'no world yet'],
-	['paused', 'waiting for a watcher · lane holds'],
+	['paused', 'waiting for a watcher · the plan and the stopwatch hold'],
 	['stale', 'retrying · veil'],
 	['cannot-reach', 'reload'],
 	['degraded', 'oracle fallback'],
 	['dead', 'a process died'],
 ] as const;
 
-const AI_STATES = [
-	['next squad', 'hidden until the slot fires'],
-	['reason', 'published after the spawn'],
-	['tie-break', 'hidden chain · never public'],
+const PLAN_STATES = [
+	['the plan', 'hidden until each spawn fires · a fired spawn becomes a public row'],
+	['fired spawns', 'public · the counter read is glyph and formation, never prose'],
+	['the chain', 'hidden · nonce-seeded ties and bearings · never public'],
 ] as const;
 
 const States: Page = () => (
@@ -43,7 +44,7 @@ const States: Page = () => (
 		<Head
 			kicker="10 · inspection states"
 			title="every state has a word"
-			lede="The roster, the journal and the board name what is live, what is staged, what failed. The wave AI has its own three states: hidden next, public reason, hidden tie-break."
+			lede="The roster, the journal and the board name what is live, what is staged, what failed. The planner has two hidden states — the plan and the tie-break chain; what fires is public."
 		/>
 		<Spread
 			frame={
@@ -74,21 +75,21 @@ const States: Page = () => (
 									</div>
 								))}
 								<div style={{ ...monoStyle, fontSize: 10, color: C.muted, marginTop: 10 }}>
-									<Claim kind="proposed" />the AI reason is a row, never an inference
+									<Claim kind="proposed" />no reason row · no spawn row · rows aggregate per event kind per tick
 								</div>
 							</div>
-							<div style={{ flex: 1, border: `1px solid ${C.ring}`, background: C.node, padding: 14 }}>
+							<div style={{ flex: 1, border: `1px solid var(--osd-accent)`, background: C.node, padding: 14 }}>
 								<div style={{ ...labelStyle, display: 'flex', alignItems: 'baseline', gap: 6 }}>
-									<Claim kind="proposed" />wave AI states
+									<Claim kind="proposed" />planner states · two hidden
 								</div>
-								{AI_STATES.map(([name, note]) => (
+								{PLAN_STATES.map(([name, note]) => (
 									<div key={name} style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 6, marginTop: 6 }}>
 										<div style={{ fontFamily: MONO, fontSize: 11, color: 'var(--osd-accent)' }}>{name}</div>
 										<div style={{ ...monoStyle, fontSize: 10, color: C.muted, marginTop: 2 }}>{note}</div>
 									</div>
 								))}
 								<div style={{ ...monoStyle, fontSize: 9, color: C.muted, marginTop: 8 }}>
-									the AI reads the defense, not the author
+									the planner reads the defense, not the author
 								</div>
 							</div>
 						</div>
@@ -103,7 +104,7 @@ const States: Page = () => (
 						</div>
 						<div style={{ flex: 1 }} />
 						<div style={{ ...monoStyle, fontSize: 11, color: C.muted, borderTop: `1px solid ${C.ring}`, paddingTop: 10 }}>
-							<Claim kind="proposed" />the lane advances only while watched · paused holds the budget and the slot · a live module with no shot in N slots reads quiet
+							<Claim kind="proposed" />the run advances only while watched · paused holds the plan and the stopwatch · a live module with no shot in N slots reads quiet
 						</div>
 					</div>
 				</Frame>
@@ -111,12 +112,12 @@ const States: Page = () => (
 		>
 			<Margin kind="screen" cite="htd-web/DESIGN.md § Components; harness-td-pie · this spread">
 				<Claim kind="proposed" />
-				Roster, journal and AI states are read-only plates; no button writes to the world.
+				Roster, journal and planner states are read-only plates; no button writes to the world.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/012 D5; harness-td/014 D1">
+			<Margin kind="rule" cite="harness-td/018 D1; harness-td/018 D5">
 				<Claim kind="settled" />
 				Stale retries on its own; cannot-reach needs a reload. Degradation is world state and clears
-				only on a jev answer. The AI’s next choice stays hidden.
+				only on a jev answer. The plan stays hidden until each spawn fires; the chain never surfaces.
 			</Margin>
 		</Spread>
 		<Footer />

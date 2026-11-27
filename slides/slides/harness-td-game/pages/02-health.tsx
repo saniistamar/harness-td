@@ -32,7 +32,7 @@ const Health: Page = () => (
 						<Meter value={18} label="danger · at 25" />
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 14 }}>
 							<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-								<span style={labelStyle}>leak value · catalog data</span>
+								<span style={labelStyle}>leak value · authored per enemy</span>
 								<Claim kind="proposed" />
 								<span style={{ ...monoStyle, fontSize: 11, color: C.muted, marginLeft: 'auto' }}>not an archetype switch</span>
 							</div>
@@ -53,29 +53,29 @@ const Health: Page = () => (
 						<div style={{ flex: 1 }} />
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 12 }}>
 							<div style={{ ...proseStyle, fontSize: 16 }}>
-								<span style={{ color: 'var(--osd-accent)' }}>at zero:</span> the field clears · integrity returns to 100 ·
-								the wave restarts at slot 0 with the same point budget and slot count
+								<span style={{ color: 'var(--osd-accent)' }}>at zero:</span> the field clears · integrity refills ·
+								every slot is ready · the wave re-plans with a fresh nonce · the clock keeps running
 							</div>
 							<div style={{ ...monoStyle, fontSize: 11, color: C.muted, marginTop: 6 }}>
-								wallet · modules · programs · tree purchases return to the wave-boundary snapshot ·
-								the attempt’s bounty is forfeited
+								wallet · modules · programs · tree purchases stay as they are · nothing rolls back ·
+								a death is a legal concede that costs time
 							</div>
 						</div>
 					</div>
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D1">
+			<Margin kind="rule" cite="harness-td/018 D2">
 				<Claim kind="proposed" />
-				A wave restart is a state reset, not a run reset. The wave number stays. The point budget and
-				slot count are re-offered. The wallet, module placements, loaded programs and tree purchases
-				return to the wave-boundary snapshot; the attempt’s bounty is forfeited. The lane returns to
-				slot 0.
+				A death restarts the wave; nothing rolls back. The wave number stays. The wallet, placements,
+				programs and tree purchases stay as they are. The field clears, integrity refills, every slot
+				is ready, and the AI re-plans with a fresh nonce. The clock keeps running: a death is a legal
+				concede that costs time.
 			</Margin>
-			<Margin kind="source" cite="world.rs:168-188; harness-td/011 D3">
+			<Margin kind="source" cite="harness-td/011 D3; harness-td/018 D2">
 				<Claim kind="settled" />
-				Movement ends on contact. The enemy is removed and its leak value leaves integrity. The shape
-				of the rule survives the ruleset change; the values become catalog data.
+				Movement ends on contact. The enemy is removed and its authored leak value leaves integrity.
+				The values are authored data, not an archetype switch.
 			</Margin>
 		</Spread>
 		<Footer />

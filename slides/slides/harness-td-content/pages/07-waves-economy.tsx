@@ -29,7 +29,7 @@ const WavesEconomy: Page = () => (
 		<Head
 			kicker="07 · waves and economy"
 			title="the ladder and the one wallet"
-			lede="Five authored anchors; the run formula interpolates between them. Kills pay into one wallet; placement, moves and the tree spend from it."
+			lede="Five authored anchors and one slot cooldown; the run formula interpolates between anchors and continues past them. Kills pay into one wallet; placement, moves and the tree spend from it."
 		/>
 		<div style={{ display: 'flex', gap: 34, marginTop: 24, flex: 1, minHeight: 0 }}>
 			<div style={{ flex: 1.15, minWidth: 0 }}>
@@ -37,7 +37,7 @@ const WavesEconomy: Page = () => (
 					<div style={{ padding: '16px 20px', height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
 						<Table
 							cols={waveCols}
-							rows={content.waves.map((w) => [
+							rows={content.waves.anchors.map((w) => [
 								w.wave,
 								w.budget,
 								w.slots,
@@ -47,19 +47,25 @@ const WavesEconomy: Page = () => (
 						/>
 						<div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 14 }}>
 							<Claim kind="settled" />every anchor satisfies budget == slots × pts/slot, and every budget covers its slots at
-							the {cheapest}-point cheapest squad — both are gate assertions
+							the {cheapest}-point cheapest squad — both are load-time assertions
 						</div>
 						<div style={{ flex: 1 }} />
-						<div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 8, marginTop: 12 }}>
-							{content.economy.bountyCurve.map((b) => (
-								<div key={b.fromWave} style={{ border: `1px solid ${C.ring}`, background: C.node, borderRadius: 'var(--osd-radius)', padding: '8px 10px', textAlign: 'center' }}>
-									<div style={{ fontFamily: MONO, fontSize: 9, color: C.muted }}>from w{b.fromWave}</div>
-									<div style={{ fontFamily: DISPLAY, fontSize: 24, fontWeight: 700, color: 'var(--osd-accent)' }}>×{b.multiplier}</div>
-								</div>
-							))}
+						<div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginTop: 12 }}>
+							<div style={{ border: `1px solid var(--osd-accent)`, background: C.node, borderRadius: 'var(--osd-radius)', padding: '8px 10px', textAlign: 'center' }}>
+								<div style={{ fontFamily: MONO, fontSize: 9, color: C.muted }}>slot cooldown X</div>
+								<div style={{ fontFamily: DISPLAY, fontSize: 24, fontWeight: 700, color: 'var(--osd-accent)' }}>{content.waves.cooldownTicks} ticks</div>
+							</div>
+							<div style={{ border: `1px solid ${C.ring}`, background: C.node, borderRadius: 'var(--osd-radius)', padding: '8px 10px', textAlign: 'center' }}>
+								<div style={{ fontFamily: MONO, fontSize: 9, color: C.muted }}>first-ready stagger</div>
+								<div style={{ fontFamily: DISPLAY, fontSize: 24, fontWeight: 700, color: C.ivory }}>⌊s·X/S⌋</div>
+							</div>
+							<div style={{ border: `1px solid ${C.ring}`, background: C.node, borderRadius: 'var(--osd-radius)', padding: '8px 10px', textAlign: 'center' }}>
+								<div style={{ fontFamily: MONO, fontSize: 9, color: C.muted }}>past the last anchor</div>
+								<div style={{ fontFamily: DISPLAY, fontSize: 24, fontWeight: 700, color: C.ivory }}>+12 / wave</div>
+							</div>
 						</div>
 						<div style={{ ...monoStyle, fontSize: 11.5, color: C.muted, marginTop: 10 }}>
-							the bounty curve, six brackets · between anchors the budget and slot count interpolate linearly, slots round down
+							one global cooldown: a spent slot refills {content.waves.cooldownTicks} ticks later · the plan’s first-readies stagger the slots at ⌊s·X/S⌋ · between anchors the budget and slot count interpolate linearly, slots round down · past w10 slots track the budget through the last anchor’s points per slot
 						</div>
 					</div>
 				</Frame>
@@ -84,15 +90,15 @@ const WavesEconomy: Page = () => (
 					<sup>n</sup> — the n-th placement costs the base times the exponent to the n
 				</Plate>
 				<Plate label="move cost · as the gdd writes it">
-					<span style={{ color: 'var(--osd-accent)' }}>{content.economy.moveCostRule}</span> · floored at held credits; removal
+					<span style={{ color: 'var(--osd-accent)' }}>{content.economy.moveCostNote}</span> · floored at held credits; removal
 					refunds nothing
 				</Plate>
 				<Plate label="wave buy rule · pooled">
 					{content.economy.waveBuyRule}
 				</Plate>
 				<Plate label="kill payout · as the gdd writes it">
-					<span style={{ color: 'var(--osd-accent)' }}>{content.economy.payoutRule}</span> — the bracket table is the same rule,
-					authored stepwise
+					<span style={{ color: 'var(--osd-accent)' }}>{content.economy.payoutRule}</span> — flat by invariant: bounty ==
+					points / 2 on every record
 				</Plate>
 				<div style={{ ...plateStyle, padding: '14px 16px', flex: 1 }}>
 					<div style={labelStyle}>the tension</div>

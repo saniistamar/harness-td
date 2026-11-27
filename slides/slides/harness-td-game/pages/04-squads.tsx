@@ -26,7 +26,7 @@ const toCard = (squad: (typeof content.squads)[number]) => ({
 	})),
 });
 
-// One example argues the formation; the database deck tabulates all eight.
+// One example argues the formation; the catalog holds all eight.
 const SQUAD = toCard(content.squads.find((squad) => squad.id === 'swarm-line')!);
 const premium = (squad: (typeof content.squads)[number]) =>
 	squad.cost - squad.members.reduce((sum, member) => sum + (pointsById.get(member.enemy) ?? 0), 0);
@@ -45,7 +45,7 @@ const Squads: Page = () => (
 		<Head
 			kicker="04 · the squads"
 			title="the AI buys formations, not bodies"
-			lede="A squad is a premade shape with a point cost and a composite profile. One slot spawns one squad. The database holds the full menu; the AI picks from it."
+			lede="A squad is a premade shape with a point cost, an authored score and a composite profile. One spawn spends one slot. The catalog holds the full menu; the planner picks a multiset from it at the boundary."
 		/>
 		<Spread
 			frame={
@@ -56,15 +56,15 @@ const Squads: Page = () => (
 							<div style={{ border: `1px solid ${C.ring}`, background: C.node, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
 									<span style={{ fontFamily: DISPLAY, fontSize: 22, fontWeight: 600 }}>the rest is data</span>
-									<span style={{ ...monoStyle, fontSize: 11, color: 'var(--osd-accent)', marginLeft: 'auto' }}>deck · harness-td-content</span>
+									<span style={{ ...monoStyle, fontSize: 11, color: 'var(--osd-accent)', marginLeft: 'auto' }}>the planner picks a multiset</span>
 								</div>
 								<div style={{ ...monoStyle, fontSize: 13, color: C.ivory }}>
-									{content.squads.length} squads · each is members + offsets + delays + profile + cost
+									{content.squads.length} squads · each is members + offsets + delays + profile + score + cost
 								</div>
 								<div style={{ ...monoStyle, fontSize: 10, color: C.muted }}>
 									swarm line · shield wall · pincer · tank column · elite escort · fast · saturation · mixed
 									<br />
-									this document argues the formation rule; the database deck tabulates every member list
+									this document argues the formation rule · the multiset may repeat a squad
 								</div>
 							</div>
 						</div>
@@ -99,15 +99,16 @@ const Squads: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D1">
+			<Margin kind="rule" cite="harness-td/014 D1; harness-td/018 D1">
 				<Claim kind="proposed" />
-				A squad is data: members, offsets, delays, profile tags, point cost. Cost is member points plus a
-				formation premium. The AI never invents a formation; it chooses one the designer authored.
+				A squad is data: members, offsets, delays, profile tags, an authored score, point cost. Cost is
+				member points plus a formation premium. The planner never invents a formation; it chooses
+				squads the designer authored, within the budget, cheapest-first.
 			</Margin>
-			<Margin kind="source" cite="harness-td/006 D2; world.rs:113-190">
+			<Margin kind="source" cite="harness-td/006 D2; harness-td/018 D1">
 				<Claim kind="settled" />
 				The old elite and event flavor moves here: an elite escort is a squad profile, not a separate
-				wave roll. The hidden chain still breaks ties and sets bearings.
+				wave roll. The hidden chain breaks the top-band tie; the nonce seeds the bearings.
 			</Margin>
 		</Spread>
 		<Footer />

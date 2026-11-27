@@ -5,11 +5,13 @@ import { C, DISPLAY, MONO } from '../theme';
 type BoardProps = {
 	wave: string;
 	budget: string;
+	budgetLeft: string;
 	slots: string;
-	cadence?: number;
+	cooldown?: number;
+	clock: string;
+	refilling?: number;
 	integrity: string;
 	credits: string;
-	income: string;
 	energy: string;
 	modules: string;
 	kills: string;
@@ -63,16 +65,20 @@ const ROSTER: Array<[string, string, ModuleState]> = [
 	['—', 'IDLE', 'empty'],
 ];
 
-const slotCount = Number.parseInt('6', 10);
+// The lane's default seat count when a slots prop is malformed — the
+// authored w5 anchor carries 5.
+const DEFAULT_SLOTS = 5;
 
 export default function Board({
 	wave,
 	budget,
+	budgetLeft,
 	slots,
-	cadence = 5,
+	cooldown = 2,
+	clock,
+	refilling = 1,
 	integrity,
 	credits,
-	income,
 	energy,
 	modules,
 	kills,
@@ -85,8 +91,9 @@ export default function Board({
 	const health = band(integrity);
 	const [usedRaw, totalRaw] = slots.split('/');
 	const used = Number.parseInt(usedRaw ?? '0', 10);
-	const total = Number.parseInt(totalRaw ?? String(slotCount), 10);
-	const count = Number.isFinite(total) ? total : slotCount;
+	const total = Number.parseInt(totalRaw ?? String(DEFAULT_SLOTS), 10);
+	const count = Number.isFinite(total) ? total : DEFAULT_SLOTS;
+	const cooling = Math.min(refilling, used);
 	return (
 		<div
 			style={{
@@ -108,31 +115,40 @@ export default function Board({
 				<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
 					<span style={{ fontFamily: MONO, fontSize: 9, letterSpacing: '0.16em', color: C.muted }}>WAVE</span>
 					<span style={{ fontFamily: MONO, fontSize: 9, color: C.muted }}>
-						budget <span style={{ color: 'var(--osd-accent)' }}>{budget}</span> · slots <span style={{ color: 'var(--osd-accent)' }}>{used}/{count}</span> · every {cadence}s
+						budget <span style={{ color: 'var(--osd-accent)' }}>{budget}</span> · slots <span style={{ color: 'var(--osd-accent)' }}>{used}/{count}</span> · cooldown {cooldown}s / slot
 					</span>
 				</div>
 				<div style={{ display: 'flex', gap: 3, marginTop: 7 }}>
-					{Array.from({ length: count }, (_, i) => (
-						<span
-							key={i}
-							style={{
-								flex: 1,
-								height: 15,
-								border: `1px solid ${i === used ? 'var(--osd-accent)' : C.ring}`,
-								background: i < used ? 'var(--osd-accent)' : 'transparent',
-							}}
-						/>
-					))}
+					{Array.from({ length: count }, (_, i) => {
+						const spent = i < used;
+						const coolingMark = spent && i >= used - cooling;
+						const ready = i === used;
+						return (
+							<span
+								key={i}
+								style={{
+									flex: 1,
+									height: 15,
+									border: `1px solid ${ready ? 'var(--osd-accent)' : C.ring}`,
+									background: spent ? (coolingMark ? C.ringFaint : 'var(--osd-accent)') : 'transparent',
+									opacity: spent && !coolingMark ? 0.55 : 1,
+								}}
+							/>
+						);
+					})}
 				</div>
 				<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 5 }}>
 					<span style={{ fontFamily: DISPLAY, fontSize: 36, fontWeight: 700, lineHeight: 1, color: 'var(--osd-accent)' }}>{wave}</span>
-					<span style={{ fontFamily: MONO, fontSize: 8, color: C.muted }}>slot {used} · next in 3.2s</span>
+					<span style={{ fontFamily: DISPLAY, fontSize: 24, fontWeight: 700, lineHeight: 1, color: C.ivory }}>stopwatch {clock}</span>
+				</div>
+				<div style={{ fontFamily: MONO, fontSize: 8, color: C.muted, marginTop: 4, textAlign: 'right' }}>
+					the marks say when a spawn can happen · never what
 				</div>
 			</div>
 			<div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 7, marginTop: 10 }}>
 				<Counter label="integrity" value={integrity} colour={health} bar={Number.parseInt(integrity, 10)} />
 				<Counter label="credits" value={credits} />
-				<Counter label="income/min" value={income} />
+				<Counter label="budget left" value={budgetLeft} />
 				<Counter label="energy" value={energy} />
 				<Counter label="modules" value={modules} />
 				<Counter label="kills" value={kills} />
@@ -141,7 +157,7 @@ export default function Board({
 			</div>
 			<div style={{ border: `1px solid ${C.ring}`, borderRadius: 'var(--osd-radius)', background: C.surface, color: C.muted, padding: '5px 9px', fontFamily: MONO, fontSize: 9, marginTop: 10 }}>
 				<div>{status}</div>
-				<div style={{ color: 'var(--osd-accent)', fontSize: 8.5, marginTop: 2 }}>last reason · shield wall · beam-heavy</div>
+				<div style={{ color: 'var(--osd-accent)', fontSize: 8.5, marginTop: 2 }}>spent slots refill {cooldown}s after their spawn · all ready at the boundary</div>
 			</div>
 			<div style={{ borderTop: `1px solid ${C.ring}`, marginTop: 9, paddingTop: 7 }}>
 				<div style={{ fontFamily: MONO, fontSize: 9, letterSpacing: '0.14em', color: C.muted }}>MODULES</div>

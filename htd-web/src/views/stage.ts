@@ -11,7 +11,7 @@
 
 import { Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
-import { ArenaMount } from "../arena/mount";
+import { ArenaMount } from "../arena/mounts";
 import type { Model } from "../main";
 import type { Message } from "../message";
 import { bannerView, toastView } from "./overlays";

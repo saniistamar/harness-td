@@ -64,7 +64,7 @@ const Symbols: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D2; world.rs:168-188">
+			<Margin kind="rule" cite="harness-td/014 D2; harness-td/018 R31">
 				<Claim kind="proposed" />
 				The enemy is a record: glyph, hitbox, stats, point cost, tags. The sim and the renderer read
 				the same outline. The shield’s front arc is the first tactical hitbox.

@@ -12,7 +12,7 @@ import type { StorySimulation } from "foldkit/story";
 import { Command, given, message, model, story } from "foldkit/story";
 import { modifyFields } from "foldkit/struct";
 import { describe, expect, test } from "vitest";
-import { ArmPlacement, ClearPlacement } from "./arena/channel";
+import { ArmPlacement, ClearPlacement } from "./arena/mounts";
 import {
 	ConnectionStatus,
 	HoldArrivalArm,

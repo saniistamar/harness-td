@@ -6,7 +6,7 @@ const QUERIES = [
 	['modules', 'roster · programs · energy in use'],
 	['catalog', 'enemies · squads · weapons'],
 	['tree', 'owned · available · locked'],
-	['journal', 'system facts · agent prose · wave reason'],
+	['journal', 'system facts · agent prose — two voices'],
 	['scorecard', 'the harness · contrasts, not a live score'],
 ] as const;
 

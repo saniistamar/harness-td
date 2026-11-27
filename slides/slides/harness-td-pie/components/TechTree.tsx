@@ -15,13 +15,15 @@ const W = 176;
 const H = 52;
 
 // The layout, captions and demo states are authored here; the node labels
-// and costs are imported from the content database.
+// and costs are imported from the authored data.
 const NODES: Node[] = [
 	{ id: 'energy1', x: 170, y: 24, sub: 'cap +2', state: 'owned' },
 	{ id: 'energy2', x: 430, y: 24, sub: 'cap +4', state: 'available' },
 	{ id: 'energy3', x: 690, y: 24, sub: 'cap +6', state: 'locked' },
+	{ id: 'energyTier', x: 950, y: 24, sub: 'cap +2 · repeat ×2', state: 'available' },
 	{ id: 'mod1', x: 170, y: 104, sub: 'cap +1', state: 'owned' },
 	{ id: 'mod2', x: 430, y: 104, sub: 'cap +1', state: 'available' },
+	{ id: 'moduleTier', x: 950, y: 104, sub: 'cap +1 · repeat ×2 · bound 4', state: 'available' },
 	{ id: 'beam', x: 170, y: 196, sub: 'hitscan', state: 'owned' },
 	{ id: 'beam2', x: 430, y: 196, sub: 'pierce', state: 'available' },
 	{ id: 'bullet', x: 170, y: 276, sub: 'projectile', state: 'owned' },
@@ -35,17 +37,10 @@ const NODES: Node[] = [
 	{ id: 'decide', x: 690, y: 370, sub: 'oracle', state: 'owned' },
 ];
 
-const EDGES: Array<[string, string]> = [
-	['energy1', 'energy2'],
-	['energy2', 'energy3'],
-	['mod1', 'mod2'],
-	['beam', 'beam2'],
-	['bullet', 'bullet2'],
-	['wave', 'wave2'],
-	['grenade', 'grenade2'],
-	['if', 'target'],
-	['target', 'decide'],
-];
+// The edges are the data's prerequisites — no invented arrows.
+const EDGES: Array<[string, string]> = content.techTree.flatMap((node) =>
+	node.prerequisites.map((p) => [p, node.id] as [string, string]),
+);
 
 const metaById = new Map(content.techTree.map((node) => [node.id, node]));
 

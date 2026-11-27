@@ -49,7 +49,7 @@ const TechTree: Page = () => (
 	<div style={base}>
 		<Head
 			kicker="06 · the tech tree"
-			title="sixteen nodes, four branches"
+			title={`${content.techTree.length} nodes, four branches`}
 			lede="Cost 0 marks the owned starting kit — authored, unpurchasable. Every purchasable node is a credits sink; the raises and unlocks are the run's depth ladder."
 		/>
 		<div style={{ display: 'flex', gap: 34, marginTop: 24, flex: 1, minHeight: 0 }}>

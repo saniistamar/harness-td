@@ -9,8 +9,8 @@ import TechTree from '../components/TechTree';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
 const BRANCHES = [
-	['energy', 'cap +2 / +4 / +6', 'deeper defense'],
-	['modules', 'cap +1', 'wider field'],
+	['energy', 'cap +2 / +4 / +6 · tier ladder', 'deeper defense'],
+	['modules', 'cap +1 · tier ladder, bound 4', 'wider field'],
 	['weapons', 'families + variants', 'richer answers'],
 	['utility', 'value.if · target · decide', 'sharper language'],
 ] as const;
@@ -20,7 +20,7 @@ const TechTreeScreen: Page = () => (
 		<Head
 			kicker="07 · the tech tree screen"
 			title="the run’s shape, visible"
-			lede="The tree is a read-only screen. Owned is filled, available hollow, locked dashed. The agent buys through the public action; the browser watches the credits and the caps."
+			lede="The tree is a read-only screen. Owned is filled, available hollow, locked dashed. The cap ladders repeat: geometric prices against linear income wall them by design. The agent buys through the public action; the browser watches the credits and the caps."
 		/>
 		<Spread
 			frame={
@@ -29,7 +29,7 @@ const TechTreeScreen: Page = () => (
 						<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '6px 12px', display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontSize: 10, color: C.muted }}>
 							<span>world · harness-td</span>
 							<span>credits · 76</span>
-							<span>energy cap · 20 · modules · 4</span>
+							<span>energy cap · 20 · modules · 5</span>
 							<span style={{ color: 'var(--osd-accent)' }}>read-only</span>
 						</div>
 						<div style={{ flex: 1, minHeight: 0, border: `1px solid ${C.ring}`, background: C.surface, padding: 8 }}>
@@ -39,12 +39,12 @@ const TechTreeScreen: Page = () => (
 							<div style={{ border: `1px solid var(--osd-accent)`, background: C.node, padding: '9px 12px' }}>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
 									<span style={{ ...labelStyle, fontSize: 9 }}><Claim kind="proposed" />selected · energy II</span>
-									<span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--osd-accent)', marginLeft: 'auto' }}>180c</span>
+									<span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--osd-accent)', marginLeft: 'auto' }}>35c</span>
 								</div>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 4 }}>
 									<span style={{ fontFamily: DISPLAY, fontSize: 24, fontWeight: 600 }}>energy II</span>
 									<span style={{ ...monoStyle, fontSize: 11, color: C.ivory }}>cap +4 · shared</span>
-									<span style={{ ...monoStyle, fontSize: 9, color: C.muted, marginLeft: 'auto' }}>requires energy I · persists across a normal clear · a death restores the snapshot</span>
+									<span style={{ ...monoStyle, fontSize: 9, color: C.muted, marginLeft: 'auto' }}>requires energy I · persists through a tower death · the tier ladder doubles from 40</span>
 								</div>
 								<div style={{ ...monoStyle, fontSize: 9, color: C.muted, marginTop: 5 }}>
 									the agent buys · the browser reads · a refused purchase debits nothing
@@ -75,10 +75,12 @@ const TechTreeScreen: Page = () => (
 				The tree uses the same shape language as the roster: filled owned, hollow available, dashed
 				locked. No new hue. The screen is a reading surface, not a purchase surface.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/014 D4">
+			<Margin kind="rule" cite="harness-td/018 D3; harness-td/018 R62">
 				<Claim kind="proposed" />
 				Energy cap, module cap, weapon unlocks and utility nodes share one credit wallet. Purchases
-				survive a normal wave clear; a tower death restores the boundary snapshot.
+				persist through a wave clear and through a tower death — nothing rolls back; reset_world
+				starts a new run and re-owns the kit. The tier ladders double per tier: energy unbounded,
+				modules bounded at four.
 			</Margin>
 		</Spread>
 		<Footer />

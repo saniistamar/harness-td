@@ -13,21 +13,27 @@ const defBy = new Map(content.nodes.map((n) => [n.key, n]));
 const weaponBy = new Map(content.weapons.map((w) => [w.id, w]));
 const squadBy = new Map(content.squads.map((s) => [s.id, s]));
 
-// The kernel's draw model: catalogue energy of every node, plus each
-// distinct weapon wired into a flow.fire / value.lead — wired weapons draw
-// whether or not their branch runs.
+// The data's draw model (R42): catalogue energy of every node, plus each
+// weapon record wired in over an edge from a weapon.* descriptor into a
+// flow.fire / value.lead — wired weapons draw whether or not their branch
+// runs.
 const wired = (program: Program): string[] => {
+	const typeOf = new Map(program.nodes.map((n) => [n.id, n.typeKey]));
 	const keys = new Set<string>();
-	for (const node of program.nodes) {
-		if (node.typeKey !== 'flow.fire' && node.typeKey !== 'value.lead') continue;
-		const fields: unknown = node.fields;
-		if (typeof fields === 'object' && fields !== null && 'projectile' in fields) {
-			const key = fields.projectile;
-			if (typeof key === 'string') keys.add(key);
-		}
+	for (const edge of program.edges) {
+		const from = typeOf.get(edge.from);
+		const to = typeOf.get(edge.to);
+		if (!from?.startsWith('weapon.')) continue;
+		if (to !== 'flow.fire' && to !== 'value.lead') continue;
+		keys.add(from.slice('weapon.'.length));
 	}
 	return [...keys];
 };
+
+// The boot kit owns the cost-0 cap raises: energy base 18 + the kit's +2.
+const bootCap =
+	content.energyCapBase +
+	content.techTree.filter((t) => t.cost === 0 && t.effect.kind === 'raiseEnergyCap').reduce((sum, t) => sum + (t.effect.amount ?? 0), 0);
 
 const draw = (program: Program): number =>
 	program.nodes.reduce((sum, n) => sum + (defBy.get(n.typeKey)?.energy ?? 0), 0) +
@@ -63,7 +69,7 @@ const Scorecard: Page = () => (
 		<Head
 			kicker="09 · the scorecard"
 			title="eight situations, six programs"
-			lede="The roster is data; the outcomes are the stdb harness's to measure. What the artifact pins here: who fights whom, and what each reference program draws."
+			lede="The roster is data; the outcomes are the stdb harness's to measure. What the data pins here: who fights whom, and what each reference program draws."
 		/>
 		<div style={{ display: 'flex', gap: 34, marginTop: 24, flex: 1, minHeight: 0 }}>
 			<div style={{ flex: 1, minWidth: 0 }}>
@@ -96,15 +102,15 @@ const Scorecard: Page = () => (
 									p.program.edges.length,
 									wired(p.program).join(' · ') || '—',
 									d,
-									content.energyCapBase - d,
+									bootCap - d,
 								];
 							})}
 						/>
-						<div style={{ ...labelStyle, marginTop: 16 }}>draw against the pre-kit base · {content.energyCapBase}</div>
+						<div style={{ ...labelStyle, marginTop: 16 }}>draw against the boot kit's cap · {bootCap} (base {content.energyCapBase} + the kit's +2)</div>
 						<div style={{ display: 'flex', flexDirection: 'column', gap: 5, marginTop: 8 }}>
 							{content.scorecard.programs.map((p) => {
 								const d = draw(p.program);
-								const tight = d >= content.energyCapBase - 1;
+								const tight = d >= bootCap - 1;
 								return (
 									<div key={p.name} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
 										<span style={{ fontFamily: MONO, fontSize: 11, width: 60, color: C.ivory }}>{p.name}</span>
@@ -113,13 +119,13 @@ const Scorecard: Page = () => (
 												style={{
 													position: 'absolute',
 													inset: 1,
-													width: `${(d / content.energyCapBase) * 100}%`,
+													width: `${(d / bootCap) * 100}%`,
 													background: tight ? 'var(--osd-accent)' : C.amberDim,
 												}}
 											/>
 										</div>
 										<span style={{ fontFamily: MONO, fontSize: 11, color: tight ? 'var(--osd-accent)' : C.muted, width: 66, textAlign: 'right' }}>
-											{d} / {content.energyCapBase}
+											{d} / {bootCap}
 										</span>
 									</div>
 								);
@@ -127,7 +133,7 @@ const Scorecard: Page = () => (
 						</div>
 						<div style={{ flex: 1 }} />
 						<div style={{ ...monoStyle, fontSize: 12, color: C.muted }}>
-							<Claim kind="settled" />wired weapons draw whether or not their branch runs — mixed pays for beam and shell at once
+							<Claim kind="settled" />wired weapons draw whether or not their branch runs — the draw is the nodes plus the wired records (R42: descriptor 1e + record): mixed pays for beam and shell at once
 						</div>
 					</div>
 				</Frame>
@@ -150,7 +156,7 @@ const Scorecard: Page = () => (
 		</div>
 		<div style={{ ...monoStyle, fontSize: 11.5, color: C.muted, marginTop: 8 }}>
 			the pinned folds, from the scorecard contract in docs/architecture.md — bounds, not exact zeros; the matrix outcomes live in
-			the stdb harness, not the artifact
+			the stdb harness, not the data
 		</div>
 		<Footer />
 	</div>

@@ -24,8 +24,12 @@ import {
 import { createGenerator } from "unocss";
 import { describe, test, expect as vexpect, vi } from "vitest";
 import config from "../../uno.config";
-import { ArmPlacement, ClearPlacement } from "../arena/channel";
-import { ArenaMount, MiniatureArenaMount } from "../arena/mount";
+import {
+	ArenaMount,
+	ArmPlacement,
+	ClearPlacement,
+	MiniatureArenaMount,
+} from "../arena/mounts";
 import { EditorMount } from "../editor/mount";
 import { HoldBanner, HoldToast, init, update, view } from "../main";
 import { type GameEventRow, type HudSummaryRow, Message } from "../message";

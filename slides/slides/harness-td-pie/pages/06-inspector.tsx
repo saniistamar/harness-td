@@ -47,7 +47,7 @@ const MODULES = [
 const TRACE = [
 	{ slot: 's01', module: 'sentry', result: 'load refused', note: 'E_ENERGY · 26e / 24e · guard still live', danger: true },
 	{ slot: 's02', module: 'sentry', result: 'load accepted', note: 'world 23e · weapon input wired', danger: false },
-	{ slot: 's03', module: '—', result: 'purchase · energy III', note: '−420c · cap 24 → 30', danger: false },
+	{ slot: 's03', module: '—', result: 'purchase · energy III', note: '−105c · cap 24 → 30', danger: false },
 ] as const;
 
 const Inspector: Page = () => (
@@ -74,7 +74,7 @@ const Inspector: Page = () => (
 							}}
 						>
 							<span>world · harness-td</span>
-							<span>w05 · 48 points · 2/4 slots</span>
+							<span>w05 · 60 points · 3/5 slots · cooldown 2 s</span>
 							<span>energy · 28/30</span>
 							<span style={{ color: 'var(--osd-accent)' }}>read-only · 20 Hz</span>
 						</div>
@@ -117,11 +117,11 @@ const Inspector: Page = () => (
 										<path d="M630 150 L630 250" stroke="var(--osd-accent)" strokeWidth={2.5} fill="none" />
 										<path d="M400 330 L400 360 L630 360 L630 330" stroke={C.amberDeep} strokeWidth={2.5} fill="none" />
 										<text x={642} y={204} fill="var(--osd-accent)" fontFamily={MONO} fontSize={8}>captured cone</text>
-										<Node x={35} y={30} kind="flow" title="decide" cost="40t · 5e" />
-										<Node x={285} y={30} kind="flow" title="rotate" cost="6t · 2e" />
-										<Node x={535} y={30} kind="flow" title="fire" cost="4t · 2e" />
+										<Node x={35} y={30} kind="flow" title="decide" cost="40t · 2e" />
+										<Node x={285} y={30} kind="flow" title="rotate" cost="6t · 1e" />
+										<Node x={535} y={30} kind="flow" title="fire" cost="4t · 1e" />
 										<Node x={285} y={250} kind="value" title="value.if" cost="2e" />
-										<Node x={535} y={250} kind="weapon" title="beam / grenade" cost="6e / 8e" />
+										<Node x={535} y={250} kind="weapon" title="beam / shell" cost="7e / 6e" />
 									</svg>
 								</div>
 								<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '6px 10px' }}>
@@ -144,7 +144,7 @@ const Inspector: Page = () => (
 										<span><Claim kind="proposed" />details on select</span>
 									</div>
 									<div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 9, marginTop: 6 }}>
-										{[['kind', 'flow'], ['cost', '4t · 2e'], ['input', 'weapon'], ['target mode', 'strongest'], ['output', 'shot']].map(([k, v]) => (
+										{[['kind', 'flow'], ['cost', '4t · 1e'], ['input', 'weapon'], ['target mode', 'strongest'], ['output', 'shot']].map(([k, v]) => (
 											<div key={k}>
 												<div style={{ fontFamily: MONO, fontSize: 8, color: C.muted, letterSpacing: '0.1em' }}>{k.toUpperCase()}</div>
 												<div style={{ fontFamily: DISPLAY, fontSize: 16 }}>{v}</div>
@@ -152,7 +152,7 @@ const Inspector: Page = () => (
 										))}
 									</div>
 									<div style={{ ...monoStyle, fontSize: 9, color: 'var(--osd-accent)', marginTop: 5 }}>
-										live frame · fire · weapon grenade · branch: shield seen
+										live frame · fire · weapon shell · branch: shield seen
 									</div>
 								</div>
 								<div style={{ border: `1px solid ${C.ring}`, padding: '5px 10px', ...monoStyle, fontSize: 9, color: C.muted }}>

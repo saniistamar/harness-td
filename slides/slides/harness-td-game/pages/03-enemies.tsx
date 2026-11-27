@@ -22,16 +22,16 @@ const toCard = (enemy: (typeof content.enemies)[number]) => ({
 	note: enemy.note,
 });
 
-// One example argues the record; the database deck tabulates the catalog.
+// One example argues the record; the catalog tabulates the rest.
 const ENEMY = toCard(content.enemies.find((enemy) => enemy.id === 'chaser')!);
-const CATALOG = `${content.enemies.length} enemies · ${content.squads.length} squads · ${content.weapons.length} weapons · ${content.techTree.length} tech nodes · ${content.waves.length} waves · ${content.nodes.length} program nodes`;
+const CATALOG = `${content.enemies.length} enemies · ${content.squads.length} squads · ${content.weapons.length} weapons · ${content.techTree.length} tech nodes · ${content.waves.anchors.length} anchors, endless past the last · ${content.nodes.length} program nodes`;
 
 const Enemies: Page = () => (
 	<div style={base}>
 		<Head
 			kicker="03 · the enemies"
 			title="an enemy is a record"
-			lede="No archetype enum. The record carries the glyph, the authored hitbox, the stats, the point cost and the tags. One example argues it here; the harness-td-content database holds the full catalog."
+			lede="No archetype enum. The record carries the glyph, the authored hitbox, the stats, the point cost and the tags. One example argues it here; the catalog holds the rest."
 		/>
 		<Spread
 			frame={
@@ -41,11 +41,11 @@ const Enemies: Page = () => (
 						<div style={{ border: `1px solid ${C.ring}`, background: C.node, padding: '12px 16px', flex: 1, minHeight: 0 }}>
 							<div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
 								<span style={{ fontFamily: 'Saira Condensed', fontSize: 22, fontWeight: 600 }}>the rest is data</span>
-								<span style={{ ...monoStyle, fontSize: 11, color: 'var(--osd-accent)', marginLeft: 'auto' }}>deck · harness-td-content</span>
+								<span style={{ ...monoStyle, fontSize: 11, color: 'var(--osd-accent)', marginLeft: 'auto' }}>data, not code</span>
 							</div>
 							<div style={{ ...monoStyle, fontSize: 13, color: C.ivory, marginTop: 8 }}>{CATALOG}</div>
 							<div style={{ ...monoStyle, fontSize: 10, color: C.muted, marginTop: 6 }}>
-								the database deck tabulates every record · this document argues why they are records
+								every record is authored data · this document argues why they are records
 							</div>
 						</div>
 						<div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, borderTop: `1px solid ${C.ring}`, paddingTop: 9 }}>
@@ -63,12 +63,12 @@ const Enemies: Page = () => (
 			<Margin kind="rule" cite="harness-td/014 D2">
 				<Claim kind="proposed" />
 				Enemies are data, not code. A new enemy is a new record and a new hitbox, not a new branch in
-				the sim. The database is public: the agent queries it, the AI reads it, the browser draws it.
+				the sim. The records are public: the agent queries them, the AI reads them, the browser draws them.
 			</Margin>
-			<Margin kind="source" cite="world.rs:113-190; htd-web DESIGN.md § Shapes">
+			<Margin kind="source" cite="htd-web DESIGN.md § Shapes; harness-td/018 R31">
 				<Claim kind="settled" />
-				The current four shapes and their stats are the first records. The authored hitbox is the new
-				part; the shape vocabulary stays.
+				The current four shapes and their stats are the first records. The authored hitbox is the shape
+				grammar — the shield's arc encodes its front arc; the renderer draws it.
 			</Margin>
 		</Spread>
 		<Footer />

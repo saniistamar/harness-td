@@ -62,7 +62,7 @@ const Nodes: Page = () => (
 	<div style={base}>
 		<Head
 			kicker="08 · the node catalogue"
-			title="thirty-four definitions"
+			title={`${content.nodes.length} definitions`}
 			lede={`The program language in one review: ${flow.length} flow nodes execute and pay ticks; ${value.length} value nodes are pure functions and stay free. Every definition draws energy against the module's budget.`}
 		/>
 		<div style={{ marginTop: 24, flex: 1, minHeight: 0 }}>

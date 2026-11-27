@@ -9,9 +9,10 @@ import { C, DISPLAY, MONO, base, monoStyle } from '../theme';
 
 const RULES = [
 	['CONTACT', 'the enemy is removed · its authored leak value leaves integrity'],
-	['ZERO', 'integrity refills to 100 · the wave restarts at slot 0 · the wave-boundary snapshot restores'],
+	['ZERO', 'integrity refills to 100 · the wave re-plans with a fresh nonce · nothing rolls back · the clock keeps running'],
 	['LOAD', 'a valid program applies at the next tick · a refused one leaves the old'],
-	['LANE', 'a wave is a point budget and a slot count · the next squad is hidden'],
+	['LANE', 'the wave is planned at the boundary over slot cooldowns · the plan is hidden until each spawn fires'],
+	['BOUNTY', 'a kill pays the enemy’s points over two · no pay rise per wave · the wave pays out at most half its budget'],
 	['ENERGY', 'every node draws from one shared cap · over cap is refused'],
 ] as const;
 
@@ -19,7 +20,7 @@ const Rules: Page = () => (
 	<div style={base}>
 		<Head
 			kicker="11 · the rules card"
-			title="five rules, in the skin"
+			title="six rules, in the skin"
 			lede="Short enough to read from a distance. Every statement here is a rule the design proposes; the drawing is the only settled part."
 		/>
 		<Spread
@@ -50,10 +51,10 @@ const Rules: Page = () => (
 				<Claim kind="proposed" />
 				The rule plates use the warm palette and the display face. They are copy, not a new system.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/014 D1; harness-td/015 D1; world.rs:847-877">
+			<Margin kind="rule" cite="harness-td/018 D1; harness-td/018 D3; harness-td/015 D1">
 				<Claim kind="proposed" />
-				Contact, restart, load, lane and energy are the five rules a spectator needs. The fixed timer
-				and the no-upgrades limit retire.
+				Contact, restart, load, lane, bounty and energy are the six rules a spectator needs. The fixed
+				timer, the pay rise and the no-upgrades limit retire.
 			</Margin>
 		</Spread>
 		<Footer />

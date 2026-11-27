@@ -6,28 +6,49 @@ import Head from '../components/Head';
 import { content } from '../../data';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle, plateStyle, proseStyle } from '../theme';
 
-// ---- the kernel's income model, verbatim in spirit from tests/content.rs ----
-// Every slot buys the point-cheapest squad, all bodies die, kills pay
-// bounty × the wave multiplier; budget and slots interpolate linearly
-// between the authored anchors, slots rounding down.
+// ---- the flat income model (018 D3) ----
+// Every spawn buys the point-cheapest squad, all bodies die, a kill pays
+// bounty — flat, points / 2 — and the wave pays out at most half its
+// budget. The budget interpolates linearly between the authored anchors
+// and grows +12 per wave past the last; slots track it through the last
+// anchor's points per slot. Tier prices double, so the ladders wall.
 
-const anchors = [...content.waves].sort((a, b) => a.wave - b.wave);
+const anchors = [...content.waves.anchors].sort((a, b) => a.wave - b.wave);
 const enemyBy = new Map(content.enemies.map((e) => [e.id, e]));
 const cheapest = [...content.squads].sort((a, b) => a.cost - b.cost)[0];
 const bodies = cheapest.members.length;
 const perKill = cheapest.members.reduce((sum, m) => sum + (enemyBy.get(m.enemy)?.bounty ?? 0), 0);
-const multiplier = (wave: number): number => content.economy.bountyCurve.filter((b) => b.fromWave <= wave).at(-1)?.multiplier ?? 1;
+const lastAnchor = anchors[anchors.length - 1];
+const COOLDOWN = content.waves.cooldownTicks;
 
+// Authored here — it duplicates the module's content::wave_params resolver
+// (linear between anchors; the +12 extrapolation past the last anchor is
+// this page's own model, not the module's).
 const anchorAt = (wave: number): { budget: number; slots: number } => {
-	const lower = [...anchors].reverse().find((a) => a.wave <= wave) ?? anchors[0];
-	const upper = anchors.find((a) => a.wave >= wave) ?? anchors[anchors.length - 1];
-	if (lower.wave === upper.wave) return { budget: lower.budget, slots: lower.slots };
-	const t = (wave - lower.wave) / (upper.wave - lower.wave);
-	return { budget: lower.budget + t * (upper.budget - lower.budget), slots: lower.slots + t * (upper.slots - lower.slots) };
+	if (wave <= lastAnchor.wave) {
+		const lower = [...anchors].reverse().find((a) => a.wave <= wave) ?? anchors[0];
+		const upper = anchors.find((a) => a.wave >= wave) ?? lastAnchor;
+		if (lower.wave === upper.wave) return { budget: lower.budget, slots: lower.slots };
+		const t = (wave - lower.wave) / (upper.wave - lower.wave);
+		return { budget: lower.budget + t * (upper.budget - lower.budget), slots: lower.slots + t * (upper.slots - lower.slots) };
+	}
+	// Past the last anchor (018 D4): +12 per wave, slots track the budget
+	// through the last anchor's points per slot, g floors at one tick.
+	const budget = lastAnchor.budget + 12 * (wave - lastAnchor.wave);
+	return { budget, slots: Math.max(2, Math.floor(budget / lastAnchor.pointsPerSlot)) };
 };
 
 const LAST_WAVE = 10;
-const purchasable = content.techTree.filter((t) => t.cost > 0).map((t) => t.cost).sort((a, b) => a - b);
+// The bounded set: every one-time node plus the module ladder's bounded
+// tiers and a sample of the energy ladder. The ladders wall: each next
+// tier doubles, income grows ~linearly.
+const oneTime = content.techTree.filter((t) => t.cost > 0 && !t.ladder).map((t) => t.cost).sort((a, b) => a - b);
+const boundedLadder = content.techTree.filter((t) => t.ladder && t.ladder.bound);
+const ladderCosts: number[] = [];
+for (const node of boundedLadder) {
+	for (let tier = 1; tier <= (node.ladder?.bound ?? 0); tier++) ladderCosts.push(node.cost * Math.pow(node.ladder?.growth ?? 2, tier - 1));
+}
+const purchasable = [...oneTime, ...ladderCosts].sort((a, b) => a - b);
 const totalTree = purchasable.reduce((sum, c) => sum + c, 0);
 
 const income: number[] = [];
@@ -41,7 +62,8 @@ let firstTier = 0;
 for (let wave = 1; wave <= LAST_WAVE; wave++) {
 	const { budget, slots } = anchorAt(wave);
 	const bought = Math.min(Math.floor(slots), Math.floor(budget / cheapest.cost));
-	const gain = bought * perKill * multiplier(wave);
+	const pool = budget / 2;
+	const gain = Math.min(pool, bought * perKill);
 	noBuy += gain;
 	greedy += gain;
 	income.push(noBuy);
@@ -61,7 +83,7 @@ const X0 = 74;
 const X1 = 1548;
 const Y0 = 18;
 const Y1 = 272;
-const Y_MAX = 5000;
+const Y_MAX = 250;
 const x = (wave: number): number => X0 + ((wave - 1) / (LAST_WAVE - 1)) * (X1 - X0);
 const y = (v: number): number => Y1 - (v / Y_MAX) * (Y1 - Y0);
 
@@ -73,14 +95,14 @@ const stepPath = (values: number[]): string => {
 	return d;
 };
 
-const GRID = [1250, 2500, 3750, 5000];
+const GRID = [50, 100, 150, 200];
 
 const Pacing: Page = () => (
 	<div style={base}>
 		<Head
 			kicker="10 · pacing"
 			title="income against the tree"
-			lede={`The lanes set the workload; the chart asks whether the wallet clears it. Cumulative income (no purchases) against the greedy buy of every purchasable node — ${totalTree} credits of tree in total.`}
+			lede={`The cooldown sets the workload; the chart asks whether the flat wallet clears it. Cumulative income (no purchases, every spawn the cheapest squad, bounty flat) against the greedy buy of the bounded set — ${totalTree} credits of one-time nodes plus the bounded module ladder.`}
 		/>
 		<div style={{ display: 'flex', gap: 34, marginTop: 24, flex: 1, minHeight: 0 }}>
 			<div style={{ flex: 1, minWidth: 0 }}>
@@ -168,26 +190,25 @@ const Pacing: Page = () => (
 				<div style={{ ...plateStyle, padding: 16 }}>
 					<div style={labelStyle}>the model</div>
 					<p style={{ ...proseStyle, fontSize: 16, margin: '8px 0 0', lineHeight: 1.45 }}>
-						<Claim kind="settled" />every slot buys the {cheapest.cost}-point cheapest squad ({bodies} bodies, {perKill} credits a
-						kill), all bodies die, the multiplier climbs every other wave. This is the kernel's pinned income model, recomputed
-						from the artifact.
+						<Claim kind="settled" />every spawn buys the {cheapest.cost}-point cheapest squad ({bodies} bodies, {perKill} credits a
+						kill), all bodies die, a kill pays bounty — flat, points / 2 — and the wave pays out at most half its
+						budget. No pay rise: income grows with the wave budget alone ({COOLDOWN}-tick slot cooldown; past w10 the
+						ladder adds +12 per wave). Recomputed from the data.
 					</p>
 				</div>
 				<div style={{ ...plateStyle, padding: 16 }}>
 					<div style={labelStyle}>what the shape says</div>
 					<div style={{ ...monoStyle, fontSize: 12.5, color: C.muted, marginTop: 8, lineHeight: 1.6 }}>
 						<Claim kind="proposed" />
-						the first tier is affordable by wave {firstTier} · {treeComplete > 0 ? `the whole tree clears around wave ${treeComplete}` : 'the whole tree does not clear by wave 10'} · by the last
-						anchor the unspent wallet holds {income[LAST_WAVE - 1] - totalTree >= 0 ? income[LAST_WAVE - 1] - totalTree : 0}{' '}
-						credits of slack
+						the first tier is affordable by wave {firstTier} · {treeComplete > 0 ? `the bounded set clears around wave ${treeComplete}` : 'the bounded set does not clear by wave 10'} · the energy ladder never completes — tier prices double while income grows linearly, and the wall is intended
 					</div>
 				</div>
 				<div style={{ ...plateStyle, padding: 16, flex: 1 }}>
 					<div style={labelStyle}>the honest caveat</div>
 					<p style={{ ...proseStyle, fontSize: 16, margin: '8px 0 0', lineHeight: 1.45 }}>
 						<Claim kind="question" />
-						The model spends nothing on placements, moves or repairs, and always buys the cheapest squad. Real runs are
-						slower than the amber line; the shape, not the date, is the review.
+						The model spends nothing on placements or moves, always buys the cheapest squad, and the pool never binds it.
+						Real runs are slower than the amber line; the shape, not the date, is the review.
 					</p>
 				</div>
 			</div>

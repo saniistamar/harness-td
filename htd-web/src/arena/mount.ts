@@ -12,9 +12,15 @@
 // Channel hands armed/cleared commands over; the loop drains one per
 // frame. The stream also watches the view state: a Paused historical
 // render stops the loop; the resumed live view restarts it.
+//
+// This module is the shared arena lib (018 P8.1): it imports no shell, no
+// app message union. Hosts bind both through `ArenaMountBindings` — the
+// product's bindings live in `mounts.ts`, the dev arena showcase hands
+// its own.
 
-import { Effect, Fiber, Queue, Stream } from "effect";
+import { Effect, Fiber, Queue, type Schema, Stream } from "effect";
 import { defineStream } from "foldkit/mount";
+import type { CallableTaggedStruct } from "foldkit/schema";
 import type { Clock, FrameMs } from "../game/db/clock";
 import {
 	type GameStore,
@@ -26,15 +32,36 @@ import { latestSeq, since } from "../game/events";
 import { type Frame, renderFrame } from "../game/projections/frame";
 import { moduleKey, projectileKey } from "../game/schema";
 import { type Bearing, bearingAt } from "../game/views/motion";
-import { Message } from "../message";
 import type { Module } from "../module_bindings/types";
-import { borrowGameDb } from "../shell/db";
 import { ARENA, RUST, FX as Tokens } from "../tokens";
 import { type ArenaCommand, bindArenaChannel } from "./channel";
 import { createFx, FX_PROFILES, type Fx } from "./fx/fx";
 import { createSprites } from "./fx/sprites";
 import { paint } from "./render";
 import { makeViewport, toWorld, type Viewport } from "./viewport";
+
+/** The upward contract every arena mount carries, structurally: the ring
+ *  click while placement is armed and the death report (R4). Host apps bind
+ *  their own message constructors of these exact tags through
+ *  `ArenaMountBindings` — the lib never imports an app's message union. */
+export type ArenaEmit =
+	| { readonly _tag: "ClickedRing"; readonly angle: number }
+	| { readonly _tag: "ProcessDied"; readonly name: string };
+
+/** The clickable and death-report constructors, structurally (foldkit
+ *  callable tagged structs). */
+type ClickedCtor = CallableTaggedStruct<
+	"ClickedRing",
+	{
+		angle: typeof Schema.Number;
+	}
+>;
+type DiedCtor = CallableTaggedStruct<
+	"ProcessDied",
+	{
+		name: typeof Schema.String;
+	}
+>;
 
 /** The arena's paint profiles (008 P9): the stage's full tarmac and the
  *  workspace miniature's compact one — same glyph contract, dropped FX
@@ -122,16 +149,12 @@ const readWorldState = (db: GameStore): WorldState => {
 
 // ---- the frame loop, factored for tests (P8.5: the resume beat) ----
 
-/** What the arena mount emits upward: the ring click and the death
- *  report — exactly the messages its definition declares. */
-type ArenaEmit =
-	| ReturnType<typeof Message.ClickedRing>
-	| ReturnType<typeof Message.ProcessDied>;
-
 /** The loop's environment, injected so tests drive frames without a
  *  browser: the rAF pair, the visibility and reduced-motion seams, the
- *  canvas context, and the downward queue's drain. */
-export interface LoopDeps {
+ *  canvas context, and the downward queue's drain. Generic in the host's
+ *  emit message (the two arena tags above): the product passes its
+ *  `Message` union, a dev showcase its own. */
+export interface LoopDeps<E = ArenaEmit> {
 	readonly db: GameStore;
 	/** The process name the death report carries (008 P9: the loop is
 	 *  shared by the stage and the miniature factories). */
@@ -147,8 +170,10 @@ export interface LoopDeps {
 	readonly canvas: HTMLCanvasElement;
 	/** Drain the downward queue (armed/cleared); undefined when empty. */
 	readonly inboundDrain: () => ArenaCommand | undefined;
+	/** The death report's constructor — the loop owns when it dies. */
+	readonly died: (name: string) => E;
 	/** The upward channel: mount messages (ClickedRing, ProcessDied). */
-	readonly emit: (message: ArenaEmit) => void;
+	readonly emit: (message: E) => void;
 }
 
 export interface ArenaLoop {
@@ -167,8 +192,8 @@ export interface ArenaLoop {
 	readonly fx: Fx;
 }
 
-export const createArenaLoop = (
-	deps: LoopDeps,
+export const createArenaLoop = <E = ArenaEmit>(
+	deps: LoopDeps<E>,
 	profile: ArenaProfile,
 ): ArenaLoop => {
 	const sprites = createSprites();
@@ -291,7 +316,7 @@ export const createArenaLoop = (
 			died = true;
 			stop();
 			console.error("[arena] the frame loop died", error);
-			deps.emit(Message.ProcessDied({ name: deps.processName }));
+			deps.emit(deps.died(deps.processName));
 			return;
 		}
 		tick();
@@ -337,19 +362,33 @@ const readWorldRow = (db: GameStore): WorldCells | null =>
 
 // ---- the mounts ----
 
-/** The one arena mount factory, parameterized by process name and
- *  profile (008 P9): the stage's full tarmac and the workspace miniature
- *  are the same stream — canvas and loop live and die with the element
- *  (the stream's scope); the view-state stream pauses the loop for
- *  historical renders. */
-const arenaMount = (processName: string, profile: ArenaProfile) =>
+/** The host bindings every arena mount needs: the created-once game
+ *  database service (the borrow seam, R8/P8 — the product hands
+ *  `borrowGameDb`, a dev showcase hands its own) and the host's two
+ *  message constructors of the arena's tags. */
+export interface ArenaMountBindings {
+	readonly borrow: () => { readonly db: GameStore; readonly clock: Clock };
+	readonly clicked: ClickedCtor;
+	readonly died: DiedCtor;
+}
+
+/** The one arena mount factory, parameterized by process name, profile
+ *  and host bindings (008 P9; the bindings seam is 018 P8.1): the stage's
+ *  full tarmac and the workspace miniature are the same stream — canvas
+ *  and loop live and die with the element (the stream's scope); the
+ *  view-state stream pauses the loop for historical renders. */
+export const arenaMount = (
+	processName: string,
+	profile: ArenaProfile,
+	bindings: ArenaMountBindings,
+) =>
 	defineStream(processName, {
-		messages: [Message.ClickedRing, Message.ProcessDied],
+		messages: [bindings.clicked, bindings.died],
 		execute: ({ element, viewStateChanges }) =>
 			Stream.callback<ArenaEmit>((queue) =>
 				Effect.acquireRelease(
 					Effect.sync(() => {
-						const { db, clock } = borrowGameDb();
+						const { db, clock } = bindings.borrow();
 
 						// The canvas: owned by the mount, sized to its element.
 						const canvas = document.createElement("canvas");
@@ -388,6 +427,7 @@ const arenaMount = (processName: string, profile: ArenaProfile) =>
 								ctx,
 								canvas,
 								inboundDrain: () => inbound.shift(),
+								died: (name) => bindings.died({ name }),
 								emit: (message) => Queue.offerUnsafe(queue, message),
 							},
 							profile,
@@ -397,7 +437,7 @@ const arenaMount = (processName: string, profile: ArenaProfile) =>
 						const onClick = (event: MouseEvent): void => {
 							const angle = loop.click(event.clientX, event.clientY);
 							if (angle !== null) {
-								Queue.offerUnsafe(queue, Message.ClickedRing({ angle }));
+								Queue.offerUnsafe(queue, bindings.clicked({ angle }));
 							}
 						};
 						canvas.addEventListener("click", onClick);
@@ -446,11 +486,3 @@ const arenaMount = (processName: string, profile: ArenaProfile) =>
 				),
 			),
 	});
-
-/** The stage's arena mount: the full profile (008 P9). */
-export const ArenaMount = arenaMount("arena", "stage");
-
-/** The workspace miniature's arena mount: the compact profile (008 P9),
- *  same glyph contract, dropped FX layers, the named "arena-mini"
- *  element the channel's mini dispatch addresses. */
-export const MiniatureArenaMount = arenaMount("arena-mini", "compact");

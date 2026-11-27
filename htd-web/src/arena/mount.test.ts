@@ -78,6 +78,7 @@ const rig = (options: { ctxThrowAt?: number } = {}): Rig => {
 		ctx,
 		canvas: canvas as unknown as HTMLCanvasElement,
 		inboundDrain: () => inbound.shift(),
+		died: (name) => Message.ProcessDied({ name }),
 		emit: (message) => emit.push(message),
 	};
 	const loop = createArenaLoop(deps, "stage");

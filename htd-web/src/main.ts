@@ -23,7 +23,7 @@ import { Command, type Runtime, Subscription, type Update } from "foldkit";
 import type { Document, HtmlBuilder } from "foldkit/html";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
-import { ArmPlacement, ClearPlacement } from "./arena/channel";
+import { ArmPlacement, ClearPlacement } from "./arena/mounts";
 import {
 	EditorAddNode,
 	EditorClearProgram,

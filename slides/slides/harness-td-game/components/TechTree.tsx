@@ -11,15 +11,16 @@ type Spec = {
 	cost: number;
 	prerequisites: string[];
 	effect: { kind: string; amount?: number; weapon?: string };
+	ladder?: { growth: number; bound?: number };
 };
 
 const tree = content.techTree as Spec[];
 const shapeById = new Map(content.weapons.map((weapon) => [weapon.id, weapon.shape]));
 
-// The records come from the content database; the reading demo — which
-// nodes are owned, available, locked — is authored here.
+// The records are authored data; the reading demo — which
+// nodes are owned, available, locked — is sketched here.
 const OWNED: Record<string, true> = { energy1: true, mod1: true, beam: true, bullet: true, wave: true, target: true, decide: true };
-const AVAILABLE: Record<string, true> = { energy2: true, mod2: true, beam2: true, grenade: true, if: true };
+const AVAILABLE: Record<string, true> = { energy2: true, mod2: true, beam2: true, grenade: true, if: true, energyTier: true, moduleTier: true };
 
 const W = 176;
 const H = 52;
@@ -57,7 +58,10 @@ function place(node: Spec): { x: number; y: number } {
 }
 
 function caption(node: Spec): string | undefined {
-	if (node.effect.kind === 'raiseEnergyCap' || node.effect.kind === 'raiseModuleCap') return `cap +${node.effect.amount}`;
+	if (node.effect.kind === 'raiseEnergyCap' || node.effect.kind === 'raiseModuleCap') {
+		if (node.ladder) return `cap +${node.effect.amount} · ×${node.ladder.growth}${node.ladder.bound ? ` · bound ${node.ladder.bound}` : ''}`;
+		return `cap +${node.effect.amount}`;
+	}
 	if (node.effect.kind === 'unlockWeapon' && node.tier === 1) return shapeById.get(node.effect.weapon as string);
 	return undefined;
 }
@@ -173,7 +177,7 @@ export default function TechTree() {
 				</g>
 			))}
 			<text x={8} y={438} fill={C.muted} fontFamily={MONO} fontSize={9} letterSpacing={0.6}>
-				nodes and edges from the content database · filled owned · hollow available · dashed locked · costs in credits
+				the authored tree, tiers included · filled owned · hollow available · dashed locked · costs in credits
 			</text>
 		</svg>
 	);

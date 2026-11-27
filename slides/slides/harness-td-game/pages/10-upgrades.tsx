@@ -9,9 +9,9 @@ import TechTree from '../components/TechTree';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
 const BRANCHES = [
-	['energy', 'raise the shared energy cap', 'the defense gets deeper'],
-	['modules', 'raise the active module cap', 'the field gets wider'],
-	['weapons', 'unlock families and better variants', 'the answer gets richer'],
+	['energy', 'raise the shared energy cap · repeatable tier ladder', 'the defense gets deeper'],
+	['modules', 'raise the active module cap · bounded tier ladder', 'the field gets wider'],
+	['weapons', 'unlock families · variants re-price the unlock', 'the answer gets richer'],
 	['utility', 'unlock value.if, target modes, decide', 'the language gets sharper'],
 ] as const;
 
@@ -20,7 +20,7 @@ const Upgrades: Page = () => (
 		<Head
 			kicker="10 · the upgrades"
 			title="one wallet, four branches"
-			lede="The tech tree is spent from the same credits that place modules. Every purchase is a run-scoped commitment. The nodes and edges come from the harness-td-content database; the web view is read-only."
+			lede="The tech tree is spent from the same credits that place modules. The nodes and edges are authored data; the web view is read-only. The cap ladders are repeatable: geometric prices against linear income wall them by design."
 		/>
 		<Spread
 			frame={
@@ -40,7 +40,7 @@ const Upgrades: Page = () => (
 						</div>
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 8, display: 'flex', justifyContent: 'space-between', gap: 14 }}>
 							<span style={{ ...monoStyle, fontSize: 10, color: C.muted }}>
-								<Claim kind="proposed" />purchases persist across a normal wave clear · a tower death restores the wave-boundary snapshot · reset_world clears the tree
+								<Claim kind="proposed" />purchases persist through a wave clear and through a tower death · nothing rolls back · reset_world starts a new run and re-owns the starting kit
 							</span>
 							<span style={{ ...monoStyle, fontSize: 10, color: 'var(--osd-accent)' }}>
 								the browser reads owned · available · locked
@@ -50,17 +50,18 @@ const Upgrades: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D4">
+			<Margin kind="rule" cite="harness-td/018 D3; harness-td/018 R20">
 				<Claim kind="proposed" />
-				The tree is the run’s shape. A node names its prerequisites, cost, effect and tier. The agent
-				buys through the public action; the journal records the purchase. The first tree tier lands
-				around wave 3–5; the tree is the mid-game ladder, not the shop. Purchases persist
-				across a normal wave clear and return to the wave-boundary snapshot on a tower death.
+				The tree is the run’s shape: one-time unlocks plus repeatable cap tiers. The energy ladder is
+				unbounded (first tier 40, each next doubles); the module ladder is bounded (first tier 60,
+				growth ×2, four tiers). Geometric costs against linear income wall the ladder — the wall is
+				intended: the tree is the mid-game ladder, not the shop.
 			</Margin>
-			<Margin kind="source" cite="htd-web/DESIGN.md § Layout; harness-td/014 D4">
+			<Margin kind="source" cite="htd-web/DESIGN.md § Layout; harness-td/018 D2">
 				<Claim kind="proposed" />
 				The web screen is a read-only tree. Owned is filled, available hollow, locked dashed. The
-				state language is the roster’s shape language, not a second hue.
+				state language is the roster’s shape language, not a second hue. A death leaves the tree
+				owned; only reset_world re-owns the kit.
 			</Margin>
 		</Spread>
 		<Footer />

@@ -110,11 +110,12 @@ const Scorecard: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="scorecard.rs:1-60; harness-td/014 D1">
+			<Margin kind="rule" cite="harness-td/018 D1; harness-td/014 D1">
 				<Claim kind="proposed" />
 				The designed contrasts: a beam folds to a shield wall, a bullet folds to a swarm line, a wave folds
 				to a tank column, a grenade folds to a fast squad. Mixed holds. The cargo harness pins the
-				prototype roster; the new roster is unmeasured.
+				prototype roster; the planned waves read the whole defense profile, so the scorecard rig keeps a
+				candidate slice until the planner lands.
 			</Margin>
 			<Margin kind="source" cite="docs/architecture.md § The scorecard contract">
 				<Claim kind="settled" />

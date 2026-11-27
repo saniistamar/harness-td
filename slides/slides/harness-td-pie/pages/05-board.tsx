@@ -13,8 +13,8 @@ const BoardScreen: Page = () => (
   <div style={base}>
     <Head
       kicker="04 · the spectate screen"
-      title="the board, warmed"
-      lede="The first screen is a live arena beside a fixed board. The wave lane replaces the timer: budget, slots and the next squad. Nothing on it writes to the world."
+      title="the board is a clock face"
+      lede="The tower at the centre; arrivals and leaks sit on the marks; the stopwatch is the only time read. The slot marks say when a spawn can happen, never what. Nothing on it writes to the world."
     />
     <Spread
       frame={
@@ -35,7 +35,7 @@ const BoardScreen: Page = () => (
             >
               <span>world · harness-td</span>
               <span>wave · 05</span>
-              <span>budget · 48 · slots 2/4 · every 5 s</span>
+              <span>budget · 60 · slots 3/5 · cooldown 2 s (sketch)</span>
               <span style={{ color: 'var(--osd-accent)' }}>last load · sentry</span>
               <span style={{ color: 'var(--osd-accent)' }}>read-only</span>
             </div>
@@ -55,14 +55,16 @@ const BoardScreen: Page = () => (
               <div style={{ width: 348, height: '100%' }}>
                 <Board
                   wave="05"
-                  budget="48"
-                  slots="2/4"
-                  cadence={5}
+                  budget="60"
+                  slots="3/5"
+                  cooldown={2}
+                  clock="05:36"
+                  refilling={1}
                   integrity="82"
                   credits="76"
-                  income="34"
+                  budgetLeft="36"
                   energy="18/24"
-                  modules="2/4"
+                  modules="2/5"
                   kills="41"
                   highest="05"
                   restarts="1"
@@ -72,7 +74,7 @@ const BoardScreen: Page = () => (
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, borderTop: `1px solid ${C.ring}`, paddingTop: 10 }}>
               <span style={{ ...monoStyle, fontSize: 12, color: C.muted }}>
-                <Claim kind="proposed" />centre drawn as a pie · squares: filled live · hollow staged · dashed refused · the approach tick is a live enemy, not the next squad
+                <Claim kind="proposed" />filled live · hollow refilling · accent-border ready · no countdown ring, no reason readout
               </span>
               <span style={labelStyle}>read only · one signal colour</span>
             </div>
@@ -82,13 +84,14 @@ const BoardScreen: Page = () => (
     >
       <Margin kind="screen" cite="harness-td-pie · this spread">
         <Claim kind="proposed" />
-        Stage plus fixed board column: wave lane, eight counters, the module roster by shape and an
-        author rail. No gate, no controls.
+        Stage plus fixed board column: stopwatch, slot refill marks, the budget readout, seven counters,
+        the module roster by shape and an author rail. No gate, no controls, no reason rail.
       </Margin>
-      <Margin kind="rule" cite="PRODUCT.md § Users; harness-td/014 D1">
+      <Margin kind="rule" cite="harness-td/018 R30; harness-td/018 R56">
         <Claim kind="settled" />
-        Spectating needs no interaction. Enemies move from the spawn ring toward the tower; the board
-        reports the live world at 20 Hz. The next squad stays hidden until it spawns.
+        The board’s idea is a clock face: the tower at the centre, arrivals and leaks on the marks, the
+        stopwatch the only time read. The plan’s boundary is private, so the slot marks own the timing —
+        they say when, never what.
       </Margin>
     </Spread>
     <Footer />

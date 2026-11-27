@@ -19,7 +19,7 @@ const QUESTIONS: Array<[string, string, string]> = [
 	],
 	[
 		'reference-program pressure',
-		`The six fixtures are hand-priced; mixed draws ${content.energyCapBase - 1} of ${content.energyCapBase}. Does one mixed program crowd the shared cap, and what axis measures several cheap programs against it?`,
+		`The six fixtures are hand-priced; the mixed fixture draws 19 of the boot kit's cap 20 — nodes plus its two wired weapon records (R42). Does one mixed program crowd the shared cap, and what axis measures several cheap programs against it?`,
 		'tests/content.rs · debt 18',
 	],
 	[
@@ -34,7 +34,7 @@ const QUESTIONS: Array<[string, string, string]> = [
 	],
 	[
 		'web editor wasm',
-		'The browser reads the artifact and the authoring desk is retired. Would a wasm build of the kernel re-open the write path inside the editor, or does authoring stay with the agent?',
+		'The browser reads the data and validates it with ajv; the authoring desk is retired. Authoring stays with the agent — is there any reviewed write path worth wanting back?',
 		'debt 17 · the mirror snapshot',
 	],
 ];
@@ -43,8 +43,8 @@ const Open: Page = () => (
 	<div style={base}>
 		<Head
 			kicker="12 · open"
-			title="six questions the artifact cannot answer"
-			lede="What the database pins and what it only frames. These stay questions here; inventing answers would be a second source."
+			title="six questions the data cannot answer"
+			lede="What the data pins and what it only frames. These stay questions here; inventing answers would be a second source."
 		/>
 		<div style={{ marginTop: 24, flex: 1, minHeight: 0 }}>
 			<Frame tag="OPEN 12 — DECISION GAPS">
@@ -76,7 +76,7 @@ const Open: Page = () => (
 						))}
 					</div>
 					<div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 12, paddingTop: 8, borderTop: `1px solid ${C.ring}` }}>
-						<Claim kind="settled" />the deck reads · the kernel gates · the docs rule — when review and source disagree, the
+						<Claim kind="settled" />the deck reads · the schemas gate · the docs rule — when review and source disagree, the
 						source wins
 					</div>
 				</div>

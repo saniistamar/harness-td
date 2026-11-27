@@ -7,33 +7,35 @@ import Table, { type Col } from '../components/Table';
 import { C, MONO, base, monoStyle } from '../theme';
 
 // The curated summary: one row per schema type — its field count and the
-// constraints the kernel gate actually checks. Not an auto-dump of the
-// schema; the counts come from content.schema.json, hand-summarised.
+// key constraints. Not an auto-dump of the schemas; the counts come from
+// data/schema, hand-summarised. The schema owns required fields, enums and
+// shapes; the constructor owns the cross-file arithmetic the schema cannot
+// express.
 const LEFT_ROWS: Array<[string, string, string]> = [
-	['enemy', '11', 'id unique · glyph in the four-symbol vocabulary · tags in the tag enum · hp / speed / leak / bounty f64 · note free text'],
-	['squad', '6', 'id unique · cost ≥ member points (the premium is the difference) · members reference enemy ids · profile in the profile enum · read names what it punishes'],
-	['squad member', '3 + delay', 'enemy id · x / y walk-in · delay seconds after the slot opens (default 0)'],
-	['weapon', '8', 'id is the projectile key · family in four families · shape in four shapes · energy > 0 · unlock names the tech node'],
-	['tech node', '7', 'id unique · prerequisites resolve · tier > every prerequisite tier (acyclic) · cost 0 marks the owned starting kit'],
-	['effect', 'oneOf 4', 'raiseEnergyCap / raiseModuleCap carry an amount · unlockWeapon / unlockNode carry a reference · every reference must resolve'],
-	['wave point', '4', 'budget == slots × pointsPerSlot · anchors monotonic in budget and points · wave 1 anchors the ladder'],
+	['enemy', '11/12', 'id unique · glyph in the four-symbol vocabulary · tags in the tag enum · hp / speed / leak / bounty positive · hitbox path · shieldArcDeg optional (the front arc)'],
+	['squad', '7/7', 'id unique · profile in the profile enum · read free text · ctor: cost ≥ member points (the premium is the difference) · ctor: members resolve to enemy ids'],
+	['squad member', '4/4', 'enemy id · x / y walk-in · delay in seconds after the slot opens (the constructor rounds to whole ticks)'],
+	['weapon', '9/9', 'id is the key a weapon.* descriptor resolves · family and shape in the enums · energy > 0 · leadBehavior + leadFactor (the intercept speed) · unlock names the tech node'],
+	['tech node', '7/8', 'id unique · optional ladder: tier t costs cost × growth^(t−1), bound caps the tiers · ctor: prerequisites resolve · ctor: tier > every prerequisite tier (acyclic) · ctor: cost 0 marks the owned starting kit'],
+	['effect', 'oneOf 4', 'raiseEnergyCap / raiseModuleCap carry an amount · unlockWeapon / unlockNode carry a reference · every reference must resolve · per-arm additionalProperties: false'],
+	['wave point', '4/4', 'wave, budget, slots, pointsPerSlot present and positive · ctor: budget == slots × pointsPerSlot · ctor: anchors monotonic, wave 1 anchors the ladder'],
 ];
 
 const RIGHT_ROWS: Array<[string, string, string]> = [
-	['economy', '6', 'walletStart · placementBase × exponent^n · moveCost and payout rules as the GDD writes them · bountyCurve'],
-	['bounty bracket', '2', 'fromWave ordered from 1 · multiplier == 1 + ⌊(wave−1)/2⌋ through w12'],
-	['node def', '5 + 2', 'key unique · group flow | value · flow pays ticks, value stays free · unlock references a tech id · energy > 0'],
-	['pin def', '4', 'dir in | out · kind exec | number | bool · literal inputs also accept a literal value'],
-	['field def', '3', 'kind number | bool | enum | str | strList · enum values bind to the def\'s options'],
-	['program', '3 (defaulted)', 'nodes + edges + version · typeKeys resolve in the catalogue · edge endpoints resolve in the node list'],
-	['scorecard', '2', 'situations resolve to squad ids · programs named and unique · the matrix outcomes stay in the stdb harness'],
-	['top level', '11 required', 'version · enemies · squads · weapons · techTree · waves · economy · nodes · scorecard · energyCapBase · moduleCapBase'],
+	['waves', '2/2', 'cooldownTicks ≥ 1 — a spent slot refills X ticks later · anchors monotonic · past the last anchor the budget grows +12 per wave and slots track it through the last anchor’s points per slot'],
+	['economy', '8/8', 'walletStart · placementBase × exponent^n · the move rule as fields: moveBase + ⌊(wave−1)/moveDivisor⌋ · payoutRule and waveBuyRule as the GDD writes them'],
+	['node def', '6/7', 'key unique · group flow | value · flow pays ticks, value stays free · unlock references a tech id · energy > 0'],
+	['pin def', '4/4', 'dir in | out · kind exec | number | bool · literal inputs also accept a literal value'],
+	['field def', '3/3', 'kind number | bool | enum | str | strList · enum values bind to the def\'s options'],
+	['program', '3/3', 'nodes + edges + version · typeKeys resolve in the catalogue · edge endpoints resolve in the node list'],
+	['scorecard', '2/2', 'situations resolve to squad ids · programs named and unique · the matrix outcomes stay in the stdb harness'],
+	['manifest', '3/3', 'version · energyCapBase · moduleCapBase — the bases the tree raises sum onto'],
 ];
 
 const cols: Col[] = [
 	{ key: 'type', label: 'type', width: 1.1 },
-	{ key: 'fields', label: 'fields', width: 0.55, align: 'center' },
-	{ key: 'constraints', label: 'key constraints the gate checks', width: 3.2 },
+	{ key: 'fields', label: 'required/props', width: 0.62, align: 'center' },
+	{ key: 'constraints', label: 'shapes the schema pins · ctor: cross-file arithmetic the constructor owns', width: 3.2 },
 ];
 
 const Schema: Page = () => (
@@ -41,7 +43,7 @@ const Schema: Page = () => (
 		<Head
 			kicker="02 · the schema"
 			title="one row per type"
-			lede="content.schema.json in review: what each type must carry and which of its constraints the kernel tests pin. CamelCase throughout — the decks and the client read the artifact directly."
+			lede="data/schema in review: one hand-written draft 2020-12 schema per file plus _defs. The schema is the shape authority — on a disagreement the schema wins. The decks and the client read data/game directly."
 		/>
 		<div style={{ display: 'flex', gap: 34, marginTop: 24, flex: 1, minHeight: 0 }}>
 			<div style={{ flex: 1, minWidth: 0 }}>
@@ -72,10 +74,10 @@ const Schema: Page = () => (
 		>
 			<span>
 				<Claim kind="settled" />
-				$id urn:harness-td:content:v1 · draft-07 · every definition required — optional fields are the defaulted ones only
+				$id https://harness-td.hikayatlabs.dev/schema/ · draft 2020-12 · registered by $id in both validators · deny_unknown_fields at the parse; the Effect’s per-arm additionalProperties: false owns the shape the tag cannot express
 			</span>
 			<span style={{ ...monoStyle, fontSize: 12 }}>
-				source: slides/content/content.schema.json · generated by htd-kernel's schema feature
+				source: data/schema/*.schema.json · hand-written · the constructor owns the cross-file arithmetic
 			</span>
 		</div>
 		<Footer />

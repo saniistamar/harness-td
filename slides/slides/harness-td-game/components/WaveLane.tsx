@@ -9,18 +9,18 @@ type WaveLaneProps = {
 	budget: number;
 	slots: Slot[];
 	spent?: number;
-	cadence?: number;
+	cooldown?: number;
 	compact?: boolean;
 };
 
-// One wave lane: one mark per spawn slot. The lane is the new dial: the
-// arena reads it as bearings on the spawn ring, the board as a track, the
-// journal as an unrolled ruler.
+// One wave lane: one mark per spawn slot, each on its own cooldown. A
+// spawn spends a slot and starts that slot's clock; the mark says when a
+// spawn can happen, never what.
 export default function WaveLane({
 	budget,
 	slots,
 	spent = 0,
-	cadence = 5,
+	cooldown = 2,
 	compact = false,
 }: WaveLaneProps) {
 	const spentCount = Math.min(spent, slots.length);
@@ -29,12 +29,13 @@ export default function WaveLane({
 			<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
 				<span style={{ ...labelStyle, fontSize: compact ? 10 : 12 }}>wave lane</span>
 				<span style={{ ...monoStyle, fontSize: compact ? 10 : 12, color: C.muted }}>
-					{budget} points · {slots.length} slots · every {cadence}s
+					{budget} points · {slots.length} slots · each slot cools down {cooldown}s
 				</span>
 			</div>
 			<div style={{ display: 'flex', gap: compact ? 4 : 7 }}>
 				{slots.map((slot, i) => {
 					const done = i < spentCount;
+					const refilling = done && i >= spentCount - 1;
 					const next = i === spentCount;
 					return (
 						<div
@@ -44,7 +45,7 @@ export default function WaveLane({
 								minWidth: 0,
 								border: `1px solid ${next ? 'var(--osd-accent)' : C.ring}`,
 								borderRadius: 'var(--osd-radius)',
-								background: done ? C.surface : next ? C.node : 'transparent',
+								background: done ? (refilling ? C.ringFaint : C.surface) : next ? C.node : 'transparent',
 								padding: compact ? '5px 6px' : '9px 10px',
 								display: 'flex',
 								flexDirection: 'column',
@@ -58,7 +59,7 @@ export default function WaveLane({
 									{String(i + 1).padStart(2, '0')}
 								</span>
 								<span style={{ fontFamily: MONO, fontSize: compact ? 8 : 9, color: C.muted }}>
-									{next ? 'next' : done ? 'spent' : '—'}
+									{next ? 'ready' : refilling ? 'cooling' : done ? 'spent' : '—'}
 								</span>
 							</div>
 							{compact ? null : (
@@ -74,9 +75,9 @@ export default function WaveLane({
 				})}
 			</div>
 			<div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontSize: compact ? 8 : 10, color: C.muted }}>
-				<span>slot 0</span>
-				<span>budget spent one slot at a time · the next squad stays hidden</span>
-				<span>slot {slots.length}</span>
+				<span>first slot</span>
+				<span>a spawn spends one slot and starts its cooldown · the plan is hidden until each spawn fires</span>
+				<span>last slot</span>
 			</div>
 		</div>
 	);

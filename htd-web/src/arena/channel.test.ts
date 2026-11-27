@@ -9,12 +9,8 @@ import { Effect } from "effect";
 import { describe, expect, test } from "vitest";
 
 import { Message } from "../message";
-import {
-	type ArenaCommand,
-	ArmPlacement,
-	bindArenaChannel,
-	ClearPlacement,
-} from "./channel";
+import { type ArenaCommand, bindArenaChannel } from "./channel";
+import { ArmPlacement, ClearPlacement } from "./mounts";
 
 const run = (effect: Effect.Effect<unknown>): unknown => Effect.runSync(effect);
 
