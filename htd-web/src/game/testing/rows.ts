@@ -78,7 +78,7 @@ export function moduleRow(
 		frameDeg: 0,
 		frameT: 0,
 		frameCond: false,
-		frameProjectile: "bolt",
+		frameWeapon: "bolt",
 		frameMode: "nearest",
 		frameTx: 0,
 		frameTy: 0,
@@ -112,9 +112,14 @@ export function worldRow(
 		pauseSkips: 0n,
 		restarts: 0n,
 		kills: 0n,
+		leaks: 0,
 		waveKills: 0,
+		waveBountyPaid: 0,
+		ownedTechs: [],
 		waveTicksLeft: 1200,
 		oracleDegraded: false,
+		runStartTick: 0n,
+		runOrdinal: 1n,
 		...overrides,
 	};
 }
@@ -146,6 +151,9 @@ export function waveState(modifier: WaveModifier): WaveState {
 		waveTimer: 1200,
 		modifier,
 		elitesSpawned: 0,
+		budget: 12,
+		slots: 2,
+		slotReady: [0, 20],
 	};
 }
 

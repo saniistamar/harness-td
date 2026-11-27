@@ -38,8 +38,7 @@ pub struct Frame {
     pub t: f64,
     pub cond: bool,
     /// The weapon descriptor wired into a fire frame, captured at entry
-    /// (016 D3 — the id rides the frame; the row column keeps its
-    /// `frame_projectile` spelling until P5.6 re-binds).
+    /// (016 D3 — the id rides the frame).
     pub weapon: &'static str,
     pub mode: &'static str,
     pub tx: f64,

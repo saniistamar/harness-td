@@ -34,9 +34,12 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
+import BuyTechReducer from "./buy_tech_reducer.ts";
 import PlaceModuleReducer from "./place_module_reducer.ts";
+import PostJournalReducer from "./post_journal_reducer.ts";
 import PushProgramReducer from "./push_program_reducer.ts";
 import RemoveModuleReducer from "./remove_module_reducer.ts";
+import ReportLoadRefusalReducer from "./report_load_refusal_reducer.ts";
 import ResetWorldReducer from "./reset_world_reducer.ts";
 import SubmitAnswerReducer from "./submit_answer_reducer.ts";
 
@@ -47,10 +50,23 @@ import * as RotateSeedProcedure from "./rotate_seed_procedure.ts";
 
 // Import all table schema definitions
 import BeamsRow from "./beams_table.ts";
+import CatalogEconomyRow from "./catalog_economy_table.ts";
+import CatalogEnemiesRow from "./catalog_enemies_table.ts";
+import CatalogManifestRow from "./catalog_manifest_table.ts";
+import CatalogNodesRow from "./catalog_nodes_table.ts";
+import CatalogScorecardRow from "./catalog_scorecard_table.ts";
+import CatalogSquadsRow from "./catalog_squads_table.ts";
+import CatalogTechTreeRow from "./catalog_tech_tree_table.ts";
+import CatalogWavesRow from "./catalog_waves_table.ts";
+import CatalogWeaponsRow from "./catalog_weapons_table.ts";
 import DecideAnswersRow from "./decide_answers_table.ts";
 import EnemiesRow from "./enemies_table.ts";
+import JournalRow from "./journal_table.ts";
 import ModulesRow from "./modules_table.ts";
 import ProjectilesRow from "./projectiles_table.ts";
+import RunsRow from "./runs_table.ts";
+import WaveSpawnsRow from "./wave_spawns_table.ts";
+import WaveSplitsRow from "./wave_splits_table.ts";
 import WaveStatesRow from "./wave_states_table.ts";
 import WorldsRow from "./worlds_table.ts";
 
@@ -72,6 +88,132 @@ const tablesSchema = __schema({
       { name: 'beams_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, BeamsRow),
+  catalogEconomy: __table({
+    name: 'catalog_economy',
+    indexes: [
+      { accessor: 'id', name: 'catalog_economy_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'catalog_economy_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'catalog_economy_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, CatalogEconomyRow),
+  catalogEnemies: __table({
+    name: 'catalog_enemies',
+    indexes: [
+      { accessor: 'id', name: 'catalog_enemies_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'catalog_enemies_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'catalog_enemies_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, CatalogEnemiesRow),
+  catalogManifest: __table({
+    name: 'catalog_manifest',
+    indexes: [
+      { accessor: 'id', name: 'catalog_manifest_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'catalog_manifest_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'catalog_manifest_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, CatalogManifestRow),
+  catalogNodes: __table({
+    name: 'catalog_nodes',
+    indexes: [
+      { accessor: 'id', name: 'catalog_nodes_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'catalog_nodes_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'catalog_nodes_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, CatalogNodesRow),
+  catalogScorecard: __table({
+    name: 'catalog_scorecard',
+    indexes: [
+      { accessor: 'id', name: 'catalog_scorecard_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'catalog_scorecard_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'catalog_scorecard_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, CatalogScorecardRow),
+  catalogSquads: __table({
+    name: 'catalog_squads',
+    indexes: [
+      { accessor: 'id', name: 'catalog_squads_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'catalog_squads_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'catalog_squads_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, CatalogSquadsRow),
+  catalogTechTree: __table({
+    name: 'catalog_tech_tree',
+    indexes: [
+      { accessor: 'id', name: 'catalog_tech_tree_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'catalog_tech_tree_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'catalog_tech_tree_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, CatalogTechTreeRow),
+  catalogWaves: __table({
+    name: 'catalog_waves',
+    indexes: [
+      { accessor: 'id', name: 'catalog_waves_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'catalog_waves_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'catalog_waves_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, CatalogWavesRow),
+  catalogWeapons: __table({
+    name: 'catalog_weapons',
+    indexes: [
+      { accessor: 'id', name: 'catalog_weapons_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'catalog_weapons_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'catalog_weapons_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, CatalogWeaponsRow),
   decideAnswers: __table({
     name: 'decide_answers',
     indexes: [
@@ -103,6 +245,20 @@ const tablesSchema = __schema({
       { name: 'enemies_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, EnemiesRow),
+  journal: __table({
+    name: 'journal',
+    indexes: [
+      { accessor: 'id', name: 'journal_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'journal_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'journal_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, JournalRow),
   modules: __table({
     name: 'modules',
     indexes: [
@@ -131,6 +287,48 @@ const tablesSchema = __schema({
       { name: 'projectiles_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, ProjectilesRow),
+  runs: __table({
+    name: 'runs',
+    indexes: [
+      { accessor: 'id', name: 'runs_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'runs_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'runs_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, RunsRow),
+  waveSpawns: __table({
+    name: 'wave_spawns',
+    indexes: [
+      { accessor: 'id', name: 'wave_spawns_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'wave_spawns_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'wave_spawns_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, WaveSpawnsRow),
+  waveSplits: __table({
+    name: 'wave_splits',
+    indexes: [
+      { accessor: 'id', name: 'wave_splits_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'wave_splits_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'wave_splits_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, WaveSplitsRow),
   waveStates: __table({
     name: 'wave_states',
     indexes: [
@@ -157,9 +355,12 @@ const tablesSchema = __schema({
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
+  __reducerSchema("buy_tech", BuyTechReducer),
   __reducerSchema("place_module", PlaceModuleReducer),
+  __reducerSchema("post_journal", PostJournalReducer),
   __reducerSchema("push_program", PushProgramReducer),
   __reducerSchema("remove_module", RemoveModuleReducer),
+  __reducerSchema("report_load_refusal", ReportLoadRefusalReducer),
   __reducerSchema("reset_world", ResetWorldReducer),
   __reducerSchema("submit_answer", SubmitAnswerReducer),
 );
@@ -173,8 +374,30 @@ const proceduresSchema = __procedures(
 
 type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "tables"> & {
   tables: typeof tablesSchema.schemaType.tables & {
+    /** @deprecated Use `catalogEconomy` instead. This alias will be removed in the next major version. */
+    readonly "catalog_economy": Omit<typeof tablesSchema.schemaType.tables["catalogEconomy"], "accessorName"> & { readonly accessorName: "catalog_economy" };
+    /** @deprecated Use `catalogEnemies` instead. This alias will be removed in the next major version. */
+    readonly "catalog_enemies": Omit<typeof tablesSchema.schemaType.tables["catalogEnemies"], "accessorName"> & { readonly accessorName: "catalog_enemies" };
+    /** @deprecated Use `catalogManifest` instead. This alias will be removed in the next major version. */
+    readonly "catalog_manifest": Omit<typeof tablesSchema.schemaType.tables["catalogManifest"], "accessorName"> & { readonly accessorName: "catalog_manifest" };
+    /** @deprecated Use `catalogNodes` instead. This alias will be removed in the next major version. */
+    readonly "catalog_nodes": Omit<typeof tablesSchema.schemaType.tables["catalogNodes"], "accessorName"> & { readonly accessorName: "catalog_nodes" };
+    /** @deprecated Use `catalogScorecard` instead. This alias will be removed in the next major version. */
+    readonly "catalog_scorecard": Omit<typeof tablesSchema.schemaType.tables["catalogScorecard"], "accessorName"> & { readonly accessorName: "catalog_scorecard" };
+    /** @deprecated Use `catalogSquads` instead. This alias will be removed in the next major version. */
+    readonly "catalog_squads": Omit<typeof tablesSchema.schemaType.tables["catalogSquads"], "accessorName"> & { readonly accessorName: "catalog_squads" };
+    /** @deprecated Use `catalogTechTree` instead. This alias will be removed in the next major version. */
+    readonly "catalog_tech_tree": Omit<typeof tablesSchema.schemaType.tables["catalogTechTree"], "accessorName"> & { readonly accessorName: "catalog_tech_tree" };
+    /** @deprecated Use `catalogWaves` instead. This alias will be removed in the next major version. */
+    readonly "catalog_waves": Omit<typeof tablesSchema.schemaType.tables["catalogWaves"], "accessorName"> & { readonly accessorName: "catalog_waves" };
+    /** @deprecated Use `catalogWeapons` instead. This alias will be removed in the next major version. */
+    readonly "catalog_weapons": Omit<typeof tablesSchema.schemaType.tables["catalogWeapons"], "accessorName"> & { readonly accessorName: "catalog_weapons" };
     /** @deprecated Use `decideAnswers` instead. This alias will be removed in the next major version. */
     readonly "decide_answers": Omit<typeof tablesSchema.schemaType.tables["decideAnswers"], "accessorName"> & { readonly accessorName: "decide_answers" };
+    /** @deprecated Use `waveSpawns` instead. This alias will be removed in the next major version. */
+    readonly "wave_spawns": Omit<typeof tablesSchema.schemaType.tables["waveSpawns"], "accessorName"> & { readonly accessorName: "wave_spawns" };
+    /** @deprecated Use `waveSplits` instead. This alias will be removed in the next major version. */
+    readonly "wave_splits": Omit<typeof tablesSchema.schemaType.tables["waveSplits"], "accessorName"> & { readonly accessorName: "wave_splits" };
     /** @deprecated Use `waveStates` instead. This alias will be removed in the next major version. */
     readonly "wave_states": Omit<typeof tablesSchema.schemaType.tables["waveStates"], "accessorName"> & { readonly accessorName: "wave_states" };
   };
@@ -195,7 +418,18 @@ const REMOTE_MODULE = {
 >;
 
 const tableAccessorAliases = {
+  "catalog_economy": "catalogEconomy",
+  "catalog_enemies": "catalogEnemies",
+  "catalog_manifest": "catalogManifest",
+  "catalog_nodes": "catalogNodes",
+  "catalog_scorecard": "catalogScorecard",
+  "catalog_squads": "catalogSquads",
+  "catalog_tech_tree": "catalogTechTree",
+  "catalog_waves": "catalogWaves",
+  "catalog_weapons": "catalogWeapons",
   "decide_answers": "decideAnswers",
+  "wave_spawns": "waveSpawns",
+  "wave_splits": "waveSplits",
   "wave_states": "waveStates",
 } as const;
 
@@ -219,8 +453,30 @@ export type DbView = __DbConnectionImpl<typeof REMOTE_MODULE>["db"];
 
 type __TablesBase = __QueryBuilder<typeof tablesSchema.schemaType>;
 export type Tables = __TablesBase & {
+  /** @deprecated Use `catalogEconomy` instead. This alias will be removed in the next major version. */
+  readonly "catalog_economy": __TablesBase["catalogEconomy"];
+  /** @deprecated Use `catalogEnemies` instead. This alias will be removed in the next major version. */
+  readonly "catalog_enemies": __TablesBase["catalogEnemies"];
+  /** @deprecated Use `catalogManifest` instead. This alias will be removed in the next major version. */
+  readonly "catalog_manifest": __TablesBase["catalogManifest"];
+  /** @deprecated Use `catalogNodes` instead. This alias will be removed in the next major version. */
+  readonly "catalog_nodes": __TablesBase["catalogNodes"];
+  /** @deprecated Use `catalogScorecard` instead. This alias will be removed in the next major version. */
+  readonly "catalog_scorecard": __TablesBase["catalogScorecard"];
+  /** @deprecated Use `catalogSquads` instead. This alias will be removed in the next major version. */
+  readonly "catalog_squads": __TablesBase["catalogSquads"];
+  /** @deprecated Use `catalogTechTree` instead. This alias will be removed in the next major version. */
+  readonly "catalog_tech_tree": __TablesBase["catalogTechTree"];
+  /** @deprecated Use `catalogWaves` instead. This alias will be removed in the next major version. */
+  readonly "catalog_waves": __TablesBase["catalogWaves"];
+  /** @deprecated Use `catalogWeapons` instead. This alias will be removed in the next major version. */
+  readonly "catalog_weapons": __TablesBase["catalogWeapons"];
   /** @deprecated Use `decideAnswers` instead. This alias will be removed in the next major version. */
   readonly "decide_answers": __TablesBase["decideAnswers"];
+  /** @deprecated Use `waveSpawns` instead. This alias will be removed in the next major version. */
+  readonly "wave_spawns": __TablesBase["waveSpawns"];
+  /** @deprecated Use `waveSplits` instead. This alias will be removed in the next major version. */
+  readonly "wave_splits": __TablesBase["waveSplits"];
   /** @deprecated Use `waveStates` instead. This alias will be removed in the next major version. */
   readonly "wave_states": __TablesBase["waveStates"];
 };

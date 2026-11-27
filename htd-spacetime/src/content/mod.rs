@@ -328,12 +328,14 @@ pub struct Scorecard {
 }
 
 /// Version + cap constants (the small non-collection slice of the home).
-#[derive(Deserialize)]
+/// Published (018 P5.4): the manifest is one of the nine public catalog
+/// rows, so it serializes to the file's exact shape.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Manifest {
-    version: u32,
-    energy_cap_base: u32,
-    module_cap_base: u32,
+pub struct Manifest {
+    pub version: u32,
+    pub energy_cap_base: u32,
+    pub module_cap_base: u32,
 }
 
 /// The whole content home.
@@ -431,6 +433,16 @@ impl Content {
     /// The one global slot cooldown `X` in ticks (018 D1).
     pub fn cooldown_ticks(&self) -> u32 {
         self.waves.cooldown_ticks
+    }
+
+    /// The manifest record (018 P5.4): the version and cap constants the
+    /// catalog row carries.
+    pub fn manifest(&self) -> crate::content::Manifest {
+        crate::content::Manifest {
+            version: self.version,
+            energy_cap_base: self.energy_cap_base,
+            module_cap_base: self.module_cap_base,
+        }
     }
 
     /// The wave plan's budget and slot count at `wave` (018 D1/P2.5):

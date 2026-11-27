@@ -79,9 +79,14 @@ const world = (
 	pauseSkips: 0n,
 	restarts: 1n,
 	kills: 1387n,
+	leaks: 96,
 	waveKills: 214,
+	waveBountyPaid: 41.5,
+	ownedTechs: ["energy1", "mod1", "beam", "grenade"],
 	waveTicksLeft: 420,
 	oracleDegraded: false,
+	runStartTick: 0n,
+	runOrdinal: 1n,
 	...overrides,
 });
 
@@ -100,6 +105,9 @@ const waveState = (): WaveState => ({
 		elites: true,
 	},
 	elitesSpawned: 2,
+	budget: 84,
+	slots: 5,
+	slotReady: [0, 8, 16, 24, 32],
 });
 
 const MODULE_SLOTS = 4;
@@ -124,7 +132,7 @@ const moduleAt = (id: number, angle: number, radius: number): Module => ({
 	frameDeg: 0,
 	frameT: 0,
 	frameCond: false,
-	frameProjectile: "",
+	frameWeapon: "",
 	frameMode: "",
 	frameTx: 0,
 	frameTy: 0,

@@ -21,6 +21,69 @@ export const Beam = __t.object("Beam", {
 });
 export type Beam = __Infer<typeof Beam>;
 
+export const CatalogEconomy = __t.object("CatalogEconomy", {
+  id: __t.string(),
+  identity: __t.identity(),
+  json: __t.string(),
+});
+export type CatalogEconomy = __Infer<typeof CatalogEconomy>;
+
+export const CatalogEnemy = __t.object("CatalogEnemy", {
+  id: __t.string(),
+  identity: __t.identity(),
+  json: __t.string(),
+});
+export type CatalogEnemy = __Infer<typeof CatalogEnemy>;
+
+export const CatalogManifest = __t.object("CatalogManifest", {
+  id: __t.string(),
+  identity: __t.identity(),
+  json: __t.string(),
+});
+export type CatalogManifest = __Infer<typeof CatalogManifest>;
+
+export const CatalogNode = __t.object("CatalogNode", {
+  id: __t.string(),
+  identity: __t.identity(),
+  json: __t.string(),
+});
+export type CatalogNode = __Infer<typeof CatalogNode>;
+
+export const CatalogScorecard = __t.object("CatalogScorecard", {
+  id: __t.string(),
+  identity: __t.identity(),
+  json: __t.string(),
+});
+export type CatalogScorecard = __Infer<typeof CatalogScorecard>;
+
+export const CatalogSquad = __t.object("CatalogSquad", {
+  id: __t.string(),
+  identity: __t.identity(),
+  json: __t.string(),
+});
+export type CatalogSquad = __Infer<typeof CatalogSquad>;
+
+export const CatalogTech = __t.object("CatalogTech", {
+  id: __t.string(),
+  identity: __t.identity(),
+  json: __t.string(),
+});
+export type CatalogTech = __Infer<typeof CatalogTech>;
+
+export const CatalogWave = __t.object("CatalogWave", {
+  id: __t.string(),
+  identity: __t.identity(),
+  json: __t.string(),
+});
+export type CatalogWave = __Infer<typeof CatalogWave>;
+
+export const CatalogWeapon = __t.object("CatalogWeapon", {
+  id: __t.string(),
+  identity: __t.identity(),
+  json: __t.string(),
+});
+export type CatalogWeapon = __Infer<typeof CatalogWeapon>;
+
 export const DecideAnswer = __t.object("DecideAnswer", {
   id: __t.u64(),
   identity: __t.identity(),
@@ -56,6 +119,15 @@ export const Enemy = __t.object("Enemy", {
 });
 export type Enemy = __Infer<typeof Enemy>;
 
+export const JournalRow = __t.object("JournalRow", {
+  id: __t.u64(),
+  identity: __t.identity(),
+  tick: __t.u64(),
+  kind: __t.string(),
+  text: __t.string(),
+});
+export type JournalRow = __Infer<typeof JournalRow>;
+
 export const Module = __t.object("Module", {
   id: __t.u32(),
   identity: __t.identity(),
@@ -71,7 +143,7 @@ export const Module = __t.object("Module", {
   frameDeg: __t.f64(),
   frameT: __t.f64(),
   frameCond: __t.bool(),
-  frameProjectile: __t.string(),
+  frameWeapon: __t.string(),
   frameMode: __t.string(),
   frameTx: __t.f64(),
   frameTy: __t.f64(),
@@ -97,6 +169,14 @@ export const OracleJob = __t.object("OracleJob", {
 });
 export type OracleJob = __Infer<typeof OracleJob>;
 
+export const PlanSpawn = __t.object("PlanSpawn", {
+  tick: __t.u32(),
+  slot: __t.u32(),
+  squad: __t.string(),
+  bearing: __t.f64(),
+});
+export type PlanSpawn = __Infer<typeof PlanSpawn>;
+
 export const Projectile = __t.object("Projectile", {
   id: __t.u64(),
   identity: __t.identity(),
@@ -111,6 +191,13 @@ export const Projectile = __t.object("Projectile", {
   ttl: __t.u32(),
 });
 export type Projectile = __Infer<typeof Projectile>;
+export const Run = __t.object("Run", {
+  id: __t.u64(),
+  identity: __t.identity(),
+  runStartTick: __t.u64(),
+  restarts: __t.u64(),
+});
+export type Run = __Infer<typeof Run>;
 export const TickSchedule = __t.object("TickSchedule", {
   scheduledId: __t.u64(),
   identity: __t.identity(),
@@ -138,6 +225,27 @@ export const WaveModifier = __t.object("WaveModifier", {
   elites: __t.bool(),
 });
 export type WaveModifier = __Infer<typeof WaveModifier>;
+export const WaveSpawn = __t.object("WaveSpawn", {
+  id: __t.u64(),
+  identity: __t.identity(),
+  wave: __t.u32(),
+  index: __t.u32(),
+  tick: __t.u32(),
+  slot: __t.u32(),
+  squad: __t.string(),
+  bearing: __t.f64(),
+});
+export type WaveSpawn = __Infer<typeof WaveSpawn>;
+
+export const WaveSplit = __t.object("WaveSplit", {
+  id: __t.u64(),
+  identity: __t.identity(),
+  run: __t.u64(),
+  wave: __t.u32(),
+  clearTick: __t.u64(),
+  restarts: __t.u64(),
+});
+export type WaveSplit = __Infer<typeof WaveSplit>;
 
 export const WaveState = __t.object("WaveState", {
   identity: __t.identity(),
@@ -147,6 +255,9 @@ export const WaveState = __t.object("WaveState", {
     return WaveModifier;
   },
   elitesSpawned: __t.u32(),
+  budget: __t.u32(),
+  slots: __t.u32(),
+  slotReady: __t.array(__t.u32()),
 });
 export type WaveState = __Infer<typeof WaveState>;
 
@@ -162,11 +273,16 @@ export const World = __t.object("World", {
   spawnInterval: __t.f64(),
   enemyHp: __t.f64(),
   enemySpeed: __t.f64(),
+  runStartTick: __t.u64(),
+  runOrdinal: __t.u64(),
   lastTickAt: __t.timestamp(),
   pauseSkips: __t.u64(),
   restarts: __t.u64(),
   kills: __t.u64(),
+  leaks: __t.u32(),
   waveKills: __t.u32(),
+  waveBountyPaid: __t.f64(),
+  ownedTechs: __t.array(__t.string()),
   waveTicksLeft: __t.u32(),
   oracleDegraded: __t.bool(),
 });

@@ -47,7 +47,7 @@ const moduleRow = (
 	frameDeg: 0,
 	frameT: 0,
 	frameCond: false,
-	frameProjectile: "",
+	frameWeapon: "",
 	frameMode: "",
 	frameTx: 0,
 	frameTy: 0,

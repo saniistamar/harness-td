@@ -5,15 +5,22 @@
 //! env (`HTD_SEED`) and advanced by the private `rng_secrets` row per tick.
 
 use crate::programs;
-use crate::reducers::{buy_tech, init, place_module, push_program, remove_module, reset_world, tick};
+use crate::reducers::{
+    buy_tech, init, place_module, post_journal, push_program, remove_module,
+    report_load_refusal, reset_world, tick, JOURNAL_CAP, JOURNAL_MAX_BYTES,
+};
 use crate::tables::{
-    beams, decide_answers, decide_requests, enemies, modules, projectiles, rng_secrets,
-    system_auth, tick_schedule, wave_plans, wave_spawns, wave_states, worlds, DecideAnswer,
-    DecideAnswerTag, DecideRequest, Enemy, Module, SystemAuth, TickSchedule, WavePlan, World,
+    beams, catalog_economy, catalog_enemies, catalog_manifest, catalog_nodes, catalog_scorecard,
+    catalog_squads, catalog_tech_tree, catalog_waves, catalog_weapons, decide_answers,
+    decide_requests, enemies, journal, modules, projectiles, rng_secrets, runs, system_auth,
+    tick_schedule, wave_plans, wave_spawns, wave_splits, wave_states, worlds, CatalogEconomy,
+    CatalogEnemy, CatalogManifest, CatalogNode, CatalogScorecard, CatalogSquad, CatalogTech,
+    CatalogWave, CatalogWeapon, DecideAnswer, DecideAnswerTag, DecideRequest, Enemy, JournalRow,
+    Module, SystemAuth, TickSchedule, WavePlan, WaveSplit, World,
 };
 use crate::world::{
     SimConfig, SimState, DefenseProfile, WavePlan as CorePlan, expand_key_u64, plan_for,
-    INTEGRITY_MAX,
+    run_elapsed, INTEGRITY_MAX,
 };
 use spacetimedb::test_utils::{TestAuth, TestContext};
 use spacetimedb::{ScheduleAt, Table, TimeDuration, Timestamp};
@@ -2537,3 +2544,500 @@ fn push_to(test: &TestContext, module_id: u32, program: &str) -> Result<(), Stri
     })
 }
 
+
+// ---- the run, the journal, the rows and the snapshot (018 P5) ----
+
+/// P5.1: the stopwatch. init issues run 1 at tick 0; elapsed is
+/// `tick_no − run_start_tick`; a pause advances exactly one simulated tick
+/// (excluded by construction); a reset zeroes the clock and starts the next
+/// run.
+#[test]
+fn the_run_clock_excludes_pauses_and_a_reset_starts_a_new_run() {
+    let test = ctx();
+    boot(&test);
+    let w = world_row(&test);
+    assert_eq!(w.run_start_tick, 0, "init starts the run at tick 0");
+    assert_eq!(w.run_ordinal, 1, "init issues run 1");
+    let run = test.db.runs().id().find(w.run_ordinal).expect("run 1 row");
+    assert_eq!(run.run_start_tick, 0);
+    assert_eq!(run.restarts, 0);
+    step(&test, 5);
+    let w = world_row(&test);
+    assert_eq!(w.tick_no, 5);
+    assert_eq!(run_elapsed(w.run_start_tick, w.tick_no), 5);
+
+    // A sprite pause resumed: 10 s of wall gap between ticks. The resumed
+    // tick steps the sim once — elapsed advances one tick, never the gap.
+    test.clock.advance(TimeDuration::from_micros(10_000_000));
+    step(&test, 1);
+    let w = world_row(&test);
+    assert_eq!(w.tick_no, 6, "the pause advanced exactly one simulated tick");
+    assert_eq!(run_elapsed(w.run_start_tick, w.tick_no), 6, "pause excluded by construction");
+    assert_eq!(world_row(&test).run_ordinal, 1, "a pause never starts a new run");
+
+    // A reset starts run 2: the clock zeroes, the ordinal increments, the
+    // new run row lands, run 1's row freezes as history.
+    reset_world_tx(&test);
+    let w = world_row(&test);
+    assert_eq!(w.tick_no, 0);
+    assert_eq!(w.run_start_tick, 0);
+    assert_eq!(w.run_ordinal, 2);
+    assert_eq!(run_elapsed(w.run_start_tick, w.tick_no), 0);
+    let run2 = test.db.runs().id().find(2).expect("run 2 row");
+    assert_eq!(run2.run_start_tick, 0);
+    assert_eq!(run2.restarts, 0);
+    assert!(test.db.runs().id().find(1).is_some(), "run 1's row survives");
+    // The new run is live: a tick plans its wave 1.
+    step(&test, 1);
+    assert_eq!(world_row(&test).run_ordinal, 2);
+}
+
+/// P5.2: the run row and the split rows. A clear writes a split keyed on
+/// the run ordinal; a death bumps the run row's restarts; a reset starts a
+/// new ordinal without touching the old run's history.
+#[test]
+fn the_run_row_and_the_splits_track_the_run() {
+    let test = ctx();
+    boot(&test);
+    install_flagship(&test);
+    step(&test, 3000);
+    let w = world_row(&test);
+    assert!(w.wave >= 2, "wave 1 cleared: {}", w.wave);
+    let id = spacetimedb::Identity::ZERO;
+    let splits: Vec<WaveSplit> = test.db.wave_splits().identity().filter(id).collect();
+    assert_eq!(
+        splits.len() as u32,
+        w.wave - 1,
+        "one split per cleared wave of run 1"
+    );
+    let first = splits.iter().find(|s| s.wave == 1).expect("wave 1's split");
+    assert_eq!(first.run, 1, "keyed on the run ordinal");
+    assert!(first.clear_tick > 0 && first.clear_tick <= w.tick_no, "the clear tick is a sim tick");
+    assert_eq!(first.restarts, 0, "wave 1 cleared without a death");
+    // Splits are strictly ordered by wave: clear ticks ascend.
+    let mut by_wave: Vec<&WaveSplit> = splits.iter().collect();
+    by_wave.sort_by_key(|s| s.wave);
+    for pair in by_wave.windows(2) {
+        assert!(pair[0].clear_tick < pair[1].clear_tick, "clear ticks ascend");
+    }
+
+    // A death bumps the run row's restarts (the live mirror), and no split
+    // lands for the restarted wave until it clears.
+    let before: u32 = test.db.wave_splits().identity().filter(id).count() as u32;
+    let wave = world_row(&test).wave;
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let id = ctx.database_identity();
+        let mut w = ctx.db.worlds().identity().find(id).unwrap();
+        w.integrity = 0.0;
+        ctx.db.worlds().identity().update(w);
+        Ok(())
+    })
+    .unwrap();
+    step(&test, 1);
+    let w = world_row(&test);
+    assert_eq!(w.wave, wave, "the death restarted the same wave");
+    assert_eq!(w.restarts, 1);
+    let run = test.db.runs().id().find(w.run_ordinal).expect("run row");
+    assert_eq!(run.restarts, 1, "the run row mirrors the restart count");
+    assert_eq!(
+        test.db.wave_splits().identity().filter(id).count() as u32,
+        before,
+        "a death writes no split"
+    );
+
+    // The cleared wave's split carries the run's restart count as of the
+    // clear — after the death, the next clear records restarts 1.
+    step(&test, 3000);
+    let w = world_row(&test);
+    assert!(w.wave > wave, "the restarted wave cleared: {}", w.wave);
+    let splits: Vec<WaveSplit> = test.db.wave_splits().identity().filter(id).collect();
+    let restart_split = splits.iter().find(|s| s.wave == wave).expect("the restarted wave's split");
+    assert_eq!(restart_split.run, 1);
+    assert_eq!(restart_split.restarts, 1, "the split carries the run's restart count at the clear");
+
+    // A reset starts run 2; run 1's history stays.
+    reset_world_tx(&test);
+    assert_eq!(world_row(&test).run_ordinal, 2);
+    assert!(test.db.runs().id().find(1).is_some());
+    assert!(test.db.runs().id().find(2).is_some());
+    assert!(
+        test.db.wave_splits().identity().filter(id).count() > 0,
+        "run 1's splits survive the reset"
+    );
+    // No new split until the new run clears its first wave.
+    step(&test, 1);
+    let splits: Vec<WaveSplit> = test.db.wave_splits().identity().filter(id).collect();
+    assert!(splits.iter().all(|s| s.run == 1), "run 2 has cleared nothing yet");
+}
+
+/// P5.3: the journal. All ten system kinds land through the real reducer
+/// path; agent prose arrives through `post_journal`; the kind set has
+/// nothing else in it (no spawn row, no AI voice, no reason).
+#[test]
+fn the_journal_carries_the_system_rows_and_the_prose() {
+    let test = ctx();
+    boot(&test);
+    let journal_rows = |test: &TestContext| -> Vec<JournalRow> {
+        let id = spacetimedb::Identity::ZERO;
+        let mut rows: Vec<JournalRow> = test.db.journal().identity().filter(id).collect();
+        rows.sort_by_key(|r| r.id);
+        rows
+    };
+    // The boot bite: the naive sweeper leaks (leak rows with the damage).
+    // The first squad walks in from the rim — the first leak lands inside
+    // 900 ticks.
+    step(&test, 900);
+    assert!(journal_rows(&test).iter().any(|r| r.kind == "leak" && r.text.contains("integrity")));
+    // Purchase.
+    fund(&test, 1_000.0);
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| buy_tech(ctx, "energy2".to_owned()))
+        .expect("energy II affordable");
+    assert!(journal_rows(&test).iter().any(|r| r.kind == "purchase" && r.text.contains("energy2")));
+    // Place and remove.
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
+        .expect("placed");
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| remove_module(ctx, 2))
+        .expect("removed");
+    assert!(journal_rows(&test).iter().any(|r| r.kind == "place" && r.text.contains("module 2")));
+    assert!(journal_rows(&test).iter().any(|r| r.kind == "remove" && r.text.contains("module 2")));
+    // A refused load carries the codes it refused with; an accepted one
+    // records the module. The refusal itself aborts its transaction (a
+    // reducer's Err rolls every write back), so the row lands through the
+    // module-verified report path.
+    let bad_program = "{\"version\":1,\"nodes\":[],\"edges\":[]}";
+    let err = push(&test, bad_program).unwrap_err();
+    assert!(err.contains("E_START_COUNT"), "{err}");
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+        let module = ctx.db.modules().identity().filter(ctx.database_identity()).next().unwrap();
+        report_load_refusal(ctx, module.id, bad_program.to_owned())
+    })
+    .expect("the report reproduces the refusal");
+    assert!(journal_rows(&test).iter().any(|r| r.kind == "load_refused" && r.text.contains("E_START_COUNT")));
+    // A report of a load that would land refuses the report.
+    let good_program = programs::SWEEPER;
+    let err = test
+        .with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+            let module = ctx.db.modules().identity().filter(ctx.database_identity()).next().unwrap();
+            report_load_refusal(ctx, module.id, good_program.to_owned())
+        })
+        .unwrap_err();
+    assert!(err.contains("E_MALFORMED"), "{err}");
+    // energy2 is already owned from the purchase step — the third tier
+    // lifts the pool for RELOCATE (15) over the live sweep (7).
+    fund(&test, 1_000.0);
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| buy_tech(ctx, "energy3".to_owned()))
+        .expect("energy III affordable and unlocked");
+    push(&test, programs::RELOCATE).expect("relocate staged");
+    assert!(journal_rows(&test).iter().any(|r| r.kind == "load_accepted"));
+    // flow.move: the relocate walks once per load — the charge lands when
+    // the flight frame completes (200,0 → −300,0 at 2 units/tick ≈ 250
+    // ticks after the swap).
+    step(&test, 300);
+    assert!(journal_rows(&test).iter().any(|r| r.kind == "move" && r.text.contains("moved")));
+    // Tower death and the wave restart: one event, two rows.
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let id = ctx.database_identity();
+        let mut w = ctx.db.worlds().identity().find(id).unwrap();
+        w.integrity = 0.0;
+        ctx.db.worlds().identity().update(w);
+        Ok(())
+    })
+    .unwrap();
+    step(&test, 1);
+    assert!(world_row(&test).restarts >= 1, "the depleted tower died");
+    assert!(journal_rows(&test).iter().any(|r| r.kind == "tower_death"));
+    assert!(journal_rows(&test).iter().any(|r| r.kind == "wave_restart"));
+    // The wave clear: hold the field with GUARD. RELOCATE (15) is live, so
+    // the pool needs 44 — seven repeatable tiers lift the cap 30 to 44
+    // (40·2^(t−1) each: 5080 credits for the set).
+    fund(&test, 10_000.0);
+    for _ in 0..7 {
+        test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+            buy_tech(ctx, "energyTier".to_owned())
+        })
+        .expect("the cap ladder takes another tier");
+    }
+    push(&test, programs::GUARD).expect("guard staged");
+    step(&test, 4000);
+    let w = world_row(&test);
+    assert!(w.wave >= 2, "a wave cleared: {}", w.wave);
+    let rows_after_clear = journal_rows(&test);
+    let clear_row = rows_after_clear
+        .iter()
+        .find(|r| r.kind == "wave_clear")
+        .expect("the wave clear row");
+    assert!(clear_row.text.contains("cleared") && clear_row.text.contains("×"), "{}", clear_row.text);
+    // Agent prose, and the refusals.
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+        post_journal(ctx, "switching to grenades next wave".to_owned())
+    })
+    .expect("prose accepted");
+    assert!(journal_rows(&test).iter().any(|r| r.kind == "agent"));
+
+    // The row set: exactly the ten system kinds and the agent voice. No
+    // spawn row, no AI voice, no reason row — the kinds name the absence.
+    let mut kinds: Vec<String> = journal_rows(&test).into_iter().map(|r| r.kind).collect();
+    kinds.sort();
+    kinds.dedup();
+    let mut expected = vec![
+        "agent",
+        "leak",
+        "load_accepted",
+        "load_refused",
+        "move",
+        "place",
+        "purchase",
+        "remove",
+        "tower_death",
+        "wave_clear",
+        "wave_restart",
+    ];
+    expected.sort_unstable();
+    assert_eq!(kinds, expected, "the journal carries the ten system kinds and the agent voice, nothing else");
+}
+
+/// P5.3: `post_journal` refuses empty (`E_MALFORMED`) and oversized prose
+/// (`E_TOO_LARGE` above 1 KiB), and the cap drops the oldest rows past 256.
+#[test]
+fn post_journal_refuses_bad_prose_and_caps_the_table() {
+    let test = ctx();
+    boot(&test);
+    let post = |test: &TestContext, text: &str| -> Result<(), String> {
+        test.with_reducer_tx(TestAuth::internal(), |ctx| post_journal(ctx, text.to_owned()))
+    };
+    post(&test, "").expect_err("empty prose refuses");
+    // E_MALFORMED for the empty payload.
+    let err = post(&test, "").unwrap_err();
+    assert!(err.contains("E_MALFORMED"), "{err}");
+    // E_TOO_LARGE above 1 KiB; exactly 1 KiB lands.
+    let err = post(&test, &"x".repeat(JOURNAL_MAX_BYTES + 1)).unwrap_err();
+    assert!(err.contains("E_TOO_LARGE"), "{err}");
+    post(&test, &"x".repeat(JOURNAL_MAX_BYTES)).expect("exactly 1 KiB lands");
+
+    // The cap: flood past 256 rows; the oldest drop, the newest stay.
+    for i in 0..(JOURNAL_CAP + 44) {
+        post(&test, &format!("prose-{i:03}")).expect("prose accepted");
+    }
+    let id = spacetimedb::Identity::ZERO;
+    let mut rows: Vec<JournalRow> = test.db.journal().identity().filter(id).collect();
+    assert_eq!(rows.len(), JOURNAL_CAP, "the cap holds");
+    rows.sort_by_key(|r| r.id);
+    assert!(rows.iter().all(|r| !r.text.contains("prose-000")), "the oldest dropped");
+    assert!(
+        rows.last().map(|r| r.text.contains(&format!("prose-{:03}", JOURNAL_CAP + 43))) == Some(true),
+        "the newest prose survives"
+    );
+}
+
+/// P5.4: the public read surface. One catalog table per collection with one
+/// row per record whose JSON round-trips to the exact record; the wave row
+/// carries the budget, the slots and each slot's ready tick; the module row
+/// is the execution-state row (the framed node and the weapon in force).
+/// The plan itself stays behind the private wall (the bindings freeze test
+/// scans the generated tree for `wave_plans`/`WavePlan`).
+#[test]
+fn the_public_surface_carries_the_catalogs_and_the_wave_marks() {
+    let test = ctx();
+    boot(&test);
+    let id = spacetimedb::Identity::ZERO;
+    let c = crate::content::Content::shared();
+
+    // The collections: ids match the records, the JSON round-trips exactly.
+    let enemies: Vec<CatalogEnemy> = test.db.catalog_enemies().identity().filter(id).collect();
+    assert_eq!(enemies.len(), c.enemies.len());
+    for row in &enemies {
+        let record = c.enemy(&row.id).expect("the row id is a record id");
+        let parsed: crate::content::Enemy = serde_json::from_str(&row.json).expect("enemy json parses");
+        assert_eq!(&parsed, record, "the row json is the record");
+    }
+    let squads: Vec<CatalogSquad> = test.db.catalog_squads().identity().filter(id).collect();
+    assert_eq!(squads.len(), c.squads.len());
+    for row in &squads {
+        let record = c.squads.iter().find(|s| s.id == row.id).expect("squad id");
+        let parsed: crate::content::Squad = serde_json::from_str(&row.json).expect("squad json parses");
+        assert_eq!(&parsed, record);
+    }
+    let weapons: Vec<CatalogWeapon> = test.db.catalog_weapons().identity().filter(id).collect();
+    assert_eq!(weapons.len(), c.weapons.len());
+    for row in &weapons {
+        let record = c.weapons.iter().find(|w| w.id == row.id).expect("weapon id");
+        let parsed: crate::content::Weapon = serde_json::from_str(&row.json).expect("weapon json parses");
+        assert_eq!(&parsed, record);
+    }
+    let tech: Vec<CatalogTech> = test.db.catalog_tech_tree().identity().filter(id).collect();
+    assert_eq!(tech.len(), c.tech_tree.len());
+    for row in &tech {
+        let record = c.tech_tree.iter().find(|t| t.id == row.id).expect("tech id");
+        let parsed: crate::content::TechNode = serde_json::from_str(&row.json).expect("tech json parses");
+        assert_eq!(&parsed, record);
+    }
+    let nodes: Vec<CatalogNode> = test.db.catalog_nodes().identity().filter(id).collect();
+    assert_eq!(nodes.len(), c.nodes.len());
+    for row in &nodes {
+        let record = c.node_def(&row.id).expect("node key");
+        let parsed: crate::language::types::NodeDef =
+            serde_json::from_str(&row.json).expect("node json parses");
+        assert_eq!(&parsed, record);
+    }
+    // The singletons: one row each, the whole file's record.
+    let manifest: Vec<CatalogManifest> = test.db.catalog_manifest().identity().filter(id).collect();
+    assert_eq!(manifest.len(), 1);
+    let parsed: crate::content::Manifest =
+        serde_json::from_str(&manifest[0].json).expect("manifest json parses");
+    assert_eq!(&parsed, &c.manifest());
+    assert_eq!(manifest[0].id, "manifest");
+    let waves: Vec<CatalogWave> = test.db.catalog_waves().identity().filter(id).collect();
+    assert_eq!(waves.len(), 1);
+    let parsed: crate::content::Waves = serde_json::from_str(&waves[0].json).expect("waves json parses");
+    assert_eq!(&parsed, &c.waves);
+    let economy: Vec<CatalogEconomy> = test.db.catalog_economy().identity().filter(id).collect();
+    assert_eq!(economy.len(), 1);
+    let parsed: crate::content::Economy =
+        serde_json::from_str(&economy[0].json).expect("economy json parses");
+    assert_eq!(&parsed, &c.economy);
+    let scorecard: Vec<CatalogScorecard> = test.db.catalog_scorecard().identity().filter(id).collect();
+    assert_eq!(scorecard.len(), 1);
+    let parsed: crate::content::Scorecard =
+        serde_json::from_str(&scorecard[0].json).expect("scorecard json parses");
+    assert_eq!(&parsed, &c.scorecard);
+
+    // The wave marks: the row reads the data ladder's budget and slots, and
+    // each slot's mark derives from the fired prefix — first-readies lifted
+    // by every fire's refill. (By tick 2 wave 1 has usually fired its first
+    // spawn, so the fired-prefix form is the invariant, not first-readies.)
+    step(&test, 2);
+    let x = c.cooldown_ticks();
+    let first_readies = |slots: u32| -> Vec<u32> {
+        (0..slots).map(|s| ((s as u64 * x as u64) / slots as u64) as u32).collect()
+    };
+    let expected_marks = |slots: u32| -> Vec<u32> {
+        let mut expected = first_readies(slots);
+        let fired: Vec<crate::tables::WaveSpawn> =
+            test.db.wave_spawns().identity().filter(id).collect();
+        for spawn in &fired {
+            let slot = spawn.slot as usize;
+            expected[slot] = expected[slot].max(spawn.tick + x);
+        }
+        expected
+    };
+    let ws = test.db.wave_states().identity().find(id).unwrap();
+    let (budget, slots) = c.wave_params(world_row(&test).wave);
+    assert_eq!(ws.budget, budget, "the row carries the wave's budget");
+    assert_eq!(ws.slots, slots, "the row carries the wave's slot count");
+    assert_eq!(ws.slot_ready.len() as u32, slots, "one mark per slot");
+    assert_eq!(ws.slot_ready, expected_marks(slots), "the marks derive from the fired prefix");
+
+    // A fire moves the spent slot's mark to its refill tick.
+    let mut fired: Option<(u32, u32)> = None;
+    for _ in 0..200 {
+        step(&test, 1);
+        let spawns: Vec<crate::tables::WaveSpawn> =
+            test.db.wave_spawns().identity().filter(id).collect();
+        if let Some(spawn) = spawns.first() {
+            fired = Some((spawn.slot, spawn.tick));
+            break;
+        }
+    }
+    let (slot, tick) = fired.expect("wave 1 fired within the window");
+    let ws = test.db.wave_states().identity().find(id).unwrap();
+    assert_eq!(
+        ws.slot_ready[slot as usize],
+        tick + x,
+        "the spent slot refills X ticks after its fire"
+    );
+    assert_eq!(ws.slot_ready, expected_marks(ws.slots), "the marks track every fire");
+
+    // The execution-state row: the framed node and the weapon in force
+    // ride the module row (the boot sweeper's fire frame carries bolt).
+    step(&test, 10);
+    let m = &module_rows(&test)[0];
+    assert_eq!(m.frame_weapon, "bolt", "the fire frame's weapon in force");
+    assert!(!m.frame_node.is_empty(), "the live node id rides the row");
+
+    // Authored data: a reset never touches the catalogs, and a reset world
+    // re-reads the wave marks for wave 1.
+    reset_world_tx(&test);
+    let ws = test.db.wave_states().identity().find(id).unwrap();
+    assert_eq!(ws.budget, c.wave_params(1).0);
+    assert_eq!(ws.slot_ready, first_readies(c.wave_params(1).1));
+    assert_eq!(
+        test.db.catalog_enemies().identity().filter(id).count(),
+        c.enemies.len(),
+        "the catalogs survive the reset"
+    );
+}
+
+/// P5.5: the refusal vocabulary is covered where the codes are emitted.
+/// `E_MODULE_CAP` at placement, `E_POOR` at placement and purchase,
+/// `E_NO_TECH`/`E_OWNED`/`E_LOCKED`/`E_MAXED` on the purchase path,
+/// `E_ENERGY` on the load path — and the scan test
+/// (`refusal_codes_are_complete`) proves the snapshot's vocabulary covers
+/// every literal in the sources, with `KNOWN_CODES` pinned to it on the
+/// client (`htd-web/tests/rust-snapshot.test.ts`).
+#[test]
+fn the_refusal_codes_are_covered_at_their_gates() {
+    let test = ctx();
+    boot(&test);
+    // E_MODULE_CAP: the live cap gates placement (R45's home).
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let id = ctx.database_identity();
+        let mut w = ctx.db.worlds().identity().find(id).unwrap();
+        w.resource = 1_000_000.0;
+        ctx.db.worlds().identity().update(w);
+        Ok(())
+    })
+    .unwrap();
+    // E_TOWER sits on the same path, below the cap gate — probe it while
+    // the world is below its cap.
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
+        .expect("within the kit's cap");
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 0.0, 0.0))
+        .unwrap_err();
+    assert!(err.contains("E_TOWER"), "{err}");
+    for pos in [(0.0, 400.0), (-500.0, 0.0), (-300.0, 300.0)] {
+        test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, pos.0, pos.1))
+            .expect("within the kit's cap");
+    }
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 300.0, 300.0))
+        .unwrap_err();
+    assert!(err.contains("E_MODULE_CAP"), "{err}");
+    // E_NO_TECH / E_LOCKED / E_OWNED / E_MAXED / E_POOR on the purchase path.
+    fund(&test, 10_000.0);
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "nope".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_NO_TECH"), "{err}");
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "grenade2".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_LOCKED"), "{err}");
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "beam".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_OWNED"), "{err}");
+    fund(&test, 5.0);
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "if".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_POOR"), "{err}");
+    fund(&test, 10_000.0);
+    for _ in 0..4 {
+        test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+            buy_tech(ctx, "moduleTier".to_owned())
+        })
+        .expect("the bounded ladder takes another tier");
+    }
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "moduleTier".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_MAXED"), "{err}");
+    // E_ENERGY: the load path's allocation refusal.
+    push(&test, programs::GUARD).expect_err("GUARD over the boot pool");
+    let err = push(&test, programs::GUARD).unwrap_err();
+    assert!(err.contains("E_ENERGY"), "{err}");
+    // E_TOO_LARGE and E_MALFORMED sit on the same load path.
+    let err = push(&test, &"x".repeat(crate::reducers::MAX_PROGRAM_BYTES + 1)).unwrap_err();
+    assert!(err.contains("E_TOO_LARGE"), "{err}");
+}

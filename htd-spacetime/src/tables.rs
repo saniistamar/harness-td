@@ -23,10 +23,19 @@ pub struct World {
     pub next_id: u64,
     pub next_module_id: u32,
     /// Retired curve params (018 P2.5: the wave reads data/game/waves.json);
-    /// the columns ride until P5.4 reshapes the row.
+    /// the columns ride until the P6 web cutover drops them with their
+    /// readers (kept additive through P5 per 018 R21).
     pub spawn_interval: f64,
     pub enemy_hp: f64,
     pub enemy_speed: f64,
+    /// The stopwatch's zero (018 D5/P5.1): the tick the run started on.
+    /// Elapsed is `tick_no − run_start_tick`; init and `reset_world` start
+    /// a run, and the tick counter advances only on simulated ticks, so
+    /// pauses are excluded by construction.
+    pub run_start_tick: u64,
+    /// The run ordinal (018 D5/P5.2): init issues 1, `reset_world`
+    /// increments; the run and split rows key on it.
+    pub run_ordinal: u64,
     /// Last run of the scheduled tick — P7's "world froze" evidence and the
     /// gap guard's reference point.
     pub last_tick_at: spacetimedb::Timestamp,
@@ -51,8 +60,8 @@ pub struct World {
     /// appended, repeatable ladder tiers as repeated ids. Persists across
     /// wave clears and death restarts; a reset restores the kit.
     pub owned_techs: Vec<String>,
-    /// Retired with the fixed wave window (018 P2.5); rides until P5.4
-    /// reshapes the row. Always 0.
+    /// Retired with the fixed wave window (018 P2.5); rides until the P6
+    /// web cutover drops it with its readers. Always 0.
     pub wave_ticks_left: u32,
     /// Degraded oracle (006 D4): set when any decide timed out to a
     /// fallback draw, cleared when a `jev`-sourced answer lands. The HUD's
@@ -119,14 +128,25 @@ pub struct WaveState {
     pub identity: Identity,
     /// The rig's spawn timer (live spawns ride the plan); always 0 live.
     pub spawn_timer: f64,
-    /// Retired with the fixed wave window (018 P2.5); rides until P5.4
-    /// reshapes the row. Always 0.
+    /// Retired with the fixed wave window (018 P2.5); rides until the P6
+    /// web cutover drops it with its readers. Always 0.
     pub wave_timer: u32,
     /// NONE live — the planner drives the pressure; the rig's pinned
     /// presets surface here in scorecard worlds only.
     pub modifier: WaveModifier,
     /// Retired with the live elite rolls (018 D1). Always 0.
     pub elites_spawned: u32,
+    /// The live wave's budget `P(w)` from the data ladder (018 P5.4) — the
+    /// board's budget readout. Leftover budget is lost, never carried.
+    pub budget: u32,
+    /// The live wave's slot count `S(w)`.
+    pub slots: u32,
+    /// Each slot's next ready tick, wave-relative (018 P5.4) — the board's
+    /// slot refill marks say when a spawn can happen, never what. Derived
+    /// from the private plan row's fired prefix: slot `s` first readies at
+    /// `⌊s·X/S⌋` after the boundary and refills `X` after every fire; a
+    /// death re-plan resets the marks with the attempt.
+    pub slot_ready: Vec<u32>,
 }
 
 /// One planned spawn of the wave plan (018 D1): squad, slot, wave-relative
@@ -196,6 +216,175 @@ pub struct WaveSpawn {
     pub bearing: f64,
 }
 
+/// One row per run (018 D5/P5.2): init issues run 1, `reset_world` starts
+/// the next — the world row's `run_ordinal` is this table's key. The row
+/// carries the stopwatch's zero and the live restart count (the tick
+/// updates it on every death; a run's row freezes at its final count when
+/// the next run starts).
+#[table(accessor = runs, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct Run {
+    /// The run ordinal (1-based).
+    #[primary_key]
+    pub id: u64,
+    #[index(btree)]
+    pub identity: Identity,
+    /// The tick the run started on (`elapsed = tick − run_start_tick`).
+    pub run_start_tick: u64,
+    /// Wave restarts (deaths) this run has taken.
+    pub restarts: u64,
+}
+
+/// A per-wave split (018 D5/P5.2): the wave and the tick it cleared on,
+/// keyed on the run ordinal so a reset's new run never collides with the
+/// old run's waves. `restarts` is the run's restart count as of the clear —
+/// the wave's own death count is the difference against the previous
+/// split's (or 0 at the run's first wave).
+#[table(accessor = wave_splits, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct WaveSplit {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    #[index(btree)]
+    pub identity: Identity,
+    /// The run ordinal this split belongs to.
+    pub run: u64,
+    pub wave: u32,
+    /// The sim tick the wave cleared on (the split).
+    pub clear_tick: u64,
+    /// The run's restart count as of this clear.
+    pub restarts: u64,
+}
+
+/// One journal row (018 D6/P5.3): the two voices share the table. System
+/// rows carry a kind from the ten-row set — `load_accepted`,
+/// `load_refused`, `place`, `move`, `remove`, `purchase`, `leak`,
+/// `tower_death`, `wave_restart`, `wave_clear` (the clear's text carries
+/// the split and the wave's squad composition). Agent prose arrives through
+/// `post_journal` with kind `agent`. No spawn row, no AI voice, no reason.
+/// Capped at 256 rows per world; the oldest drops.
+#[table(accessor = journal, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct JournalRow {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    #[index(btree)]
+    pub identity: Identity,
+    /// The sim tick the row landed on.
+    pub tick: u64,
+    /// A system kind, or `agent` for posted prose.
+    pub kind: String,
+    pub text: String,
+}
+
+/// The public read surface over `data/game/` (018 P5.4): one catalog table
+/// per collection (the nine data files), one row per record — `id` is the
+/// record's id key (a fixed key for the singleton files) and `json` is the
+/// record in the file's exact serde shape. The rows are authored data
+/// seeded at init; the hand-written schema under `data/schema/` stays the
+/// shape authority, and the JSON round-trips through the same parse the
+/// module runs.
+#[table(accessor = catalog_manifest, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogManifest {
+    /// The fixed singleton key `"manifest"`.
+    #[primary_key]
+    pub id: String,
+    #[index(btree)]
+    pub identity: Identity,
+    pub json: String,
+}
+
+#[table(accessor = catalog_enemies, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogEnemy {
+    /// The enemy record's id.
+    #[primary_key]
+    pub id: String,
+    #[index(btree)]
+    pub identity: Identity,
+    pub json: String,
+}
+
+#[table(accessor = catalog_squads, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogSquad {
+    /// The squad record's id.
+    #[primary_key]
+    pub id: String,
+    #[index(btree)]
+    pub identity: Identity,
+    pub json: String,
+}
+
+#[table(accessor = catalog_weapons, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogWeapon {
+    /// The weapon record's id.
+    #[primary_key]
+    pub id: String,
+    #[index(btree)]
+    pub identity: Identity,
+    pub json: String,
+}
+
+#[table(accessor = catalog_tech_tree, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogTech {
+    /// The tech node's id.
+    #[primary_key]
+    pub id: String,
+    #[index(btree)]
+    pub identity: Identity,
+    pub json: String,
+}
+
+#[table(accessor = catalog_waves, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogWave {
+    /// The fixed singleton key `"waves"`.
+    #[primary_key]
+    pub id: String,
+    #[index(btree)]
+    pub identity: Identity,
+    pub json: String,
+}
+
+#[table(accessor = catalog_economy, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogEconomy {
+    /// The fixed singleton key `"economy"`.
+    #[primary_key]
+    pub id: String,
+    #[index(btree)]
+    pub identity: Identity,
+    pub json: String,
+}
+
+#[table(accessor = catalog_nodes, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogNode {
+    /// The node def's registry key.
+    #[primary_key]
+    pub id: String,
+    #[index(btree)]
+    pub identity: Identity,
+    pub json: String,
+}
+
+#[table(accessor = catalog_scorecard, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogScorecard {
+    /// The fixed singleton key `"scorecard"`.
+    #[primary_key]
+    pub id: String,
+    #[index(btree)]
+    pub identity: Identity,
+    pub json: String,
+}
+
 /// A defense module: position, heading, the active program, the staged hot
 /// swap, and the interpreter frame (current node + captured inputs).
 #[table(accessor = modules, public)]
@@ -221,7 +410,9 @@ pub struct Module {
     pub frame_deg: f64,
     pub frame_t: f64,
     pub frame_cond: bool,
-    pub frame_projectile: String,
+    /// The frame's captured weapon id (`frame_weapon` — R40's rename landed
+    /// with the P5.6 bindings).
+    pub frame_weapon: String,
     pub frame_mode: String,
     pub frame_tx: f64,
     pub frame_ty: f64,

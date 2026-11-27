@@ -63,9 +63,15 @@ export interface EncodedWorld {
 	pauseSkips: string;
 	restarts: string;
 	kills: string;
+	leaks: number;
 	waveKills: number;
+	waveBountyPaid: number;
+	ownedTechs: string[];
 	waveTicksLeft: number;
 	oracleDegraded: boolean;
+	/** The stopwatch's zero and the run ordinal (018 P5): u64 → decimal. */
+	runStartTick: string;
+	runOrdinal: string;
 }
 
 export interface EncodedWaveState {
@@ -75,6 +81,11 @@ export interface EncodedWaveState {
 	/** The boundary roll rides as an object cell, verbatim. */
 	modifier: WaveModifier;
 	elitesSpawned: number;
+	/** The live wave's budget and slots, each slot's next ready tick
+	 *  (018 P5.4). */
+	budget: number;
+	slots: number;
+	slotReady: number[];
 }
 
 /** `modules`, keyed by decimal id in the row id (u32 fits a number). */
@@ -92,7 +103,7 @@ export interface EncodedModule {
 	frameDeg: number;
 	frameT: number;
 	frameCond: boolean;
-	frameProjectile: string;
+	frameWeapon: string;
 	frameMode: string;
 	frameTx: number;
 	frameTy: number;
@@ -222,9 +233,14 @@ export const TABLES_SCHEMA: TablesSchema = {
 		pauseSkips: { type: "string" },
 		restarts: { type: "string" },
 		kills: { type: "string" },
+		leaks: { type: "number" },
 		waveKills: { type: "number" },
+		waveBountyPaid: { type: "number" },
+		ownedTechs: { type: "array" },
 		waveTicksLeft: { type: "number" },
 		oracleDegraded: { type: "boolean" },
+		runStartTick: { type: "string" },
+		runOrdinal: { type: "string" },
 	},
 	[TABLES.waveStates]: {
 		identity: { type: "string" },
@@ -232,6 +248,9 @@ export const TABLES_SCHEMA: TablesSchema = {
 		waveTimer: { type: "number" },
 		modifier: { type: "object" },
 		elitesSpawned: { type: "number" },
+		budget: { type: "number" },
+		slots: { type: "number" },
+		slotReady: { type: "array" },
 	},
 	[TABLES.modules]: {
 		identity: { type: "string" },
@@ -247,7 +266,7 @@ export const TABLES_SCHEMA: TablesSchema = {
 		frameDeg: { type: "number" },
 		frameT: { type: "number" },
 		frameCond: { type: "boolean" },
-		frameProjectile: { type: "string" },
+		frameWeapon: { type: "string" },
 		frameMode: { type: "string" },
 		frameTx: { type: "number" },
 		frameTy: { type: "number" },

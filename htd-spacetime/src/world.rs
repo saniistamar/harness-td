@@ -31,6 +31,15 @@ pub const INTEGRITY_MAX: f64 = 100.0;
 /// catch-up — and `world.pause_skips` counts it. The plan's wave-relative
 /// ticks advance by the one simulated tick, never by the gap (018 D1).
 pub const PAUSE_GAP_SECS: u64 = 5;
+
+/// Elapsed run ticks (018 D5/P5.1): the simulated ticks since the run
+/// started. Pauses are excluded by construction — the tick counter advances
+/// only on simulated ticks (the gap guard steps one tick per resume), so
+/// no wall-clock subtraction ever enters the read.
+pub fn run_elapsed(run_start_tick: u64, tick_no: u64) -> u64 {
+    tick_no.saturating_sub(run_start_tick)
+}
+
 /// Placement cost: rises with the module count already placed (018 R28:
 /// the data's base × exponent^n).
 pub fn place_cost(existing: usize) -> f64 {
@@ -603,6 +612,10 @@ pub fn plan_for(wave: u32, candidates: &[usize], profile: &DefenseProfile, nonce
 pub struct Stats {
     pub kills: u32,
     pub leaks: u32,
+    /// Integrity lost to leaks (the tick reducer posts it on the journal's
+    /// leak row; the reducer hydrates Stats fresh each tick, so live worlds
+    /// read this tick's damage).
+    pub leak_damage: f64,
     pub shots: u32,
     pub hits: u32,
     pub first_kill_tick: Option<u64>,
@@ -666,6 +679,11 @@ pub struct SimState {
     pub decide_consumed: Vec<String>,
     pub decide_pends: Vec<DecisionRequest>,
     pub decide_fallbacks: Vec<(String, DecisionAnswer)>,
+    /// This tick's `flow.move` charges as (module id, moves) — the tick
+    /// reducer turns them into the journal's move rows (018 P5.3). An
+    /// outbox, like the decide queue's: hydrated empty, drained after the
+    /// step, never carried across ticks.
+    pub move_events: Vec<(u32, u32)>,
     /// The per-world digest salt (006 R3): production worlds hydrate it
     /// from the private `rng_secrets` row; the headless default is the
     /// fixed constant below. Decide digests are keyed with it through the
@@ -712,6 +730,7 @@ impl SimState {
             decide_consumed: Vec::new(),
             decide_pends: Vec::new(),
             decide_fallbacks: Vec::new(),
+            move_events: Vec::new(),
             digest_salt: HEADLESS_DIGEST_SALT,
             oracle_degraded: false,
             modules: Vec::new(),
@@ -861,6 +880,11 @@ impl SimState {
             }
             let (x, y) = (self.modules[i].rt.x, self.modules[i].rt.y);
             self.apply_queue(x, y, &queue);
+            // The journal's move rows (018 P5.3): which module walked, and
+            // how many moves it charged this tick.
+            if queue.moves > 0 {
+                self.move_events.push((self.modules[i].id, queue.moves));
+            }
             // Oracle queue drain (006 P4c): captured requests and fallback
             // answers ride the spawn queue out of the interpreter; the
             // reducer turns them into rows.
@@ -942,6 +966,7 @@ impl SimState {
             true
         });
         self.stats.leaks += leaks;
+        self.stats.leak_damage += leaked_damage;
         self.leaks_lifetime += leaks;
         if self.config.integrity_enabled {
             self.integrity -= leaked_damage;

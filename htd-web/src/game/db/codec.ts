@@ -52,6 +52,8 @@ const str = (cells: Cells, key: string): string => cells[key] as string;
 const num = (cells: Cells, key: string): number => cells[key] as number;
 const bool = (cells: Cells, key: string): boolean => cells[key] as boolean;
 const obj = <T>(cells: Cells, key: string): T => cells[key] as T;
+/** Array cells (018 P5: ownedTechs, slotReady) ride verbatim. */
+const arr = <T>(cells: Cells, key: string): T[] => cells[key] as T[];
 
 // ---- worlds (singleton row) ----
 
@@ -72,9 +74,14 @@ export function encodeWorld(w: World): EncodedWorld {
 		pauseSkips: encodeU64(w.pauseSkips),
 		restarts: encodeU64(w.restarts),
 		kills: encodeU64(w.kills),
+		leaks: w.leaks,
 		waveKills: w.waveKills,
+		waveBountyPaid: w.waveBountyPaid,
+		ownedTechs: [...w.ownedTechs],
 		waveTicksLeft: w.waveTicksLeft,
 		oracleDegraded: w.oracleDegraded,
+		runStartTick: encodeU64(w.runStartTick),
+		runOrdinal: encodeU64(w.runOrdinal),
 	};
 }
 
@@ -95,9 +102,14 @@ export function decodeWorld(cells: Cells): World {
 		pauseSkips: decodeU64(str(cells, "pauseSkips")),
 		restarts: decodeU64(str(cells, "restarts")),
 		kills: decodeU64(str(cells, "kills")),
+		leaks: num(cells, "leaks"),
 		waveKills: num(cells, "waveKills"),
+		waveBountyPaid: num(cells, "waveBountyPaid"),
+		ownedTechs: arr<string>(cells, "ownedTechs"),
 		waveTicksLeft: num(cells, "waveTicksLeft"),
 		oracleDegraded: bool(cells, "oracleDegraded"),
+		runStartTick: decodeU64(str(cells, "runStartTick")),
+		runOrdinal: decodeU64(str(cells, "runOrdinal")),
 	};
 }
 
@@ -110,6 +122,9 @@ export function encodeWaveState(ws: WaveState): EncodedWaveState {
 		waveTimer: ws.waveTimer,
 		modifier: ws.modifier,
 		elitesSpawned: ws.elitesSpawned,
+		budget: ws.budget,
+		slots: ws.slots,
+		slotReady: [...ws.slotReady],
 	};
 }
 
@@ -120,6 +135,9 @@ export function decodeWaveState(cells: Cells): WaveState {
 		waveTimer: num(cells, "waveTimer"),
 		modifier: obj<EncodedWaveState["modifier"]>(cells, "modifier"),
 		elitesSpawned: num(cells, "elitesSpawned"),
+		budget: num(cells, "budget"),
+		slots: num(cells, "slots"),
+		slotReady: arr<number>(cells, "slotReady"),
 	};
 }
 
@@ -140,7 +158,7 @@ export function encodeModule(m: Module): EncodedModule {
 		frameDeg: m.frameDeg,
 		frameT: m.frameT,
 		frameCond: m.frameCond,
-		frameProjectile: m.frameProjectile,
+		frameWeapon: m.frameWeapon,
 		frameMode: m.frameMode,
 		frameTx: m.frameTx,
 		frameTy: m.frameTy,
@@ -169,7 +187,7 @@ export function decodeModule(rowId: string, cells: Cells): Module {
 		frameDeg: num(cells, "frameDeg"),
 		frameT: num(cells, "frameT"),
 		frameCond: bool(cells, "frameCond"),
-		frameProjectile: str(cells, "frameProjectile"),
+		frameWeapon: str(cells, "frameWeapon"),
 		frameMode: str(cells, "frameMode"),
 		frameTx: num(cells, "frameTx"),
 		frameTy: num(cells, "frameTy"),

@@ -62,6 +62,8 @@ describe("module bindings surface", () => {
 			"DecideRequest",
 			"system_auth",
 			"SystemAuth",
+			"wave_plans",
+			"WavePlan",
 		];
 		const offenders: string[] = [];
 		for (const name of readdirSync(BINDINGS)) {

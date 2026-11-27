@@ -25,7 +25,7 @@ export default __t.row({
   frameDeg: __t.f64().name("frame_deg"),
   frameT: __t.f64().name("frame_t"),
   frameCond: __t.bool().name("frame_cond"),
-  frameProjectile: __t.string().name("frame_projectile"),
+  frameWeapon: __t.string().name("frame_weapon"),
   frameMode: __t.string().name("frame_mode"),
   frameTx: __t.f64().name("frame_tx"),
   frameTy: __t.f64().name("frame_ty"),
