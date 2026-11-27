@@ -1,4 +1,4 @@
-import content from '../../../content/content.json';
+import { content } from '../../data';
 import { C, MONO } from '../theme';
 
 type State = 'owned' | 'available' | 'locked';

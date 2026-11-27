@@ -1,12 +1,19 @@
+import { fileURLToPath } from "node:url";
 import { foldkit } from "@foldkit/vite-plugin";
 import UnoCSS from "unocss/vite";
 import { defineConfig } from "vitest/config";
+
+// The tests and the views read the data home (data/game, data/schema)
+// directly (018 D7); the dev server must serve those out-of-root files
+// (the editor-playground config is the precedent).
+const repo = fileURLToPath(new URL("..", import.meta.url));
 
 export default defineConfig({
 	plugins: [UnoCSS(), foldkit()],
 	// The frontman serves the SPA and proxies spacetime under /stdb; in dev the
 	// same shape is kept so the client code never branches on the environment.
 	server: {
+		fs: { allow: [repo] },
 		proxy: {
 			"/stdb": {
 				target: "http://localhost:8080",

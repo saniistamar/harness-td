@@ -4,7 +4,7 @@ import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
 import Table, { type Col } from '../components/Table';
-import content from '../../../content/content.json';
+import { content } from '../../data';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle, plateStyle } from '../theme';
 
 const cheapest = Math.min(...content.squads.map((s) => s.cost));

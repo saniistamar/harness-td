@@ -4,7 +4,7 @@ import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
 import Table, { type Col } from '../components/Table';
-import content from '../../../content/content.json';
+import { content } from '../../data';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
 type Program = (typeof content.scorecard.programs)[number]['program'];

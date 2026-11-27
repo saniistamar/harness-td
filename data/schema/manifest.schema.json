@@ -1,0 +1,20 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://harness-td.hikayatlabs.dev/schema/manifest.schema.json",
+	"title": "harness-td content manifest",
+	"description": "Version and cap constants for the content home.",
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["version", "energyCapBase", "moduleCapBase"],
+	"properties": {
+		"version": {
+			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"
+		},
+		"energyCapBase": {
+			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"
+		},
+		"moduleCapBase": {
+			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"
+		}
+	}
+}

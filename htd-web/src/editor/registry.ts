@@ -1,8 +1,8 @@
-// The node catalogue. htd-kernel is the authority for the authored
-// content; this table carries the 002/006 runtime shape, which the module
-// mirrors into rust_snapshot.json. The kernel's content.json is the design
-// catalog; the snapshot is the runtime mirror. registry.test.ts pins the
-// shared keys against both and names the 014 additions.
+// The node catalogue. data/game/nodes.json is the authority for the
+// authored catalog (018 D7); this table carries the 002/006 runtime shape
+// the module compiles, and rust_snapshot.json keeps only the module's code
+// constants. registry.test.ts pins this table against the catalog and
+// names the 014 additions.
 
 import type { FieldValue, NodeType, PinDef } from "./types";
 

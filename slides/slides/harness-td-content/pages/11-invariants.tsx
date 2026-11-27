@@ -3,7 +3,7 @@ import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
-import content from '../../../content/content.json';
+import { content } from '../../data';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle, plateStyle, proseStyle } from '../theme';
 
 const INVARIANTS: Array<[string, string]> = [
@@ -75,7 +75,7 @@ const Invariants: Page = () => (
 					are the recorded cutover. The editor test pins the artifact; no runtime mismatch check exists yet.
 					</p>
 					<div style={{ ...monoStyle, fontSize: 11.5, color: C.muted, marginTop: 10 }}>
-						this deck imports slides/content/content.json directly — it cannot drift from the copy the gate asserts
+						this deck imports data/game directly — it cannot drift from the copy the schema gate asserts
 					</div>
 				</div>
 			</div>

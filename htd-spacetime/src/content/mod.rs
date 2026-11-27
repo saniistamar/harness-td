@@ -1,0 +1,753 @@
+//! The authored content home (018 D7): the nine `data/game` collections,
+//! parsed once into the process-wide [`Content`] singleton. The
+//! hand-written schemas under `data/schema/` own the shape — these structs
+//! mirror them with `deny_unknown_fields` — and this module's constructor
+//! owns the cross-file arithmetic the schema cannot express: the wave
+//! feasibility rule, the ranges, and every resolved reference. A
+//! data↔schema disagreement fixes the data; a struct↔schema disagreement
+//! fixes the struct.
+
+use crate::language::types::{NodeDef, Program};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
+use std::sync::LazyLock;
+
+#[cfg(test)]
+mod tests;
+
+fn parse<T: serde::de::DeserializeOwned>(what: &'static str, raw: &'static str) -> T {
+    serde_json::from_str(raw).unwrap_or_else(|e| panic!("data/game/{what}.json: {e}"))
+}
+
+// ---- shared vocabularies ----
+
+/// The enemy glyph vocabulary (the pie symbols page is the same set).
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Glyph {
+    Triangle,
+    Fork,
+    Hexagon,
+    Ring,
+}
+
+/// The enemy tag axis: how the body approaches and what resists it. The
+/// `value.target_tag` node's field options are exactly these variants.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Tag {
+    Fast,
+    Single,
+    Thin,
+    Slow,
+    Heavy,
+    Shield,
+    BeamResistant,
+}
+
+impl Tag {
+    /// Every variant, in declaration order — the canonical option list.
+    pub fn all() -> &'static [Tag] {
+        &[
+            Tag::Fast,
+            Tag::Single,
+            Tag::Thin,
+            Tag::Slow,
+            Tag::Heavy,
+            Tag::Shield,
+            Tag::BeamResistant,
+        ]
+    }
+
+    /// The variant's artifact string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Tag::Fast => "fast",
+            Tag::Single => "single",
+            Tag::Thin => "thin",
+            Tag::Slow => "slow",
+            Tag::Heavy => "heavy",
+            Tag::Shield => "shield",
+            Tag::BeamResistant => "beamResistant",
+        }
+    }
+}
+
+/// The squad-profile axis — separate from the enemy tag axis. A squad's
+/// profile is the AI's read of the formation.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum ProfileTag {
+    AllSwarm,
+    ShieldFront,
+    TankBack,
+    Pincer,
+    SplitArc,
+    EliteEscort,
+    TankColumn,
+    Fast,
+    Saturation,
+    Mixed,
+}
+
+/// Weapon family (the four deck families).
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum WeaponFamily {
+    Beam,
+    Bullet,
+    Wave,
+    Grenade,
+}
+
+/// Weapon delivery shape.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum WeaponShape {
+    Hitscan,
+    Projectile,
+    Cone,
+    Splash,
+}
+
+/// How a weapon leads a moving target. The `harness-td/016` D5 contract;
+/// `Speed` carries the authored distance factor in `lead_factor`.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum LeadBehavior {
+    Direct,
+    Speed,
+    None,
+}
+
+/// Tech-tree branch.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Branch {
+    Energy,
+    Modules,
+    Weapons,
+    Utility,
+}
+
+/// What buying a tech node does. Every reference (weapon id, node key)
+/// must resolve — the constructor asserts it. (`deny_unknown_fields` does
+/// not bind on serde's internally-tagged enums; the schema's
+/// `additionalProperties: false` per arm is the authority.)
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Effect {
+    RaiseEnergyCap { amount: u32 },
+    RaiseModuleCap { amount: u32 },
+    UnlockWeapon { weapon: String },
+    UnlockNode { node: String },
+}
+
+// ---- records ----
+
+/// An enemy: data, not code. The sim derives hp/speed/leak/bounty from this
+/// record; the renderer draws the authored hitbox.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Enemy {
+    pub id: String,
+    pub name: String,
+    pub glyph: Glyph,
+    /// The authored SVG hitbox path — the sim tests it, the renderer draws it.
+    pub hitbox: String,
+    /// The squad-currency point cost of one body.
+    pub points: u32,
+    /// Wave-1 stats. Speeds carry the full f64 precision of the world's
+    /// `base × ratio` product (display: 0.8 / 1.33 / 0.53 / 0.4) so the
+    /// stdb derives bit-identical spawn values.
+    pub hp: f64,
+    pub speed: f64,
+    /// Tower damage on leak.
+    pub leak: f64,
+    /// Credits granted on kill, before the wave multiplier.
+    pub bounty: f64,
+    pub tags: Vec<Tag>,
+    pub note: String,
+}
+
+/// One body of a squad formation: which enemy, where it walks in, and how
+/// long after the slot fires it spawns.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SquadMember {
+    /// An enemy id.
+    pub enemy: String,
+    pub x: f64,
+    pub y: f64,
+    /// Spawn delay in seconds after the slot opens.
+    pub delay: f64,
+}
+
+/// A squad: the premade formation the wave AI buys. `cost` is the member
+/// point total plus a formation premium.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Squad {
+    pub id: String,
+    pub name: String,
+    pub cost: u32,
+    pub profile: Vec<ProfileTag>,
+    /// What the formation punishes.
+    pub read: String,
+    pub members: Vec<SquadMember>,
+}
+
+/// A weapon: one of the four families. `id` is the projectile key the
+/// program language wires into `flow.fire` / `value.lead`; `family` is the
+/// deck's family axis.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Weapon {
+    pub id: String,
+    pub family: WeaponFamily,
+    pub name: String,
+    pub shape: WeaponShape,
+    /// The weapon's draw on the module's energy budget (wired or not).
+    pub energy: u32,
+    /// The lead behavior and, for `Speed`, the authored distance factor.
+    pub lead_behavior: LeadBehavior,
+    pub lead_factor: f64,
+    /// The tech node that unlocks the family.
+    pub unlock: String,
+    pub note: String,
+}
+
+/// A tech-tree node.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TechNode {
+    pub id: String,
+    pub label: String,
+    pub branch: Branch,
+    pub effect: Effect,
+    /// Credits; 0 marks the starting kit (authored owned, unpurchasable).
+    pub cost: u32,
+    pub prerequisites: Vec<String>,
+    pub tier: u32,
+}
+
+/// One anchor of the wave ladder. The run formula interpolates between the
+/// authored anchors; `points_per_slot` is the derived display value and
+/// must satisfy `budget == slots × points_per_slot`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WavePoint {
+    pub wave: u32,
+    pub budget: u32,
+    pub slots: u32,
+    pub points_per_slot: f64,
+}
+
+/// One bracket of the bounty curve: from `from_wave` on (until the next
+/// bracket), kills pay `multiplier ×` the enemy bounty.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BountyBracket {
+    pub from_wave: u32,
+    pub multiplier: u32,
+}
+
+/// The one wallet and its sinks.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Economy {
+    pub wallet_start: u32,
+    /// Placement cost: `placement_base × placement_exponent^n` for the
+    /// nth placement (10 · 2^n).
+    pub placement_base: u32,
+    pub placement_exponent: u32,
+    /// The move-cost rule, as the GDD writes it.
+    pub move_cost_rule: String,
+    /// The kill payout rule, as the GDD writes it.
+    pub payout_rule: String,
+    /// The wave AI's spending rule, as the GDD writes it.
+    pub wave_buy_rule: String,
+    pub bounty_curve: Vec<BountyBracket>,
+}
+
+/// A scorecard reference program: a named program with its node list, the
+/// draw test's subject.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RefProgram {
+    pub name: String,
+    /// False for a design fixture the 002/006 runtime cannot load yet:
+    /// the wave program wires a 014 weapon family the legacy `flow.fire`
+    /// enum does not carry. The catalog states the gap instead of blessing
+    /// an unrunnable program.
+    pub implemented: bool,
+    pub program: Program,
+}
+
+/// The scorecard roster: the eight situations (each resolves to a squad id)
+/// and the six reference programs. The matrix outcomes stay in the stdb's
+/// scorecard harness.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Scorecard {
+    pub situations: Vec<String>,
+    pub programs: Vec<RefProgram>,
+}
+
+/// Version + cap constants (the small non-collection slice of the home).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Manifest {
+    version: u32,
+    energy_cap_base: u32,
+    module_cap_base: u32,
+}
+
+/// The whole content home.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Content {
+    pub version: u32,
+    pub enemies: Vec<Enemy>,
+    pub squads: Vec<Squad>,
+    pub weapons: Vec<Weapon>,
+    pub tech_tree: Vec<TechNode>,
+    pub waves: Vec<WavePoint>,
+    pub economy: Economy,
+    pub nodes: Vec<NodeDef>,
+    pub scorecard: Scorecard,
+    /// The pre-kit energy base; the starting kit's energy I raises it to
+    /// the boot cap (the 20 / 24 / 30 ladder).
+    pub energy_cap_base: u32,
+    /// The module cap before the tree's module raises (4 → 5 → 6).
+    pub module_cap_base: u32,
+}
+
+impl Content {
+    /// Parse the authored content embedded from `data/game/`, then run the
+    /// semantic invariants. A violation is a panic: the parse gate refuses
+    /// to hand out inconsistent content.
+    pub fn load() -> Content {
+        let manifest: Manifest = parse("manifest", include_str!("../../../data/game/manifest.json"));
+        let content = Content {
+            version: manifest.version,
+            energy_cap_base: manifest.energy_cap_base,
+            module_cap_base: manifest.module_cap_base,
+            enemies: parse("enemies", include_str!("../../../data/game/enemies.json")),
+            squads: parse("squads", include_str!("../../../data/game/squads.json")),
+            weapons: parse("weapons", include_str!("../../../data/game/weapons.json")),
+            tech_tree: parse("tech-tree", include_str!("../../../data/game/tech-tree.json")),
+            waves: parse("waves", include_str!("../../../data/game/waves.json")),
+            economy: parse("economy", include_str!("../../../data/game/economy.json")),
+            nodes: parse("nodes", include_str!("../../../data/game/nodes.json")),
+            scorecard: parse("scorecard", include_str!("../../../data/game/scorecard.json")),
+        };
+        content.assert_invariants();
+        content
+    }
+
+    /// The process-wide shared copy: parsed once, borrowed `&'static`. The
+    /// stdb derives its constants from this (no repeated JSON parsing on
+    /// hot paths).
+    pub fn shared() -> &'static Content {
+        static SHARED: LazyLock<Content> = LazyLock::new(Content::load);
+        &SHARED
+    }
+
+    /// Look up an enemy record by id.
+    pub fn enemy(&self, id: &str) -> Option<&Enemy> {
+        self.enemies.iter().find(|e| e.id == id)
+    }
+
+    /// Look up a node definition by key.
+    pub fn node_def(&self, key: &str) -> Option<&NodeDef> {
+        self.nodes.iter().find(|n| n.key == key)
+    }
+
+    /// The enum options of one node field, or an empty slice.
+    pub fn field_options(&self, node_key: &str, field_key: &str) -> &[String] {
+        self.node_def(node_key)
+            .and_then(|n| n.fields.iter().find(|f| f.key == field_key))
+            .map(|f| f.options.as_slice())
+            .unwrap_or(&[])
+    }
+
+    /// The projectile keys `flow.fire` accepts — the sim's implemented
+    /// weapons, in catalog order.
+    pub fn projectiles(&self) -> &[String] {
+        self.field_options("flow.fire", "projectile")
+    }
+
+    /// The target-selection policies `flow.target` accepts.
+    pub fn target_modes(&self) -> &[String] {
+        self.field_options("flow.target", "mode")
+    }
+
+    /// The bounty multiplier in force at `wave` (last bracket ≤ wave).
+    pub fn bounty_multiplier(&self, wave: u32) -> u32 {
+        self.economy
+            .bounty_curve
+            .iter()
+            .rev()
+            .find(|b| b.from_wave <= wave)
+            .map(|b| b.multiplier)
+            .unwrap_or(1)
+    }
+
+    /// Total energy draw of a program: the catalog energy of every node
+    /// plus the record energy of each distinct weapon wired into a
+    /// `flow.fire` / `value.lead` (both wired weapons draw whether selected
+    /// or not — breadth competes with depth).
+    pub fn program_energy_draw(&self, program: &Program) -> f64 {
+        let mut draw: f64 = program
+            .nodes
+            .iter()
+            .map(|n| self.node_def(&n.type_key).map_or(0.0, |d| d.energy as f64))
+            .sum();
+        let mut wired: BTreeMap<&str, ()> = BTreeMap::new();
+        for node in &program.nodes {
+            if node.type_key == "flow.fire" || node.type_key == "value.lead" {
+                if let Some(w) = node.fields.get("projectile").and_then(|v| v.as_str()) {
+                    wired.insert(w, ());
+                }
+            }
+        }
+        for weapon in wired.keys() {
+            draw += self
+                .weapons
+                .iter()
+                .find(|w| w.id == *weapon)
+                .map_or(0.0, |w| w.energy as f64);
+        }
+        draw
+    }
+
+    // ---- the semantic invariants (018 D7: the constructor owns them) ----
+
+    fn assert_invariants(&self) {
+        self.assert_unique_ids();
+        self.assert_positive_energy();
+        self.assert_language_shape();
+        self.assert_references();
+        self.assert_wave_ladder();
+        self.assert_bounty_formula();
+        self.assert_program_draws();
+    }
+
+    /// Every id and key is unique: enemies, squads, weapons, tech nodes,
+    /// wave anchors, node keys; per node, pin names and field keys;
+    /// scorecard program names.
+    fn assert_unique_ids(&self) {
+        let unique = |names: &[String], what: &str| {
+            let set: HashSet<&String> = names.iter().collect();
+            assert_eq!(set.len(), names.len(), "data/game: duplicate {what}: {names:?}");
+        };
+        unique(&self.enemies.iter().map(|e| e.id.clone()).collect::<Vec<_>>(), "enemy id");
+        unique(&self.squads.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), "squad id");
+        unique(&self.weapons.iter().map(|w| w.id.clone()).collect::<Vec<_>>(), "weapon id");
+        unique(&self.tech_tree.iter().map(|t| t.id.clone()).collect::<Vec<_>>(), "tech id");
+        unique(
+            &self.waves.iter().map(|w| w.wave.to_string()).collect::<Vec<_>>(),
+            "wave anchor",
+        );
+        unique(&self.nodes.iter().map(|n| n.key.clone()).collect::<Vec<_>>(), "node key");
+        for node in &self.nodes {
+            unique(
+                &node.pins.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
+                &format!("pin on {}", node.key),
+            );
+            unique(
+                &node.fields.iter().map(|f| f.key.clone()).collect::<Vec<_>>(),
+                &format!("field on {}", node.key),
+            );
+        }
+        unique(
+            &self
+                .scorecard
+                .programs
+                .iter()
+                .map(|p| p.name.clone())
+                .collect::<Vec<_>>(),
+            "scorecard program name",
+        );
+    }
+
+    /// Every energy record is positive: a zero-draw weapon or node would
+    /// make the energy pool a no-op.
+    fn assert_positive_energy(&self) {
+        for weapon in &self.weapons {
+            assert!(weapon.energy > 0, "data/game: weapon {} has no energy cost", weapon.id);
+        }
+        for node in &self.nodes {
+            assert!(node.energy > 0, "data/game: node {} has no energy cost", node.key);
+        }
+    }
+
+    /// The language shape the runtime compiles against: flow nodes pay
+    /// ticks (exactly start/wait/move carry no fixed cost), value nodes
+    /// stay free, rotate keeps the 6-tick cost the sim pins, decide nodes
+    /// carry `DECIDE_TICKS`, and the enum vocabularies bind to the
+    /// runtime's constants and to the enemy tags.
+    fn assert_language_shape(&self) {
+        use crate::language::registry::{Group, PinKind, DECIDE_TICKS, PROJECTILES, TARGET_MODES};
+
+        for node in &self.nodes {
+            match node.group {
+                Group::Flow => assert!(
+                    node.ticks.is_some() || node.key == "flow.wait" || node.key == "flow.move",
+                    "data/game: flow node {} needs an intrinsic (or declared dynamic) cost marker",
+                    node.key
+                ),
+                Group::Value => assert!(
+                    node.ticks.is_none(),
+                    "data/game: value node {} must stay free of tick costs",
+                    node.key
+                ),
+            }
+        }
+        let dynamic: Vec<&str> = self
+            .nodes
+            .iter()
+            .filter(|n| n.group == Group::Flow && (n.ticks == Some(0) || n.ticks.is_none()))
+            .map(|n| n.key.as_str())
+            .collect();
+        assert_eq!(
+            dynamic,
+            vec!["flow.start", "flow.wait", "flow.move"],
+            "data/game: only start (0), wait and move carry no fixed tick cost"
+        );
+        assert_eq!(
+            self.node_def("flow.rotate").unwrap().ticks,
+            Some(6),
+            "data/game: rotate keeps the 6-tick cost the sim pins"
+        );
+        assert_eq!(
+            self.node_def("decide.noul").unwrap().ticks,
+            Some(DECIDE_TICKS),
+            "data/game: decide carries DECIDE_TICKS"
+        );
+
+        let projectiles = self.projectiles();
+        assert_eq!(
+            projectiles.iter().map(String::as_str).collect::<Vec<_>>(),
+            PROJECTILES,
+            "data/game: flow.fire's options are exactly the sim's implemented weapons"
+        );
+        let lead = self.field_options("value.lead", "projectile");
+        assert_eq!(
+            lead.iter().map(String::as_str).collect::<Vec<_>>(),
+            PROJECTILES,
+            "data/game: value.lead carries the same weapon options"
+        );
+        for id in projectiles {
+            assert!(
+                self.weapons.iter().any(|w| &w.id == id),
+                "data/game: projectile option {id} is not a weapon id"
+            );
+        }
+        assert_eq!(
+            self.target_modes().iter().map(String::as_str).collect::<Vec<_>>(),
+            TARGET_MODES,
+            "data/game: flow.target is the policy node"
+        );
+        let want_tags: Vec<&str> = Tag::all().iter().map(|t| t.as_str()).collect();
+        assert_eq!(
+            self.field_options("value.target_tag", "tag"),
+            want_tags,
+            "data/game: value.target_tag's options must equal the Tag variants"
+        );
+        let tag_pin = self
+            .node_def("value.target_tag")
+            .unwrap()
+            .pins
+            .first()
+            .expect("value.target_tag carries a pin");
+        assert_eq!(tag_pin.kind, PinKind::Bool, "data/game: value.target_tag returns a bool");
+    }
+
+    /// Every cross-file reference resolves: squad members to enemy ids,
+    /// situations to squad ids, tech prerequisites (with the acyclicity
+    /// tier rule), tech effects to weapon ids and node keys, node unlocks
+    /// to tech ids, and the scorecard programs' type keys, enum values and
+    /// edge endpoints.
+    fn assert_references(&self) {
+        for squad in &self.squads {
+            for member in &squad.members {
+                assert!(
+                    self.enemy(&member.enemy).is_some(),
+                    "data/game: {} member {} is not an enemy id",
+                    squad.id,
+                    member.enemy
+                );
+            }
+        }
+        for situation in &self.scorecard.situations {
+            assert!(
+                self.squads.iter().any(|s| &s.id == situation),
+                "data/game: situation {situation} is not a squad id"
+            );
+        }
+        for node in &self.tech_tree {
+            for prereq in &node.prerequisites {
+                assert!(
+                    self.tech_tree.iter().any(|t| &t.id == prereq),
+                    "data/game: {} requires unknown tech node {prereq}",
+                    node.id
+                );
+                // Acyclic: every node's tier must exceed every prerequisite's tier.
+                let p = self.tech_tree.iter().find(|t| &t.id == prereq).unwrap();
+                assert!(
+                    node.tier > p.tier,
+                    "data/game: {} tier {} does not exceed prerequisite {} tier {}",
+                    node.id,
+                    node.tier,
+                    prereq,
+                    p.tier
+                );
+            }
+            match &node.effect {
+                Effect::RaiseEnergyCap { .. } | Effect::RaiseModuleCap { .. } => {}
+                Effect::UnlockWeapon { weapon } => assert!(
+                    self.weapons.iter().any(|w| &w.id == weapon),
+                    "data/game: {} unlocks unknown weapon {weapon}",
+                    node.id
+                ),
+                Effect::UnlockNode { node: key } => assert!(
+                    self.node_def(key).is_some(),
+                    "data/game: {} unlocks unknown node {key}",
+                    node.id
+                ),
+            }
+        }
+        for def in &self.nodes {
+            if let Some(unlock) = &def.unlock {
+                assert!(
+                    self.tech_tree.iter().any(|t| &t.id == unlock),
+                    "data/game: {} unlocked by unknown tech node {unlock}",
+                    def.key
+                );
+            }
+        }
+        for reference in &self.scorecard.programs {
+            self.assert_program_shapes(&reference.program, reference.implemented);
+        }
+    }
+
+    /// Program node type keys resolve; enum fields carry catalog options
+    /// when the program is loadable; edge endpoints resolve to nodes.
+    fn assert_program_shapes(&self, program: &Program, implemented: bool) {
+        use crate::language::types::FieldKind;
+        for node in &program.nodes {
+            let def = self.node_def(&node.type_key).unwrap_or_else(|| {
+                panic!(
+                    "data/game: program node {} has unknown type key {}",
+                    node.id, node.type_key
+                )
+            });
+            for (key, value) in &node.fields {
+                if let Some(field) = def.fields.iter().find(|f| f.key == *key) {
+                    if field.kind == FieldKind::Enum {
+                        if let Some(text) = value.as_str() {
+                            if implemented {
+                                assert!(
+                                    field.options.iter().any(|o| o.as_str() == text),
+                                    "data/game: program node {} field {} value {} is not a catalog option",
+                                    node.id,
+                                    key,
+                                    text
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let ids: Vec<&str> = program.nodes.iter().map(|n| n.id.as_str()).collect();
+        for edge in &program.edges {
+            assert!(ids.contains(&edge.from.as_str()), "data/game: edge from {} missing", edge.from);
+            assert!(ids.contains(&edge.to.as_str()), "data/game: edge to {} missing", edge.to);
+        }
+    }
+
+    /// The wave ladder: anchored at wave 1, monotonic in budget and points
+    /// per slot, `budget == slots × pointsPerSlot` on every anchor, and the
+    /// feasibility rule `budget ≥ slots × cheapest squad`.
+    fn assert_wave_ladder(&self) {
+        let mut waves = self.waves.clone();
+        waves.sort_by_key(|w| w.wave);
+        assert_eq!(waves[0].wave, 1, "data/game: the ladder anchors at wave 1");
+        for pair in waves.windows(2) {
+            assert!(pair[0].budget < pair[1].budget, "data/game: budget strictly increases");
+            assert!(
+                pair[0].points_per_slot < pair[1].points_per_slot,
+                "data/game: points per slot strictly increases"
+            );
+        }
+        for wave in &self.waves {
+            let identity = wave.slots as f64 * wave.points_per_slot;
+            assert!(
+                (identity - wave.budget as f64).abs() < 1e-6,
+                "data/game: w{} budget {} != slots {} × points_per_slot {}",
+                wave.wave,
+                wave.budget,
+                wave.slots,
+                wave.points_per_slot
+            );
+        }
+        let cheapest = self
+            .squads
+            .iter()
+            .map(|s| s.cost)
+            .min()
+            .expect("data/game: at least one squad");
+        for wave in &self.waves {
+            assert!(
+                wave.budget >= wave.slots * cheapest,
+                "data/game: w{} budget {} cannot fill {} slots at {cheapest} points",
+                wave.wave,
+                wave.budget,
+                wave.slots
+            );
+        }
+        // A squad that is never affordable at any anchor is dead content.
+        for squad in &self.squads {
+            assert!(
+                self.waves.iter().any(|w| w.budget >= squad.cost),
+                "data/game: {} costs {} and is never affordable in the authored act",
+                squad.id,
+                squad.cost
+            );
+        }
+    }
+
+    /// The bounty brackets cover from wave 1, stay ordered, and track the
+    /// wave formula `1 + ⌊(wave−1)/2⌋` through the modeled horizon.
+    fn assert_bounty_formula(&self) {
+        let curve = &self.economy.bounty_curve;
+        assert_eq!(curve[0].from_wave, 1, "data/game: the curve covers from wave 1");
+        for pair in curve.windows(2) {
+            assert!(pair[0].from_wave < pair[1].from_wave, "data/game: brackets are ordered");
+        }
+        for wave in 1..=12u32 {
+            let formula = 1 + (wave - 1) / 2;
+            assert_eq!(
+                self.bounty_multiplier(wave),
+                formula,
+                "data/game: w{wave} multiplier matches value × (1 + floor((wave-1)/2))"
+            );
+        }
+    }
+
+    /// Every reference program's draw fits the pre-kit energy base.
+    fn assert_program_draws(&self) {
+        for reference in &self.scorecard.programs {
+            let draw = self.program_energy_draw(&reference.program);
+            assert!(
+                draw <= self.energy_cap_base as f64,
+                "data/game: {} draws {draw} over the pre-kit base {}",
+                reference.name,
+                self.energy_cap_base
+            );
+        }
+    }
+}

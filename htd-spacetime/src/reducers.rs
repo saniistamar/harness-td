@@ -7,7 +7,7 @@
 use crate::geom::{clamp_point, in_keepout};
 use crate::language::compile::compile;
 use crate::language::interpret::{current_node, Frame, FRAME_EMPTY};
-use crate::language::registry::{self, NODE_TYPES};
+use crate::language::registry;
 use crate::language::types::DecisionAnswer;
 use crate::oracle::DECIDE_TTL_SECS;
 use crate::programs;
@@ -676,7 +676,7 @@ fn parse_projectile(s: &str) -> &'static str {
 }
 
 fn parse_node_key(s: &str) -> Option<&'static str> {
-    NODE_TYPES.iter().find(|t| t.key == s).map(|t| t.key)
+    registry::node_type(s).map(|t| t.key.as_str())
 }
 
 fn parse_latch(json: &str) -> HashSet<String> {

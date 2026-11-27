@@ -12,6 +12,7 @@
 //! table/reducer registrations share the test binary (`test_utils`
 //! in-process datastore).
 
+pub mod content;
 pub mod geom;
 pub mod language;
 pub mod oracle;

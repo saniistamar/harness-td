@@ -1,5 +1,5 @@
 import type { Page } from '@open-slide/core';
-import content from '../../../content/content.json';
+import { content } from '../../data';
 import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';

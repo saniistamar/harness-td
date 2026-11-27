@@ -1,0 +1,7 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://harness-td.hikayatlabs.dev/schema/scorecard.schema.json",
+	"title": "harness-td scorecard roster",
+	"description": "The eight squad situations and the six reference programs; the matrix outcomes stay in the stdb's scorecard harness.",
+	"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/scorecard"
+}

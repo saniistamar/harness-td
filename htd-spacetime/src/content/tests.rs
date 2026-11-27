@@ -1,15 +1,16 @@
-//! The kernel's validation gate: the content artifact must be internally
-//! consistent before the decks and the stdb may trust it.
+//! The content's validation gate, moved from the retired content kernel's
+//! test suite (018 P1.3). The names are the record: the constructor in
+//! `htd-spacetime/src/content/mod.rs` enforces these same invariants at
+//! parse time; these tests keep them visible and pinned. The six-copy and
+//! schema-copy tests retired with the copies — the shape gate now lives
+//! in `tests/schema.rs` against `data/schema`.
 
-use htd_kernel::content::{Content, Effect, Glyph, Tag};
-use htd_kernel::language::{FieldKind, Group, PinKind, Program};
+use crate::content::{Content, Effect, Glyph, Tag};
+use crate::language::registry::{PinKind, PROJECTILES, TARGET_MODES};
+use crate::language::types::{Group, Program};
 
 fn content() -> &'static Content {
     Content::shared()
-}
-
-fn artifact_json() -> String {
-    serde_json::to_string_pretty(Content::shared()).expect("content serializes") + "\n"
 }
 
 // ---- shape ----
@@ -189,12 +190,15 @@ fn program_type_keys_and_field_values_resolve() {
 
 fn check_program(c: &Content, program: &Program, implemented: bool) {
     for node in &program.nodes {
-        let def = c
-            .node_def(&node.type_key)
-            .unwrap_or_else(|| panic!("program node {} has unknown type key {}", node.id, node.type_key));
+        let def = c.node_def(&node.type_key).unwrap_or_else(|| {
+            panic!(
+                "program node {} has unknown type key {}",
+                node.id, node.type_key
+            )
+        });
         for (key, value) in &node.fields {
             if let Some(field) = def.fields.iter().find(|f| f.key == *key) {
-                if field.kind == FieldKind::Enum {
+                if field.kind == crate::language::types::FieldKind::Enum {
                     if let Some(text) = value.as_str() {
                         if implemented {
                             assert!(
@@ -369,7 +373,7 @@ fn fire_and_lead_take_implemented_weapons_and_target_stays_the_policy_node() {
         ["bolt", "shell", "beam"],
         "flow.fire's options are exactly the sim's implemented weapons"
     );
-    assert_eq!(projectiles, htd_kernel::language::PROJECTILES);
+    assert_eq!(projectiles, PROJECTILES);
     let lead: Vec<&str> = c
         .field_options("value.lead", "projectile")
         .iter()
@@ -388,7 +392,7 @@ fn fire_and_lead_take_implemented_weapons_and_target_stays_the_policy_node() {
         ["nearest", "strongest", "advanced"],
         "flow.target is the policy node"
     );
-    assert_eq!(modes, htd_kernel::language::TARGET_MODES);
+    assert_eq!(modes, TARGET_MODES);
 }
 
 #[test]
@@ -506,53 +510,4 @@ fn energy_cap_raises_build_the_20_24_30_ladder() {
         ladder.push(cap);
     }
     assert_eq!(ladder, vec![18, 20, 24, 30], "the energy ladder");
-}
-
-// ---- schema + artifact ----
-
-#[test]
-#[cfg(feature = "schema")]
-fn schema_serializes_with_the_version_stamped() {
-    let schema = htd_kernel::schema::content_schema();
-    let raw = serde_json::to_string(&schema).expect("schema serializes");
-    assert!(raw.contains("\"$ref\"") || raw.contains("\"properties\""), "a real schema");
-    let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
-    assert_eq!(value["$id"], format!("urn:harness-td:content:v{}", content().version));
-    assert_eq!(value["title"], "harness-td content");
-    assert!(value["description"].as_str().unwrap().contains("version 1"));
-}
-
-#[test]
-fn artifact_matches_the_declared_copies() {
-    let artifact = artifact_json();
-    let root = env!("CARGO_MANIFEST_DIR");
-    for path in [
-        "dist/content.json",
-        "../slides/content/content.json",
-        "../htd-web/src/content.json",
-    ] {
-        let full = format!("{root}/{path}");
-        let Ok(on_disk) = std::fs::read_to_string(&full) else {
-            panic!("artifact copy missing at {full} — run the generate binary");
-        };
-        assert_eq!(on_disk, artifact, "{path} does not match the content");
-    }
-}
-
-#[test]
-#[cfg(feature = "schema")]
-fn schema_matches_the_declared_copies() {
-    let schema = serde_json::to_string_pretty(&htd_kernel::schema::content_schema()).unwrap() + "\n";
-    let root = env!("CARGO_MANIFEST_DIR");
-    for path in [
-        "schemas/content.schema.json",
-        "../slides/content/content.schema.json",
-        "../htd-web/src/content.schema.json",
-    ] {
-        let full = format!("{root}/{path}");
-        let Ok(on_disk) = std::fs::read_to_string(&full) else {
-            panic!("schema copy missing at {full} — run the generate binary");
-        };
-        assert_eq!(on_disk, schema, "{path} does not match the schema");
-    }
 }

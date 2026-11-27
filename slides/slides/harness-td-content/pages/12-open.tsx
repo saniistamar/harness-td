@@ -3,7 +3,7 @@ import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
-import content from '../../../content/content.json';
+import { content } from '../../data';
 import { C, DISPLAY, MONO, base, monoStyle } from '../theme';
 
 const QUESTIONS: Array<[string, string, string]> = [

@@ -186,13 +186,13 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
     if registry::is_decide(node.key) {
         let def = registry::node_type(node.key).expect("decide node key exists");
         let mut parts: Vec<String> = Vec::new();
-        for pdef in def.pins {
+        for pdef in &def.pins {
             if pdef.dir != registry::Dir::In || pdef.kind == registry::PinKind::Exec {
                 continue;
             }
             let rendered = match pdef.kind {
                 registry::PinKind::Number => {
-                    match values::eval_input_num(prog, node_id, pdef.name, world, &mut ctx) {
+                    match values::eval_input_num(prog, node_id, &pdef.name, world, &mut ctx) {
                         Ok(v) => format!("{v}"),
                         Err(e) => {
                             rt.error = Some(e);
@@ -201,7 +201,7 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
                     }
                 }
                 registry::PinKind::Bool => {
-                    match values::eval_input_bool(prog, node_id, pdef.name, world, &mut ctx) {
+                    match values::eval_input_bool(prog, node_id, &pdef.name, world, &mut ctx) {
                         Ok(v) => v.to_string(),
                         Err(e) => {
                             rt.error = Some(e);

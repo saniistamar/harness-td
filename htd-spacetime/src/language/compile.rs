@@ -2,7 +2,7 @@
 //! with structured refusal codes (`E_*`) plus human text — the editor renders
 //! the text, the push API and tests match the codes.
 
-use super::registry::{self, Dir, FieldKind, NodeType, PinKind, START};
+use super::registry::{self, Dir, FieldKind, NodeDef, PinKind, START};
 use super::types::{
     CompiledNode, CompiledProgram, FieldValue, InputBinding, NodeJson, ProgramJson,
     MAX_NODES,
@@ -94,10 +94,10 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
             start_count += 1;
         }
         // Node fields.
-        for fdef in def.fields {
-            if let Some(v) = n.fields.get(fdef.key) {
+        for fdef in &def.fields {
+            if let Some(v) = n.fields.get(&fdef.key) {
                 let bad = match fdef.kind {
-                    FieldKind::Enum => !matches!(v, FieldValue::Str(s) if fdef.options.contains(&s.as_str())),
+                    FieldKind::Enum => !matches!(v, FieldValue::Str(s) if fdef.options.iter().any(|o| o == s)),
                     FieldKind::Number => !matches!(v, FieldValue::Num(v) if v.is_finite()),
                     FieldKind::Bool => !matches!(v, FieldValue::Bool(_)),
                     FieldKind::Str => !matches!(v, FieldValue::Str(_)),
@@ -122,7 +122,7 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
         // Decide rules (006 P4a): instructions non-empty on the whole
         // family; choice options 2–4 unique non-empty strings; score scale
         // ordered. Codes append to the refusal vocabulary in this order.
-        if registry::is_decide(def.key) && n.fields.get("instructions").map(|v| v.as_str()).unwrap_or("").is_empty() {
+        if registry::is_decide(&def.key) && n.fields.get("instructions").map(|v| v.as_str()).unwrap_or("").is_empty() {
             errors.push(err(
                 "E_DECIDE_INSTRUCTIONS",
                 "instructions must be a non-empty string — the question the oracle is asked",
@@ -168,11 +168,11 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
             }
         }
         // Literal pin values.
-        for pdef in def.pins {
+        for pdef in &def.pins {
             if pdef.dir != Dir::In || !pdef.literal {
                 continue;
             }
-            if let Some(v) = n.fields.get(pdef.name) {
+            if let Some(v) = n.fields.get(&pdef.name) {
                 let ok = match pdef.kind {
                     PinKind::Bool => matches!(v, FieldValue::Bool(_)),
                     PinKind::Number => matches!(v, FieldValue::Num(v) if v.is_finite()),
@@ -197,7 +197,7 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
         ));
     }
 
-    let defs: HashMap<&str, &NodeType> = by_id
+    let defs: HashMap<&str, &NodeDef> = by_id
         .iter()
         .filter_map(|(id, n)| registry::node_type(&n.type_).map(|d| (*id, d)))
         .collect();
@@ -372,12 +372,12 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
     for n in &p.nodes {
         let def = defs.get(n.id.as_str()).expect("validated");
         let mut inputs: HashMap<String, InputBinding> = HashMap::new();
-        for pdef in def.pins {
+        for pdef in &def.pins {
             if pdef.dir != Dir::In {
                 continue;
             }
             let literal = if pdef.literal {
-                match n.fields.get(pdef.name) {
+                match n.fields.get(&pdef.name) {
                     Some(v) => Some(v.clone()),
                     None => Some(match pdef.kind {
                         PinKind::Bool => FieldValue::Bool(false),
@@ -390,7 +390,7 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
             inputs.insert(pdef.name.to_owned(), InputBinding { wire: None, literal });
         }
         let mut exec_out: HashMap<String, Option<String>> = HashMap::new();
-        for pdef in def.pins {
+        for pdef in &def.pins {
             if pdef.dir == Dir::Out && pdef.kind == PinKind::Exec {
                 exec_out.insert(pdef.name.to_owned(), None);
             }
@@ -407,11 +407,11 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
         let fields: HashMap<String, FieldValue> = def
             .fields
             .iter()
-            .filter_map(|f| n.fields.get(f.key).map(|v| (f.key.to_owned(), v.clone())))
+            .filter_map(|f| n.fields.get(&f.key).map(|v| (f.key.to_owned(), v.clone())))
             .collect();
         let compiled = CompiledNode {
             id: n.id.clone(),
-            key: def.key,
+            key: def.key.as_str(),
             ticks: def.ticks,
             inputs,
             exec_out,

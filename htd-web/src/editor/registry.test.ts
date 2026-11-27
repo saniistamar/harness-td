@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import content from "../content.json";
-import snapshot from "../rust_snapshot.json";
+import nodes from "../../../data/game/nodes.json";
+import weapons from "../../../data/game/weapons.json";
 import {
 	isDecide,
 	literalDefault,
@@ -13,22 +13,22 @@ import {
 	TARGET,
 } from "./registry";
 
-// W6: htd-kernel is the authority. Its content model generates the design
-// catalog (content.json — 34 nodes; mirrored into this tree at
-// src/content.json), and the 002/006 runtime module mirrors it into
-// rust_snapshot.json. This suite pins the editor registry from both sides:
-// the runtime mirror (the key set the module compiles today) and the design
-// catalog (per-node ticks, fields, pins — the editor's keys are a subset;
-// 014's value.if and value.target_tag land with the runtime that runs
-// them). A drift on either side surfaces as a red test the moment one of
-// the files changes (or the snapshot goes stale, which htd-spacetime's own
-// snapshot test catches first).
+// 018 D7: data/game is the authority. The authored catalog (nodes.json —
+// 34 defs; the web reads the file directly from the data home) carries the
+// design shape the module's runtime registry now derives itself from, and
+// weapons.json carries the weapon ids the enum vocabularies wire. This
+// suite pins the editor registry against that catalog: the key set (the
+// editor's keys are a subset; 014's value.if and value.target_tag land
+// with the runtime that runs them), ticks, groups, fields, pins, and the
+// enum vocabularies. A drift surfaces as a red test the moment the data
+// changes (htd-spacetime's content tests and schema gate catch it on the
+// module side first). The module's remaining client mirror is
+// rust_snapshot.json — code constants only since 018 D7 (the catalog keys
+// retired; its own suite pins the rest).
 
-type Snap = typeof snapshot;
-
-/** The artifact's node entry — the shape htd-kernel's generator emits
- *  (content.schema.json is the formal contract). */
-interface ArtNode {
+/** The catalog's node entry — the shape data/schema pins (_defs.schema.json
+ *  $defs/nodeDef is the formal contract). */
+interface CatalogNode {
 	key: string;
 	group: "flow" | "value";
 	ticks: number | null;
@@ -40,30 +40,46 @@ interface ArtNode {
 	}[];
 	fields: {
 		key: string;
-		/** The artifact camelCases the list kind ("strList"); the editor's
+		/** The catalog camelCases the list kind ("strList"); the editor's
 		 *  FieldDef spells it "strlist". */
 		kind: "number" | "bool" | "enum" | "str" | "strList";
 		options: string[];
 	}[];
 }
 
-interface Content {
-	version: number;
-	nodes: ArtNode[];
+interface Weapon {
+	id: string;
 }
 
-describe("registry mirror", () => {
-	const snap = snapshot as Snap;
+const catalog = nodes as unknown as CatalogNode[];
+const catalogByKey = new Map(catalog.map((n) => [n.key, n]));
+const weaponIds = new Set((weapons as unknown as Weapon[]).map((w) => w.id));
 
-	it("covers exactly the Rust catalogue key set from the snapshot", () => {
-		const snapKeys = snap.nodes.map((n) => n.key).sort();
-		expect(NODE_TYPES.map((t) => t.key).sort()).toEqual(snapKeys);
+/** The runtime charge the module bills for a node whose design cost is
+ *  null: value nodes evaluate at 1 tick a read (interpret.rs's
+ *  `node.ticks.unwrap_or(1)`); the dynamic-cost flow nodes (wait, move)
+ *  bill per execution. The editor mirrors that as "~"/undefined ticks. */
+const runtimeCharge = (n: CatalogNode): number | null =>
+	n.ticks ?? (n.group === "value" ? 1 : null);
+
+describe("registry mirror", () => {
+	it("covers exactly the catalog key set minus the 014 extras", () => {
+		const catalogKeys = catalog.map((n) => n.key).sort();
+		const edKeys = NODE_TYPES.map((t) => t.key).sort();
+		for (const k of edKeys) {
+			expect(catalogKeys, `${k} missing from data/game/nodes.json`).toContain(
+				k,
+			);
+		}
+		const extra = catalogKeys.filter((k) => !edKeys.includes(k));
+		expect(extra).toEqual(["value.if", "value.target_tag"]);
 	});
 
-	it("pins every node tick cost against the snapshot", () => {
-		for (const n of snap.nodes) {
-			const def = nodeType(n.key);
-			expect(def.ticks, n.key).toEqual(n.ticks ?? undefined);
+	it("pins every node tick cost against the catalog", () => {
+		for (const n of catalog) {
+			const def = NODE_TYPES.find((t) => t.key === n.key);
+			if (!def) continue; // the 014 additions have no editor def yet
+			expect(def.ticks ?? null, n.key).toEqual(runtimeCharge(n));
 		}
 	});
 
@@ -81,14 +97,25 @@ describe("registry mirror", () => {
 		expect(execIn.kind).toBe("exec");
 	});
 
-	it("keeps enum options in sync with the module vocabulary", () => {
-		expect(nodeType("flow.fire").fields![0]!.options).toEqual([
-			...snap.projectiles,
-		]);
-		expect(nodeType(TARGET).fields![0]!.options).toEqual([...snap.targetModes]);
-		expect(nodeType("value.lead").fields![0]!.options).toEqual([
-			...snap.projectiles,
-		]);
+	it("keeps enum options in sync with the catalog vocabulary", () => {
+		// flow.fire's and value.lead's options are the data's projectile
+		// vocabulary; each option is a weapon id in weapons.json.
+		const fire = catalogByKey.get("flow.fire")!;
+		const lead = catalogByKey.get("value.lead")!;
+		for (const def of [nodeType("flow.fire"), nodeType("value.lead")]) {
+			const field = def.fields![0]!;
+			const options = field.options ?? [];
+			expect(options).toEqual(fire.fields[0]!.options);
+			expect(options).toEqual(lead.fields[0]!.options);
+			for (const option of options) {
+				expect(weaponIds.has(option), `${option} is a weapon id`).toBe(true);
+			}
+		}
+		// flow.target is the policy node: the editor mirrors the data's modes.
+		const target = catalogByKey.get("flow.target")!;
+		expect(nodeType(TARGET).fields![0]!.options).toEqual(
+			target.fields[0]!.options,
+		);
 	});
 
 	it("groups nodes flow/value", () => {
@@ -190,74 +217,56 @@ describe("registry mirror", () => {
 		// cites), so the relative path is the real file on disk.
 		const raw = JSON.parse(
 			readFileSync("src/rust_snapshot.json", "utf8"),
-		) as Snap;
+		) as Record<string, unknown>;
 		expect(raw.generatedFrom).toBe("htd-spacetime");
-		expect(raw.nodes.length).toBeGreaterThan(0);
+		// 018 D7: the snapshot keeps code constants only — the catalog keys
+		// (nodes, projectiles, targetModes) are gone; the editor reads them
+		// from data/game.
+		expect(raw).not.toHaveProperty("nodes");
+		expect(raw).not.toHaveProperty("projectiles");
+		expect(raw).not.toHaveProperty("targetModes");
 		expect(raw.maxNodes).toBeGreaterThan(0);
-		expect(raw.refusalCodes.length).toBeGreaterThanOrEqual(21);
+		expect((raw.refusalCodes as string[]).length).toBeGreaterThanOrEqual(21);
 	});
 });
 
-// ---- the design catalog (content.json, generated by htd-kernel) ----
+// ---- the design catalog (data/game/nodes.json) ----
 
 describe("registry vs the design catalog", () => {
-	const art = content as unknown as Content;
-	const artByKey = new Map(art.nodes.map((n) => [n.key, n]));
-
-	it("the artifact is the kernel's 34-node design catalog", () => {
-		expect(art.version).toBe(1);
-		expect(art.nodes).toHaveLength(34);
+	it("the catalog is the 34-node design catalog", () => {
+		expect(catalog).toHaveLength(34);
 	});
 
-	it("the editor's node keys are a subset of the artifact's", () => {
+	it("the editor's node keys are a subset of the catalog's", () => {
 		for (const t of NODE_TYPES) {
-			expect(artByKey.has(t.key), `${t.key} missing from content.json`).toBe(
-				true,
-			);
+			expect(
+				catalogByKey.has(t.key),
+				`${t.key} missing from data/game/nodes.json`,
+			).toBe(true);
 		}
 	});
 
-	it("014's value.if and value.target_tag are the artifact's extra nodes", () => {
-		const edKeys = new Set(NODE_TYPES.map((t) => t.key));
-		const extra = art.nodes
-			.map((n) => n.key)
-			.filter((k) => !edKeys.has(k))
-			.sort();
-		// The 014 additions run on the kernel/catalog side first; the editor
-		// grows them when the 002/006 runtime registry carries them (they
-		// are absent from rust_snapshot.json too).
-		expect(extra).toEqual(["value.if", "value.target_tag"]);
-	});
-
-	it("shared keys match the artifact group for group", () => {
-		for (const [key, n] of artByKey) {
+	it("shared keys match the catalog group for group", () => {
+		for (const [key, n] of catalogByKey) {
 			const def = NODE_TYPES.find((t) => t.key === key);
 			if (!def) continue; // the 014 additions have no editor def yet
 			expect(def.group, key).toBe(n.group);
 		}
 	});
 
-	it("shared keys match the artifact ticks (design cost, else the runtime's)", () => {
-		const snapTicks = new Map(
-			snapshot.nodes.map((n: { key: string; ticks: number | null }) => [
-				n.key,
-				n.ticks,
-			]),
-		);
-		for (const [key, n] of artByKey) {
+	it("shared keys match the catalog ticks (design cost, else the runtime's)", () => {
+		for (const [key, n] of catalogByKey) {
 			const def = NODE_TYPES.find((t) => t.key === key);
 			if (!def) continue;
-			// The design catalog pins the flow costs and keeps value nodes
-			// free (ticks: null); where it pins no cost, the editor carries
-			// the 002/006 runtime charge from the runtime mirror.
-			expect(def.ticks ?? null, key).toEqual(
-				n.ticks ?? snapTicks.get(key) ?? null,
-			);
+			// The catalog pins the flow costs and keeps value nodes free
+			// (ticks: null); where it pins no cost, the editor carries the
+			// 002/006 runtime charge (1 tick per value read).
+			expect(def.ticks ?? null, key).toEqual(runtimeCharge(n));
 		}
 	});
 
-	it("shared keys match the artifact fields (key, kind, options)", () => {
-		for (const [key, n] of artByKey) {
+	it("shared keys match the catalog fields (key, kind, options)", () => {
+		for (const [key, n] of catalogByKey) {
 			const def = NODE_TYPES.find((t) => t.key === key);
 			if (!def) continue;
 			const edFields = def.fields ?? [];
@@ -274,8 +283,8 @@ describe("registry vs the design catalog", () => {
 		}
 	});
 
-	it("shared keys match the artifact pins (order, kind, dir, literal)", () => {
-		for (const [key, n] of artByKey) {
+	it("shared keys match the catalog pins (order, kind, dir, literal)", () => {
+		for (const [key, n] of catalogByKey) {
 			const def = NODE_TYPES.find((t) => t.key === key);
 			if (!def) continue;
 			// Same pins, same order — the editor renders the palette's pin
@@ -288,7 +297,7 @@ describe("registry vs the design catalog", () => {
 				const p = def.pins.find((x) => x.name === ap.name)!;
 				expect(p.kind, `${key}.${ap.name} kind`).toBe(ap.kind);
 				expect(p.dir, `${key}.${ap.name} dir`).toBe(ap.dir);
-				// The editor leaves literal off exec pins; the artifact
+				// The editor leaves literal off exec pins; the catalog
 				// spells false.
 				expect(p.literal ?? false, `${key}.${ap.name} literal`).toBe(
 					ap.literal,

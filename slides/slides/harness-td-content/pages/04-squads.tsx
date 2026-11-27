@@ -4,7 +4,7 @@ import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Glyph, { type GlyphName } from '../components/Glyph';
 import Head from '../components/Head';
-import content from '../../../content/content.json';
+import { content } from '../../data';
 import { C, DISPLAY, MONO, base, monoStyle } from '../theme';
 
 // cost minus the members' point total: the formation premium the schema

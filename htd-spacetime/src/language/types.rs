@@ -3,7 +3,7 @@
 //! editor and the push API speak the same format.
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Maximum nodes per program — the validator refuses anything larger.
 pub const MAX_NODES: usize = 256;
@@ -316,4 +316,126 @@ pub fn sanitize(v: f64) -> f64 {
 /// Wrap degrees into [0, 360).
 pub fn wrap(deg: f64) -> f64 {
     ((deg % 360.0) + 360.0) % 360.0
+}
+
+// ---- the program-language catalogue model (018 D7) ----
+
+/// The vocabulary the authored `data/game/nodes.json` carries and the
+/// runtime registry resolves against. Serialization is camelCase; the
+/// shapes mirror `data/schema/_defs.schema.json`'s `$defs` one to one, so
+/// a struct↔schema disagreement is a red schema test.
+
+/// What a pin carries: an exec edge, a number, or a bool.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum PinKind {
+    Exec,
+    Number,
+    Bool,
+}
+
+/// Pin direction.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Dir {
+    In,
+    Out,
+}
+
+/// What a field holds. `enum` values must be one of the def's options.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum FieldKind {
+    Number,
+    Bool,
+    Enum,
+    /// A free string (no option restriction) — `instructions`.
+    Str,
+    /// A list of strings — `decide.choice` options.
+    StrList,
+}
+
+/// Catalogue group: flow nodes execute; value nodes are pure functions.
+/// The decide family is flow group (it costs ticks, like every flow node).
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Group {
+    Flow,
+    Value,
+}
+
+/// One pin of a node definition.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PinDef {
+    pub name: String,
+    pub kind: PinKind,
+    pub dir: Dir,
+    /// Input pins with `literal: true` also accept a literal value (the
+    /// wire overrides it).
+    pub literal: bool,
+}
+
+/// One config field of a node definition.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FieldDef {
+    pub key: String,
+    pub kind: FieldKind,
+    /// The legal values for an `enum` field; empty for the other kinds.
+    pub options: Vec<String>,
+}
+
+/// A node definition: one entry of the language catalogue. `ticks` is the
+/// intrinsic flow cost (`None` for dynamic-cost flow nodes and for value
+/// nodes, which are free); `energy` is the node's draw on the module's
+/// energy budget.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct NodeDef {
+    pub key: String,
+    pub group: Group,
+    pub ticks: Option<u32>,
+    pub energy: u32,
+    pub pins: Vec<PinDef>,
+    pub fields: Vec<FieldDef>,
+    /// The tech node that unlocks this node type, when it is not available
+    /// from boot (the utility branch: target modes, the decide family).
+    /// Schema-optional; the data carries it only where one applies.
+    #[serde(default)]
+    pub unlock: Option<String>,
+}
+
+/// A program node instance — the scorecard's embedded reference programs.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Node {
+    pub id: String,
+    pub type_key: String,
+    pub x: f64,
+    pub y: f64,
+    /// Literal field values. `BTreeMap` keeps the emitted artifact
+    /// byte-deterministic. Schema-optional (a bare start node has none).
+    #[serde(default)]
+    pub fields: BTreeMap<String, serde_json::Value>,
+}
+
+/// A program edge: node id to node id, pin name to pin name.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Edge {
+    pub from: String,
+    pub to: String,
+    pub from_port: String,
+    pub to_port: String,
+}
+
+/// A program graph — the content model (the wire shape stays
+/// [`ProgramJson`]/[`NodeJson`] with the 001 prototype's nested pin refs).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Program {
+    pub version: u32,
+    pub nodes: Vec<Node>,
+    pub edges: Vec<Edge>,
 }

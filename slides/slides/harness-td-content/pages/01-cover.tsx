@@ -2,7 +2,7 @@ import type { Page } from '@open-slide/core';
 import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Stat from '../components/Stat';
-import content from '../../../content/content.json';
+import { content } from '../../data';
 import { C, DISPLAY, base, citeStyle, kickerStyle, labelStyle, monoStyle, plateStyle, proseStyle } from '../theme';
 
 const Cover: Page = () => (

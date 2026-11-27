@@ -7,8 +7,6 @@
 //! and commit `htd-web/src/rust_snapshot.json` with the module change.
 
 #[cfg(test)]
-use crate::language::registry::NODE_TYPES;
-#[cfg(test)]
 use crate::language::types::MAX_NODES;
 #[cfg(test)]
 use crate::reducers::MAX_PROGRAM_BYTES;
@@ -66,17 +64,9 @@ fn snapshot_path() -> String {
 
 #[cfg(test)]
 fn snapshot_json() -> serde_json::Value {
-    let nodes: Vec<serde_json::Value> = NODE_TYPES
-        .iter()
-        .map(|t| {
-            json!({
-                "key": t.key,
-                // Dynamic-cost nodes (wait derives from t, move from distance)
-                // carry null; the TS side renders "~".
-                "ticks": t.ticks,
-            })
-        })
-        .collect();
+    // 018 D7: the snapshot keeps code constants only. The node catalog and
+    // the enum vocabularies live in data/game/nodes.json and weapons.json —
+    // the web reads them there (the editor registry test pins them).
     // The selection vectors (008 P5 fix pass): (enemy set, mode, module
     // position) → expected target id, one or more cases per tie-break rule
     // of `ModuleReader::select` (world.rs) — strongest hp, advanced
@@ -159,7 +149,6 @@ fn snapshot_json() -> serde_json::Value {
     ];
     json!({
         "generatedFrom": "htd-spacetime",
-        "nodes": nodes,
         "maxNodes": MAX_NODES,
         "maxProgramBytes": MAX_PROGRAM_BYTES,
         "integrityMax": INTEGRITY_MAX,
@@ -167,8 +156,6 @@ fn snapshot_json() -> serde_json::Value {
         "tickMs": TICK_MS,
         "waveScale": WAVE_SCALE,
         "baseEnemyHp": BASE_ENEMY_HP,
-        "projectiles": crate::language::registry::PROJECTILES,
-        "targetModes": crate::language::registry::TARGET_MODES,
         "selectVectors": select_vectors,
         "refusalCodes": REFUSAL_CODES,
     })
