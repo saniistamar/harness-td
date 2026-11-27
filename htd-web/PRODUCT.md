@@ -75,8 +75,8 @@ rewrites it.
   watch; headless proof passes 11/11 assertions.
 - Incumbent captures: `.impeccable/review/incumbent-desktop.png`,
   `.impeccable/review/incumbent-mobile.png`.
-- The decision trail: workshop journals `harness-td/001…` (language, sprite
-  appliance, RNG chain, wave presets).
+- The design record: `docs/architecture.md` in this repo; sketches in
+  `slides/` illustrate it.
 - No marketing site, no press, no testimonials, no logos. Do not fabricate any.
 
 ## Product Principles

@@ -8,6 +8,8 @@ with one script: a SpacetimeDB module holds the world, a Phoenix frontman
 serves the client and proxies the database API, and the browser SPA renders
 the arena and edits programs. `prototype/` holds the 001 language prototype,
 and `prototype/README.md` is the language spec reference.
+Authoritative design lives in `docs/architecture.md`. Sketches in
+`slides/` illustrate that record; they are not authority.
 
 ## Layout
 
@@ -36,7 +38,8 @@ Prerequisites:
 - The SpacetimeDB CLI builds from the pinned submodule source: run
   `mise run spacetime-build` once, then `mise run spacetime <args>`.
   The release pin is `v2.16.3`. The release tarball binary does not
-  exec on this workstation (workshop journal `harness-td/002`, R20).
+  exec on this workstation, so a source build is the only local path
+  (see `docs/architecture.md`).
 
 ### 1. SpacetimeDB and the module
 
@@ -144,7 +147,7 @@ inspector rejects (`failed to parse WebAssembly module`). The CLI's own
 fallback — not finding `wasm-opt` — publishes the raw cargo wasm and is
 the sanctioned path here (`env PATH=… mise run spacetime publish …`);
 pin a compatible binaryen if the optimized artifact is wanted
-(`harness-td/008` P10, F1). The deploy ships the RAW cargo wasm either
+(see `docs/architecture.md`). The deploy ships the RAW cargo wasm either
 way — never the `.opt.wasm` sibling.
 
 Stage the payload and the script on the sprite, then run it:

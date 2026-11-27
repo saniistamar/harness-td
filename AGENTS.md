@@ -9,7 +9,7 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 - The player writes each defense module as a visual node program
   (flow nodes + value nodes, JSON). The server validates it, the
   module interprets it every tick, and a valid push hot-swaps it
-  mid-wave. The Lua plan is retired (workshop journal `harness-td/001`).
+  mid-wave. The Lua plan is retired.
 - The play loop: one fly.io sprite boots the whole game from one
   setup script (the appliance). A SpacetimeDB module holds the world,
   a Phoenix frontman serves the SPA and proxies the database API, and
@@ -19,9 +19,9 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 ## The hard barrier
 
 - The game's running code never sits on the player's machine.
-  - The authoritative game runs on a heavily modified Raspberry Pi.
-  - A SpacetimeDB instance on the Pi carries the game logic.
-- The sprite is the player's to change freely.
+  - The authoritative game is the SpacetimeDB module in the appliance;
+    the sprite boots and fronts it.
+  - The sprite is the player's to change freely.
   - The barrier is the design point: sprite freedom cannot corrupt
     the game.
 
@@ -35,17 +35,21 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 | `htd-web/`       | The SPA: renderer, node editor, program library, SDK client.                                                                                                                     |
 | `scripts/`       | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package.                                                                                          |
 | `docs/`          | `architecture.md`, the design record.                                                                                                                                            |
-| `references/`    | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`. |
+| `references/`    | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`. |
 | `README.md`      | How to run, develop, and deploy. The mechanical authority.                                                                                                                       |
+| `slides/`        | Sketches: illustrations of authority, not authority. Change usually begins here.                                                                                                |
 
 ## Orientation
 
 - Authority order: `README.md` for runs and checks, `docs/architecture.md`
   for design, `prototype/README.md` for the 001 language spec, this
-  file for intent and map.
-- The decision trail lives in the workshop repo under
-  `journals/harness-td/`. This clone carries no journal layer. Read it
-  before changing design.
+  file for intent and map. This repo's authority is local; it does not
+  direct a reader to another repo.
+- Sketches in `slides/` are illustrations of that authority, never
+  authority themselves. Change usually begins in a sketch, then lands
+  in the docs.
+- For now, work stays in sketches and docs; code and implementation are
+  out of scope.
 - `references/` holds read-only pinned upstream source. Never edit
   inside it. Bump a pointer deliberately: the SpacetimeDB pin pairs
   with the `spacetimedb` dependency pins in `htd-web/package.json`,
@@ -115,7 +119,6 @@ snapshot, the bindings surface.
 
 ## Open questions
 
-- The Pi image: what "heavily modified" means.
 - Client reach is solved for the sprite: the frontman's allowlisted
-  `/stdb` proxy carries the whole SDK surface (workshop journal
-  `harness-td/002`, ruling R10).
+  `/stdb` proxy carries the whole SDK surface (see `docs/architecture.md`
+  § The frontman's door).

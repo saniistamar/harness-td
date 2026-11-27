@@ -1,11 +1,10 @@
 # harness-td architecture
 
-The design record for the sprite appliance. Ground truth:
-the code at the cited paths, and the journals `harness-td/002` (its
-decisions as `harness-td/002 D<k>`, its rulings as `harness-td/002
-R<k>`) and `harness-td/006` (hidden randomness and the oracle queue).
-Where this document and a 006 Ruling differ, the Ruling wins.
-Citations resolve against `journals/harness-td/` in the workshop repo.
+The design record for the sprite appliance. Ground truth is the code
+at the cited paths and the decisions stated here. Decision IDs kept in
+the text are historical labels from the design round; this document is
+the local authority. Sketches in `slides/` illustrate it and never
+override it. Another repo's record is not required to read this one.
 
 ## The appliance
 
@@ -283,8 +282,8 @@ Shape (`htd-spacetime/src/world.rs`):
   steepened it to 1.30 because 1.15 never re-breaks a competent
   defense in-window (panel 1, M4).
 - A lost wave keeps its number, refills integrity, clears the field,
-  and keeps resources, modules, programs, and `highest_wave`
-  (`harness-td/002 R12`). `world.restarts` counts them.
+  restarts its timer at tick 0, and keeps resources, modules, programs,
+  and `highest_wave` (`harness-td/002 R12`). `world.restarts` counts them.
 - Kill pay rises with the wave: base value × (1 + ⌊(wave−1)/2⌋), so
   camping early waves visibly underpays climbing (panel 1, M5).
 - Placement costs 10·2^count; `flow.move` charges 1+⌊(wave−1)/3⌋
