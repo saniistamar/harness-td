@@ -240,9 +240,13 @@ pub struct TechNode {
     pub branch: Branch,
     pub effect: Effect,
     /// Credits; 0 marks the starting kit (authored owned, unpurchasable).
+    /// A ladder node's cost prices its first tier.
     pub cost: u32,
     pub prerequisites: Vec<String>,
     pub tier: u32,
+    /// Present on the repeatable cap ladders (018 P3.3); absent means a
+    /// plain one-shot node.
+    pub ladder: Option<Ladder>,
 }
 
 /// One anchor of the wave ladder. The run formula interpolates between the
@@ -270,13 +274,17 @@ pub struct Waves {
     pub anchors: Vec<WavePoint>,
 }
 
-/// One bracket of the bounty curve: from `from_wave` on (until the next
-/// bracket), kills pay `multiplier ×` the enemy bounty.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+/// A repeatable cap ladder (018 P3.3): the node buys again and again; tier
+/// `t` costs `cost × growth^(t−1)` and applies the effect again. `bound`
+/// caps the tiers purchasable; `None` is unbounded — geometric costs wall
+/// the ladder against linear income by design (018 D3).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct BountyBracket {
-    pub from_wave: u32,
-    pub multiplier: u32,
+pub struct Ladder {
+    /// Cost growth per tier: 2 doubles (D3's ladders).
+    pub growth: u32,
+    /// Maximum tiers purchasable; absent means unbounded.
+    pub bound: Option<u32>,
 }
 
 /// The one wallet and its sinks.
@@ -290,11 +298,10 @@ pub struct Economy {
     pub placement_exponent: u32,
     /// The move-cost rule, as the GDD writes it.
     pub move_cost_rule: String,
-    /// The kill payout rule, as the GDD writes it.
+    /// The kill payout rule, as the GDD writes it (018 D3: flat, pool-capped).
     pub payout_rule: String,
     /// The wave AI's spending rule, as the GDD writes it.
     pub wave_buy_rule: String,
-    pub bounty_curve: Vec<BountyBracket>,
 }
 
 /// A scorecard reference program: a named program with its node list, the
@@ -441,15 +448,12 @@ impl Content {
         (budget, slots.max(1))
     }
 
-    /// The bounty multiplier in force at `wave` (last bracket ≤ wave).
-    pub fn bounty_multiplier(&self, wave: u32) -> u32 {
-        self.economy
-            .bounty_curve
-            .iter()
-            .rev()
-            .find(|b| b.from_wave <= wave)
-            .map(|b| b.multiplier)
-            .unwrap_or(1)
+    /// The wave's bounty pool (018 D3): half the wave budget. A kill pays
+    /// `min(bounty, pool − paid)`; a death re-attempt pays only the
+    /// unearned remainder, and the clear refills the pool.
+    pub fn wave_payout_cap(&self, wave: u32) -> f64 {
+        let (budget, _) = self.wave_params(wave);
+        budget as f64 / 2.0
     }
 
     /// Total energy draw of a program: the catalog energy of every node
@@ -488,7 +492,8 @@ impl Content {
         self.assert_language_shape();
         self.assert_references();
         self.assert_wave_ladder();
-        self.assert_bounty_formula();
+        self.assert_bounty_yield();
+        self.assert_cap_ladders();
         self.assert_program_draws();
     }
 
@@ -808,22 +813,64 @@ impl Content {
         );
     }
 
-    /// The bounty brackets cover from wave 1, stay ordered, and track the
-    /// wave formula `1 + ⌊(wave−1)/2⌋` through the modeled horizon.
-    fn assert_bounty_formula(&self) {
-        let curve = &self.economy.bounty_curve;
-        assert_eq!(curve[0].from_wave, 1, "data/game: the curve covers from wave 1");
-        for pair in curve.windows(2) {
-            assert!(pair[0].from_wave < pair[1].from_wave, "data/game: brackets are ordered");
-        }
-        for wave in 1..=12u32 {
-            let formula = 1 + (wave - 1) / 2;
-            assert_eq!(
-                self.bounty_multiplier(wave),
-                formula,
-                "data/game: w{wave} multiplier matches value × (1 + floor((wave-1)/2))"
+    /// The yield invariant (018 D3): every enemy's bounty is exactly its
+    /// points over two — swarm 0.5, chaser 1, tank 3, shield 4. The wave
+    /// multiplier retired with the bounty curve.
+    fn assert_bounty_yield(&self) {
+        for enemy in &self.enemies {
+            assert!(
+                (enemy.bounty - enemy.points as f64 / 2.0).abs() < 1e-9,
+                "data/game: {} pays bounty {} for {} points — the yield is bounty == points / 2",
+                enemy.id,
+                enemy.bounty,
+                enemy.points
             );
         }
+    }
+
+    /// The cap ladders (018 P3.3): a ladder node repeats a cap raise,
+    /// prices its first tier, grows geometrically (≥ 2, D3's doubling), and
+    /// bounds at least one tier when authored so. One ladder per cap kind —
+    /// two repeatable raises of the same cap would race the sum.
+    fn assert_cap_ladders(&self) {
+        let mut energy_ladders = 0usize;
+        let mut module_ladders = 0usize;
+        for node in &self.tech_tree {
+            let Some(ladder) = &node.ladder else { continue };
+            assert!(
+                node.cost >= 1,
+                "data/game: ladder {} must price its first tier",
+                node.id
+            );
+            assert!(
+                ladder.growth >= 2,
+                "data/game: ladder {} grows geometrically (growth ≥ 2)",
+                node.id
+            );
+            if let Some(bound) = ladder.bound {
+                assert!(
+                    bound >= 1,
+                    "data/game: ladder {} bounds at least one tier",
+                    node.id
+                );
+            }
+            match &node.effect {
+                Effect::RaiseEnergyCap { .. } => energy_ladders += 1,
+                Effect::RaiseModuleCap { .. } => module_ladders += 1,
+                other => panic!(
+                    "data/game: ladder {} repeats a cap raise, not {other:?}",
+                    node.id
+                ),
+            }
+        }
+        assert!(
+            energy_ladders <= 1,
+            "data/game: one repeatable energy-cap ladder at most"
+        );
+        assert!(
+            module_ladders <= 1,
+            "data/game: one repeatable module-cap ladder at most"
+        );
     }
 
     /// Every reference program's draw fits the pre-kit energy base.

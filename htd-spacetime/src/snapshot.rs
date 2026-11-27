@@ -43,6 +43,11 @@ pub const REFUSAL_CODES: &[&str] = &[
     "E_MODULE_CAP",
     "E_TOWER",
     "E_POOR",
+    // 018 P3 — the economy (reducers.rs): the tech purchase path.
+    "E_NO_TECH",
+    "E_OWNED",
+    "E_LOCKED",
+    "E_MAXED",
     // 006 P4a — the decide grammar (compile.rs), appended in rule order.
     "E_DECIDE_OPTIONS",
     "E_DECIDE_INSTRUCTIONS",

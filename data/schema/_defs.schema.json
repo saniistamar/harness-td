@@ -309,7 +309,29 @@
 					"type": "array",
 					"items": { "$ref": "#/$defs/id" }
 				},
-				"tier": { "$ref": "#/$defs/uint" }
+				"tier": { "$ref": "#/$defs/uint" },
+				"ladder": {
+					"oneOf": [
+						{
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["growth"],
+							"properties": {
+								"growth": { "$ref": "#/$defs/positiveInt" }
+							}
+						},
+						{
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["growth", "bound"],
+							"properties": {
+								"growth": { "$ref": "#/$defs/positiveInt" },
+								"bound": { "$ref": "#/$defs/positiveInt" }
+							}
+						}
+					],
+					"description": "Repeatable cap ladder (018 P3.3): the node buys again and again; tier t costs cost × growth^(t−1) and applies the effect again. Bound caps the tiers purchasable; absent means unbounded."
+				}
 			}
 		},
 		"wavePoint": {
@@ -327,15 +349,6 @@
 				}
 			}
 		},
-		"bountyBracket": {
-			"type": "object",
-			"additionalProperties": false,
-			"required": ["fromWave", "multiplier"],
-			"properties": {
-				"fromWave": { "$ref": "#/$defs/positiveInt" },
-				"multiplier": { "$ref": "#/$defs/positiveInt" }
-			}
-		},
 		"economy": {
 			"type": "object",
 			"additionalProperties": false,
@@ -345,8 +358,7 @@
 				"placementExponent",
 				"moveCostRule",
 				"payoutRule",
-				"waveBuyRule",
-				"bountyCurve"
+				"waveBuyRule"
 			],
 			"properties": {
 				"walletStart": { "$ref": "#/$defs/positiveInt" },
@@ -363,10 +375,6 @@
 				"waveBuyRule": {
 					"type": "string",
 					"description": "The wave AI's spending rule, as the GDD writes it."
-				},
-				"bountyCurve": {
-					"type": "array",
-					"items": { "$ref": "#/$defs/bountyBracket" }
 				}
 			}
 		},

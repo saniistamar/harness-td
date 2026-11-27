@@ -7,7 +7,7 @@
 //! `SimState` from the table rows, steps one tick, and writes back; the
 //! scorecard harness drives the same `step` headlessly for thousands of ticks.
 
-use crate::content::{Content, ProfileTag, WeaponFamily};
+use crate::content::{Content, Effect, ProfileTag, WeaponFamily};
 use crate::geom::{ARENA_RADIUS, TOWER_RADIUS, dist};
 use crate::language::compile::compile;
 use crate::language::interpret::{Runtime, tick_runtime};
@@ -26,7 +26,9 @@ pub const TICK_MS: u64 = 50;
 pub const TICKS_PER_SEC: u32 = (1000 / TICK_MS) as u32;
 /// Tower integrity; a depleted tower restarts the wave.
 pub const INTEGRITY_MAX: f64 = 100.0;
-/// Modules per world.
+/// Modules per world — the scorecard rig's pinned preset (R15). Live
+/// worlds gate placement on `module_cap(owned)`: the data base plus the
+/// tree's raises (018 P3.3).
 pub const MODULE_CAP: usize = 4;
 /// A wall gap between ticks longer than this many seconds is a pause (a
 /// sprite pause resumed): the resumed tick steps the sim once — never
@@ -37,15 +39,26 @@ pub const PAUSE_GAP_SECS: u64 = 5;
 pub fn place_cost(existing: usize) -> f64 {
     10.0 * 2f64.powi(existing as i32)
 }
+/// The live module cap (018 P3.2/P3.3): the data's base plus every owned
+/// module-cap raise, repeatable ladder tiers included. `owned` is the
+/// world row's tech set — the reducer path reads it; the rig keeps its
+/// pinned preset.
+pub fn module_cap(owned: &[String]) -> u32 {
+    let content = Content::shared();
+    let mut cap = content.module_cap_base;
+    for id in owned {
+        if let Some(node) = content.tech_tree.iter().find(|t| t.id == *id) {
+            if let Effect::RaiseModuleCap { amount } = node.effect {
+                cap += amount;
+            }
+        }
+    }
+    cap
+}
+
 /// Move cost: rises with the wave number.
 pub fn move_cost(wave: u32) -> f64 {
     1.0 + ((wave as f64 - 1.0) / 3.0).floor()
-}
-/// Kill reward (M5): kind base × (1 + ⌊(wave−1)/2⌋) — wave 1–2 pays base,
-/// wave 3–4 pays double, and so on. (018 P3 replaces this with the flat
-/// catalog bounty; the value table below stays until then.)
-pub fn kill_value(kind: EnemyKind, wave: u32) -> f64 {
-    kind.value() * (1.0 + ((wave.max(1) - 1) / 2) as f64)
 }
 /// Boot resource: covers two placements at wave 1 costs.
 pub const BOOT_RESOURCE: f64 = 30.0;
@@ -155,15 +168,6 @@ impl EnemyKind {
     /// Damage to the tower on leak — the record's authored leak.
     fn leak_damage(self) -> f64 {
         self.record().leak
-    }
-    /// Resource granted on kill, before the wave scaling (M5). Code until
-    /// 018 P3 pays the catalog bounty instead.
-    fn value(self) -> f64 {
-        match self {
-            EnemyKind::Chaser | EnemyKind::Swarm => 1.0,
-            EnemyKind::Tank => 3.0,
-            EnemyKind::Shield => 2.0,
-        }
     }
 }
 
@@ -842,6 +846,11 @@ pub struct SimState {
     /// Kills in the current wave only; resets when the wave number changes
     /// or a wave restarts (M1).
     pub wave_kills: u32,
+    /// Credits the current wave's kills have already paid (018 D3). The
+    /// wave's pool caps at budget/2; the counter survives a death restart
+    /// (a re-attempt pays only the unearned remainder) and resets at the
+    /// clear. Mirrored on the world row.
+    pub wave_bounty_paid: f64,
     /// Live worlds carry NONE all wave (the planner drives the pressure);
     /// the rig hydrates its situation's preset.
     pub modifier: WaveModifier,
@@ -899,6 +908,7 @@ impl SimState {
             restarts: 0,
             kills_lifetime: 0,
             wave_kills: 0,
+            wave_bounty_paid: 0.0,
             modifier: config.modifier,
             elites_spawned: 0,
             decide_answers: HashMap::new(),
@@ -1145,6 +1155,8 @@ impl SimState {
                 self.projectiles.clear();
                 self.beams.clear();
                 self.wave_kills = 0; // the wave starts over — its kills do too
+                // D3: the pool does NOT refill — the re-attempt pays only
+                // the unearned remainder, so dying cannot farm the wave.
                 self.elites_spawned = 0;
                 self.plan_retired_wave = Some(self.wave);
                 self.plan = Some(self.plan_wave());
@@ -1155,6 +1167,7 @@ impl SimState {
                 self.wave += 1;
                 self.highest_wave = self.highest_wave.max(self.wave);
                 self.wave_kills = 0; // M1: per-wave measurement resets on change
+                self.wave_bounty_paid = 0.0; // D3: the new wave's pool refills
                 self.plan = Some(self.plan_wave());
                 self.plan_dirty = true;
             }
@@ -1288,8 +1301,9 @@ impl SimState {
         }
     }
 
-    /// Apply damage to enemy index; credit hits and kills.
-    fn damage(&mut self, i: usize, dmg: f64) {
+    /// Apply damage to enemy index; credit hits and kills. Crate-visible:
+    /// the sim tests inject bodies and kill them directly.
+    pub(crate) fn damage(&mut self, i: usize, dmg: f64) {
         self.stats.hits += 1;
         let e = &mut self.enemies[i];
         e.hp -= dmg;
@@ -1301,12 +1315,18 @@ impl SimState {
     }
 
     /// Kill bookkeeping: stats, lifetime + per-wave counters (M1), and the
-    /// wave-scaled reward (M5).
+    /// flat catalog bounty (018 D3): the record's bounty — points / 2, no
+    /// wave multiplier — capped by the wave pool, so the wave pays out at
+    /// most half its budget.
     fn credit_kill(&mut self, kind: EnemyKind) {
         self.stats.kills += 1;
         self.kills_lifetime += 1;
         self.wave_kills += 1;
-        self.resource += kill_value(kind, self.wave);
+        let bounty = kind.record().bounty;
+        let pool = Content::shared().wave_payout_cap(self.wave);
+        let pay = bounty.min((pool - self.wave_bounty_paid).max(0.0));
+        self.wave_bounty_paid += pay;
+        self.resource += pay;
         if self.stats.first_kill_tick.is_none() {
             self.stats.first_kill_tick = Some(self.tick_no);
         }

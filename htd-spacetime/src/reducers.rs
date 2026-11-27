@@ -4,6 +4,7 @@
 //! the scheduled `tick` (one sim step, rows written back only where they
 //! changed).
 
+use crate::content::Content;
 use crate::geom::{clamp_point, in_keepout};
 use crate::language::compile::compile;
 use crate::language::interpret::{current_node, Frame, FRAME_EMPTY};
@@ -68,6 +69,8 @@ pub fn init(ctx: &ReducerContext) {
             restarts: 0,
             kills: 0,
             wave_kills: 0,
+            wave_bounty_paid: 0.0,
+            owned_techs: starting_kit(),
             wave_ticks_left: 0,
             oracle_degraded: false,
         });
@@ -149,6 +152,17 @@ fn hex_val(c: u8) -> Result<u8, String> {
 
 // ---- player reducers ----
 
+/// The starting kit (018 D3): the tree's authored free nodes — owned at
+/// boot and after a reset, never purchasable.
+fn starting_kit() -> Vec<String> {
+    Content::shared()
+        .tech_tree
+        .iter()
+        .filter(|t| t.cost == 0)
+        .map(|t| t.id.clone())
+        .collect()
+}
+
 /// Program payloads above this many bytes are refused at push, before any
 /// parse or validation work (the 30 MiB-ignored-field rebroadcast converge,
 /// 002 F4: the 32 MiB frame budget stays intact).
@@ -196,8 +210,11 @@ pub fn place_module(ctx: &ReducerContext, x: f64, y: f64) -> Result<(), String> 
         return Err("E_FIELD: x and y must be finite numbers".into());
     }
     let count = ctx.db.modules().identity().filter(identity).count();
-    if count >= world::MODULE_CAP {
-        return Err(format!("E_MODULE_CAP: at most {} modules per world", world::MODULE_CAP));
+    // The live cap (018 P3.2/P3.3): the data base plus the owned raises —
+    // the boot kit's modules I makes it 5; the tree buys past it.
+    let cap = world::module_cap(&world_row.owned_techs) as usize;
+    if count >= cap {
+        return Err(format!("E_MODULE_CAP: at most {cap} modules per world"));
     }
     let (cx, cy) = clamp_point(x, y);
     if in_keepout(cx, cy) {
@@ -224,6 +241,50 @@ pub fn remove_module(ctx: &ReducerContext, module_id: u32) -> Result<(), String>
         return Err(format!("E_NO_MODULE: no module {module_id}"));
     };
     ctx.db.modules().id().delete(module_id);
+    Ok(())
+}
+
+/// Buy one tech-tree node (018 P3.2): prerequisites owned, not already
+/// owned, enough credits — the world row's wallet is the sink and the
+/// owned set rides the world row, so purchases persist across wave clears
+/// and death restarts; a reset restores the starting kit. A ladder node
+/// (018 P3.3) buys again and again: tier t costs `cost × growth^(t−1)`
+/// until its bound.
+#[reducer]
+pub fn buy_tech(ctx: &ReducerContext, node_id: String) -> Result<(), String> {
+    let identity = ctx.database_identity();
+    let Some(mut w) = ctx.db.worlds().identity().find(identity) else {
+        return Err("E_NO_WORLD: no world issued yet".into());
+    };
+    let Some(node) = Content::shared().tech_tree.iter().find(|t| t.id == node_id) else {
+        return Err(format!("E_NO_TECH: no tech node {node_id}"));
+    };
+    let tiers_owned = w.owned_techs.iter().filter(|o| o.as_str() == node_id).count();
+    if node.ladder.is_none() && tiers_owned > 0 {
+        return Err(format!("E_OWNED: {node_id} is already owned"));
+    }
+    for prereq in &node.prerequisites {
+        if !w.owned_techs.iter().any(|o| o.as_str() == prereq.as_str()) {
+            return Err(format!("E_LOCKED: {node_id} requires {prereq}"));
+        }
+    }
+    if let Some(ladder) = &node.ladder {
+        if let Some(bound) = ladder.bound {
+            if tiers_owned as u32 >= bound {
+                return Err(format!(
+                    "E_MAXED: {node_id} ladder is at its bound ({bound} tiers)"
+                ));
+            }
+        }
+    }
+    let growth = node.ladder.as_ref().map_or(1.0, |l| l.growth as f64);
+    let cost = node.cost as f64 * growth.powi(tiers_owned as i32);
+    if cost > w.resource {
+        return Err(format!("E_POOR: {node_id} costs {cost}, holding {}", w.resource));
+    }
+    w.resource -= cost;
+    w.owned_techs.push(node_id);
+    ctx.db.worlds().identity().update(w);
     Ok(())
 }
 
@@ -288,6 +349,10 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     w.pause_skips = 0;
     w.kills = 0;
     w.wave_kills = 0;
+    w.wave_bounty_paid = 0.0;
+    // The do-over un-buys the tree: the starting kit is owned again
+    // (018 P3.2 — purchases persist across clears and deaths, not resets).
+    w.owned_techs = starting_kit();
     w.wave_ticks_left = 0;
     w.last_tick_at = ctx.timestamp;
     // Degradation is world state, not claim state: a reset world starts
@@ -438,6 +503,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         restarts: world_row.restarts,
         kills_lifetime: world_row.kills,
         wave_kills: world_row.wave_kills,
+        wave_bounty_paid: world_row.wave_bounty_paid,
         modifier: wave_modifier_core(&wave_row.modifier),
         elites_spawned: wave_row.elites_spawned,
         decide_answers: decide_answers_map,
@@ -477,6 +543,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     w.restarts = state.restarts;
     w.kills = state.kills_lifetime;
     w.wave_kills = state.wave_kills;
+    w.wave_bounty_paid = state.wave_bounty_paid;
     w.wave_ticks_left = 0; // retired with the fixed wave window (018 P2.5)
     w.last_tick_at = ctx.timestamp;
     // Fallback draws this tick raised it; nothing in the tick path clears

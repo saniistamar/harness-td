@@ -22,7 +22,7 @@ fn content_parses_with_the_authored_counts() {
     assert_eq!(c.enemies.len(), 4);
     assert_eq!(c.squads.len(), 8);
     assert_eq!(c.weapons.len(), 4);
-    assert_eq!(c.tech_tree.len(), 16);
+    assert_eq!(c.tech_tree.len(), 18, "16 authored nodes + the two cap ladders");
     assert_eq!(c.waves.anchors.len(), 5);
     assert_eq!(c.cooldown_ticks(), 40, "the one global slot cooldown X");
     assert_eq!(c.nodes.len(), 34);
@@ -517,28 +517,37 @@ fn target_tag_options_are_exactly_the_tag_variants() {
 
 // ---- economy ----
 
+/// The yield invariant (018 D3): every enemy's bounty is exactly its points
+/// over two — swarm 0.5, chaser 1, tank 3, shield 4. The wave multiplier
+/// retired with the bounty curve.
 #[test]
-fn bounty_brackets_track_the_wave_formula() {
+fn bounty_is_points_over_two() {
     let c = content();
-    let curve = &c.economy.bounty_curve;
-    assert_eq!(curve[0].from_wave, 1, "the curve covers from wave 1");
-    for pair in curve.windows(2) {
-        assert!(pair[0].from_wave < pair[1].from_wave, "brackets are ordered");
-    }
-    for wave in 1..=12u32 {
-        let formula = 1 + (wave - 1) / 2;
-        assert_eq!(
-            c.bounty_multiplier(wave),
-            formula,
-            "w{wave} multiplier matches value × (1 + floor((wave-1)/2))"
+    for enemy in &c.enemies {
+        assert!(
+            (enemy.bounty - enemy.points as f64 / 2.0).abs() < 1e-9,
+            "{} pays bounty {} for {} points — the yield is bounty == points / 2",
+            enemy.id,
+            enemy.bounty,
+            enemy.points
         );
     }
 }
 
+/// The wave pool (018 D3): half the wave's budget, interpolation included.
+#[test]
+fn the_wave_pool_is_half_the_budget() {
+    let c = content();
+    let at = |wave: u32| -> f64 { c.wave_params(wave).0 as f64 / 2.0 };
+    assert_eq!(c.wave_payout_cap(1), 6.0, "w1 budget 12 pools at 6");
+    assert_eq!(c.wave_payout_cap(3), 12.0, "anchor w3 budget 24 pools at 12");
+    assert_eq!(c.wave_payout_cap(4), at(4), "mid-anchor waves pool half their budget");
+}
+
 /// The income model the ladder must clear: every slot buys the
-/// point-cheapest squad (swarm line), all bodies die, kills pay
-/// bounty × the wave multiplier. Waves between anchors interpolate
-/// linearly (slots round to nearest).
+/// point-cheapest squad (swarm line), all bodies die, kills pay the flat
+/// bounty (points / 2) capped by the wave pool — a wave pays out at most
+/// half its budget (018 D3).
 fn modeled_credits_through(c: &Content, last_wave: u32) -> f64 {
     let cheapest = c.squads.iter().min_by_key(|s| s.cost).unwrap();
     let per_kill: f64 = cheapest
@@ -563,7 +572,8 @@ fn modeled_credits_through(c: &Content, last_wave: u32) -> f64 {
     for wave in 1..=last_wave {
         let (budget, slots) = at(wave);
         let bought = (slots.floor() as u32).min((budget as u32) / cheapest.cost.max(1));
-        credits += bought as f64 * per_kill * c.bounty_multiplier(wave) as f64;
+        let earned = bought as f64 * per_kill;
+        credits += earned.min(budget / 2.0);
     }
     credits
 }
@@ -589,6 +599,9 @@ fn income_by_the_first_tier_wave_covers_the_first_tier_cost() {
 
 // ---- energy ladder ----
 
+/// The cap-raise sums (018 P3.3): the static raises build the authored
+/// 18 → 20 → 24 → 30 ladder, and the repeatable energy tier continues it
+/// at +2 per purchase, geometrically priced, unbounded (D3).
 #[test]
 fn energy_cap_raises_build_the_20_24_30_ladder() {
     let c = content();
@@ -596,12 +609,12 @@ fn energy_cap_raises_build_the_20_24_30_ladder() {
         .tech_tree
         .iter()
         .filter_map(|t| match &t.effect {
-            Effect::RaiseEnergyCap { amount } => Some((t.tier, *amount)),
+            Effect::RaiseEnergyCap { amount } if t.ladder.is_none() => Some((t.tier, *amount)),
             _ => None,
         })
         .collect();
     raises.sort_by_key(|(tier, _)| *tier);
-    assert_eq!(raises.len(), 3, "three energy-cap raises");
+    assert_eq!(raises.len(), 3, "three static energy-cap raises");
     let mut cap = c.energy_cap_base;
     let mut ladder = vec![cap];
     for (_, amount) in &raises {
@@ -609,4 +622,65 @@ fn energy_cap_raises_build_the_20_24_30_ladder() {
         ladder.push(cap);
     }
     assert_eq!(ladder, vec![18, 20, 24, 30], "the energy ladder");
+    // The repeatable tier (018 P3.3): +2 per purchase, doubling in cost,
+    // no bound — the geometric wall against linear income is intended.
+    let tier = c
+        .tech_tree
+        .iter()
+        .find(|t| t.ladder.is_some() && matches!(t.effect, Effect::RaiseEnergyCap { .. }))
+        .expect("the repeatable energy-cap ladder exists");
+    let repeat = tier.ladder.as_ref().unwrap();
+    assert_eq!(repeat.growth, 2, "the energy tier's cost doubles per tier");
+    assert_eq!(repeat.bound, None, "the energy ladder is unbounded");
+    assert!(matches!(tier.effect, Effect::RaiseEnergyCap { amount: 2 }));
+    for step in 1..=3 {
+        cap += 2;
+        ladder.push(cap);
+        let tier_cost = tier.cost as f64 * 2f64.powi(step - 1);
+        assert!(
+            tier_cost >= 40.0,
+            "tier {step} costs {tier_cost}: geometric costs wall the ladder"
+        );
+    }
+    assert_eq!(&ladder[4..], &[32, 34, 36], "the ladder continues at +2 per tier");
+}
+
+/// The module-cap sums (018 P3.3): the static raises build 4 → 5 → 6 and
+/// the repeatable module tier adds +1 per purchase up to its authored
+/// bound — the bounded half of D3's ladder pair.
+#[test]
+fn module_cap_raises_build_the_4_5_6_ladder_and_bound_the_tiers() {
+    let c = content();
+    let mut raises: Vec<(u32, u32)> = c
+        .tech_tree
+        .iter()
+        .filter_map(|t| match &t.effect {
+            Effect::RaiseModuleCap { amount } if t.ladder.is_none() => Some((t.tier, *amount)),
+            _ => None,
+        })
+        .collect();
+    raises.sort_by_key(|(tier, _)| *tier);
+    assert_eq!(raises.len(), 2, "two static module-cap raises (the kit and II)");
+    let mut cap = c.module_cap_base;
+    let mut ladder = vec![cap];
+    for (_, amount) in &raises {
+        cap += amount;
+        ladder.push(cap);
+    }
+    assert_eq!(ladder, vec![4, 5, 6], "the module ladder");
+    // The repeatable tier: +1 per purchase, doubling in cost, bounded.
+    let tier = c
+        .tech_tree
+        .iter()
+        .find(|t| t.ladder.is_some() && matches!(t.effect, Effect::RaiseModuleCap { .. }))
+        .expect("the repeatable module-cap ladder exists");
+    let repeat = tier.ladder.as_ref().unwrap();
+    assert_eq!(repeat.growth, 2, "the module tier's cost doubles per tier");
+    let bound = repeat.bound.expect("the module ladder is bounded (018 D3)");
+    assert!(matches!(tier.effect, Effect::RaiseModuleCap { amount: 1 }));
+    for _ in 0..bound {
+        cap += 1;
+        ladder.push(cap);
+    }
+    assert_eq!(ladder.last(), Some(&(6 + bound)), "the bounded ladder tops out");
 }

@@ -5,7 +5,7 @@
 //! env (`HTD_SEED`) and advanced by the private `rng_secrets` row per tick.
 
 use crate::programs;
-use crate::reducers::{init, place_module, push_program, remove_module, reset_world, tick};
+use crate::reducers::{buy_tech, init, place_module, push_program, remove_module, reset_world, tick};
 use crate::tables::{
     beams, decide_answers, decide_requests, enemies, modules, projectiles, rng_secrets,
     system_auth, tick_schedule, wave_plans, wave_spawns, wave_states, worlds, DecideAnswer,
@@ -73,6 +73,18 @@ fn step(test: &TestContext, n: usize) {
 fn world_row(test: &TestContext) -> World {
     let id = spacetimedb::Identity::ZERO;
     test.db.worlds().identity().find(id).expect("world row exists")
+}
+
+/// Pin the wallet directly — purchases and placements read the row.
+fn fund(test: &TestContext, amount: f64) {
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let id = ctx.database_identity();
+        let mut w = ctx.db.worlds().identity().find(id).unwrap();
+        w.resource = amount;
+        ctx.db.worlds().identity().update(w);
+        Ok(())
+    })
+    .unwrap();
 }
 
 fn module_rows(test: &TestContext) -> Vec<Module> {
@@ -189,8 +201,8 @@ fn placement_costs_rise_and_the_cap_holds() {
     test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 0.0, 400.0))
         .expect("second placement");
     assert_eq!(world_row(&test).resource, 40.0, "cost 40");
-    // Cap at 4 modules total (boot + three placements): refill, take the last
-    // slot at cost 80, refuse the fifth.
+    // The boot kit's modules I raises the live cap to 5 (base 4 + 1, 018
+    // P3.3): refill, take the last two slots, refuse the sixth module.
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
         let mut w = ctx.db.worlds().identity().find(id).unwrap();
@@ -201,11 +213,127 @@ fn placement_costs_rise_and_the_cap_holds() {
     .unwrap();
     test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -500.0, 0.0))
         .expect("third placement");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -300.0, 300.0))
+        .expect("fourth placement fills the kit's cap");
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 300.0, 300.0))
         .unwrap_err();
     assert!(err.contains("E_MODULE_CAP"), "{err}");
-    assert_eq!(module_rows(&test).len(), 4);
+    assert_eq!(module_rows(&test).len(), 5);
+}
+
+#[test]
+fn buy_tech_purchases_and_debits_the_wallet() {
+    // 018 P3.2: the purchase path — prerequisites owned, not already owned,
+    // enough credits — with the world row's wallet as the sink.
+    let test = ctx();
+    boot(&test);
+    // The boot kit: the tree's free nodes, owned from init.
+    let w = world_row(&test);
+    assert!(w.owned_techs.iter().any(|t| t.as_str() == "energy1"));
+    assert!(w.owned_techs.iter().any(|t| t.as_str() == "mod1"));
+    assert_eq!(w.owned_techs.len(), 7, "seven kit nodes authored free");
+    fund(&test, 1_000.0);
+    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "energy2".to_owned()))
+        .expect("energy II is purchasable");
+    assert_eq!(world_row(&test).resource, 820.0, "energy II costs 180");
+    assert!(
+        world_row(&test).owned_techs.iter().any(|t| t.as_str() == "energy2"),
+        "the purchase rides the world row"
+    );
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "energy2".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_OWNED"), "{err}");
+}
+
+#[test]
+fn buy_tech_refuses_locked_poor_and_unknown() {
+    let test = ctx();
+    boot(&test);
+    fund(&test, 10_000.0);
+    // Locked: grenade II requires grenade.
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "grenade2".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_LOCKED"), "{err}");
+    // Poor: the utility if-node costs 120.
+    fund(&test, 5.0);
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "if".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_POOR"), "{err}");
+    // Unknown id.
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "nope".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_NO_TECH"), "{err}");
+    // Kit nodes are owned, never purchasable.
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "beam".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_OWNED"), "{err}");
+}
+
+#[test]
+fn buy_tech_buys_ladder_tiers_until_the_bound() {
+    // 018 P3.3: a tier costs cost × growth^(tiers owned); the module ladder
+    // stops at its bound — and the module cap moves with the raises.
+    let test = ctx();
+    boot(&test);
+    fund(&test, 10_000.0);
+    for (expected_cost, expected_cap) in [(60.0, 6), (120.0, 7), (240.0, 8), (480.0, 9)] {
+        let before = world_row(&test).resource;
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            buy_tech(ctx, "moduleTier".to_owned())
+        })
+        .expect("the bounded ladder takes another tier");
+        assert_eq!(world_row(&test).resource, before - expected_cost, "tier cost doubles");
+        let cap = crate::world::module_cap(&world_row(&test).owned_techs);
+        assert_eq!(cap, expected_cap, "base 4 + the kit raise + the bought tiers");
+    }
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "moduleTier".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_MAXED"), "{err}");
+    // The energy ladder is unbounded: no bound refuses it (the doubling
+    // price is the wall, not a bound).
+    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "energyTier".to_owned()))
+        .expect("the energy ladder's first tier");
+    assert_eq!(world_row(&test).resource, 10_000.0 - 40.0 - 900.0, "the four module tiers and one energy tier debited");
+}
+
+#[test]
+fn the_tree_survives_a_death_and_a_reset_restores_the_kit() {
+    // 018 D2/D3: purchases persist across wave clears and death restarts;
+    // a reset restores the starting kit.
+    let test = ctx();
+    boot(&test);
+    fund(&test, 1_000.0);
+    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "energy2".to_owned()))
+        .expect("the purchase");
+    // A death restart: drain integrity and let a leak land.
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let id = ctx.database_identity();
+        let mut w = ctx.db.worlds().identity().find(id).unwrap();
+        w.integrity = 0.0;
+        ctx.db.worlds().identity().update(w);
+        Ok(())
+    })
+    .unwrap();
+    step(&test, 1);
+    assert_eq!(world_row(&test).restarts, 1, "the wave restarted");
+    assert!(
+        world_row(&test).owned_techs.iter().any(|t| t.as_str() == "energy2"),
+        "the tree survives the death"
+    );
+    reset_world_tx(&test);
+    let w = world_row(&test);
+    assert_eq!(w.owned_techs.len(), 7, "the kit is owned again");
+    assert!(
+        !w.owned_techs.iter().any(|t| t == "energy2"),
+        "the purchase did not survive the reset"
+    );
 }
 
 #[test]
@@ -621,31 +749,123 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
 }
 
 #[test]
-fn kill_value_scales_with_the_wave() {
-    use crate::world::kill_value;
-    let chaser = crate::world::EnemyKind::Chaser;
-    let tank = crate::world::EnemyKind::Tank;
-    let shield = crate::world::EnemyKind::Shield;
-    // M5: kind_base × (1 + ⌊(wave−1)/2⌋).
-    assert_eq!(kill_value(chaser, 1), 1.0);
-    assert_eq!(kill_value(chaser, 2), 1.0);
-    assert_eq!(kill_value(chaser, 3), 2.0);
-    assert_eq!(kill_value(tank, 3), 6.0);
-    assert_eq!(kill_value(shield, 1), 2.0);
-    assert_eq!(kill_value(tank, 9), 15.0);
-    assert!(
-        kill_value(chaser, 3) > kill_value(chaser, 1),
-        "a wave-3 kill pays more than a wave-1 kill"
-    );
-    // The in-sim path pays the scaled value: the same kind killed in wave 3
-    // credits more resource than in wave 1 (damage() → credit_kill).
-    let mut early = SimState::new(SimConfig::live(), expand_key_u64(11), programs::SWEEPER);
-    early.wave = 1;
-    let paid_early = kill_value(chaser, early.wave);
-    let mut late = SimState::new(SimConfig::live(), expand_key_u64(11), programs::SWEEPER);
-    late.wave = 3;
-    let paid_late = kill_value(chaser, late.wave);
-    assert!(paid_late > paid_early);
+fn kills_pay_the_flat_bounty() {
+    // 018 D3: a kill pays the record bounty (points / 2) — no wave
+    // multiplier. The same kind pays the same at wave 1 and wave 9.
+    use crate::world::EnemyKind;
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(11), programs::SWEEPER);
+    let pay_for = |state: &mut SimState, kind: EnemyKind| -> f64 {
+        let before = state.resource;
+        state.enemies.push(crate::world::Enemy {
+            id: state.next_id,
+            kind,
+            x: 400.0,
+            y: 0.0,
+            hp: 1.0,
+            r: 16.0,
+            speed: 0.0,
+            spawn_wave: state.wave,
+            elite: false,
+        });
+        state.next_id += 1;
+        let last = state.enemies.len() - 1;
+        state.damage(last, 10.0);
+        state.resource - before
+    };
+    state.wave = 1;
+    assert_eq!(pay_for(&mut state, EnemyKind::Chaser), 1.0);
+    state.wave = 9;
+    assert_eq!(pay_for(&mut state, EnemyKind::Chaser), 1.0, "no wave multiplier");
+    assert_eq!(pay_for(&mut state, EnemyKind::Swarm), 0.5, "swarm is points / 2");
+    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 3.0);
+    assert_eq!(pay_for(&mut state, EnemyKind::Shield), 4.0);
+}
+
+#[test]
+fn the_wave_pool_caps_the_payout_and_a_death_pays_the_remainder() {
+    // 018 D3: the wave pays out at most half its budget; a death restart
+    // keeps the paid counter (the re-attempt only fills the unearned
+    // remainder), and an exhausted pool pays nothing.
+    use crate::world::EnemyKind;
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(12), programs::SWEEPER);
+    let pay_for = |state: &mut SimState, kind: EnemyKind| -> f64 {
+        let before = state.resource;
+        state.enemies.push(crate::world::Enemy {
+            id: state.next_id,
+            kind,
+            x: 400.0,
+            y: 0.0,
+            hp: 1.0,
+            r: 16.0,
+            speed: 0.0,
+            spawn_wave: state.wave,
+            elite: false,
+        });
+        state.next_id += 1;
+        let last = state.enemies.len() - 1;
+        state.damage(last, 10.0);
+        state.resource - before
+    };
+    state.wave = 3; // budget 24 → the pool is 12
+    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 3.0);
+    assert_eq!(state.wave_bounty_paid, 3.0);
+    // A death restarts the wave; the paid counter survives it (D2 + D3).
+    state.integrity = 0.0;
+    state.step();
+    assert_eq!(state.restarts, 1, "the wave restarted");
+    assert_eq!(state.wave, 3, "the same wave re-plans");
+    assert_eq!(state.wave_bounty_paid, 3.0, "the pool survives the death");
+    // The re-attempt only fills the unearned remainder: 9.0 more tops the
+    // pool at 12, and everything past it pays nothing.
+    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 3.0);
+    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 3.0);
+    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 3.0);
+    assert_eq!(state.wave_bounty_paid, 12.0, "the pool is spent");
+    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 0.0, "nothing past the pool");
+    assert_eq!(pay_for(&mut state, EnemyKind::Shield), 0.0);
+}
+
+#[test]
+fn the_wave_clear_refills_the_pool() {
+    // 018 D3: the paid counter is per-wave — the clear refills the pool.
+    // The boot sweeper leaks the field clear, so the run advances on its
+    // own; injected tanks keep the pool exercised along the way.
+    use crate::world::EnemyKind;
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(13), programs::SWEEPER);
+    let mut paid_seen = 0.0f64;
+    let wave = state.wave;
+    let mut cleared = false;
+    for _ in 0..4000 {
+        if state.enemies.len() < 3 {
+            state.enemies.push(crate::world::Enemy {
+                id: state.next_id,
+                kind: EnemyKind::Tank,
+                x: 500.0,
+                y: 0.0,
+                hp: 1.0,
+                r: 16.0,
+                speed: 0.0,
+                spawn_wave: state.wave,
+                elite: false,
+            });
+            state.next_id += 1;
+            let last = state.enemies.len() - 1;
+            state.damage(last, 10.0);
+        }
+        state.step();
+        if state.wave != wave {
+            assert_eq!(
+                state.wave_bounty_paid, 0.0,
+                "w{wave} cleared with its pool refilled"
+            );
+            cleared = true;
+            break;
+        } else {
+            paid_seen = paid_seen.max(state.wave_bounty_paid);
+        }
+    }
+    assert!(cleared, "the run cleared a wave");
+    assert!(paid_seen > 0.0, "kills paid {paid_seen} during a wave");
 }
 
 #[test]

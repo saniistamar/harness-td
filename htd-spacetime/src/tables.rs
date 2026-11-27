@@ -39,6 +39,14 @@ pub struct World {
     pub kills: u64,
     /// Kills in the current wave; resets when the wave changes (M1).
     pub wave_kills: u32,
+    /// Credits this wave's kills have already paid (018 D3). The wave's
+    /// pool caps at budget/2; the counter survives a death restart and
+    /// resets at the clear.
+    pub wave_bounty_paid: f64,
+    /// The owned tech tree (018 P3.2): the starting kit at boot, purchases
+    /// appended, repeatable ladder tiers as repeated ids. Persists across
+    /// wave clears and death restarts; a reset restores the kit.
+    pub owned_techs: Vec<String>,
     /// Retired with the fixed wave window (018 P2.5); rides until P5.4
     /// reshapes the row. Always 0.
     pub wave_ticks_left: u32,

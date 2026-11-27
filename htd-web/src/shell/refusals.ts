@@ -77,6 +77,11 @@ export const KNOWN_CODES: Record<string, true> = {
 	E_MODULE_CAP: true,
 	E_TOWER: true,
 	E_POOR: true,
+	// 018 P3 — the tech purchase path.
+	E_NO_TECH: true,
+	E_OWNED: true,
+	E_LOCKED: true,
+	E_MAXED: true,
 	// 006 — the decide grammar and the oracle queue's system surface.
 	E_DECIDE_OPTIONS: true,
 	E_DECIDE_INSTRUCTIONS: true,

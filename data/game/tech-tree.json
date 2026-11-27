@@ -142,5 +142,25 @@
 		"cost": 0,
 		"prerequisites": ["target"],
 		"tier": 2
+	},
+	{
+		"id": "energyTier",
+		"label": "energy cap tier",
+		"branch": "energy",
+		"effect": { "kind": "raiseEnergyCap", "amount": 2 },
+		"cost": 40,
+		"prerequisites": [],
+		"tier": 1,
+		"ladder": { "growth": 2 }
+	},
+	{
+		"id": "moduleTier",
+		"label": "module cap tier",
+		"branch": "modules",
+		"effect": { "kind": "raiseModuleCap", "amount": 1 },
+		"cost": 60,
+		"prerequisites": [],
+		"tier": 1,
+		"ladder": { "growth": 2, "bound": 4 }
 	}
 ]
