@@ -14,6 +14,8 @@ export const IF = "flow.if";
 export const MOVE = "flow.move";
 export const INIT = "flow.init";
 export const TARGET = "flow.target";
+/** The typed conditional value (016 D7): its branches share one value type. */
+export const IF_VALUE = "value.if";
 
 // The decide family (006 D3): flow nodes that consult the oracle queue.
 export const DECIDE_NOUL = "decide.noul";
@@ -21,7 +23,16 @@ export const DECIDE_CHOICE = "decide.choice";
 export const DECIDE_SCORE = "decide.score";
 export const DECISION = "value.decision";
 
-export const PROJECTILES = ["bolt", "shell", "beam"] as const;
+/** The descriptor node keys — one per weapon family (018 P4.3); the family
+ *  is the key suffix and weapons.json carries the record each outputs. */
+export const WEAPON_DESCRIPTORS = [
+	"weapon.beam",
+	"weapon.bullet",
+	"weapon.wave",
+	"weapon.grenade",
+] as const;
+
+/** flow.target's policy modes (016 D2) — the test pins the data's options. */
 export const TARGET_MODES = ["nearest", "strongest", "advanced"] as const;
 
 const execIn: PinDef = { name: "in", label: "", kind: "exec", dir: "in" };
@@ -40,8 +51,19 @@ const boolIn = (name: string, label = name): PinDef => ({
 	dir: "in",
 	literal: true,
 });
+const weaponIn: PinDef = { name: "weapon", label: "weapon", kind: "weapon", dir: "in" };
 const numOut: PinDef = { name: "out", label: "", kind: "number", dir: "out" };
 const boolOut: PinDef = { name: "out", label: "", kind: "bool", dir: "out" };
+const weaponOut: PinDef = { name: "out", label: "", kind: "weapon", dir: "out" };
+/** value.if's polymorphic pins — the server resolves the shared type. */
+const anyIn = (name: string, label = name): PinDef => ({
+	name,
+	label,
+	kind: "any",
+	dir: "in",
+	literal: true,
+});
+const anyOut: PinDef = { name: "out", label: "", kind: "any", dir: "out" };
 
 export const NODE_TYPES: NodeType[] = [
 	// ---- flow ----
@@ -58,16 +80,7 @@ export const NODE_TYPES: NodeType[] = [
 		group: "flow",
 		label: "fire",
 		ticks: 4,
-		pins: [execIn, execNext],
-		fields: [
-			{
-				key: "projectile",
-				label: "type",
-				kind: "enum",
-				options: [...PROJECTILES],
-				default: "bolt",
-			},
-		],
+		pins: [execIn, weaponIn, execNext],
 	},
 	{
 		key: WAIT,
@@ -121,11 +134,13 @@ export const NODE_TYPES: NodeType[] = [
 		],
 	},
 	// ---- value ----
+	// Tick-free (018 P4.1, 016 D1): value nodes price no ticks — they are
+	// pure functions evaluated at the consuming flow node's entry. No
+	// `ticks` field at all; the cost badge carries nothing.
 	{
 		key: "value.constant",
 		group: "value",
 		label: "constant",
-		ticks: 1,
 		pins: [numOut],
 		fields: [{ key: "value", label: "value", kind: "number", default: 0 }],
 	},
@@ -133,143 +148,167 @@ export const NODE_TYPES: NodeType[] = [
 		key: "value.heading",
 		group: "value",
 		label: "heading",
-		ticks: 1,
 		pins: [numOut],
 	},
 	{
 		key: "value.bearing",
 		group: "value",
 		label: "bearing",
-		ticks: 1,
 		pins: [numOut],
 	},
 	{
 		key: "value.lead",
 		group: "value",
 		label: "lead",
-		ticks: 1,
-		pins: [numOut],
-		fields: [
-			{
-				key: "projectile",
-				label: "type",
-				kind: "enum",
-				options: [...PROJECTILES],
-				default: "bolt",
-			},
-		],
+		pins: [weaponIn, numOut],
 	},
 	{
 		key: "value.distance",
 		group: "value",
 		label: "distance",
-		ticks: 1,
 		pins: [numOut],
 	},
 	{
 		key: "value.count",
 		group: "value",
 		label: "count",
-		ticks: 1,
 		pins: [numOut],
 	},
 	{
 		key: "value.tick",
 		group: "value",
 		label: "tick",
-		ticks: 1,
 		pins: [numOut],
 	},
 	{
 		key: "value.resource",
 		group: "value",
 		label: "resource",
-		ticks: 1,
 		pins: [numOut],
 	},
 	{
 		key: "value.random",
 		group: "value",
 		label: "random",
-		ticks: 1,
 		pins: [numIn("min"), numIn("max"), numOut],
 	},
 	{
 		key: "value.add",
 		group: "value",
 		label: "add",
-		ticks: 1,
 		pins: [numIn("a"), numIn("b"), numOut],
 	},
 	{
 		key: "value.sub",
 		group: "value",
 		label: "sub",
-		ticks: 1,
 		pins: [numIn("a"), numIn("b"), numOut],
 	},
 	{
 		key: "value.mul",
 		group: "value",
 		label: "mul",
-		ticks: 1,
 		pins: [numIn("a"), numIn("b"), numOut],
 	},
 	{
 		key: "value.div",
 		group: "value",
 		label: "div",
-		ticks: 1,
 		pins: [numIn("a"), numIn("b"), numOut],
 	},
 	{
 		key: "value.mod",
 		group: "value",
 		label: "mod",
-		ticks: 1,
 		pins: [numIn("a"), numIn("b"), numOut],
 	},
 	{
 		key: "value.lt",
 		group: "value",
 		label: "<",
-		ticks: 1,
 		pins: [numIn("a"), numIn("b"), boolOut],
 	},
 	{
 		key: "value.gt",
 		group: "value",
 		label: ">",
-		ticks: 1,
 		pins: [numIn("a"), numIn("b"), boolOut],
 	},
 	{
 		key: "value.eq",
 		group: "value",
 		label: "=",
-		ticks: 1,
 		pins: [numIn("a"), numIn("b"), boolOut],
 	},
 	{
 		key: "value.and",
 		group: "value",
 		label: "and",
-		ticks: 1,
 		pins: [boolIn("a"), boolIn("b"), boolOut],
 	},
 	{
 		key: "value.or",
 		group: "value",
 		label: "or",
-		ticks: 1,
 		pins: [boolIn("a"), boolIn("b"), boolOut],
 	},
 	{
 		key: "value.not",
 		group: "value",
 		label: "not",
-		ticks: 1,
 		pins: [boolIn("a"), boolOut],
+	},
+	// The typed conditional (016 D7): both branches share one value type —
+	// number, bool or weapon — resolved at compile; both evaluate at the
+	// capture. The `any` pins are the seam.
+	{
+		key: IF_VALUE,
+		group: "value",
+		label: "if",
+		pins: [boolIn("cond"), anyIn("then"), anyIn("else"), anyOut],
+	},
+	// The weapon descriptors (016 D5, 018 P4.3): constants over the weapon
+	// catalog — the family's record, output as a value.
+	{
+		key: "weapon.beam",
+		group: "value",
+		label: "beam",
+		pins: [weaponOut],
+	},
+	{
+		key: "weapon.bullet",
+		group: "value",
+		label: "bullet",
+		pins: [weaponOut],
+	},
+	{
+		key: "weapon.wave",
+		group: "value",
+		label: "wave",
+		pins: [weaponOut],
+	},
+	{
+		key: "weapon.grenade",
+		group: "value",
+		label: "grenade",
+		pins: [weaponOut],
+	},
+	// The selected enemy's tag read (016 D6) — a bool over the language's
+	// Tag variants; false when the policy selects no enemy (016 D8).
+	{
+		key: "value.target_tag",
+		group: "value",
+		label: "target tag",
+		pins: [boolOut],
+		fields: [
+			{
+				key: "tag",
+				label: "tag",
+				kind: "enum",
+				options: ["fast", "single", "thin", "slow", "heavy", "shield", "beamResistant"],
+				default: "fast",
+			},
+		],
 	},
 	// ---- decide (006 D3): the oracle queue family, tick cost 40 ----
 	// Yes/no through the queue; the captured a/b pins serialize into the
@@ -322,7 +361,6 @@ export const NODE_TYPES: NodeType[] = [
 		key: DECISION,
 		group: "value",
 		label: "decision",
-		ticks: 1,
 		pins: [numOut],
 	},
 ];

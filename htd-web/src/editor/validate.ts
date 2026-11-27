@@ -123,11 +123,16 @@ function checkNode(id: string, n: NodeJson, errors: Issue[]): void {
 		const ok =
 			p.kind === "bool"
 				? typeof v === "boolean"
-				: typeof v === "number" && Number.isFinite(v);
+				: p.kind === "any"
+					? typeof v === "boolean" ||
+						(typeof v === "number" && Number.isFinite(v))
+					: p.kind === "weapon" || p.kind === "exec"
+						? false
+						: typeof v === "number" && Number.isFinite(v);
 		if (!ok) {
 			errors.push({
 				code: "E_LITERAL",
-				message: `input ${p.name} must be ${p.kind === "bool" ? "a boolean" : "a finite number"}`,
+				message: `input ${p.name} has the wrong literal type`,
 				nodeId: id,
 			});
 		}
@@ -164,7 +169,8 @@ function findValueCycle(
 		}
 		if (!fp || !tp) continue;
 		if (fp.dir !== "out" || tp.dir !== "in") continue;
-		if (fp.kind !== tp.kind || fp.kind === "exec") continue;
+		if (fp.kind === "exec" || tp.kind === "exec") continue;
+		if (fp.kind !== tp.kind && fp.kind !== "any" && tp.kind !== "any") continue;
 		const list = adj.get(e.from.node) ?? [];
 		list.push(e.to.node);
 		adj.set(e.from.node, list);
@@ -315,7 +321,14 @@ export function validate(p: unknown, raw?: string): Issue[] {
 			});
 			continue;
 		}
-		if (fp.kind !== tp.kind) {
+		// The light pre-check keeps the module's refusal shape: static kinds
+		// must match; "any" (value.if's pins) is compatible with any value
+		// kind — the server resolves the shared type and owns the refusal.
+		const kindCompatible =
+			fp.kind === tp.kind ||
+			fp.kind === "any" ||
+			tp.kind === "any";
+		if (!kindCompatible) {
 			errors.push({
 				code: "E_KIND_MISMATCH",
 				message: `pin kind mismatch: ${fp.kind} -> ${tp.kind} (${e.from.node}.${e.from.pin} -> ${e.to.node}.${e.to.pin})`,

@@ -37,6 +37,11 @@ export const costBadge = (
 	fields: Record<string, FieldValue> | undefined,
 	pinWired: (pin: string) => boolean,
 ): { text: string; dynamic: boolean } => {
+	// Value nodes are tick-free (018 P4.1, 016 D1): they price no ticks and
+	// no badge — only flow nodes occupy the frame.
+	if (def.group === "value") {
+		return { text: "", dynamic: false };
+	}
 	if (def.key === MOVE) {
 		// Move keeps `~` even with literal fields — the cost is the wave's
 		// charge, carried by its own move-charge badge.

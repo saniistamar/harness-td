@@ -87,6 +87,37 @@ fn fund(test: &TestContext, amount: f64) {
     .unwrap();
 }
 
+/// Buy energy-ladder tiers so a heavy program fits the pool (018 P4.5: a
+/// purchase moves the cap, never the allocation). Two tiers take the boot
+/// cap 20 to 30.
+fn raise_energy_cap(test: &TestContext, tiers: usize) {
+    fund(test, 1_000.0);
+    for id in ["energy2", "energy3"].into_iter().take(tiers) {
+        test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+            buy_tech(ctx, id.to_owned())
+        })
+        .expect("tier affordable and unlocked");
+    }
+}
+
+/// Replace the naive boot module with the flagship: free its draw, place a
+/// fresh module at the boot position, load GUARD there (018 P4.5 — the
+/// load is measured with the candidate in place, so the boot sweep must
+/// come out first).
+fn install_flagship(test: &TestContext) {
+    raise_energy_cap(test, 2); // cap 30; GUARD draws 29
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+        remove_module(ctx, 1)
+    })
+    .expect("boot module removed");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 200.0, 0.0))
+        .expect("fresh module placed");
+    assert_eq!(world_row(test).resource, 390.0, "1000 − 600 ladder − 10 placement");
+    push(test, programs::GUARD).expect("guard fits the raised pool");
+    step(test, 1);
+    assert_eq!(module_rows(test)[0].program_json, programs::GUARD, "flagship active");
+}
+
 fn module_rows(test: &TestContext) -> Vec<Module> {
     let id = spacetimedb::Identity::ZERO;
     let mut rows: Vec<Module> = test.db.modules().identity().filter(id).collect();
@@ -138,12 +169,14 @@ fn push_program_refuses_invalid_and_keeps_the_old_running() {
     assert!(row.pending_json.is_empty(), "nothing staged");
 
     // A valid program stages and applies at the next tick (hot swap).
-    push(&test, programs::GUARD).expect("valid program accepted");
+    // SWEEPER re-staged over its own live copy: candidate 7 + live 7 fits
+    // the boot pool (018 P4.5) — the flagship would need the ladder.
+    push(&test, programs::SWEEPER).expect("valid program accepted");
     let row = &module_rows(&test)[0];
-    assert_eq!(row.pending_json, programs::GUARD, "staged, not yet active");
+    assert_eq!(row.pending_json, programs::SWEEPER, "staged, not yet active");
     step(&test, 1);
     let row = &module_rows(&test)[0];
-    assert_eq!(row.program_json, programs::GUARD, "applied");
+    assert_eq!(row.program_json, programs::SWEEPER, "applied");
     assert!(row.pending_json.is_empty(), "swap consumed");
     assert!(!row.current_node.is_empty(), "interpreter is running the new program");
 }
@@ -152,6 +185,7 @@ fn push_program_refuses_invalid_and_keeps_the_old_running() {
 fn movement_changes_module_position_and_arms_the_latch() {
     let test = ctx();
     boot(&test);
+    raise_energy_cap(&test, 2); // RELOCATE 15 + live sweep 7 fits cap 30
     push(&test, programs::RELOCATE).expect("relocate accepted");
     step(&test, 2);
     let row = &module_rows(&test)[0];
@@ -173,7 +207,7 @@ fn movement_changes_module_position_and_arms_the_latch() {
 fn kill_income_and_placement_costs_rise() {
     let test = ctx();
     boot(&test);
-    push(&test, programs::GUARD).expect("guard accepted");
+    install_flagship(&test);
     // Enemies take ~900 ticks to reach guard's gated range from the rim, so
     // the income ramps late in the first wave.
     step(&test, 1500);
@@ -368,7 +402,7 @@ fn waves_advance_on_the_clear_and_highest_wave_persists() {
 fn depleted_integrity_replans_the_wave_with_progress_kept() {
     let test = ctx();
     boot(&test);
-    push(&test, programs::GUARD).expect("guard accepted");
+    install_flagship(&test);
     step(&test, 2);
     let plan_before = test
         .db
@@ -488,11 +522,125 @@ fn push_program_refuses_oversized_payloads_before_parsing() {
 }
 
 #[test]
+fn the_refusal_order_is_no_module_malformed_too_large_compile_energy() {
+    // 018 P4.5's order: E_NO_MODULE → E_MALFORMED → E_TOO_LARGE → the
+    // compile codes → E_ENERGY → the stage. A program that fails compile
+    // AND would break the pool reports the compile codes — energy is
+    // measured only on a program that would run.
+    let test = ctx();
+    boot(&test);
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| push_program(ctx, 99, programs::SWEEPER.to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_NO_MODULE"), "no such module first: {err}");
+    let err = push(&test, "{oops").unwrap_err();
+    assert!(err.contains("E_MALFORMED"), "malformed second: {err}");
+    let err = push(&test, &"x".repeat(70_000)).unwrap_err();
+    assert!(err.contains("E_TOO_LARGE"), "byte cap third: {err}");
+    let err = push(&test, r#"{"version":1,"nodes":[],"edges":[]}"#).unwrap_err();
+    assert!(
+        err.contains("E_START_COUNT") && !err.contains("E_ENERGY"),
+        "compile codes before energy: {err}"
+    );
+}
+
+#[test]
+fn two_staged_loads_cannot_overcommit_the_pool() {
+    // 015 D1: a staged load reserves its candidate draw until the swap
+    // lands — the second pending load is measured against the first's
+    // reservation and refuses E_ENERGY; the old programs keep running and
+    // nothing stages. After the swap lands the reservation releases and
+    // the same program fits.
+    let test = ctx();
+    boot(&test);
+    raise_energy_cap(&test, 1); // cap 24
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
+        .expect("a second module placed");
+    let modules = module_rows(&test);
+    assert_eq!(modules.len(), 2, "boot module + one placement");
+    // The boot sweep is live (7). Two grenade spinners at 9 each: the first
+    // stages (7+9=16 ≤ 24), the second is measured with the first's
+    // reservation in place (16+9=25 > 24) and refuses.
+    let spinner = grenade_spinner_program();
+    let first = modules[0].id;
+    let second = modules[1].id;
+    test.with_reducer_tx(TestAuth::internal(), |ctx| push_program(ctx, first, spinner.clone()))
+        .expect("the first staged load fits");
+    assert_eq!(&module_rows(&test)[0].pending_json, &spinner, "reserved");
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| {
+            push_program(ctx, second, spinner.clone())
+        })
+        .unwrap_err();
+    assert!(err.contains("E_ENERGY"), "the second staged load overcommits: {err}");
+    assert!(&module_rows(&test)[1].pending_json.is_empty(), "nothing staged on the refusal");
+    // The old programs still run; after the swap lands the reservation
+    // releases and the freed draw covers the same program on module two.
+    step(&test, 1);
+    assert_eq!(module_rows(&test)[0].program_json, spinner, "first swap applied");
+    assert!(module_rows(&test)[0].pending_json.is_empty(), "reservation released");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| push_program(ctx, second, spinner))
+        .expect("the freed headroom covers the same program now");
+}
+
+#[test]
+fn removing_a_module_frees_its_draw() {
+    // 015 D1: removal frees the draw. With the boot sweep live, a second
+    // staged spinner refuses; removing the boot module frees its live 7
+    // and the same load fits.
+    let test = ctx();
+    boot(&test);
+    fund(&test, 100.0);
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
+        .expect("second module placed");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -600.0, 0.0))
+        .expect("third module placed");
+    let spinner = grenade_spinner_program();
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        push_program(ctx, 2, spinner.clone())
+    })
+    .expect("first staged load reserves (7 live + 9 = 16 ≤ 20)");
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| {
+            push_program(ctx, 3, spinner.clone())
+        })
+        .unwrap_err();
+    assert!(err.contains("E_ENERGY"), "overcommitted with the boot live: {err}");
+    // The boot module goes; its live 7 frees.
+    test.with_reducer_tx(TestAuth::internal(), |ctx| remove_module(ctx, 1))
+        .expect("boot module removed");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        push_program(ctx, 3, spinner.clone())
+    })
+    .expect("the freed draw covers the same load");
+    assert_eq!(
+        module_rows(&test)[1].pending_json, spinner,
+        "staged on the freed pool"
+    );
+}
+
+/// The 4-node grenade spinner the staged-load tests share.
+fn grenade_spinner_program() -> String {
+    r#"{"version":1,"nodes":[
+        {"id":"n1","type":"flow.start","x":0,"y":0},
+        {"id":"n2","type":"flow.rotate","x":0,"y":0,"fields":{"deg":15}},
+        {"id":"n3","type":"flow.fire","x":0,"y":0},
+        {"id":"w1","type":"weapon.grenade","x":0,"y":0}
+    ],"edges":[
+        {"from":{"node":"n1","pin":"next"},"to":{"node":"n2","pin":"in"}},
+        {"from":{"node":"n2","pin":"next"},"to":{"node":"n3","pin":"in"}},
+        {"from":{"node":"w1","pin":"out"},"to":{"node":"n3","pin":"weapon"}}
+    ]}"#
+    .to_owned()
+}
+
+#[test]
 fn reset_world_restores_boot_state_and_is_idempotent() {
     let test = ctx();
     boot(&test);
     // Wreck the world: pressure on, mid-program module, live projectiles,
     // an enemy parked on the leak ring.
+    raise_energy_cap(&test, 2); // RELOCATE 15 + live sweep 7 fits cap 30
     push(&test, programs::RELOCATE).expect("relocate staged");
     step(&test, 60);
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
@@ -674,7 +822,7 @@ fn kill_measurement_fields_track_the_kill_path() {
     // and per-wave kills (reset when the wave number changes).
     let test = ctx();
     boot(&test);
-    push(&test, programs::GUARD).expect("guard accepted");
+    install_flagship(&test);
     step(&test, 2000);
     let w = world_row(&test);
     assert!(w.kills > 0, "lifetime kills counted: {}", w.kills);
@@ -705,7 +853,12 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
     // damage lands, no hit is credited. A beam from behind the shield's
     // facing lands like on any body.
     use crate::world::EnemyKind;
-    let mut state = SimState::new(crate::world::situation("shield"), expand_key_u64(5), programs::GUARD);
+    // The pure fixture: no waves, no plan — only the two injected shields.
+    let mut state = SimState::new(
+        crate::world::SimConfig { waves_enabled: false, integrity_enabled: false, rig_squad: None },
+        expand_key_u64(5),
+        programs::GUARD,
+    );
     // Front: parked east of the module, facing the tower (and the module).
     let mut front = crate::world::Enemy {
         id: 9_999,
@@ -1103,7 +1256,8 @@ fn assert_plan_constraints(wave: u32, profile: &DefenseProfile, nonce: u64) -> C
     let content = crate::content::Content::shared();
     let (budget, slots) = content.wave_params(wave);
     let x = content.cooldown_ticks();
-    let plan = plan_for(wave, profile, nonce);
+    let candidates: Vec<usize> = (0..content.squads.len()).collect();
+    let plan = plan_for(wave, &candidates, profile, nonce);
     assert!(!plan.spawns.is_empty(), "w{wave}: the plan buys within the budget");
 
     // The budget cap: the multiset's cost never exceeds P; leftover lost.
@@ -1201,7 +1355,7 @@ fn a_constructed_profile_scores_exactly_one_pair() {
     };
     let content = crate::content::Content::shared();
     let (_, slots) = content.wave_params(10);
-    let plan = plan_for(10, &profile, 2026);
+    let plan = plan_for(10, &(0..crate::content::Content::shared().squads.len()).collect::<Vec<_>>(), &profile, 2026);
     assert!(
         plan.spawns.len() >= slots as usize,
         "the wave bought several squads: {}", plan.spawns.len()
@@ -1446,7 +1600,7 @@ fn the_economy_data_drives_the_wallet_and_the_costs() {
     assert_eq!(move_cost(1), move_cost_from(authored, 1));
     assert_eq!(move_cost(25), move_cost_from(authored, 25));
     assert_eq!(boot_resource(), authored.wallet_start as f64);
-    let mut state = SimState::new(SimConfig::live(), expand_key_u64(0), programs::SWEEPER);
+    let state = SimState::new(SimConfig::live(), expand_key_u64(0), programs::SWEEPER);
     assert_eq!(state.resource, authored.wallet_start as f64, "the boot wallet is the data's start");
 }
 
@@ -1549,7 +1703,12 @@ fn a_mid_wave_load_keeps_the_plan_in_flight_and_shapes_the_next_boundary() {
     );
     let plan2 = state.plan.as_ref().expect("the boundary planned wave 2");
     assert_eq!(plan2.wave, 2);
-    let expected = plan_for(2, &profile_after, plan2.nonce);
+    let expected = plan_for(
+        2,
+        &(0..crate::content::Content::shared().squads.len()).collect::<Vec<_>>(),
+        &profile_after,
+        plan2.nonce,
+    );
     assert_eq!(
         plan2.spawns, expected.spawns,
         "the boundary plan is an exact replay of the loaded profile"

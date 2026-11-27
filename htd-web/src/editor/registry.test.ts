@@ -1,30 +1,32 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import enemies from "../../../data/game/enemies.json";
 import nodes from "../../../data/game/nodes.json";
 import weapons from "../../../data/game/weapons.json";
 import {
 	isDecide,
 	literalDefault,
+	IF_VALUE,
 	MOVE,
 	NODE_TYPES,
 	nodeType,
 	pinsFor,
 	START,
 	TARGET,
+	WEAPON_DESCRIPTORS,
 } from "./registry";
 
 // 018 D7: data/game is the authority. The authored catalog (nodes.json —
-// 34 defs; the web reads the file directly from the data home) carries the
-// design shape the module's runtime registry now derives itself from, and
-// weapons.json carries the weapon ids the enum vocabularies wire. This
-// suite pins the editor registry against that catalog: the key set (the
-// editor's keys are a subset; 014's value.if and value.target_tag land
-// with the runtime that runs them), ticks, groups, fields, pins, and the
-// enum vocabularies. A drift surfaces as a red test the moment the data
-// changes (htd-spacetime's content tests and schema gate catch it on the
-// module side first). The module's remaining client mirror is
-// rust_snapshot.json — code constants only since 018 D7 (the catalog keys
-// retired; its own suite pins the rest).
+// 38 defs: the 34 language nodes plus the four weapon descriptors) carries
+// the design shape the module's runtime registry derives itself from, and
+// weapons.json carries the weapon records the descriptor nodes output.
+// This suite pins the editor registry against that catalog: the key set
+// (now the FULL catalog — 018 P4.4 landed value.if and value.target_tag),
+// ticks, groups, fields, pins, and the enum vocabularies. 018 P4.1: value
+// nodes price NO ticks — the old "value reads 1 tick" fallback is gone and
+// this suite pins the new rule. A drift surfaces as a red test the moment
+// the data changes. The module's remaining client mirror is
+// rust_snapshot.json — code constants only since 018 D7.
 
 /** The catalog's node entry — the shape data/schema pins (_defs.schema.json
  *  $defs/nodeDef is the formal contract). */
@@ -34,7 +36,7 @@ interface CatalogNode {
 	ticks: number | null;
 	pins: {
 		name: string;
-		kind: "exec" | "number" | "bool";
+		kind: "exec" | "number" | "bool" | "weapon" | "any";
 		dir: "in" | "out";
 		literal: boolean;
 	}[];
@@ -49,21 +51,15 @@ interface CatalogNode {
 
 interface Weapon {
 	id: string;
+	family: string;
 }
 
 const catalog = nodes as unknown as CatalogNode[];
 const catalogByKey = new Map(catalog.map((n) => [n.key, n]));
-const weaponIds = new Set((weapons as unknown as Weapon[]).map((w) => w.id));
-
-/** The runtime charge the module bills for a node whose design cost is
- *  null: value nodes evaluate at 1 tick a read (interpret.rs's
- *  `node.ticks.unwrap_or(1)`); the dynamic-cost flow nodes (wait, move)
- *  bill per execution. The editor mirrors that as "~"/undefined ticks. */
-const runtimeCharge = (n: CatalogNode): number | null =>
-	n.ticks ?? (n.group === "value" ? 1 : null);
+const weapons_ = weapons as unknown as Weapon[];
 
 describe("registry mirror", () => {
-	it("covers exactly the catalog key set minus the 014 extras", () => {
+	it("covers exactly the catalog key set", () => {
 		const catalogKeys = catalog.map((n) => n.key).sort();
 		const edKeys = NODE_TYPES.map((t) => t.key).sort();
 		for (const k of edKeys) {
@@ -72,14 +68,21 @@ describe("registry mirror", () => {
 			);
 		}
 		const extra = catalogKeys.filter((k) => !edKeys.includes(k));
-		expect(extra).toEqual(["value.if", "value.target_tag"]);
+		expect(extra).toEqual([]);
 	});
 
-	it("pins every node tick cost against the catalog", () => {
+	it("pins every node tick cost against the catalog — values free", () => {
+		// 018 P4.1: the R12 fallback (value reads price 1 tick) is gone.
+		// The editor carries the data's cost verbatim: flow nodes price
+		// ticks, value nodes price none (`ticks` absent ↔ catalog null).
 		for (const n of catalog) {
-			const def = NODE_TYPES.find((t) => t.key === n.key);
-			if (!def) continue; // the 014 additions have no editor def yet
-			expect(def.ticks ?? null, n.key).toEqual(runtimeCharge(n));
+			const def = NODE_TYPES.find((t) => t.key === n.key)!;
+			expect(def.ticks ?? null, n.key).toEqual(n.ticks);
+		}
+		for (const n of catalog.filter((x) => x.group === "value")) {
+			expect(n.ticks, `${n.key} prices no ticks`).toBeNull();
+			const def = NODE_TYPES.find((t) => t.key === n.key)!;
+			expect(def.ticks, `${n.key} carries no tick cost`).toBeUndefined();
 		}
 	});
 
@@ -97,19 +100,34 @@ describe("registry mirror", () => {
 		expect(execIn.kind).toBe("exec");
 	});
 
-	it("keeps enum options in sync with the catalog vocabulary", () => {
-		// flow.fire's and value.lead's options are the data's projectile
-		// vocabulary; each option is a weapon id in weapons.json.
+	it("keeps the policy modes and the weapon descriptors in sync with the data", () => {
+		// 016 D3/D5: fire and lead take a weapon PIN; the projectile enum
+		// field retired. The descriptor defs are one per family, and every
+		// family resolves to a weapons.json record.
 		const fire = catalogByKey.get("flow.fire")!;
 		const lead = catalogByKey.get("value.lead")!;
-		for (const def of [nodeType("flow.fire"), nodeType("value.lead")]) {
-			const field = def.fields![0]!;
-			const options = field.options ?? [];
-			expect(options).toEqual(fire.fields[0]!.options);
-			expect(options).toEqual(lead.fields[0]!.options);
-			for (const option of options) {
-				expect(weaponIds.has(option), `${option} is a weapon id`).toBe(true);
-			}
+		for (const [key, def] of [
+			["flow.fire", nodeType("flow.fire")],
+			["value.lead", nodeType("value.lead")],
+		] as const) {
+			const data = key === "flow.fire" ? fire : lead;
+			const pin = def.pins.find((p) => p.name === "weapon")!;
+			expect(pin, `${key} inputs a weapon`).toMatchObject({
+				kind: "weapon",
+				dir: "in",
+			});
+			expect(
+				data.fields.find((f) => f.key === "projectile"),
+				`${key} carries no projectile field`,
+			).toBeUndefined();
+			expect(def.fields ?? []).toEqual(data.fields);
+		}
+		for (const key of WEAPON_DESCRIPTORS) {
+			const def = nodeType(key);
+			expect(def.pins[0]).toMatchObject({ kind: "weapon", dir: "out" });
+			const family = key.slice("weapon.".length);
+			const weapon = weapons_.find((w) => w.family === family);
+			expect(weapon, `${key} resolves to a weapon record`).toBeDefined();
 		}
 		// flow.target is the policy node: the editor mirrors the data's modes.
 		const target = catalogByKey.get("flow.target")!;
@@ -122,6 +140,7 @@ describe("registry mirror", () => {
 		expect(nodeType(START).group).toBe("flow");
 		expect(nodeType(MOVE).group).toBe("flow");
 		expect(nodeType("value.add").group).toBe("value");
+		expect(nodeType("weapon.beam").group).toBe("value");
 	});
 
 	it("defaults literals like the server fallbacks", () => {
@@ -169,7 +188,7 @@ describe("registry mirror", () => {
 	it("carries the value.decision read", () => {
 		const def = nodeType("value.decision");
 		expect(def.group).toBe("value");
-		expect(def.ticks).toBe(1);
+		expect(def.ticks).toBeUndefined();
 		expect(def.pins).toHaveLength(1);
 		expect(def.pins[0]).toMatchObject({
 			name: "out",
@@ -233,11 +252,11 @@ describe("registry mirror", () => {
 // ---- the design catalog (data/game/nodes.json) ----
 
 describe("registry vs the design catalog", () => {
-	it("the catalog is the 34-node design catalog", () => {
-		expect(catalog).toHaveLength(34);
+	it("the catalog is the 38-node design catalog", () => {
+		expect(catalog).toHaveLength(38);
 	});
 
-	it("the editor's node keys are a subset of the catalog's", () => {
+	it("the editor's node keys cover the catalog", () => {
 		for (const t of NODE_TYPES) {
 			expect(
 				catalogByKey.has(t.key),
@@ -248,27 +267,21 @@ describe("registry vs the design catalog", () => {
 
 	it("shared keys match the catalog group for group", () => {
 		for (const [key, n] of catalogByKey) {
-			const def = NODE_TYPES.find((t) => t.key === key);
-			if (!def) continue; // the 014 additions have no editor def yet
+			const def = NODE_TYPES.find((t) => t.key === key)!;
 			expect(def.group, key).toBe(n.group);
 		}
 	});
 
-	it("shared keys match the catalog ticks (design cost, else the runtime's)", () => {
+	it("shared keys match the catalog ticks verbatim (no value fallback)", () => {
 		for (const [key, n] of catalogByKey) {
-			const def = NODE_TYPES.find((t) => t.key === key);
-			if (!def) continue;
-			// The catalog pins the flow costs and keeps value nodes free
-			// (ticks: null); where it pins no cost, the editor carries the
-			// 002/006 runtime charge (1 tick per value read).
-			expect(def.ticks ?? null, key).toEqual(runtimeCharge(n));
+			const def = NODE_TYPES.find((t) => t.key === key)!;
+			expect(def.ticks ?? null, key).toEqual(n.ticks);
 		}
 	});
 
 	it("shared keys match the catalog fields (key, kind, options)", () => {
 		for (const [key, n] of catalogByKey) {
-			const def = NODE_TYPES.find((t) => t.key === key);
-			if (!def) continue;
+			const def = NODE_TYPES.find((t) => t.key === key)!;
 			const edFields = def.fields ?? [];
 			expect(
 				edFields.map((f) => f.key),
@@ -285,8 +298,7 @@ describe("registry vs the design catalog", () => {
 
 	it("shared keys match the catalog pins (order, kind, dir, literal)", () => {
 		for (const [key, n] of catalogByKey) {
-			const def = NODE_TYPES.find((t) => t.key === key);
-			if (!def) continue;
+			const def = NODE_TYPES.find((t) => t.key === key)!;
 			// Same pins, same order — the editor renders the palette's pin
 			// layout in registry order.
 			expect(
@@ -303,6 +315,47 @@ describe("registry vs the design catalog", () => {
 					ap.literal,
 				);
 			}
+		}
+	});
+
+	// ---- 016 D7: the typed conditional ----
+
+	it("types value.if through the any pins", () => {
+		const def = nodeType(IF_VALUE);
+		expect(def.group).toBe("value");
+		expect(def.pins.map((p) => p.name)).toEqual(["cond", "then", "else", "out"]);
+		expect(def.pins.find((p) => p.name === "cond")).toMatchObject({
+			kind: "bool",
+			literal: true,
+		});
+		for (const name of ["then", "else"]) {
+			expect(def.pins.find((p) => p.name === name)).toMatchObject({
+				kind: "any",
+				dir: "in",
+				literal: true,
+			});
+		}
+		expect(def.pins.find((p) => p.name === "out")).toMatchObject({
+			kind: "any",
+			dir: "out",
+		});
+	});
+
+	// ---- 016 D6: the tag read ----
+
+	it("carries value.target_tag as a bool over the language's tags", () => {
+		const def = nodeType("value.target_tag");
+		expect(def.group).toBe("value");
+		expect(def.pins[0]).toMatchObject({ name: "out", kind: "bool", dir: "out" });
+		const data = catalogByKey.get("value.target_tag")!;
+		expect(def.fields![0]!.options).toEqual(data.fields[0]!.options);
+		// The language owns the tag enum; every option is an enemy-catalog
+		// subset member (016 D6: the catalog's tags are a subset).
+		const enemyTags = new Set<string>(
+			(enemies as { tags?: string[] }[]).flatMap((e) => e.tags ?? []),
+		);
+		for (const option of def.fields![0]!.options ?? []) {
+			expect(enemyTags.has(option), `${option} is an enemy tag`).toBe(true);
 		}
 	});
 });

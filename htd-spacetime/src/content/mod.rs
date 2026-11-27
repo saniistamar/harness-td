@@ -7,7 +7,7 @@
 //! data↔schema disagreement fixes the data; a struct↔schema disagreement
 //! fixes the struct.
 
-use crate::language::types::{NodeDef, Program};
+use crate::language::types::{NodeDef, Program, Tag};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
@@ -31,48 +31,6 @@ pub enum Glyph {
     Ring,
 }
 
-/// The enemy tag axis: how the body approaches and what resists it. The
-/// `value.target_tag` node's field options are exactly these variants.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub enum Tag {
-    Fast,
-    Single,
-    Thin,
-    Slow,
-    Heavy,
-    Shield,
-    BeamResistant,
-}
-
-impl Tag {
-    /// Every variant, in declaration order — the canonical option list.
-    pub fn all() -> &'static [Tag] {
-        &[
-            Tag::Fast,
-            Tag::Single,
-            Tag::Thin,
-            Tag::Slow,
-            Tag::Heavy,
-            Tag::Shield,
-            Tag::BeamResistant,
-        ]
-    }
-
-    /// The variant's artifact string.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Tag::Fast => "fast",
-            Tag::Single => "single",
-            Tag::Thin => "thin",
-            Tag::Slow => "slow",
-            Tag::Heavy => "heavy",
-            Tag::Shield => "shield",
-            Tag::BeamResistant => "beamResistant",
-        }
-    }
-}
-
 /// The squad-profile axis — separate from the enemy tag axis. A squad's
 /// profile is the AI's read of the formation.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,14 +48,27 @@ pub enum ProfileTag {
     Mixed,
 }
 
-/// Weapon family (the four deck families).
+/// Weapon family (the four deck families). The family string is also the
+/// descriptor node key's suffix (`weapon.<family>`, 018 P4.3).
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 pub enum WeaponFamily {
     Beam,
     Bullet,
     Wave,
     Grenade,
+}
+
+impl WeaponFamily {
+    /// The family's artifact string — the descriptor node key suffix.
+    pub fn key(self) -> &'static str {
+        match self {
+            WeaponFamily::Beam => "beam",
+            WeaponFamily::Bullet => "bullet",
+            WeaponFamily::Wave => "wave",
+            WeaponFamily::Grenade => "grenade",
+        }
+    }
 }
 
 /// Weapon delivery shape.
@@ -213,7 +184,8 @@ pub struct Squad {
 
 /// A weapon: one of the four families. `id` is the projectile key the
 /// program language wires into `flow.fire` / `value.lead`; `family` is the
-/// deck's family axis.
+/// deck's family axis — and the descriptor node key's suffix
+/// (`weapon.<family>`, 018 P4.3).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Weapon {
@@ -229,6 +201,28 @@ pub struct Weapon {
     /// The tech node that unlocks the family.
     pub unlock: String,
     pub note: String,
+}
+
+impl Weapon {
+    /// The shape's artifact string (the schema's `weaponShape` enum).
+    pub fn shape_key(&self) -> &'static str {
+        match self.shape {
+            WeaponShape::Hitscan => "hitscan",
+            WeaponShape::Projectile => "projectile",
+            WeaponShape::Cone => "cone",
+            WeaponShape::Splash => "splash",
+        }
+    }
+
+    /// The lead behavior's artifact string (the schema's `leadBehavior`
+    /// enum): `direct | speed | none` — the 016 D5 descriptor contract.
+    pub fn lead_key(&self) -> &'static str {
+        match self.lead_behavior {
+            LeadBehavior::Direct => "direct",
+            LeadBehavior::Speed => "speed",
+            LeadBehavior::None => "none",
+        }
+    }
 }
 
 /// A tech-tree node.
@@ -411,15 +405,17 @@ impl Content {
             .unwrap_or(&[])
     }
 
-    /// The projectile keys `flow.fire` accepts — the sim's implemented
-    /// weapons, in catalog order.
-    pub fn projectiles(&self) -> &[String] {
-        self.field_options("flow.fire", "projectile")
-    }
-
     /// The target-selection policies `flow.target` accepts.
     pub fn target_modes(&self) -> &[String] {
         self.field_options("flow.target", "mode")
+    }
+
+    /// The weapon record behind a descriptor node key (`weapon.<family>`):
+    /// the family's unique weapon, or None when the key is not a descriptor
+    /// node at all.
+    pub fn weapon_for_descriptor(&self, node_key: &str) -> Option<&Weapon> {
+        let family = node_key.strip_prefix("weapon.")?;
+        self.weapons.iter().find(|w| w.family.key() == family)
     }
 
     /// The tree's authored free nodes (018 D3): owned at boot and after a
@@ -471,10 +467,12 @@ impl Content {
         budget as f64 / 2.0
     }
 
-    /// Total energy draw of a program: the catalog energy of every node
-    /// plus the record energy of each distinct weapon wired into a
-    /// `flow.fire` / `value.lead` (both wired weapons draw whether selected
-    /// or not — breadth competes with depth).
+    /// Total energy draw of a program (018 P4.5): the catalog energy of
+    /// every node plus the record energy of each weapon wired into a
+    /// `flow.fire` / `value.lead` weapon pin (both wired weapons draw
+    /// whether selected or not — breadth competes with depth; 016 D7's
+    /// eager `value.if` adds no runtime energy: its branches are nodes, so
+    /// both count through the node energies alone).
     pub fn program_energy_draw(&self, program: &Program) -> f64 {
         let mut draw: f64 = program
             .nodes
@@ -483,9 +481,24 @@ impl Content {
             .sum();
         let mut wired: BTreeMap<&str, ()> = BTreeMap::new();
         for node in &program.nodes {
-            if node.type_key == "flow.fire" || node.type_key == "value.lead" {
-                if let Some(w) = node.fields.get("projectile").and_then(|v| v.as_str()) {
-                    wired.insert(w, ());
+            if node.type_key != "flow.fire" && node.type_key != "value.lead" {
+                continue;
+            }
+            // The descriptor wired into this node's weapon pin.
+            let source = program
+                .edges
+                .iter()
+                .find(|e| e.to == node.id && e.to_port == "weapon")
+                .map(|e| &e.from);
+            if let Some(from) = source {
+                if let Some(weapon) = program
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == *from)
+                    .map(|n| n.type_key.as_str())
+                    .and_then(|key| self.weapon_for_descriptor(key))
+                {
+                    wired.insert(weapon.id.as_str(), ());
                 }
             }
         }
@@ -573,8 +586,11 @@ impl Content {
     /// The language shape the runtime compiles against: flow nodes pay
     /// ticks (exactly start/wait/move carry no fixed cost), value nodes
     /// stay free, rotate keeps the 6-tick cost the sim pins, decide nodes
-    /// carry `DECIDE_TICKS`, and the enum vocabularies bind to the
-    /// runtime's constants and to the enemy tags.
+    /// carry `DECIDE_TICKS`, weapons ride descriptor values (016 D5:
+    /// `flow.fire`/`value.lead` take a weapon pin; the descriptor defs are
+    /// one per family), `value.if` is typed through `any` pins, and the
+    /// enum vocabularies bind to the runtime's constants and to the
+    /// language's Tag variants.
     fn assert_language_shape(&self) {
         use crate::language::registry::{Group, PinKind, DECIDE_TICKS, PROJECTILES, TARGET_MODES};
 
@@ -606,7 +622,7 @@ impl Content {
         assert_eq!(
             self.node_def("flow.rotate").unwrap().ticks,
             Some(6),
-            "data/game: rotate keeps the 6-tick cost the sim pins"
+            "data/game: rotate keeps the 6-tick cost the sim pins — constant, zero delta included"
         );
         assert_eq!(
             self.node_def("decide.noul").unwrap().ticks,
@@ -614,22 +630,81 @@ impl Content {
             "data/game: decide carries DECIDE_TICKS"
         );
 
-        let projectiles = self.projectiles();
-        assert_eq!(
-            projectiles.iter().map(String::as_str).collect::<Vec<_>>(),
-            PROJECTILES,
-            "data/game: flow.fire's options are exactly the sim's implemented weapons"
+        // The weapon seam (016 D3/D5): fire and lead take a weapon input
+        // and carry no projectile field; the descriptor defs are exactly
+        // one per family; every implemented weapon id is a record with an
+        // implemented shape.
+        let fire = self.node_def("flow.fire").expect("flow.fire def");
+        let fire_weapon = fire
+            .pins
+            .iter()
+            .find(|p| p.name == "weapon")
+            .expect("data/game: flow.fire takes a weapon input");
+        assert_eq!(fire_weapon.kind, PinKind::Weapon);
+        assert!(
+            !fire_weapon.literal,
+            "data/game: a weapon input is only ever wired"
         );
-        let lead = self.field_options("value.lead", "projectile");
-        assert_eq!(
-            lead.iter().map(String::as_str).collect::<Vec<_>>(),
-            PROJECTILES,
-            "data/game: value.lead carries the same weapon options"
+        assert!(
+            fire.fields.iter().all(|f| f.key != "projectile"),
+            "data/game: the projectile field retired from flow.fire"
         );
-        for id in projectiles {
+        let lead = self.node_def("value.lead").expect("value.lead def");
+        assert!(
+            lead.fields.iter().all(|f| f.key != "projectile"),
+            "data/game: the projectile field retired from value.lead"
+        );
+        assert_eq!(
+            lead.pins
+                .iter()
+                .find(|p| p.name == "weapon")
+                .map(|p| p.kind),
+            Some(PinKind::Weapon),
+            "data/game: value.lead inputs a weapon"
+        );
+        let descriptors: Vec<&str> = self
+            .nodes
+            .iter()
+            .filter(|n| n.key.starts_with("weapon."))
+            .map(|n| n.key.as_str())
+            .collect();
+        let want_descriptors: Vec<String> =
+            ["beam", "bullet", "wave", "grenade"].iter().map(|f| format!("weapon.{f}")).collect();
+        let want_descriptors: Vec<&str> = want_descriptors.iter().map(String::as_str).collect();
+        assert_eq!(
+            descriptors, want_descriptors,
+            "data/game: the descriptor defs are exactly one per family"
+        );
+        for key in &want_descriptors {
+            let weapon = self
+                .weapon_for_descriptor(key)
+                .unwrap_or_else(|| panic!("data/game: {key} resolves to a weapon record"));
+            let def = self.node_def(key).unwrap();
+            assert_eq!(
+                def.pins[0].kind,
+                PinKind::Weapon,
+                "data/game: {key} outputs a weapon descriptor"
+            );
+            let unlock = def.unlock.as_deref().unwrap_or("");
+            assert_eq!(
+                unlock, weapon.unlock,
+                "data/game: {key} unlocks through its weapon's tech node"
+            );
+        }
+        // The implemented vocabulary (R8's ruling, post-P4.3): the runtime
+        // delivers these ids, each through a shape the sim implements
+        // (hitscan, projectile, splash). The cone is the recorded gap.
+        let implemented_shapes = ["hitscan", "projectile", "splash"];
+        for id in PROJECTILES {
+            let weapon = self
+                .weapons
+                .iter()
+                .find(|w| &w.id == *id)
+                .unwrap_or_else(|| panic!("data/game: implemented weapon {id} is a weapon id"));
             assert!(
-                self.weapons.iter().any(|w| &w.id == id),
-                "data/game: projectile option {id} is not a weapon id"
+                implemented_shapes.contains(&weapon.shape_key()),
+                "data/game: implemented weapon {id} carries shape {}, which the sim does not deliver",
+                weapon.shape_key()
             );
         }
         assert_eq!(
@@ -637,6 +712,15 @@ impl Content {
             TARGET_MODES,
             "data/game: flow.target is the policy node"
         );
+        // value.if is typed through `any` pins (016 D7): the branches share
+        // one value type, resolved at compile.
+        let rf = self.node_def("value.if").expect("value.if def");
+        let pin = |name: &str| rf.pins.iter().find(|p| p.name == name).unwrap_or_else(|| panic!("data/game: value.if pin {name}"));
+        assert_eq!(pin("cond").kind, PinKind::Bool);
+        assert_eq!(pin("then").kind, PinKind::Any);
+        assert_eq!(pin("else").kind, PinKind::Any);
+        assert_eq!(pin("out").kind, PinKind::Any);
+        assert!(pin("then").literal && pin("else").literal, "value.if branches accept literals");
         let want_tags: Vec<&str> = Tag::all().iter().map(|t| t.as_str()).collect();
         assert_eq!(
             self.field_options("value.target_tag", "tag"),
@@ -888,15 +972,28 @@ impl Content {
         );
     }
 
-    /// Every reference program's draw fits the pre-kit energy base.
+    /// Every reference program's draw fits the boot kit's energy cap (the
+    /// data base plus the starting kit's raise) — a fresh world can load
+    /// every fixture (018 P4.5's pool, the scorecard rig's ceiling). The
+    /// cap sums over `self` — the constructor runs inside the
+    /// `Content::shared()` LazyLock, so the world-level helpers (which
+    /// re-enter the singleton) are off-limits here.
     fn assert_program_draws(&self) {
+        let mut boot_cap = self.energy_cap_base;
+        for id in self.starting_kit() {
+            if let Some(node) = self.tech_tree.iter().find(|t| t.id == id) {
+                if let Effect::RaiseEnergyCap { amount } = node.effect {
+                    boot_cap += amount;
+                }
+            }
+        }
+        let boot_cap = boot_cap as f64;
         for reference in &self.scorecard.programs {
             let draw = self.program_energy_draw(&reference.program);
             assert!(
-                draw <= self.energy_cap_base as f64,
-                "data/game: {} draws {draw} over the pre-kit base {}",
+                draw <= boot_cap,
+                "data/game: {} draws {draw} over the boot cap {boot_cap}",
                 reference.name,
-                self.energy_cap_base
             );
         }
     }

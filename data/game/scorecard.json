@@ -16,26 +16,60 @@
 			"program": {
 				"version": 1,
 				"nodes": [
-					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
+					{
+						"id": "n1",
+						"typeKey": "flow.start",
+						"x": 40,
+						"y": 120
+					},
 					{
 						"id": "n2",
 						"typeKey": "flow.rotate",
 						"x": 280,
 						"y": 120,
-						"fields": { "deg": 180 }
+						"fields": {
+							"deg": 180
+						}
 					},
 					{
 						"id": "n3",
 						"typeKey": "flow.fire",
 						"x": 520,
 						"y": 120,
-						"fields": { "projectile": "beam" }
+						"fields": {}
+					},
+					{
+						"id": "w1",
+						"typeKey": "weapon.beam",
+						"x": 40,
+						"y": 700
 					}
 				],
 				"edges": [
-					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" },
-					{ "from": "n2", "to": "n3", "fromPort": "next", "toPort": "in" },
-					{ "from": "n3", "to": "n2", "fromPort": "next", "toPort": "in" }
+					{
+						"from": "n1",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "n2",
+						"to": "n3",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "n3",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "w1",
+						"to": "n3",
+						"fromPort": "out",
+						"toPort": "weapon"
+					}
 				]
 			}
 		},
@@ -45,26 +79,60 @@
 			"program": {
 				"version": 1,
 				"nodes": [
-					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
+					{
+						"id": "n1",
+						"typeKey": "flow.start",
+						"x": 40,
+						"y": 120
+					},
 					{
 						"id": "n2",
 						"typeKey": "flow.rotate",
 						"x": 280,
 						"y": 120,
-						"fields": { "deg": 180 }
+						"fields": {
+							"deg": 180
+						}
 					},
 					{
 						"id": "n3",
 						"typeKey": "flow.fire",
 						"x": 520,
 						"y": 120,
-						"fields": { "projectile": "bolt" }
+						"fields": {}
+					},
+					{
+						"id": "w1",
+						"typeKey": "weapon.bullet",
+						"x": 40,
+						"y": 700
 					}
 				],
 				"edges": [
-					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" },
-					{ "from": "n2", "to": "n3", "fromPort": "next", "toPort": "in" },
-					{ "from": "n3", "to": "n2", "fromPort": "next", "toPort": "in" }
+					{
+						"from": "n1",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "n2",
+						"to": "n3",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "n3",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "w1",
+						"to": "n3",
+						"fromPort": "out",
+						"toPort": "weapon"
+					}
 				]
 			}
 		},
@@ -74,26 +142,60 @@
 			"program": {
 				"version": 1,
 				"nodes": [
-					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
+					{
+						"id": "n1",
+						"typeKey": "flow.start",
+						"x": 40,
+						"y": 120
+					},
 					{
 						"id": "n2",
 						"typeKey": "flow.rotate",
 						"x": 280,
 						"y": 120,
-						"fields": { "deg": 90 }
+						"fields": {
+							"deg": 90
+						}
 					},
 					{
 						"id": "n3",
 						"typeKey": "flow.fire",
 						"x": 520,
 						"y": 120,
-						"fields": { "projectile": "wave" }
+						"fields": {}
+					},
+					{
+						"id": "w1",
+						"typeKey": "weapon.wave",
+						"x": 40,
+						"y": 700
 					}
 				],
 				"edges": [
-					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" },
-					{ "from": "n2", "to": "n3", "fromPort": "next", "toPort": "in" },
-					{ "from": "n3", "to": "n2", "fromPort": "next", "toPort": "in" }
+					{
+						"from": "n1",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "n2",
+						"to": "n3",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "n3",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "w1",
+						"to": "n3",
+						"fromPort": "out",
+						"toPort": "weapon"
+					}
 				]
 			}
 		},
@@ -103,26 +205,60 @@
 			"program": {
 				"version": 1,
 				"nodes": [
-					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
+					{
+						"id": "n1",
+						"typeKey": "flow.start",
+						"x": 40,
+						"y": 120
+					},
 					{
 						"id": "n2",
 						"typeKey": "flow.rotate",
 						"x": 280,
 						"y": 120,
-						"fields": { "deg": 180 }
+						"fields": {
+							"deg": 180
+						}
 					},
 					{
 						"id": "n3",
 						"typeKey": "flow.fire",
 						"x": 520,
 						"y": 120,
-						"fields": { "projectile": "shell" }
+						"fields": {}
+					},
+					{
+						"id": "w1",
+						"typeKey": "weapon.grenade",
+						"x": 40,
+						"y": 700
 					}
 				],
 				"edges": [
-					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" },
-					{ "from": "n2", "to": "n3", "fromPort": "next", "toPort": "in" },
-					{ "from": "n3", "to": "n2", "fromPort": "next", "toPort": "in" }
+					{
+						"from": "n1",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "n2",
+						"to": "n3",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "n3",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "w1",
+						"to": "n3",
+						"fromPort": "out",
+						"toPort": "weapon"
+					}
 				]
 			}
 		},
@@ -132,39 +268,115 @@
 			"program": {
 				"version": 1,
 				"nodes": [
-					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
-					{ "id": "n2", "typeKey": "flow.if", "x": 280, "y": 120 },
+					{
+						"id": "n1",
+						"typeKey": "flow.start",
+						"x": 40,
+						"y": 120
+					},
+					{
+						"id": "n2",
+						"typeKey": "flow.if",
+						"x": 280,
+						"y": 120
+					},
 					{
 						"id": "n3",
 						"typeKey": "flow.fire",
 						"x": 520,
 						"y": 40,
-						"fields": { "projectile": "beam" }
+						"fields": {}
 					},
 					{
 						"id": "n4",
 						"typeKey": "flow.fire",
 						"x": 520,
 						"y": 200,
-						"fields": { "projectile": "shell" }
+						"fields": {}
 					},
-					{ "id": "v1", "typeKey": "value.distance", "x": 40, "y": 320 },
+					{
+						"id": "v1",
+						"typeKey": "value.distance",
+						"x": 40,
+						"y": 320
+					},
 					{
 						"id": "v2",
 						"typeKey": "value.lt",
 						"x": 280,
 						"y": 320,
-						"fields": { "b": 300 }
+						"fields": {
+							"b": 300
+						}
+					},
+					{
+						"id": "w1",
+						"typeKey": "weapon.beam",
+						"x": 40,
+						"y": 700
+					},
+					{
+						"id": "w2",
+						"typeKey": "weapon.grenade",
+						"x": 40,
+						"y": 700
 					}
 				],
 				"edges": [
-					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" },
-					{ "from": "n2", "to": "n3", "fromPort": "true", "toPort": "in" },
-					{ "from": "n3", "to": "n2", "fromPort": "next", "toPort": "in" },
-					{ "from": "n2", "to": "n4", "fromPort": "false", "toPort": "in" },
-					{ "from": "n4", "to": "n2", "fromPort": "next", "toPort": "in" },
-					{ "from": "v1", "to": "v2", "fromPort": "out", "toPort": "a" },
-					{ "from": "v2", "to": "n2", "fromPort": "out", "toPort": "cond" }
+					{
+						"from": "n1",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "n2",
+						"to": "n3",
+						"fromPort": "true",
+						"toPort": "in"
+					},
+					{
+						"from": "n3",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "n2",
+						"to": "n4",
+						"fromPort": "false",
+						"toPort": "in"
+					},
+					{
+						"from": "n4",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "v1",
+						"to": "v2",
+						"fromPort": "out",
+						"toPort": "a"
+					},
+					{
+						"from": "v2",
+						"to": "n2",
+						"fromPort": "out",
+						"toPort": "cond"
+					},
+					{
+						"from": "w1",
+						"to": "n3",
+						"fromPort": "out",
+						"toPort": "weapon"
+					},
+					{
+						"from": "w2",
+						"to": "n4",
+						"fromPort": "out",
+						"toPort": "weapon"
+					}
 				]
 			}
 		},
@@ -174,17 +386,29 @@
 			"program": {
 				"version": 1,
 				"nodes": [
-					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
+					{
+						"id": "n1",
+						"typeKey": "flow.start",
+						"x": 40,
+						"y": 120
+					},
 					{
 						"id": "n2",
 						"typeKey": "flow.wait",
 						"x": 280,
 						"y": 120,
-						"fields": { "t": 200 }
+						"fields": {
+							"t": 200
+						}
 					}
 				],
 				"edges": [
-					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" }
+					{
+						"from": "n1",
+						"to": "n2",
+						"fromPort": "next",
+						"toPort": "in"
+					}
 				]
 			}
 		}

@@ -73,6 +73,9 @@ struct TestReader {
     count: f64,
     tick: f64,
     resource: f64,
+    /// The selected enemy's tag read (016 D6); the default reader has no
+    /// target in range, so the read is false (016 D8's no-target rule).
+    tag_present: bool,
     /// Decide answers awaiting their frames (006 P4): `decision_answer`
     /// pops one — consumption semantics identical to the live reader.
     answers: HashMap<String, DecisionAnswer>,
@@ -89,6 +92,7 @@ impl Default for TestReader {
             count: 2.0,
             tick: 5.0,
             resource: 12.0,
+            tag_present: false,
             answers: HashMap::new(),
             taken: Vec::new(),
         }
@@ -102,11 +106,14 @@ impl WorldReader for TestReader {
     fn bearing(&self) -> f64 {
         self.bearing
     }
-    fn lead_bearing(&mut self, _projectile: &str) -> f64 {
+    fn lead_bearing(&mut self, _weapon: &crate::content::Weapon) -> f64 {
         self.bearing + 5.0
     }
     fn distance(&mut self) -> f64 {
         self.distance
+    }
+    fn target_tag(&self, _tag: crate::language::types::Tag) -> bool {
+        self.tag_present
     }
     fn count(&self) -> f64 {
         self.count
@@ -143,8 +150,8 @@ struct Recorder {
 }
 
 impl Host for Recorder {
-    fn spawn(&mut self, projectile: &'static str, heading_deg: f64) {
-        self.fired.push((projectile, heading_deg));
+    fn spawn(&mut self, weapon: &'static str, heading_deg: f64) {
+        self.fired.push((weapon, heading_deg));
     }
     fn charge_move(&mut self) {
         self.charges += 1;
@@ -325,17 +332,26 @@ fn reads_world_values_aiming_at_the_bearing() {
 }
 
 #[test]
-fn fires_the_field_projectile_along_the_current_heading() {
-    let mut f = n("f", "flow.fire", &[]);
-    s_field(&mut f, "projectile", "shell");
+fn fires_the_wired_weapon_along_the_current_heading() {
+    // 016 D3: fire takes a weapon input — the descriptor node rides the
+    // wire; the field that named the projectile retired.
     let json = prog_json(
-        vec![n("s", "flow.start", &[]), n("r", "flow.rotate", &[("deg", 90)]), f],
-        vec![e("s", "next", "r", "in"), e("r", "next", "f", "in")],
+        vec![
+            n("s", "flow.start", &[]),
+            n("r", "flow.rotate", &[("deg", 90)]),
+            n("f", "flow.fire", &[]),
+            n("w", "weapon.grenade", &[]),
+        ],
+        vec![
+            e("s", "next", "r", "in"),
+            e("r", "next", "f", "in"),
+            e("w", "out", "f", "weapon"),
+        ],
     );
     let mut host = Recorder::default();
     let mut rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
     tick_n(&mut rt, 11, &mut TestReader::default(), &mut host);
-    assert_eq!(host.fired, vec![("shell", 90.0)]);
+    assert_eq!(host.fired, vec![("shell", 90.0)], "the grenade descriptor is the shell record");
 }
 
 #[test]
@@ -683,11 +699,11 @@ fn rejects_duplicate_ids_and_bad_fields() {
         vec![],
     );
     assert!(codes(&dup).contains(&"E_DUP_ID"), "{:?}", codes(&dup));
-    let mut bad_enum = n("f", "flow.fire", &[]);
-    s_field(&mut bad_enum, "projectile", "laser");
+    let mut bad_enum = n("t", "flow.target", &[]);
+    s_field(&mut bad_enum, "mode", "sideways");
     let json = prog_json(
         vec![n("s", "flow.start", &[]), bad_enum],
-        vec![e("s", "next", "f", "in")],
+        vec![e("s", "next", "t", "in")],
     );
     assert_eq!(codes(&json), vec!["E_FIELD"]);
 }
@@ -835,20 +851,205 @@ fn swap_resets_target_mode_to_the_incoming_default() {
     assert_eq!(rt.target_mode, "nearest", "the swap did not inherit advanced");
 }
 
+// ---- the 016 value pipeline (018 P4.1–P4.4) ----
+
+#[test]
+fn values_are_tick_free_and_capture_is_one_entry() {
+    // 016 D1: a value node is a pure function evaluated at the consuming
+    // flow node's entry — it never frames. The catalog's value defs carry
+    // no ticks; a rotate with a wired value still spends exactly its 6.
+    let json = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            n("r", "flow.rotate", &[]),
+            n("c", "value.constant", &[("value", 45)]),
+        ],
+        vec![e("s", "next", "r", "in"), e("c", "out", "r", "deg")],
+    );
+    let prog = compile_ok(&json);
+    assert_eq!(prog.nodes["c"].ticks, None, "the value node prices no ticks");
+    let mut rt = Runtime::new(prog, 0.0, 0.0);
+    let mut world = TestReader::default();
+    let mut host = Recorder::default();
+    // Tick 1: start chains, rotate captures (6 left). Ticks 2–6: turning.
+    // Tick 7: rotate completes. A 1-tick value read would land at 8.
+    tick_n(&mut rt, 7, &mut world, &mut host);
+    assert_eq!(rt.heading, 45.0, "capture + 6 ticks, no value read priced");
+}
+
+#[test]
+fn rotate_spends_its_six_ticks_at_zero_delta() {
+    // 016 D4: rotate is constant — a zero delta included.
+    let json = prog_json(
+        vec![n("s", "flow.start", &[]), n("r", "flow.rotate", &[("deg", 0)])],
+        vec![e("s", "next", "r", "in")],
+    );
+    let mut rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    let mut world = TestReader::default();
+    let mut host = Recorder::default();
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    let f = rt.frame.as_ref().expect("rotate framed");
+    assert_eq!(f.ticks_left, 6, "the zero delta pays the full constant cost");
+    assert_eq!(rt.heading, 0.0);
+    tick_n(&mut rt, 6, &mut world, &mut host);
+    assert!(rt.frame.is_none() && rt.restarting, "six ticks, no shortcut");
+    assert_eq!(rt.heading, 0.0, "zero delta rotated to the same heading");
+}
+
+#[test]
+fn value_if_is_typed_and_both_branches_evaluate() {
+    // 016 D7: the branches share one value type; BOTH evaluate at the
+    // capture. The step budget observes the eagerness: cond + then + else
+    // is 3 eval steps — a budget of 2 exhausts only because the unselected
+    // branch was evaluated too.
+    let json = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            n("r", "flow.rotate", &[]),
+            nb("i", "value.if", &[("cond", true)]),
+            n("t1", "value.constant", &[("value", 30)]),
+            n("e1", "value.constant", &[("value", 70)]),
+        ],
+        vec![
+            e("s", "next", "r", "in"),
+            e("i", "out", "r", "deg"),
+            e("t1", "out", "i", "then"),
+            e("e1", "out", "i", "else"),
+        ],
+    );
+    let mut rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    rt.eval_budget = 2; // lazy would need exactly 2; eager needs 3
+    let mut world = TestReader::default();
+    let mut host = Recorder::default();
+    tick_n(&mut rt, 1, &mut world, &mut host);
+    let err = rt.error.as_deref().unwrap_or("");
+    assert!(err.contains("E_EVAL_BUDGET"), "both branches evaluated at the capture: {err}");
+    // And with the budget intact, the typed pick flows: cond true → then.
+    let mut rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    let mut world = TestReader::default();
+    tick_n(&mut rt, 7, &mut world, &mut Recorder::default());
+    assert_eq!(rt.heading, 30.0, "the selected branch aimed the rotate");
+}
+
+#[test]
+fn value_if_refuses_mixed_branch_types() {
+    // number branch vs bool branch: the shared-type rule refuses at compile.
+    let json = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            nb("i", "value.if", &[("cond", true)]),
+            n("t1", "value.constant", &[("value", 30)]),
+            n("e1", "value.gt", &[("a", 1)]),
+            n("r", "flow.rotate", &[]),
+        ],
+        vec![
+            e("s", "next", "r", "in"),
+            e("i", "out", "r", "deg"),
+            e("t1", "out", "i", "then"),
+            e("e1", "out", "i", "else"),
+        ],
+    );
+    assert_eq!(codes(&json), vec!["E_KIND_MISMATCH"]);
+    // And a conditional with no derivable type is the same refusal.
+    let bare = prog_json(
+        vec![n("s", "flow.start", &[]), nb("i", "value.if", &[("cond", true)])],
+        vec![],
+    );
+    assert_eq!(codes(&bare), vec!["E_KIND_MISMATCH"]);
+    // A weapon branch is a legal shared type: fire eats the pick.
+    let weapon_branches = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            n("i", "value.if", &[]),
+            n("wb", "weapon.beam", &[]),
+            n("wg", "weapon.grenade", &[]),
+            n("f", "flow.fire", &[]),
+            n("r", "flow.rotate", &[("deg", 90)]),
+        ],
+        vec![
+            e("s", "next", "r", "in"),
+            e("r", "next", "f", "in"),
+            e("wb", "out", "i", "then"),
+            e("wg", "out", "i", "else"),
+            e("i", "out", "f", "weapon"),
+        ],
+    );
+    assert!(codes(&weapon_branches).is_empty(), "{:?}", codes(&weapon_branches));
+}
+
+#[test]
+fn value_if_selects_between_weapon_descriptors() {
+    let json = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            n("i", "value.if", &[]),
+            n("wb", "weapon.beam", &[]),
+            n("wg", "weapon.grenade", &[]),
+            n("f", "flow.fire", &[]),
+            n("r", "flow.rotate", &[("deg", 90)]),
+        ],
+        vec![
+            e("s", "next", "r", "in"),
+            e("r", "next", "f", "in"),
+            e("wb", "out", "i", "then"),
+            e("wg", "out", "i", "else"),
+            e("i", "out", "f", "weapon"),
+        ],
+    );
+    let mut host = Recorder::default();
+    let mut rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    let mut world = TestReader::default();
+    // cond literal reads false → the else branch's grenade fires.
+    tick_n(&mut rt, 11, &mut world, &mut host);
+    assert_eq!(host.fired, vec![("shell", 90.0)]);
+}
+
+#[test]
+fn target_tag_reads_the_selected_enemys_tag() {
+    // 016 D6: the tag read is a bool over the language's Tag variants — it
+    // gates a flow.if, the way a program branches on it.
+    let json = prog_json(
+        vec![
+            n("s", "flow.start", &[]),
+            nb("f", "flow.if", &[]),
+            n("r", "flow.rotate", &[("deg", 90)]),
+            {
+                let mut t = n("t", "value.target_tag", &[]);
+                s_field(&mut t, "tag", "thin");
+                t
+            },
+        ],
+        vec![
+            e("s", "next", "f", "in"),
+            e("f", "true", "r", "in"),
+            e("t", "out", "f", "cond"),
+        ],
+    );
+    // No target: the read is false → the rotate never runs.
+    let mut rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    tick_n(&mut rt, 3, &mut TestReader::default(), &mut Recorder::default());
+    assert_eq!(rt.heading, 0.0, "the no-target tag read is false (016 D8)");
+    // A thin target in range: the true branch turns.
+    let mut world = TestReader { tag_present: true, ..TestReader::default() };
+    let mut rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    tick_n(&mut rt, 9, &mut world, &mut Recorder::default());
+    assert_eq!(rt.heading, 90.0, "the thin target's tag read true");
+}
+
 // ---- deterministic refusal ordering ----
 
 #[test]
 fn refusals_are_sorted_deterministically() {
     // Per-node refusals from different collection passes plus a nodeless one:
     // the list must come out node-sorted and byte-identical across runs.
-    let mut f = n("f", "flow.fire", &[]);
-    s_field(&mut f, "projectile", "laser"); // E_FIELD on "f"
+    let mut t = n("t", "flow.target", &[]);
+    s_field(&mut t, "mode", "sideways"); // E_FIELD on "t"
     let json = prog_json(
         vec![
             n("s", "flow.start", &[]),
             n("s", "flow.rotate", &[("deg", 1)]), // E_DUP_ID on "s"
             n("i", "flow.if", &[("cond", 1)]),    // E_LITERAL on "i"
-            f,                                    // E_FIELD on "f"
+            t,                                    // E_FIELD on "t"
             n("z", "flow.laser", &[]),            // E_UNKNOWN_NODE on "z"
         ],
         vec![],
@@ -862,7 +1063,7 @@ fn refusals_are_sorted_deterministically() {
     let b = second.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; ");
     assert_eq!(a, b, "byte-identical refusals across compile calls");
     let order: Vec<&str> = first.iter().map(|e| e.code).collect();
-    assert_eq!(order, vec!["E_FIELD", "E_LITERAL", "E_DUP_ID", "E_UNKNOWN_NODE"], "node id order");
+    assert_eq!(order, vec!["E_LITERAL", "E_DUP_ID", "E_FIELD", "E_UNKNOWN_NODE"], "node id order");
     // The program-level error trails every per-node error.
     assert_eq!(first.last().map(|e| e.code), Some("E_UNKNOWN_NODE"));
 }

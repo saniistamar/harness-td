@@ -77,6 +77,8 @@ export const KNOWN_CODES: Record<string, true> = {
 	E_MODULE_CAP: true,
 	E_TOWER: true,
 	E_POOR: true,
+	// 018 P4.5 — the global energy pool (the load path's allocation refusal).
+	E_ENERGY: true,
 	// 018 P3 — the tech purchase path.
 	E_NO_TECH: true,
 	E_OWNED: true,

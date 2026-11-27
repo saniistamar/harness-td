@@ -7,7 +7,10 @@ export const MAX_NODES = 256;
 /** Reducer payload cap — mirror of reducers.rs MAX_PROGRAM_BYTES. */
 export const MAX_PROGRAM_BYTES = 65_536;
 
-export type PinKind = "exec" | "number" | "bool";
+/** What a pin carries: an exec edge, a number, a bool, a weapon descriptor,
+ *  or "any" — value.if's polymorphic pins (the server resolves them to one
+ *  shared value type at compile). Mirror of types.rs PinKind. */
+export type PinKind = "exec" | "number" | "bool" | "weapon" | "any";
 export type FieldValue = number | string | boolean | string[];
 
 export interface PinRef {

@@ -6,7 +6,7 @@
 //! in `tests/schema.rs` against `data/schema`.
 
 use crate::content::{Content, Effect, Glyph, Tag};
-use crate::language::registry::{PinKind, PROJECTILES, TARGET_MODES};
+use crate::language::registry::PinKind;
 use crate::language::types::{Group, Program};
 
 fn content() -> &'static Content {
@@ -25,7 +25,7 @@ fn content_parses_with_the_authored_counts() {
     assert_eq!(c.tech_tree.len(), 18, "16 authored nodes + the two cap ladders");
     assert_eq!(c.waves.anchors.len(), 5);
     assert_eq!(c.cooldown_ticks(), 40, "the one global slot cooldown X");
-    assert_eq!(c.nodes.len(), 34);
+    assert_eq!(c.nodes.len(), 38, "34 language nodes + the four weapon descriptors");
     assert_eq!(c.scorecard.situations.len(), 8);
     assert_eq!(c.scorecard.programs.len(), 6);
     assert_eq!(c.energy_cap_base, 18);
@@ -437,13 +437,15 @@ fn flow_nodes_have_ticks_and_value_nodes_do_not() {
 #[test]
 fn reference_program_draws_fit_the_energy_cap() {
     let c = content();
-    // The matrix fixtures' hand-priced draws: nodes + distinct wired weapons.
+    // The 016-language fixtures' draws (018 P4.5): every node's catalog
+    // energy — descriptor nodes included — plus each wired weapon's record
+    // energy.
     let expected = [
-        ("beam", 3.0 + 6.0),
-        ("bullet", 3.0 + 3.0),
-        ("wave", 3.0 + 4.0),
-        ("grenade", 3.0 + 5.0),
-        ("mixed", 6.0 + 6.0 + 5.0),
+        ("beam", 4.0 + 6.0),
+        ("bullet", 4.0 + 3.0),
+        ("wave", 4.0 + 4.0),
+        ("grenade", 4.0 + 5.0),
+        ("mixed", 8.0 + 6.0 + 5.0),
         ("boot", 2.0),
     ];
     for reference in &c.scorecard.programs {
@@ -455,10 +457,10 @@ fn reference_program_draws_fit_the_energy_cap() {
             reference.name
         );
         assert!(
-            draw <= c.energy_cap_base as f64,
-            "{} draws {draw} over the pre-kit base {}",
+            draw <= crate::world::energy_cap(&c.starting_kit()) as f64,
+            "{} draws {draw} over the boot kit's cap {}",
             reference.name,
-            c.energy_cap_base
+            crate::world::energy_cap(&c.starting_kit())
         );
     }
 }
@@ -466,25 +468,45 @@ fn reference_program_draws_fit_the_energy_cap() {
 // ---- language options ----
 
 #[test]
-fn fire_and_lead_take_implemented_weapons_and_target_stays_the_policy_node() {
+fn fire_and_lead_take_weapons_and_target_stays_the_policy_node() {
+    use crate::language::registry::{IF_VALUE, PROJECTILES};
     let c = content();
-    let projectiles: Vec<&str> = c.projectiles().iter().map(String::as_str).collect();
-    assert_eq!(
-        projectiles,
-        ["bolt", "shell", "beam"],
-        "flow.fire's options are exactly the sim's implemented weapons"
-    );
-    assert_eq!(projectiles, PROJECTILES);
-    let lead: Vec<&str> = c
-        .field_options("value.lead", "projectile")
-        .iter()
-        .map(String::as_str)
-        .collect();
-    assert_eq!(lead, ["bolt", "shell", "beam"]);
-    for id in c.projectiles() {
+    // fire and lead take a weapon PIN; the projectile enum field retired
+    // (016 D3/D5).
+    for key in ["flow.fire", "value.lead"] {
+        let def = c.node_def(key).unwrap();
         assert!(
-            c.weapons.iter().any(|w| &w.id == id),
-            "projectile option {id} is not a weapon id"
+            def.pins.iter().any(|p| p.name == "weapon" && p.kind == PinKind::Weapon),
+            "{key} inputs a weapon descriptor"
+        );
+        assert!(
+            def.fields.iter().all(|f| f.key != "projectile"),
+            "{key} carries no projectile field"
+        );
+    }
+    // The descriptor nodes are the catalog families; each resolves to its
+    // weapon record, whose lead rides the 016 D5 vocabulary.
+    for key in ["weapon.beam", "weapon.bullet", "weapon.wave", "weapon.grenade"] {
+        let weapon = c
+            .weapon_for_descriptor(key)
+            .unwrap_or_else(|| panic!("{key} resolves to a weapon record"));
+        assert!(
+            ["direct", "speed", "none"].contains(&weapon.lead_key()),
+            "{} carries lead {}",
+            weapon.id,
+            weapon.lead_key()
+        );
+    }
+    // The implemented vocabulary is records with delivered shapes.
+    for id in PROJECTILES {
+        let weapon = c.weapons.iter().find(|w| w.id == *id).unwrap_or_else(|| {
+            panic!("implemented weapon {id} is a weapons.json record")
+        });
+        assert!(
+            ["hitscan", "projectile", "splash"].contains(&weapon.shape_key()),
+            "{} delivers through shape {}",
+            weapon.id,
+            weapon.shape_key()
         );
     }
     let modes: Vec<&str> = c.target_modes().iter().map(String::as_str).collect();
@@ -493,7 +515,30 @@ fn fire_and_lead_take_implemented_weapons_and_target_stays_the_policy_node() {
         ["nearest", "strongest", "advanced"],
         "flow.target is the policy node"
     );
+    use crate::language::registry::TARGET_MODES;
     assert_eq!(modes, TARGET_MODES);
+    // value.if is the typed conditional; its `any` pins are the seam.
+    let rf = c.node_def(IF_VALUE).unwrap();
+    for name in ["then", "else", "out"] {
+        assert_eq!(
+            rf.pins.iter().find(|p| p.name == name).unwrap().kind,
+            PinKind::Any,
+            "value.{name} pin"
+        );
+    }
+}
+
+/// The canary (018 P4.6): the catalog is exactly the keys the runtime
+/// implements — a data-side addition the runtime lacks fails the publish
+/// (compile's E_UNKNOWN_NODE) instead of no-oping mid-wave.
+#[test]
+fn the_catalog_is_fully_implemented() {
+    use crate::language::registry::{INTERPRETED, catalog};
+    let mut catalog_keys: Vec<&str> = catalog().iter().map(|n| n.key.as_str()).collect();
+    let mut implemented: Vec<&str> = INTERPRETED.to_vec();
+    catalog_keys.sort();
+    implemented.sort();
+    assert_eq!(catalog_keys, implemented, "nodes.json and the canary record agree");
 }
 
 #[test]

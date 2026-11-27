@@ -28,15 +28,10 @@
 		"energy": 1,
 		"pins": [
 			{ "name": "in", "kind": "exec", "dir": "in", "literal": false },
+			{ "name": "weapon", "kind": "weapon", "dir": "in", "literal": false },
 			{ "name": "next", "kind": "exec", "dir": "out", "literal": false }
 		],
-		"fields": [
-			{
-				"key": "projectile",
-				"kind": "enum",
-				"options": ["bolt", "shell", "beam"]
-			}
-		]
+		"fields": []
 	},
 	{
 		"key": "flow.wait",
@@ -185,15 +180,10 @@
 		"ticks": null,
 		"energy": 1,
 		"pins": [
+			{ "name": "weapon", "kind": "weapon", "dir": "in", "literal": false },
 			{ "name": "out", "kind": "number", "dir": "out", "literal": false }
 		],
-		"fields": [
-			{
-				"key": "projectile",
-				"kind": "enum",
-				"options": ["bolt", "shell", "beam"]
-			}
-		]
+		"fields": []
 	},
 	{
 		"key": "value.distance",
@@ -396,10 +386,46 @@
 		"unlock": "if",
 		"pins": [
 			{ "name": "cond", "kind": "bool", "dir": "in", "literal": true },
-			{ "name": "then", "kind": "number", "dir": "in", "literal": true },
-			{ "name": "else", "kind": "number", "dir": "in", "literal": true },
-			{ "name": "out", "kind": "number", "dir": "out", "literal": false }
+			{ "name": "then", "kind": "any", "dir": "in", "literal": true },
+			{ "name": "else", "kind": "any", "dir": "in", "literal": true },
+			{ "name": "out", "kind": "any", "dir": "out", "literal": false }
 		],
+		"fields": []
+	},
+	{
+		"key": "weapon.beam",
+		"group": "value",
+		"ticks": null,
+		"energy": 1,
+		"unlock": "beam",
+		"pins": [{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }],
+		"fields": []
+	},
+	{
+		"key": "weapon.bullet",
+		"group": "value",
+		"ticks": null,
+		"energy": 1,
+		"unlock": "bullet",
+		"pins": [{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }],
+		"fields": []
+	},
+	{
+		"key": "weapon.wave",
+		"group": "value",
+		"ticks": null,
+		"energy": 1,
+		"unlock": "wave",
+		"pins": [{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }],
+		"fields": []
+	},
+	{
+		"key": "weapon.grenade",
+		"group": "value",
+		"ticks": null,
+		"energy": 1,
+		"unlock": "grenade",
+		"pins": [{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }],
 		"fields": []
 	},
 	{

@@ -58,7 +58,12 @@ describe("the ruled ~ grammar", () => {
 		expect(badge("flow.rotate")).toEqual({ text: "6t", dynamic: false });
 		expect(badge("flow.fire")).toEqual({ text: "4t", dynamic: false });
 		expect(badge("decide.noul")).toEqual({ text: "40t", dynamic: false });
-		expect(badge("value.add")).toEqual({ text: "1t", dynamic: false });
+		// Value nodes are tick-free (018 P4.1, 016 D1): they price no badge
+		// at all — the 1-tick read fallback is gone.
+		expect(badge("value.add")).toEqual({ text: "", dynamic: false });
+		expect(badge("value.constant")).toEqual({ text: "", dynamic: false });
+		expect(badge("value.if")).toEqual({ text: "", dynamic: false });
+		expect(badge("weapon.beam")).toEqual({ text: "", dynamic: false });
 	});
 
 	it("clamps like the interpreter", () => {

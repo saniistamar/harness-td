@@ -43,6 +43,9 @@ pub const REFUSAL_CODES: &[&str] = &[
     "E_MODULE_CAP",
     "E_TOWER",
     "E_POOR",
+    // 018 P4.5 — the global energy pool (reducers.rs): the load path's
+    // allocation refusal.
+    "E_ENERGY",
     // 018 P3 — the economy (reducers.rs): the tech purchase path.
     "E_NO_TECH",
     "E_OWNED",

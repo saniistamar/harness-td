@@ -10,7 +10,7 @@
 //! `after` on later passes), `flow.target` (captures a target mode for the
 //! module's world reads).
 
-use super::registry::{self, INIT, MOVE, ROTATE, TARGET, WAIT};
+use super::registry::{self, FIRE, INIT, MOVE, ROTATE, TARGET, WAIT};
 use super::types::{
     CompiledProgram, DecisionAnswer, DecisionKind, DecisionRequest, Host, WorldReader, wrap,
 };
@@ -37,7 +37,10 @@ pub struct Frame {
     pub deg: f64,
     pub t: f64,
     pub cond: bool,
-    pub projectile: &'static str,
+    /// The weapon descriptor wired into a fire frame, captured at entry
+    /// (016 D3 — the id rides the frame; the row column keeps its
+    /// `frame_projectile` spelling until P5.6 re-binds).
+    pub weapon: &'static str,
     pub mode: &'static str,
     pub tx: f64,
     pub ty: f64,
@@ -98,7 +101,7 @@ impl Runtime {
             heading: 0.0,
             x,
             y,
-            target_mode: "nearest",
+            target_mode: registry::default_target_mode(),
             module_id: 0,
             decision: 0.0,
             latch: HashSet::new(),
@@ -126,11 +129,14 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
     let mut frame = Frame {
         node_id: node.id.clone(),
         key: node.key,
-        ticks_left: node.ticks.unwrap_or(1),
+        // Tick-free (018 P4.1): a framed node runs its authored cost; a
+        // value node never frames, and a cost-less flow node (start) chains
+        // immediately. Values pay no ticks.
+        ticks_left: node.ticks.unwrap_or(0),
         deg: 0.0,
         t: 1.0,
         cond: false,
-        projectile: "bolt",
+        weapon: registry::PROJECTILES[0],
         mode: "nearest",
         tx: rt.x,
         ty: rt.y,
@@ -173,8 +179,13 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
             Err(e) => rt.error = Some(e),
         }
     }
-    if let Some(p) = registry::enum_field(&node, "projectile") {
-        frame.projectile = p;
+    // The fire frame captures its weapon descriptor at entry (016 D3:
+    // fire takes a weapon input, no target; aiming is the policy node's).
+    if node.key == FIRE {
+        match values::eval_input_weapon(prog, node_id, "weapon", world, &mut ctx) {
+            Ok(w) => frame.weapon = w.id.as_str(),
+            Err(e) => rt.error = Some(e),
+        }
     }
     if let Some(m) = registry::enum_field(&node, "mode") {
         frame.mode = m;
@@ -209,6 +220,9 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
                         }
                     }
                 }
+                // Decide nodes declare number/bool pins only (the catalog
+                // pins it); these arms are defense in depth.
+                registry::PinKind::Weapon | registry::PinKind::Any => "0".into(),
                 registry::PinKind::Exec => unreachable!("filtered above"),
             };
             parts.push(rendered);
@@ -365,7 +379,7 @@ fn complete(rt: &mut Runtime, world: &mut dyn WorldReader, host: &mut dyn Host) 
     };
     match frame.key {
         ROTATE => rt.heading = wrap(rt.heading + frame.deg),
-        registry::FIRE => host.spawn(frame.projectile, rt.heading),
+        registry::FIRE => host.spawn(frame.weapon, rt.heading),
         TARGET => rt.target_mode = frame.mode,
         MOVE => host.charge_move(),
         _ => {}
@@ -433,8 +447,9 @@ fn apply_swap(rt: &mut Runtime) {
     rt.program = next;
     // Target selection always resets to the incoming program's default —
     // a SENTRY→GUARD swap must not inherit "advanced" (the new program
-    // re-selects when its own flow.target runs).
-    rt.target_mode = "nearest";
+    // re-selects when its own flow.target runs). The default is the
+    // catalog's first authored mode (018 P4.2).
+    rt.target_mode = registry::default_target_mode();
     if !carried {
         // Structural restart: a fresh load. The consumed decision is
         // program state — a fresh load starts clean.

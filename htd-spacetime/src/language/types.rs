@@ -264,9 +264,14 @@ pub struct DecisionRequest {
 pub trait WorldReader {
     fn heading(&self) -> f64;
     fn bearing(&self) -> f64;
-    /// Intercept bearing to the selected enemy for the named projectile.
-    fn lead_bearing(&mut self, projectile: &str) -> f64;
+    /// Intercept bearing to the selected enemy for the wired weapon
+    /// descriptor (016 D5: lead rides the weapon; `direct` and `none`
+    /// return the direct bearing).
+    fn lead_bearing(&mut self, weapon: &crate::content::Weapon) -> f64;
     fn distance(&mut self) -> f64;
+    /// The selected enemy's tag read (016 D6); `false` under a no-target
+    /// read (016 D8).
+    fn target_tag(&self, tag: Tag) -> bool;
     fn count(&self) -> f64;
     fn tick(&self) -> f64;
     fn resource(&self) -> f64;
@@ -285,7 +290,7 @@ pub trait WorldReader {
 /// The module's effect interface into the world.
 pub trait Host {
     /// Projectile names are registry constants ("bolt"/"shell"/"beam").
-    fn spawn(&mut self, projectile: &'static str, heading_deg: f64);
+    fn spawn(&mut self, weapon: &'static str, heading_deg: f64);
     /// Economy: a completed `flow.move` charges a wave-scaled cost.
     fn charge_move(&mut self);
     /// A decide frame captured its question: queue the request row (the
@@ -325,13 +330,75 @@ pub fn wrap(deg: f64) -> f64 {
 /// shapes mirror `data/schema/_defs.schema.json`'s `$defs` one to one, so
 /// a struct↔schema disagreement is a red schema test.
 
-/// What a pin carries: an exec edge, a number, or a bool.
+// ---- the language's world-facing vocabularies ----
+
+/// The enemy tag axis (016 D6): the LANGUAGE owns the enum; the enemy
+/// catalog's tags are a subset of it, and `value.target_tag`'s field
+/// options are exactly these variants (the content constructor pins it).
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum Tag {
+    Fast,
+    Single,
+    Thin,
+    Slow,
+    Heavy,
+    Shield,
+    BeamResistant,
+}
+
+impl Tag {
+    /// Every variant, in declaration order — the canonical option list.
+    pub fn all() -> &'static [Tag] {
+        &[
+            Tag::Fast,
+            Tag::Single,
+            Tag::Thin,
+            Tag::Slow,
+            Tag::Heavy,
+            Tag::Shield,
+            Tag::BeamResistant,
+        ]
+    }
+
+    /// The variant's artifact string.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Tag::Fast => "fast",
+            Tag::Single => "single",
+            Tag::Thin => "thin",
+            Tag::Slow => "slow",
+            Tag::Heavy => "heavy",
+            Tag::Shield => "shield",
+            Tag::BeamResistant => "beamResistant",
+        }
+    }
+
+    /// Parse an artifact string (the `value.target_tag` field's options).
+    pub fn parse(s: &str) -> Option<Tag> {
+        Tag::all().iter().copied().find(|t| t.as_str() == s)
+    }
+}
+
+/// What a pin carries: an exec edge, a number, a bool, a weapon descriptor,
+/// or `any` — `value.if`'s polymorphic pins, which compile resolves to one
+/// shared value type (number, bool or weapon; 016 D7).
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum PinKind {
     Exec,
     Number,
     Bool,
+    Weapon,
+    Any,
+}
+
+impl PinKind {
+    /// A literal field can fill this pin in: numbers and bools, never a
+    /// weapon (a descriptor is only ever wired) and never an exec edge.
+    pub fn accepts_literal(self) -> bool {
+        matches!(self, PinKind::Number | PinKind::Bool | PinKind::Any)
+    }
 }
 
 /// Pin direction.

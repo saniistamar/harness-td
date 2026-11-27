@@ -13,6 +13,8 @@ pub const IF: &str = "flow.if";
 pub const MOVE: &str = "flow.move";
 pub const INIT: &str = "flow.init";
 pub const TARGET: &str = "flow.target";
+/// The typed conditional value (016 D7): its branches share one value type.
+pub const IF_VALUE: &str = "value.if";
 
 /// The decide family (006 D3): flow nodes that consult the oracle queue.
 pub const DECIDE_NOUL: &str = "decide.noul";
@@ -27,13 +29,72 @@ pub const DECIDE_SCORE: &str = "decide.score";
 /// constructor pins it).
 pub const DECIDE_TICKS: u32 = 40;
 
-/// The sim's implemented weapons — the runtime's `flow.fire` /
-/// `value.lead` options. The content constructor pins the catalog's
-/// options to exactly this list (and each option to a weapon id).
+/// The sim's implemented weapons — the ids `flow.fire` delivers at runtime,
+/// each through a shape the sim implements (beam hitscan, bolt projectile,
+/// shell splash; the cone is the recorded gap, R8's post-P4.3 reading). The
+/// content constructor pins every id to a `weapons.json` record.
 pub const PROJECTILES: &[&str] = &["bolt", "shell", "beam"];
 
-/// The target-selection policies — the runtime's `flow.target` options.
+/// The target-selection policies — the selectors `ModuleReader::select`
+/// implements; `flow.target`'s authored options pin to this list, and the
+/// module default is the catalog's first mode (`default_target_mode`).
 pub const TARGET_MODES: &[&str] = &["nearest", "strongest", "advanced"];
+
+/// The node keys the interpreter implements — the canary record (018 P4.6).
+/// `canary_proves_the_catalog_is_implemented` pins this to `nodes.json`
+/// exactly, and compile refuses a catalog key missing here
+/// (`E_UNKNOWN_NODE`), so a data-side addition the runtime lacks fails the
+/// publish instead of silently no-oping mid-wave.
+pub const INTERPRETED: &[&str] = &[
+    START,
+    ROTATE,
+    FIRE,
+    WAIT,
+    IF,
+    MOVE,
+    INIT,
+    TARGET,
+    DECIDE_NOUL,
+    DECIDE_CHOICE,
+    DECIDE_SCORE,
+    "value.constant",
+    "value.heading",
+    "value.bearing",
+    "value.lead",
+    "value.distance",
+    "value.count",
+    "value.tick",
+    "value.resource",
+    "value.decision",
+    "value.random",
+    "value.add",
+    "value.sub",
+    "value.mul",
+    "value.div",
+    "value.mod",
+    "value.lt",
+    "value.gt",
+    "value.eq",
+    "value.and",
+    "value.or",
+    "value.not",
+    "value.if",
+    "value.target_tag",
+    "weapon.beam",
+    "weapon.bullet",
+    "weapon.wave",
+    "weapon.grenade",
+];
+
+/// The module's boot target mode: the catalog's first authored mode
+/// (018 P4.2 — the policy vocabulary and its default live in nodes.json).
+pub fn default_target_mode() -> &'static str {
+    crate::content::Content::shared()
+        .target_modes()
+        .first()
+        .map(String::as_str)
+        .unwrap_or(TARGET_MODES[0])
+}
 
 // The catalogue vocabulary types (serde mirrors of the schema's $defs).
 pub use super::types::{Dir, FieldDef, FieldKind, Group, NodeDef, PinDef, PinKind};
@@ -41,6 +102,11 @@ pub use super::types::{Dir, FieldDef, FieldKind, Group, NodeDef, PinDef, PinKind
 /// The whole authored catalog, in file order.
 pub fn catalog() -> &'static [NodeDef] {
     &crate::content::Content::shared().nodes
+}
+
+/// True when the interpreter implements the key (the P4.6 canary record).
+pub fn is_implemented(key: &str) -> bool {
+    INTERPRETED.contains(&key)
 }
 
 /// The authored definition for one node key.

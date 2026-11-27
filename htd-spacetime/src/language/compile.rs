@@ -4,7 +4,7 @@
 
 use super::registry::{self, Dir, FieldKind, NodeDef, PinKind, START};
 use super::types::{
-    CompiledNode, CompiledProgram, FieldValue, InputBinding, NodeJson, ProgramJson,
+    CompiledNode, CompiledProgram, EdgeJson, FieldValue, InputBinding, NodeJson, ProgramJson,
     MAX_NODES,
 };
 use std::collections::HashMap;
@@ -90,6 +90,20 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
             errors.push(err("E_UNKNOWN_NODE", format!("unknown node type {}", n.type_), Some(&n.id)));
             continue;
         };
+        // The canary (018 P4.6): a catalog key the runtime does not
+        // implement refuses the publish — a program whose node the runtime
+        // lacks must fail here, never no-op mid-wave.
+        if !registry::is_implemented(&n.type_) {
+            errors.push(err(
+                "E_UNKNOWN_NODE",
+                format!(
+                    "node type {} is in the catalog but has no runtime implementation",
+                    n.type_
+                ),
+                Some(&n.id),
+            ));
+            continue;
+        }
         if def.key == START {
             start_count += 1;
         }
@@ -176,10 +190,20 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
                 let ok = match pdef.kind {
                     PinKind::Bool => matches!(v, FieldValue::Bool(_)),
                     PinKind::Number => matches!(v, FieldValue::Num(v) if v.is_finite()),
-                    PinKind::Exec => false,
+                    // `any` (value.if branches): a number or a bool literal;
+                    // a weapon literal does not exist.
+                    PinKind::Any => {
+                        matches!(v, FieldValue::Bool(_))
+                            || matches!(v, FieldValue::Num(v) if v.is_finite())
+                    }
+                    PinKind::Weapon | PinKind::Exec => false,
                 };
                 if !ok {
-                    let want = if pdef.kind == PinKind::Bool { "a boolean" } else { "a finite number" };
+                    let want = match pdef.kind {
+                        PinKind::Bool => "a boolean",
+                        PinKind::Any => "a boolean or a finite number",
+                        _ => "a finite number",
+                    };
                     errors.push(err(
                         "E_LITERAL",
                         format!("input {} must be {}", pdef.name, want),
@@ -233,6 +257,92 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
         })
     };
 
+    // ---- value.if typing (016 P4.4/D7): the `any` pins resolve to one
+    // shared value kind — number, bool or weapon — through the wiring. A
+    // branch mismatch, or a node with no derivable type, refuses.
+    let mut kind_memo: HashMap<(String, String), Option<PinKind>> = HashMap::new();
+    let mut kind_active: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+    /// The resolved value kind behind one pin endpoint. `Any` pins resolve
+    /// through their wiring: an input reads its wire's source kind, else
+    /// its literal's kind; `value.if`'s out unifies its two branch kinds.
+    /// None = untypeable. `kind_active` breaks resolution cycles (real
+    /// value cycles are refused by the DFS below regardless).
+    fn resolve_kind(
+        defs: &HashMap<&str, &NodeDef>,
+        by_id: &HashMap<&str, &NodeJson>,
+        edges: &[EdgeJson],
+        node: &str,
+        pin_name: &str,
+        memo: &mut HashMap<(String, String), Option<PinKind>>,
+        active: &mut std::collections::HashSet<(String, String)>,
+    ) -> Option<PinKind> {
+        let key = (node.to_owned(), pin_name.to_owned());
+        if let Some(v) = memo.get(&key) {
+            return *v;
+        }
+        if !active.insert(key.clone()) {
+            return None;
+        }
+        let result = (|| {
+            let def = defs.get(node)?;
+            let pin = def.pins.iter().find(|p| p.name == pin_name)?;
+            if pin.kind != PinKind::Any {
+                return Some(pin.kind);
+            }
+            // An `any` input: the wire's source kind wins over the literal.
+            if let Some(e) = edges.iter().find(|e| e.to.node == node && e.to.pin == pin_name) {
+                return resolve_kind(defs, by_id, edges, &e.from.node, &e.from.pin, memo, active);
+            }
+            // `value.if`'s polymorphic out: unify the two branch kinds.
+            if def.key == registry::IF_VALUE && pin.dir == Dir::Out {
+                let then_k =
+                    resolve_kind(defs, by_id, edges, node, "then", memo, active);
+                let else_k =
+                    resolve_kind(defs, by_id, edges, node, "else", memo, active);
+                return match (then_k, else_k) {
+                    (Some(a), Some(b)) if a == b => Some(a),
+                    _ => None,
+                };
+            }
+            // An `any` input with no wire: the literal's kind, if any.
+            let n = by_id.get(node)?;
+            match n.fields.get(pin_name) {
+                Some(FieldValue::Bool(_)) => Some(PinKind::Bool),
+                Some(FieldValue::Num(v)) if v.is_finite() => Some(PinKind::Number),
+                _ => None,
+            }
+        })();
+        active.remove(&key);
+        memo.insert(key, result);
+        result
+    }
+    /// The resolved kind an edge may carry: static kinds must match, `any`
+    /// endpoints resolve through the wiring. Static mismatch stays a
+    /// refusal (the kinds simply differ).
+    fn edge_kind_ok(
+        defs: &HashMap<&str, &NodeDef>,
+        by_id: &HashMap<&str, &NodeJson>,
+        edges: &[EdgeJson],
+        from: &str,
+        from_pin: &str,
+        from_static: PinKind,
+        to: &str,
+        to_pin: &str,
+        to_static: PinKind,
+        memo: &mut HashMap<(String, String), Option<PinKind>>,
+        active: &mut std::collections::HashSet<(String, String)>,
+    ) -> bool {
+        if from_static != PinKind::Any && to_static != PinKind::Any {
+            return from_static == to_static;
+        }
+        let fk = resolve_kind(defs, by_id, edges, from, from_pin, memo, active);
+        let tk = resolve_kind(defs, by_id, edges, to, to_pin, memo, active);
+        match (fk, tk) {
+            (Some(a), Some(b)) => a == b,
+            _ => false,
+        }
+    }
+
     let mut exec_out_count: HashMap<String, usize> = HashMap::new();
     let mut value_in_count: HashMap<String, usize> = HashMap::new();
     let mut value_edges: Vec<(&str, &str)> = Vec::new(); // (from, to)
@@ -260,15 +370,46 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
         if fp.dir != Dir::Out || tp.dir != Dir::In {
             continue;
         }
-        if fp.kind != tp.kind {
-            errors.push(err(
-                "E_KIND_MISMATCH",
-                format!(
-                    "pin kind mismatch: {:?} -> {:?} ({}.{} -> {}.{})",
-                    fp.kind, tp.kind, e.from.node, e.from.pin, e.to.node, e.to.pin
-                ),
-                Some(&e.from.node),
-            ));
+        if !edge_kind_ok(
+            &defs,
+            &by_id,
+            &p.edges,
+            &e.from.node,
+            &e.from.pin,
+            fp.kind,
+            &e.to.node,
+            &e.to.pin,
+            tp.kind,
+            &mut kind_memo,
+            &mut kind_active,
+        ) {
+            // An untypeable value.if out reports once, at the node (the
+            // typed-if pass below) — not again on every edge it feeds.
+            let untypeable_if = fp.kind == PinKind::Any
+                && defs
+                    .get(e.from.node.as_str())
+                    .map(|d| d.key == registry::IF_VALUE)
+                    .unwrap_or(false)
+                && resolve_kind(
+                    &defs,
+                    &by_id,
+                    &p.edges,
+                    &e.from.node,
+                    &e.from.pin,
+                    &mut kind_memo,
+                    &mut kind_active,
+                )
+                .is_none();
+            if !untypeable_if {
+                errors.push(err(
+                    "E_KIND_MISMATCH",
+                    format!(
+                        "pin kind mismatch: {:?} -> {:?} ({}.{} -> {}.{})",
+                        fp.kind, tp.kind, e.from.node, e.from.pin, e.to.node, e.to.pin
+                    ),
+                    Some(&e.from.node),
+                ));
+            }
             continue;
         }
         if fp.kind == PinKind::Exec {
@@ -328,6 +469,25 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
                 }
                 _ => {}
             }
+        }
+    }
+
+    // Typed value.if (016 D7): every conditional resolves to one shared
+    // branch kind. Nothing derivable (nothing wired, no literals) refuses —
+    // an untyped conditional is exactly the mismatch the node exists to
+    // prevent. Runs after the cycle DFS so a genuine cycle reports E_CYCLE.
+    for (id, def) in &defs {
+        if def.key != registry::IF_VALUE {
+            continue;
+        }
+        if resolve_kind(&defs, &by_id, &p.edges, id, "out", &mut kind_memo, &mut kind_active)
+            .is_none()
+        {
+            errors.push(err(
+                "E_KIND_MISMATCH",
+                "value.if branches must share one value type — wire then/else to values of the same kind (number, bool or weapon)",
+                Some(id),
+            ));
         }
     }
 
@@ -435,11 +595,28 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
         }
     }
     // Wire the value side: from-node's out pin -> to-node's input binding.
+    // `any` edges resolve through the same typing the refusal pass used —
+    // static equality would silently drop every value.if wire.
     for e in &p.edges {
         let (Some(fp), Some(tp)) = (pin(&e.from.node, &e.from.pin), pin(&e.to.node, &e.to.pin)) else {
             continue;
         };
-        if fp.kind == PinKind::Exec || fp.kind != tp.kind {
+        if fp.kind == PinKind::Exec {
+            continue;
+        }
+        if !edge_kind_ok(
+            &defs,
+            &by_id,
+            &p.edges,
+            &e.from.node,
+            &e.from.pin,
+            fp.kind,
+            &e.to.node,
+            &e.to.pin,
+            tp.kind,
+            &mut kind_memo,
+            &mut kind_active,
+        ) {
             continue;
         }
         let to = nodes.get_mut(&e.to.node).expect("validated");

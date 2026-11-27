@@ -82,6 +82,10 @@ const COMPOSED = [
 	"wire-exec",
 	"wire-number",
 	"wire-selected",
+	// 018 P4.3/P4.4: the weapon and any wires compose from data like the
+	// rest of the kind family.
+	"wire-weapon",
+	"wire-any",
 ];
 
 /** The `board-down:` variant: the rig stacks at ≤ 900px (BOARD.breakpointPx).
@@ -1005,6 +1009,13 @@ export default defineConfig({
 		["pin-exec", { background: v("wire-exec") }],
 		["pin-number", { background: v("amber") }],
 		["pin-bool", { background: v("amber-deep") }],
+		// The weapon descriptors (018 P4.3) and value.if's resolved-any pins
+		// (016 D7): the weapon carries the accent's dim shadow, the any pin
+		// the sage — both quiet next to the amber value kinds.
+		["pin-weapon", { background: v("amber-dim") }],
+		["pin-any", { background: v("ok") }],
+		["wire-weapon", { stroke: v("amber-dim"), "stroke-width": "2" }],
+		["wire-any", { stroke: v("ok"), "stroke-width": "2" }],
 		// The editor's inputs (P9.4's letter): text inputs, the field-list
 		// textarea, and the disabled state — one material, flat tokens.
 		[
