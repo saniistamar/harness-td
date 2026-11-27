@@ -51,10 +51,20 @@ const boolIn = (name: string, label = name): PinDef => ({
 	dir: "in",
 	literal: true,
 });
-const weaponIn: PinDef = { name: "weapon", label: "weapon", kind: "weapon", dir: "in" };
+const weaponIn: PinDef = {
+	name: "weapon",
+	label: "weapon",
+	kind: "weapon",
+	dir: "in",
+};
 const numOut: PinDef = { name: "out", label: "", kind: "number", dir: "out" };
 const boolOut: PinDef = { name: "out", label: "", kind: "bool", dir: "out" };
-const weaponOut: PinDef = { name: "out", label: "", kind: "weapon", dir: "out" };
+const weaponOut: PinDef = {
+	name: "out",
+	label: "",
+	kind: "weapon",
+	dir: "out",
+};
 /** value.if's polymorphic pins — the server resolves the shared type. */
 const anyIn = (name: string, label = name): PinDef => ({
 	name,
@@ -305,7 +315,15 @@ export const NODE_TYPES: NodeType[] = [
 				key: "tag",
 				label: "tag",
 				kind: "enum",
-				options: ["fast", "single", "thin", "slow", "heavy", "shield", "beamResistant"],
+				options: [
+					"fast",
+					"single",
+					"thin",
+					"slow",
+					"heavy",
+					"shield",
+					"beamResistant",
+				],
 				default: "fast",
 			},
 		],

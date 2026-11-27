@@ -325,9 +325,7 @@ export function validate(p: unknown, raw?: string): Issue[] {
 		// must match; "any" (value.if's pins) is compatible with any value
 		// kind — the server resolves the shared type and owns the refusal.
 		const kindCompatible =
-			fp.kind === tp.kind ||
-			fp.kind === "any" ||
-			tp.kind === "any";
+			fp.kind === tp.kind || fp.kind === "any" || tp.kind === "any";
 		if (!kindCompatible) {
 			errors.push({
 				code: "E_KIND_MISMATCH",

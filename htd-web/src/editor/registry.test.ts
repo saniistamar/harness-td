@@ -4,9 +4,9 @@ import enemies from "../../../data/game/enemies.json";
 import nodes from "../../../data/game/nodes.json";
 import weapons from "../../../data/game/weapons.json";
 import {
+	IF_VALUE,
 	isDecide,
 	literalDefault,
-	IF_VALUE,
 	MOVE,
 	NODE_TYPES,
 	nodeType,
@@ -323,7 +323,12 @@ describe("registry vs the design catalog", () => {
 	it("types value.if through the any pins", () => {
 		const def = nodeType(IF_VALUE);
 		expect(def.group).toBe("value");
-		expect(def.pins.map((p) => p.name)).toEqual(["cond", "then", "else", "out"]);
+		expect(def.pins.map((p) => p.name)).toEqual([
+			"cond",
+			"then",
+			"else",
+			"out",
+		]);
 		expect(def.pins.find((p) => p.name === "cond")).toMatchObject({
 			kind: "bool",
 			literal: true,
@@ -346,7 +351,11 @@ describe("registry vs the design catalog", () => {
 	it("carries value.target_tag as a bool over the language's tags", () => {
 		const def = nodeType("value.target_tag");
 		expect(def.group).toBe("value");
-		expect(def.pins[0]).toMatchObject({ name: "out", kind: "bool", dir: "out" });
+		expect(def.pins[0]).toMatchObject({
+			name: "out",
+			kind: "bool",
+			dir: "out",
+		});
 		const data = catalogByKey.get("value.target_tag")!;
 		expect(def.fields![0]!.options).toEqual(data.fields[0]!.options);
 		// The language owns the tag enum; every option is an enemy-catalog
