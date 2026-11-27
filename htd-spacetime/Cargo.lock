@@ -974,9 +974,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "htd-kernel"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "htd-spacetime"
 version = "0.1.0"
 dependencies = [
+ "htd-kernel",
  "rand_chacha 0.3.1",
  "rand_core 0.6.4",
  "serde",

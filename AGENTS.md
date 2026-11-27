@@ -16,8 +16,10 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 - Waves are point budgets spent by a squad AI: data enemies with
   authored hitboxes, premade squads, and a fixed slot cadence.
   Difficulty is the total points and the slot count. The tech tree
-  spends one credit wallet on energy cap, module cap, weapon variants
-  and utility nodes.
+  spends one credit wallet on the shared energy cap, module cap, weapon
+  variants and utility nodes. Energy is a complexity cap: it limits the
+  total node draw across all loaded programs, paid at load, not per
+  execution.
 - The 014 ruleset is the design target; the code still runs the 002/006
   ruleset. `docs/architecture.md` § Design status is the boundary.
 - The play loop: one fly.io sprite boots the whole game from one

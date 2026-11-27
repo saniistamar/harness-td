@@ -1,0 +1,46 @@
+[
+	{
+		"id": "beam",
+		"family": "beam",
+		"name": "beam",
+		"shape": "hitscan",
+		"energy": 6,
+		"leadBehavior": "direct",
+		"leadFactor": 0.0,
+		"unlock": "beam",
+		"note": "hitscan · range · precision · front-arc shields resist"
+	},
+	{
+		"id": "bolt",
+		"family": "bullet",
+		"name": "bullet",
+		"shape": "projectile",
+		"energy": 3,
+		"leadBehavior": "speed",
+		"leadFactor": 14.0,
+		"unlock": "bullet",
+		"note": "cheap · single target · weak into swarms"
+	},
+	{
+		"id": "wave",
+		"family": "wave",
+		"name": "wave",
+		"shape": "cone",
+		"energy": 4,
+		"leadBehavior": "none",
+		"leadFactor": 0.0,
+		"unlock": "wave",
+		"note": "short range · multi-hit · clears packs"
+	},
+	{
+		"id": "shell",
+		"family": "grenade",
+		"name": "grenade",
+		"shape": "splash",
+		"energy": 5,
+		"leadBehavior": "speed",
+		"leadFactor": 8.0,
+		"unlock": "grenade",
+		"note": "slow · area denial · punishes clumps"
+	}
+]

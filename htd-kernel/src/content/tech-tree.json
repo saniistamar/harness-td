@@ -1,0 +1,146 @@
+[
+	{
+		"id": "energy1",
+		"label": "energy I",
+		"branch": "energy",
+		"effect": { "kind": "raiseEnergyCap", "amount": 2 },
+		"cost": 0,
+		"prerequisites": [],
+		"tier": 1
+	},
+	{
+		"id": "energy2",
+		"label": "energy II",
+		"branch": "energy",
+		"effect": { "kind": "raiseEnergyCap", "amount": 4 },
+		"cost": 180,
+		"prerequisites": ["energy1"],
+		"tier": 2
+	},
+	{
+		"id": "energy3",
+		"label": "energy III",
+		"branch": "energy",
+		"effect": { "kind": "raiseEnergyCap", "amount": 6 },
+		"cost": 420,
+		"prerequisites": ["energy2"],
+		"tier": 3
+	},
+	{
+		"id": "mod1",
+		"label": "modules I",
+		"branch": "modules",
+		"effect": { "kind": "raiseModuleCap", "amount": 1 },
+		"cost": 0,
+		"prerequisites": [],
+		"tier": 1
+	},
+	{
+		"id": "mod2",
+		"label": "modules II",
+		"branch": "modules",
+		"effect": { "kind": "raiseModuleCap", "amount": 1 },
+		"cost": 360,
+		"prerequisites": ["mod1"],
+		"tier": 2
+	},
+	{
+		"id": "beam",
+		"label": "beam",
+		"branch": "weapons",
+		"effect": { "kind": "unlockWeapon", "weapon": "beam" },
+		"cost": 0,
+		"prerequisites": [],
+		"tier": 1
+	},
+	{
+		"id": "beam2",
+		"label": "beam II",
+		"branch": "weapons",
+		"effect": { "kind": "unlockWeapon", "weapon": "beam" },
+		"cost": 260,
+		"prerequisites": ["beam"],
+		"tier": 2
+	},
+	{
+		"id": "bullet",
+		"label": "bullet",
+		"branch": "weapons",
+		"effect": { "kind": "unlockWeapon", "weapon": "bolt" },
+		"cost": 0,
+		"prerequisites": [],
+		"tier": 1
+	},
+	{
+		"id": "bullet2",
+		"label": "bullet II",
+		"branch": "weapons",
+		"effect": { "kind": "unlockWeapon", "weapon": "bolt" },
+		"cost": 220,
+		"prerequisites": ["bullet"],
+		"tier": 2
+	},
+	{
+		"id": "wave",
+		"label": "wave",
+		"branch": "weapons",
+		"effect": { "kind": "unlockWeapon", "weapon": "wave" },
+		"cost": 0,
+		"prerequisites": [],
+		"tier": 1
+	},
+	{
+		"id": "wave2",
+		"label": "wave II",
+		"branch": "weapons",
+		"effect": { "kind": "unlockWeapon", "weapon": "wave" },
+		"cost": 300,
+		"prerequisites": ["wave"],
+		"tier": 2
+	},
+	{
+		"id": "grenade",
+		"label": "grenade",
+		"branch": "weapons",
+		"effect": { "kind": "unlockWeapon", "weapon": "shell" },
+		"cost": 200,
+		"prerequisites": [],
+		"tier": 1
+	},
+	{
+		"id": "grenade2",
+		"label": "grenade II",
+		"branch": "weapons",
+		"effect": { "kind": "unlockWeapon", "weapon": "shell" },
+		"cost": 360,
+		"prerequisites": ["grenade"],
+		"tier": 2
+	},
+	{
+		"id": "if",
+		"label": "value.if",
+		"branch": "utility",
+		"effect": { "kind": "unlockNode", "node": "value.if" },
+		"cost": 120,
+		"prerequisites": [],
+		"tier": 1
+	},
+	{
+		"id": "target",
+		"label": "target modes",
+		"branch": "utility",
+		"effect": { "kind": "unlockNode", "node": "flow.target" },
+		"cost": 0,
+		"prerequisites": [],
+		"tier": 1
+	},
+	{
+		"id": "decide",
+		"label": "decide",
+		"branch": "utility",
+		"effect": { "kind": "unlockNode", "node": "decide.noul" },
+		"cost": 0,
+		"prerequisites": ["target"],
+		"tier": 2
+	}
+]

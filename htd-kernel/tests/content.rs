@@ -1,0 +1,558 @@
+//! The kernel's validation gate: the content artifact must be internally
+//! consistent before the decks and the stdb may trust it.
+
+use htd_kernel::content::{Content, Effect, Glyph, Tag};
+use htd_kernel::language::{FieldKind, Group, PinKind, Program};
+
+fn content() -> &'static Content {
+    Content::shared()
+}
+
+fn artifact_json() -> String {
+    serde_json::to_string_pretty(Content::shared()).expect("content serializes") + "\n"
+}
+
+// ---- shape ----
+
+#[test]
+fn content_parses_with_the_authored_counts() {
+    let c = content();
+    assert_eq!(c.version, 1);
+    assert_eq!(c.enemies.len(), 4);
+    assert_eq!(c.squads.len(), 8);
+    assert_eq!(c.weapons.len(), 4);
+    assert_eq!(c.tech_tree.len(), 16);
+    assert_eq!(c.waves.len(), 5);
+    assert_eq!(c.nodes.len(), 34);
+    assert_eq!(c.scorecard.situations.len(), 8);
+    assert_eq!(c.scorecard.programs.len(), 6);
+    assert_eq!(c.energy_cap_base, 18);
+    assert_eq!(c.economy.wallet_start, 30);
+}
+
+#[test]
+fn ids_and_keys_are_unique() {
+    let c = content();
+    let unique = |names: &[String]| {
+        let mut sorted = names.to_vec();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), names.len(), "duplicates in {names:?}");
+    };
+    unique(&c.enemies.iter().map(|e| e.id.clone()).collect::<Vec<_>>());
+    unique(&c.squads.iter().map(|s| s.id.clone()).collect::<Vec<_>>());
+    unique(&c.weapons.iter().map(|w| w.id.clone()).collect::<Vec<_>>());
+    unique(&c.tech_tree.iter().map(|t| t.id.clone()).collect::<Vec<_>>());
+    unique(&c.waves.iter().map(|w| w.wave.to_string()).collect::<Vec<_>>());
+    unique(&c.nodes.iter().map(|n| n.key.clone()).collect::<Vec<_>>());
+    for node in &c.nodes {
+        unique(&node.pins.iter().map(|p| p.name.clone()).collect::<Vec<_>>());
+        unique(&node.fields.iter().map(|f| f.key.clone()).collect::<Vec<_>>());
+    }
+    unique(
+        &c.scorecard
+            .programs
+            .iter()
+            .map(|p| p.name.clone())
+            .collect::<Vec<_>>(),
+    );
+}
+
+#[test]
+fn glyphs_and_tags_round_trip_through_the_enum() {
+    let c = content();
+    assert_eq!(c.enemy("chaser").unwrap().glyph, Glyph::Triangle);
+    assert_eq!(c.enemy("swarm").unwrap().glyph, Glyph::Fork);
+    assert_eq!(c.enemy("tank").unwrap().glyph, Glyph::Hexagon);
+    assert_eq!(c.enemy("shield").unwrap().glyph, Glyph::Ring);
+    // The authored tag strings are exactly the Tag variant spellings.
+    for enemy in &c.enemies {
+        for tag in &enemy.tags {
+            let round: Vec<Tag> =
+                serde_json::from_str(&format!("[\"{}\", \"{}\"]", tag.as_str(), tag.as_str()))
+                    .unwrap();
+            assert_eq!(&round[0], tag);
+            assert_eq!(round[1].as_str(), tag.as_str());
+        }
+    }
+}
+
+// ---- references ----
+
+#[test]
+fn squad_members_reference_enemies() {
+    let c = content();
+    assert_eq!(c.squads.len(), 8, "the scorecard roster's eight situations");
+    for squad in &c.squads {
+        assert!(
+            squad.cost as f64 >= squad.members.len() as f64,
+            "{} cost covers its members",
+            squad.id
+        );
+        for member in &squad.members {
+            assert!(
+                c.enemy(&member.enemy).is_some(),
+                "{} member {} is not an enemy id",
+                squad.id,
+                member.enemy
+            );
+        }
+    }
+}
+
+#[test]
+fn scorecard_situations_resolve_to_squad_ids() {
+    let c = content();
+    assert_eq!(c.scorecard.situations.len(), 8);
+    for situation in &c.scorecard.situations {
+        assert!(
+            c.squads.iter().any(|s| &s.id == situation),
+            "situation {situation} is not a squad id"
+        );
+    }
+}
+
+#[test]
+fn tech_prerequisites_resolve_and_the_graph_is_acyclic() {
+    let c = content();
+    for node in &c.tech_tree {
+        for prereq in &node.prerequisites {
+            assert!(
+                c.tech_tree.iter().any(|t| &t.id == prereq),
+                "{} requires unknown tech node {prereq}",
+                node.id
+            );
+        }
+    }
+    // Acyclic: every node's tier must exceed every prerequisite's tier.
+    for node in &c.tech_tree {
+        for prereq in &node.prerequisites {
+            let p = c.tech_tree.iter().find(|t| &t.id == prereq).unwrap();
+            assert!(
+                node.tier > p.tier,
+                "{} tier {} does not exceed prerequisite {} tier {}",
+                node.id,
+                node.tier,
+                prereq,
+                p.tier
+            );
+        }
+    }
+}
+
+#[test]
+fn tech_effects_and_node_unlocks_resolve() {
+    let c = content();
+    for node in &c.tech_tree {
+        match &node.effect {
+            Effect::RaiseEnergyCap { .. } | Effect::RaiseModuleCap { .. } => {}
+            Effect::UnlockWeapon { weapon } => assert!(
+                c.weapons.iter().any(|w| &w.id == weapon),
+                "{} unlocks unknown weapon {weapon}",
+                node.id
+            ),
+            Effect::UnlockNode { node: key } => assert!(
+                c.node_def(key).is_some(),
+                "{} unlocks unknown node {key}",
+                node.id
+            ),
+        }
+    }
+    for def in &c.nodes {
+        if let Some(unlock) = &def.unlock {
+            assert!(
+                c.tech_tree.iter().any(|t| &t.id == unlock),
+                "{} unlocked by unknown tech node {unlock}",
+                def.key
+            );
+        }
+    }
+}
+
+#[test]
+fn program_type_keys_and_field_values_resolve() {
+    let c = content();
+    for reference in &c.scorecard.programs {
+        check_program(&c, &reference.program, reference.implemented);
+    }
+    let wave = c
+        .scorecard
+        .programs
+        .iter()
+        .find(|p| p.name == "wave")
+        .expect("the wave fixture exists");
+    assert!(
+        !wave.implemented,
+        "the wave fixture is a design target until the weapon-input cutover"
+    );
+}
+
+fn check_program(c: &Content, program: &Program, implemented: bool) {
+    for node in &program.nodes {
+        let def = c
+            .node_def(&node.type_key)
+            .unwrap_or_else(|| panic!("program node {} has unknown type key {}", node.id, node.type_key));
+        for (key, value) in &node.fields {
+            if let Some(field) = def.fields.iter().find(|f| f.key == *key) {
+                if field.kind == FieldKind::Enum {
+                    if let Some(text) = value.as_str() {
+                        if implemented {
+                            assert!(
+                                field.options.iter().any(|o| o.as_str() == text),
+                                "program node {} field {} value {} is not a catalog option",
+                                node.id,
+                                key,
+                                text
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let ids: Vec<_> = program.nodes.iter().map(|n| n.id.as_str()).collect();
+    for edge in &program.edges {
+        assert!(ids.contains(&edge.from.as_str()), "edge from {} missing", edge.from);
+        assert!(ids.contains(&edge.to.as_str()), "edge to {} missing", edge.to);
+    }
+}
+
+// ---- waves ----
+
+#[test]
+fn wave_anchors_are_monotonic_and_satisfy_the_identity() {
+    let c = content();
+    let mut waves = c.waves.clone();
+    waves.sort_by_key(|w| w.wave);
+    assert_eq!(waves[0].wave, 1, "the ladder anchors at wave 1");
+    for pair in waves.windows(2) {
+        assert!(pair[0].budget < pair[1].budget, "budget strictly increases");
+        assert!(
+            pair[0].points_per_slot < pair[1].points_per_slot,
+            "points per slot strictly increases"
+        );
+    }
+    for wave in &waves {
+        let identity = wave.slots as f64 * wave.points_per_slot;
+        assert!(
+            (identity - wave.budget as f64).abs() < 1e-6,
+            "w{} budget {} != slots {} × points_per_slot {}",
+            wave.wave,
+            wave.budget,
+            wave.slots,
+            wave.points_per_slot
+        );
+    }
+    let w8 = c.waves.iter().find(|w| w.wave == 8).unwrap();
+    assert!(
+        (w8.points_per_slot - 84.0 / 5.0).abs() < 1e-12,
+        "w8 is 84 points over 5 slots"
+    );
+}
+
+#[test]
+fn every_wave_affords_its_slots_of_the_cheapest_squad() {
+    let c = content();
+    let cheapest = c.squads.iter().map(|s| s.cost).min().unwrap();
+    for wave in &c.waves {
+        assert!(
+            wave.budget >= wave.slots * cheapest,
+            "w{} budget {} cannot fill {} slots at {cheapest} points",
+            wave.wave,
+            wave.budget,
+            wave.slots
+        );
+    }
+}
+
+#[test]
+fn every_squad_is_affordable_at_some_anchor() {
+    let c = content();
+    for squad in &c.squads {
+        assert!(
+            c.waves.iter().any(|w| w.budget >= squad.cost),
+            "{} costs {} and is never affordable in the authored act",
+            squad.id,
+            squad.cost
+        );
+    }
+}
+
+// ---- energy ----
+
+#[test]
+fn energy_is_positive() {
+    let c = content();
+    for weapon in &c.weapons {
+        assert!(weapon.energy > 0, "weapon {} has no energy cost", weapon.id);
+    }
+    for node in &c.nodes {
+        assert!(node.energy > 0, "node {} has no energy cost", node.key);
+    }
+}
+
+#[test]
+fn flow_nodes_have_ticks_and_value_nodes_do_not() {
+    let c = content();
+    for node in &c.nodes {
+        match node.group {
+            Group::Flow => assert!(
+                node.ticks.is_some() || node.key == "flow.wait" || node.key == "flow.move",
+                "flow node {} needs an intrinsic (or declared dynamic) cost marker",
+                node.key
+            ),
+            Group::Value => assert!(
+                node.ticks.is_none(),
+                "value node {} must stay free of tick costs",
+                node.key
+            ),
+        }
+    }
+    // The dynamic-cost flow nodes are exactly wait and move; the rest are
+    // intrinsic numbers, with start free.
+    let dynamic: Vec<String> = c
+        .nodes
+        .iter()
+        .filter(|n| n.group == Group::Flow && (n.ticks == Some(0) || n.ticks.is_none()))
+        .map(|n| n.key.clone())
+        .collect();
+    assert_eq!(
+        dynamic,
+        vec!["flow.start", "flow.wait", "flow.move"],
+        "only start (0), wait and move carry no fixed tick cost"
+    );
+    assert_eq!(
+        c.node_def("flow.rotate").unwrap().ticks,
+        Some(6),
+        "rotate keeps the 6-tick cost the sim pins"
+    );
+    assert_eq!(c.node_def("decide.noul").unwrap().ticks, Some(40));
+}
+
+#[test]
+fn reference_program_draws_fit_the_energy_cap() {
+    let c = content();
+    // The matrix fixtures' hand-priced draws: nodes + distinct wired weapons.
+    let expected = [
+        ("beam", 3.0 + 6.0),
+        ("bullet", 3.0 + 3.0),
+        ("wave", 3.0 + 4.0),
+        ("grenade", 3.0 + 5.0),
+        ("mixed", 6.0 + 6.0 + 5.0),
+        ("boot", 2.0),
+    ];
+    for reference in &c.scorecard.programs {
+        let draw = c.program_energy_draw(&reference.program);
+        let want = expected.iter().find(|(n, _)| *n == reference.name).unwrap().1;
+        assert_eq!(
+            draw, want,
+            "{} draws {draw}, expected {want} (nodes + wired weapon records)",
+            reference.name
+        );
+        assert!(
+            draw <= c.energy_cap_base as f64,
+            "{} draws {draw} over the pre-kit base {}",
+            reference.name,
+            c.energy_cap_base
+        );
+    }
+}
+
+// ---- language options ----
+
+#[test]
+fn fire_and_lead_take_implemented_weapons_and_target_stays_the_policy_node() {
+    let c = content();
+    let projectiles: Vec<&str> = c.projectiles().iter().map(String::as_str).collect();
+    assert_eq!(
+        projectiles,
+        ["bolt", "shell", "beam"],
+        "flow.fire's options are exactly the sim's implemented weapons"
+    );
+    assert_eq!(projectiles, htd_kernel::language::PROJECTILES);
+    let lead: Vec<&str> = c
+        .field_options("value.lead", "projectile")
+        .iter()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(lead, ["bolt", "shell", "beam"]);
+    for id in c.projectiles() {
+        assert!(
+            c.weapons.iter().any(|w| &w.id == id),
+            "projectile option {id} is not a weapon id"
+        );
+    }
+    let modes: Vec<&str> = c.target_modes().iter().map(String::as_str).collect();
+    assert_eq!(
+        modes,
+        ["nearest", "strongest", "advanced"],
+        "flow.target is the policy node"
+    );
+    assert_eq!(modes, htd_kernel::language::TARGET_MODES);
+}
+
+#[test]
+fn target_tag_options_are_exactly_the_tag_variants() {
+    let c = content();
+    let want: Vec<&str> = Tag::all().iter().map(|t| t.as_str()).collect();
+    let got: Vec<&str> = c
+        .field_options("value.target_tag", "tag")
+        .iter()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        got, want,
+        "value.target_tag's options must equal the Tag variants"
+    );
+    let node = c.node_def("value.target_tag").unwrap();
+    assert_eq!(
+        node.pins[0].kind,
+        PinKind::Bool,
+        "value.target_tag returns a bool"
+    );
+}
+
+// ---- economy ----
+
+#[test]
+fn bounty_brackets_track_the_wave_formula() {
+    let c = content();
+    let curve = &c.economy.bounty_curve;
+    assert_eq!(curve[0].from_wave, 1, "the curve covers from wave 1");
+    for pair in curve.windows(2) {
+        assert!(pair[0].from_wave < pair[1].from_wave, "brackets are ordered");
+    }
+    for wave in 1..=12u32 {
+        let formula = 1 + (wave - 1) / 2;
+        assert_eq!(
+            c.bounty_multiplier(wave),
+            formula,
+            "w{wave} multiplier matches value × (1 + floor((wave-1)/2))"
+        );
+    }
+}
+
+/// The income model the ladder must clear: every slot buys the
+/// point-cheapest squad (swarm line), all bodies die, kills pay
+/// bounty × the wave multiplier. Waves between anchors interpolate
+/// linearly (slots round to nearest).
+fn modeled_credits_through(c: &Content, last_wave: u32) -> f64 {
+    let cheapest = c.squads.iter().min_by_key(|s| s.cost).unwrap();
+    let per_kill: f64 = cheapest
+        .members
+        .iter()
+        .map(|m| c.enemy(&m.enemy).unwrap().bounty)
+        .sum();
+    let anchors = &c.waves;
+    let at = |wave: u32| -> (f64, f64) {
+        // (budget, slots) at `wave` — anchors exactly, midpoints linearly.
+        let lower = anchors.iter().rev().find(|a| a.wave <= wave).unwrap();
+        let upper = anchors.iter().find(|a| a.wave >= wave).unwrap();
+        if lower.wave == upper.wave {
+            return (lower.budget as f64, lower.slots as f64);
+        }
+        let t = (wave - lower.wave) as f64 / (upper.wave - lower.wave) as f64;
+        let budget = lower.budget as f64 + t * (upper.budget - lower.budget) as f64;
+        let slots = lower.slots as f64 + t * (upper.slots - lower.slots) as f64;
+        (budget, slots)
+    };
+    let mut credits = c.economy.wallet_start as f64;
+    for wave in 1..=last_wave {
+        let (budget, slots) = at(wave);
+        let bought = (slots.floor() as u32).min((budget as u32) / cheapest.cost.max(1));
+        credits += bought as f64 * per_kill * c.bounty_multiplier(wave) as f64;
+    }
+    credits
+}
+
+#[test]
+fn income_by_the_first_tier_wave_covers_the_first_tier_cost() {
+    let c = content();
+    // The GDD promises the first tier around wave 3-5; the cheapest
+    // purchasable tech node is that tier's entry point.
+    let first_tier = c
+        .tech_tree
+        .iter()
+        .filter(|t| t.cost > 0)
+        .map(|t| t.cost)
+        .min()
+        .expect("the tree has purchasable nodes");
+    let credits = modeled_credits_through(c, 5);
+    assert!(
+        credits >= first_tier as f64,
+        "credits earnable by wave 5 ({credits}) must cover the first tier ({first_tier})"
+    );
+}
+
+// ---- energy ladder ----
+
+#[test]
+fn energy_cap_raises_build_the_20_24_30_ladder() {
+    let c = content();
+    let mut raises: Vec<(u32, u32)> = c
+        .tech_tree
+        .iter()
+        .filter_map(|t| match &t.effect {
+            Effect::RaiseEnergyCap { amount } => Some((t.tier, *amount)),
+            _ => None,
+        })
+        .collect();
+    raises.sort_by_key(|(tier, _)| *tier);
+    assert_eq!(raises.len(), 3, "three energy-cap raises");
+    let mut cap = c.energy_cap_base;
+    let mut ladder = vec![cap];
+    for (_, amount) in &raises {
+        cap += amount;
+        ladder.push(cap);
+    }
+    assert_eq!(ladder, vec![18, 20, 24, 30], "the energy ladder");
+}
+
+// ---- schema + artifact ----
+
+#[test]
+#[cfg(feature = "schema")]
+fn schema_serializes_with_the_version_stamped() {
+    let schema = htd_kernel::schema::content_schema();
+    let raw = serde_json::to_string(&schema).expect("schema serializes");
+    assert!(raw.contains("\"$ref\"") || raw.contains("\"properties\""), "a real schema");
+    let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(value["$id"], format!("urn:harness-td:content:v{}", content().version));
+    assert_eq!(value["title"], "harness-td content");
+    assert!(value["description"].as_str().unwrap().contains("version 1"));
+}
+
+#[test]
+fn artifact_matches_the_declared_copies() {
+    let artifact = artifact_json();
+    let root = env!("CARGO_MANIFEST_DIR");
+    for path in [
+        "dist/content.json",
+        "../slides/content/content.json",
+        "../htd-web/src/content.json",
+    ] {
+        let full = format!("{root}/{path}");
+        let Ok(on_disk) = std::fs::read_to_string(&full) else {
+            panic!("artifact copy missing at {full} — run the generate binary");
+        };
+        assert_eq!(on_disk, artifact, "{path} does not match the content");
+    }
+}
+
+#[test]
+#[cfg(feature = "schema")]
+fn schema_matches_the_declared_copies() {
+    let schema = serde_json::to_string_pretty(&htd_kernel::schema::content_schema()).unwrap() + "\n";
+    let root = env!("CARGO_MANIFEST_DIR");
+    for path in [
+        "schemas/content.schema.json",
+        "../slides/content/content.schema.json",
+        "../htd-web/src/content.schema.json",
+    ] {
+        let full = format!("{root}/{path}");
+        let Ok(on_disk) = std::fs::read_to_string(&full) else {
+            panic!("schema copy missing at {full} — run the generate binary");
+        };
+        assert_eq!(on_disk, schema, "{path} does not match the schema");
+    }
+}

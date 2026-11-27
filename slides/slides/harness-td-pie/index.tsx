@@ -18,7 +18,7 @@ import { design } from './theme';
 export { design };
 
 export const meta: SlideMeta = {
-	title: 'harness-td — pie',
+	title: 'harness-td — design system',
 	createdAt: '2026-11-27T01:28:44.000Z',
 };
 

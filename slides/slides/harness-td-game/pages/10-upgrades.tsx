@@ -9,7 +9,7 @@ import TechTree from '../components/TechTree';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
 const BRANCHES = [
-	['energy', 'raise the per-program energy cap', 'the program gets deeper'],
+	['energy', 'raise the shared energy cap', 'the defense gets deeper'],
 	['modules', 'raise the active module cap', 'the field gets wider'],
 	['weapons', 'unlock families and better variants', 'the answer gets richer'],
 	['utility', 'unlock value.if, target modes, decide', 'the language gets sharper'],
@@ -20,7 +20,7 @@ const Upgrades: Page = () => (
 		<Head
 			kicker="10 · the upgrades"
 			title="one wallet, four branches"
-			lede="The tech tree is spent from the same credits that place modules. Every purchase is a run-scoped commitment. The web view is read-only."
+			lede="The tech tree is spent from the same credits that place modules. Every purchase is a run-scoped commitment. The nodes and edges come from the harness-td-content database; the web view is read-only."
 		/>
 		<Spread
 			frame={

@@ -1,4 +1,5 @@
 import type { Page } from '@open-slide/core';
+import content from '../../../content/content.json';
 import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
@@ -7,16 +8,18 @@ import Margin from '../components/Margin';
 import Spread from '../components/Spread';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
-const PAYOUTS = [
-	['chaser', '1', '1', '2', '3', '4'],
-	['swarm', '1', '1', '2', '3', '4'],
-	['tank', '3', '3', '6', '9', '12'],
-	['shield', '4', '4', '8', '12', '16'],
-] as const;
+const WAVES = [1, 2, 3, 5, 7];
+const multiplier = (wave: number) =>
+	content.economy.bountyCurve.filter((step) => step.fromWave <= wave).pop()!.multiplier;
 
+// One bounty argues the payout rule; the database deck tabulates the constants.
+const EXAMPLE = content.enemies.find((enemy) => enemy.id === 'chaser')!;
+const PAYOUT = WAVES.map((wave) => `${EXAMPLE.bounty * multiplier(wave)}`);
+
+const economy = content.economy;
 const SINKS = [
-	['place a module', '10 · 2^n', 'the field gets wider'],
-	['move a module', '1 + floor((w−1)/3)', 'the field gets repositioned'],
+	['place a module', `${economy.placementBase} · ${economy.placementExponent}^n`, 'the field gets wider'],
+	['move a module', economy.moveCostRule, 'the field gets repositioned'],
 	['buy a tree node', 'tier cost', 'the run gets deeper'],
 ] as const;
 
@@ -25,7 +28,7 @@ const Economy: Page = () => (
 		<Head
 			kicker="11 · the economy"
 			title="one wallet, three sinks"
-			lede="Kills pay credits. Placement, moves and the tech tree all spend the same credits. Boot starts at 30 — enough for two placements."
+			lede={`Kills pay credits. Placement, moves and the tech tree all spend the same credits. Boot starts at ${economy.walletStart} — enough for two placements. The constants live in the harness-td-content database.`}
 		/>
 		<Spread
 			frame={
@@ -50,25 +53,23 @@ const Economy: Page = () => (
 						</div>
 						<div>
 							<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-								<span style={labelStyle}>payout by wave · value × (1 + floor((wave−1)/2))</span>
+								<span style={labelStyle}>payout by wave · {economy.payoutRule}</span>
 								<Claim kind="settled" />
 							</div>
 							<div style={{ display: 'grid', gridTemplateColumns: '1.4fr repeat(5, 1fr)', gap: 8, marginTop: 10 }}>
 								<span />
-								{['w1', 'w2', 'w3', 'w5', 'w7'].map((w) => (
-									<span key={w} style={{ fontFamily: MONO, fontSize: 11, color: C.muted, textAlign: 'center' }}>{w}</span>
+								{WAVES.map((wave) => (
+									<span key={wave} style={{ fontFamily: MONO, fontSize: 11, color: C.muted, textAlign: 'center' }}>{`w${wave}`}</span>
 								))}
-								{PAYOUTS.map((row) => (
-									<div key={row[0]} style={{ display: 'contents' }}>
-										<span style={{ fontFamily: DISPLAY, fontSize: 21, alignSelf: 'center' }}>{row[0]}</span>
-										{row.slice(1).map((v, i) => (
-											<span key={i} style={{ fontFamily: MONO, fontSize: 17, color: 'var(--osd-accent)', textAlign: 'center', borderTop: `1px solid ${C.ring}`, padding: '8px 0' }}>{v}</span>
-										))}
-									</div>
-								))}
+								<div style={{ display: 'contents' }}>
+									<span style={{ fontFamily: DISPLAY, fontSize: 21, alignSelf: 'center' }}>{EXAMPLE.name}</span>
+									{PAYOUT.map((value, i) => (
+										<span key={i} style={{ fontFamily: MONO, fontSize: 17, color: 'var(--osd-accent)', textAlign: 'center', borderTop: `1px solid ${C.ring}`, padding: '8px 0' }}>{value}</span>
+									))}
+								</div>
 							</div>
 							<div style={{ ...monoStyle, fontSize: 10, color: C.muted, marginTop: 6 }}>
-								bounty roughly tracks point cost (1c per 2 pt, rounded up) — the AI’s squad choice does not set the income rate
+								one bounty row argues the rule · bounty roughly tracks point cost (1c per 2 pt, rounded up) — the AI’s squad choice does not set the income rate
 							</div>
 						</div>
 						<div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>

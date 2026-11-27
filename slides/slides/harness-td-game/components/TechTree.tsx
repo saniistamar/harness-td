@@ -1,50 +1,91 @@
+import content from '../../../content/content.json';
 import { C, MONO } from '../theme';
 
 type State = 'owned' | 'available' | 'locked';
+
+type Spec = {
+	id: string;
+	label: string;
+	branch: string;
+	tier: number;
+	cost: number;
+	prerequisites: string[];
+	effect: { kind: string; amount?: number; weapon?: string };
+};
+
+const tree = content.techTree as Spec[];
+const shapeById = new Map(content.weapons.map((weapon) => [weapon.id, weapon.shape]));
+
+// The records come from the content database; the reading demo — which
+// nodes are owned, available, locked — is authored here.
+const OWNED: Record<string, true> = { energy1: true, mod1: true, beam: true, bullet: true, wave: true, target: true, decide: true };
+const AVAILABLE: Record<string, true> = { energy2: true, mod2: true, beam2: true, grenade: true, if: true };
+
+const W = 176;
+const H = 52;
+const X0 = 170;
+const DX = 260;
+const ROW_Y: Record<string, number> = { energy: 24, modules: 104, weapons: 196, utility: 370 };
+
+// First appearance of each weapon id fixes its family's column pair and sub-row.
+const weaponOrder = [
+	...new Set(
+		tree
+			.filter((node) => node.effect.kind === 'unlockWeapon' && typeof node.effect.weapon === 'string')
+			.map((node) => node.effect.weapon as string),
+	),
+];
+
+// Rank within a row: the nodes of a branch, stably sorted by tier.
+const rank = new Map<string, number>();
+for (const branch of ['energy', 'modules', 'utility']) {
+	tree
+		.filter((node) => node.branch === branch)
+		.sort((a, b) => a.tier - b.tier)
+		.forEach((node, i) => rank.set(node.id, i));
+}
+
+function place(node: Spec): { x: number; y: number } {
+	if (node.effect.kind === 'unlockWeapon' && typeof node.effect.weapon === 'string') {
+		const family = weaponOrder.indexOf(node.effect.weapon);
+		return {
+			x: X0 + Math.floor(family / 2) * 520 + (node.tier - 1) * DX,
+			y: ROW_Y.weapons + (family % 2) * 80,
+		};
+	}
+	return { x: X0 + (rank.get(node.id) ?? 0) * DX, y: ROW_Y[node.branch] ?? ROW_Y.utility };
+}
+
+function caption(node: Spec): string | undefined {
+	if (node.effect.kind === 'raiseEnergyCap' || node.effect.kind === 'raiseModuleCap') return `cap +${node.effect.amount}`;
+	if (node.effect.kind === 'unlockWeapon' && node.tier === 1) return shapeById.get(node.effect.weapon as string);
+	return undefined;
+}
 
 type Node = {
 	id: string;
 	x: number;
 	y: number;
 	label: string;
-	sub: string;
+	sub?: string;
 	state: State;
 	cost?: string;
 };
 
-const W = 176;
-const H = 52;
+const NODES: Node[] = tree.map((node) => {
+	const { x, y } = place(node);
+	return {
+		id: node.id,
+		x,
+		y,
+		label: node.label,
+		sub: caption(node),
+		state: OWNED[node.id] ? 'owned' : AVAILABLE[node.id] ? 'available' : 'locked',
+		cost: node.cost > 0 ? `${node.cost}` : undefined,
+	};
+});
 
-const NODES: Node[] = [
-	{ id: 'energy1', x: 170, y: 24, label: 'energy I', sub: 'cap +2', state: 'owned' },
-	{ id: 'energy2', x: 430, y: 24, label: 'energy II', sub: 'cap +4', state: 'available', cost: '180' },
-	{ id: 'energy3', x: 690, y: 24, label: 'energy III', sub: 'cap +6', state: 'locked', cost: '420' },
-	{ id: 'mod1', x: 170, y: 104, label: 'modules I', sub: 'cap +1', state: 'owned' },
-	{ id: 'mod2', x: 430, y: 104, label: 'modules II', sub: 'cap +1', state: 'available', cost: '360' },
-	{ id: 'beam', x: 170, y: 196, label: 'beam', sub: 'hitscan', state: 'owned' },
-	{ id: 'beam2', x: 430, y: 196, label: 'beam II', sub: 'pierce', state: 'available', cost: '260' },
-	{ id: 'bullet', x: 170, y: 276, label: 'bullet', sub: 'projectile', state: 'owned' },
-	{ id: 'bullet2', x: 430, y: 276, label: 'bullet II', sub: 'cycle', state: 'locked', cost: '220' },
-	{ id: 'wave', x: 690, y: 196, label: 'wave', sub: 'cone', state: 'owned' },
-	{ id: 'wave2', x: 950, y: 196, label: 'wave II', sub: 'widen', state: 'locked', cost: '300' },
-	{ id: 'grenade', x: 690, y: 276, label: 'grenade', sub: 'splash', state: 'available', cost: '200' },
-	{ id: 'grenade2', x: 950, y: 276, label: 'grenade II', sub: 'cluster', state: 'locked', cost: '360' },
-	{ id: 'if', x: 170, y: 370, label: 'value.if', sub: 'select', state: 'available', cost: '120' },
-	{ id: 'target', x: 430, y: 370, label: 'target modes', sub: 'advanced', state: 'owned' },
-	{ id: 'decide', x: 690, y: 370, label: 'decide', sub: 'oracle', state: 'owned' },
-];
-
-const EDGES: Array<[string, string]> = [
-	['energy1', 'energy2'],
-	['energy2', 'energy3'],
-	['mod1', 'mod2'],
-	['beam', 'beam2'],
-	['bullet', 'bullet2'],
-	['wave', 'wave2'],
-	['grenade', 'grenade2'],
-	['if', 'target'],
-	['target', 'decide'],
-];
+const EDGES: Array<[string, string]> = tree.flatMap((node) => node.prerequisites.map((p) => [p, node.id] as [string, string]));
 
 const byId = new Map(NODES.map((n) => [n.id, n]));
 
@@ -112,15 +153,11 @@ export default function TechTree() {
 					>
 						{n.label}
 					</text>
-					<text
-						x={n.x + 10}
-						y={n.y + 39}
-						fill={n.state === 'owned' ? C.ring : C.muted}
-						fontFamily={MONO}
-						fontSize={9}
-					>
-						{n.sub}
-					</text>
+					{n.sub ? (
+						<text x={n.x + 10} y={n.y + 39} fill={n.state === 'owned' ? C.ring : C.muted} fontFamily={MONO} fontSize={9}>
+							{n.sub}
+						</text>
+					) : null}
 					{n.cost ? (
 						<text
 							x={n.x + W - 10}
@@ -136,7 +173,7 @@ export default function TechTree() {
 				</g>
 			))}
 			<text x={8} y={438} fill={C.muted} fontFamily={MONO} fontSize={9} letterSpacing={0.6}>
-				filled owned · hollow available · dashed locked · costs in credits · one wallet
+				nodes and edges from the content database · filled owned · hollow available · dashed locked · costs in credits
 			</text>
 		</svg>
 	);

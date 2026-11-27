@@ -21,7 +21,7 @@ const ROWS: Row[] = [
 	{ slot: 's00', wall: '21:03:12', voice: 'AI', text: 'swarm line · 6 pt · exploited: single-target' },
 	{ slot: 's01', wall: '21:03:18', voice: 'SYSTEM', text: 'load refused · sentry · E_ENERGY · 26e / 24e · guard still live', danger: true },
 	{ slot: 's01', wall: '21:03:19', voice: 'AGENT', text: 'I cut the second beam; the shield wall needs a grenade branch.' },
-	{ slot: 's02', wall: '21:03:24', voice: 'SYSTEM', text: 'load accepted · sentry · by player · 18e · weapon input wired' },
+	{ slot: 's02', wall: '21:03:24', voice: 'SYSTEM', text: 'load accepted · sentry · by player · 23e live · weapon input wired' },
 	{ slot: 's02', wall: '21:03:24', voice: 'AI', text: 'shield wall · 22 pt · exploited: beam-heavy' },
 	{ slot: 's03', wall: '21:03:30', voice: 'SYSTEM', text: 'leak · chaser · −5 integrity · 77 left', danger: true },
 	{ slot: 's03', wall: '21:03:30', voice: 'AGENT', text: 'The front arc eats the beam. Switching to grenade next slot.' },

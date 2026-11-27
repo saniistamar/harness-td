@@ -20,7 +20,7 @@ const Premise: Page = () => (
 		<Head
 			kicker="01 · premise"
 			title="the tower is a program"
-			lede="Waves are point budgets spent by a squad AI. The agent plays through the public API. The browser only watches."
+			lede="Waves are point budgets spent by a squad AI. The agent plays through the public API. The browser only watches. This document is the argument; the records live in the harness-td-content database."
 		/>
 		<Spread
 			frame={

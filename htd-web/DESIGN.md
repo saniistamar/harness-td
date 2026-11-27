@@ -106,7 +106,10 @@ The wave lane is the one dial. A wave is a point budget and a slot
 count; the lane is cropped as the arena's spawn bearings, the board's
 slot track and the journal's ruler. The tech tree is the run's shape:
 owned filled, available hollow, locked dashed. The inspector is the
-read-only canvas: the program in force, its energy and its live branch.
+read-only canvas: the program in force, its draw on the shared energy
+pool and its live branch. Energy is a complexity cap: it limits the
+total node draw across all loaded programs, paid at load, not per
+execution.
 
 **Key characteristics:**
 - Split-flap cells carry announcements; the fold is the only expressive
@@ -195,13 +198,13 @@ takes the rest, paddings tighten to 10px/8px, flap sizes step down. There
 is no gate and no play-mode swap.
 
 The inspector replaces the retired workspace: strip, module roster,
-energy meter, read-only canvas, ledger, selected-node details and journal
-panel. Palette, library, placement and reset controls have no place in
-the design target. The tech tree is its own read-only screen: a full-width
-DAG with a selected-node panel and the branch summary. The journal is the
-wave lane unrolled: one mark per slot, module facts in mono, AI reasons in
-mono amber, and agent prose in body type. A tower death breaks the lane and
-returns it to slot 0.
+shared energy meter, read-only canvas, ledger, selected-node details and
+journal panel. Palette, library, placement and reset controls have no
+place in the design target. The tech tree is its own read-only screen: a
+full-width DAG with a selected-node panel and the branch summary. The
+journal is the wave lane unrolled: one mark per slot, module facts in
+mono, AI reasons in mono amber, and agent prose in body type. A tower
+death breaks the lane and returns it to slot 0.
 
 The two showcases live under `htd-web/showcases/`, not in the product
 navigation. The arena showcase is a scripted battle at 60 fps with a cue
@@ -271,7 +274,7 @@ and the amber-deep band at 50.
 - **Inspector / canvas**: read-only graph with input/output handles,
   energy badges, a weapon input port and a live branch line sourced from
   the execution-state row (live node id, weapon family). The ledger
-  carries peak energy, ticks/shot, bytes and the diff. No palette,
+  carries peak world energy, ticks/shot, bytes and the diff. No palette,
   library, gate or write affordance.
 - **Banner**: per-letter flap cascade over the stage (36ms stagger); past
   24 characters it reads as one plain mono plate. Sub-line mono amber.

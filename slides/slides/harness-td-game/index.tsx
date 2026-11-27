@@ -20,7 +20,7 @@ import { design } from './theme';
 export { design };
 
 export const meta: SlideMeta = {
-	title: 'harness-td — game sketchbook',
+	title: 'harness-td — game design document',
 	createdAt: '2026-11-26T07:12:16.002Z',
 };
 

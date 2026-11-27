@@ -1,4 +1,5 @@
 import type { Page } from '@open-slide/core';
+import content from '../../../content/content.json';
 import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
@@ -8,20 +9,20 @@ import Spread from '../components/Spread';
 import WaveLane from '../components/WaveLane';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
-const SHAPE = [
-	['w1', '12', '2', '6 pt / slot'],
-	['w3', '24', '3', '8 pt / slot'],
-	['w5', '48', '4', '12 pt / slot'],
-	['w8', '84', '5', '≈17 pt / slot'],
-	['w10', '120', '6', '20 pt / slot'],
-] as const;
+const perSlot = (wave: (typeof content.waves)[number]) =>
+	`${Number.isInteger(wave.pointsPerSlot) ? wave.pointsPerSlot : `≈${Math.round(wave.pointsPerSlot)}`} pt / slot`;
+
+// One worked example under the lane; the database deck tabulates all five.
+const EXAMPLE = content.waves.find((wave) => wave.wave === 5)!;
+const SHAPE = [[`w${EXAMPLE.wave}`, `${EXAMPLE.budget}`, `${EXAMPLE.slots}`, perSlot(EXAMPLE)]] as const;
+const SPAN = `${content.waves[0].budget} → ${content.waves[content.waves.length - 1].budget} points`;
 
 const Waves: Page = () => (
 	<div style={base}>
 		<Head
 			kicker="05 · the wave"
 			title="a budget, a lane, a cadence"
-			lede="The wave is a point budget and a slot count. One slot fires every X seconds. The AI spends the budget one squad at a time."
+			lede="The wave is a point budget and a slot count. One slot fires every X seconds. The AI spends the budget one squad at a time; the numbers come from the harness-td-content database."
 		/>
 		<Spread
 			frame={
@@ -59,7 +60,7 @@ const Waves: Page = () => (
 									))}
 								</div>
 								<div style={{ ...monoStyle, fontSize: 10, color: C.muted, marginTop: 8 }}>
-									a shape, not a pinned curve · final numbers are balance constants
+									a shape, not a pinned curve · the database carries all five waves · {SPAN} · deck: harness-td-content
 								</div>
 							</div>
 							<div style={{ border: `1px solid ${C.ring}`, background: C.node, padding: '13px 15px' }}>

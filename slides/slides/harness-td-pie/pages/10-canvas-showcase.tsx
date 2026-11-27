@@ -11,22 +11,22 @@ type Mode = 'strip' | 'inspector' | 'canvas';
 
 const NODES: Record<Mode, Array<{ x: number; y: number; w: number; h: number; kind: 'flow' | 'value' | 'weapon'; title: string; cost: string }>> = {
 	strip: [
-		{ x: 20, y: 60, w: 150, h: 58, kind: 'flow', title: 'fire', cost: '4t · 2e' },
+		{ x: 20, y: 60, w: 150, h: 58, kind: 'flow', title: 'fire', cost: '4t · 1e' },
 		{ x: 20, y: 140, w: 150, h: 44, kind: 'weapon', title: 'beam', cost: '6e' },
 	],
 	inspector: [
-		{ x: 18, y: 26, w: 130, h: 58, kind: 'flow', title: 'rotate', cost: '6t · 2e' },
-		{ x: 172, y: 26, w: 130, h: 58, kind: 'flow', title: 'fire', cost: '4t · 2e' },
-		{ x: 18, y: 130, w: 130, h: 46, kind: 'value', title: 'if', cost: '1t · 2e' },
+		{ x: 18, y: 26, w: 130, h: 58, kind: 'flow', title: 'rotate', cost: '6t · 1e' },
+		{ x: 172, y: 26, w: 130, h: 58, kind: 'flow', title: 'fire', cost: '4t · 1e' },
+		{ x: 18, y: 130, w: 130, h: 46, kind: 'value', title: 'value.if', cost: '2e' },
 		{ x: 172, y: 130, w: 130, h: 46, kind: 'weapon', title: 'beam', cost: '6e' },
 	],
 	canvas: [
-		{ x: 16, y: 20, w: 120, h: 54, kind: 'flow', title: 'decide', cost: '40t · 5e' },
-		{ x: 168, y: 20, w: 120, h: 54, kind: 'flow', title: 'rotate', cost: '6t · 2e' },
-		{ x: 320, y: 20, w: 120, h: 54, kind: 'flow', title: 'fire', cost: '4t · 2e' },
-		{ x: 168, y: 120, w: 120, h: 46, kind: 'value', title: 'if', cost: '1t · 2e' },
+		{ x: 16, y: 20, w: 120, h: 54, kind: 'flow', title: 'decide', cost: '40t · 2e' },
+		{ x: 168, y: 20, w: 120, h: 54, kind: 'flow', title: 'rotate', cost: '6t · 1e' },
+		{ x: 320, y: 20, w: 120, h: 54, kind: 'flow', title: 'fire', cost: '4t · 1e' },
+		{ x: 168, y: 120, w: 120, h: 46, kind: 'value', title: 'value.if', cost: '2e' },
 		{ x: 320, y: 120, w: 120, h: 46, kind: 'weapon', title: 'beam', cost: '6e' },
-		{ x: 16, y: 120, w: 120, h: 46, kind: 'value', title: 'target', cost: '1t · 1e' },
+		{ x: 16, y: 120, w: 120, h: 46, kind: 'flow', title: 'flow.target', cost: '1t · 1e' },
 	],
 };
 
@@ -69,6 +69,7 @@ const EXERCISES = [
 	['ports', 'input and output handles at every size'],
 	['energy', 'the per-node cost stays legible'],
 	['weapon', 'the weapon input reads as a port, not a field'],
+	['capture', 'the live node shows its captured cone'],
 	['detail', 'hover and select fit the crop'],
 	['zoom', 'the canvas keeps pan and fit'],
 ] as const;
@@ -104,7 +105,7 @@ const CanvasShowcase: Page = () => (
 								<span style={{ ...labelStyle, fontSize: 9 }}>what it exercises</span>
 								<Claim kind="proposed" />
 							</div>
-							<div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 9, marginTop: 5 }}>
+							<div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 9, marginTop: 5 }}>
 								{EXERCISES.map(([name, note]) => (
 									<div key={name} style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 4 }}>
 										<div style={{ fontFamily: MONO, fontSize: 10, color: C.ivory }}>{name}</div>

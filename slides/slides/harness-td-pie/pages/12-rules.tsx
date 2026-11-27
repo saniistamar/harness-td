@@ -12,7 +12,7 @@ const RULES = [
 	['ZERO', 'integrity refills to 100 · the wave restarts at slot 0 · the wave-boundary snapshot restores'],
 	['LOAD', 'a valid program applies at the next tick · a refused one leaves the old'],
 	['LANE', 'a wave is a point budget and a slot count · the next squad is hidden'],
-	['ENERGY', 'every node draws from the program cap · over cap is refused'],
+	['ENERGY', 'every node draws from one shared cap · over cap is refused'],
 ] as const;
 
 const Rules: Page = () => (
@@ -50,7 +50,7 @@ const Rules: Page = () => (
 				<Claim kind="proposed" />
 				The rule plates use the warm palette and the display face. They are copy, not a new system.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/014 D1, D3; world.rs:847-877">
+			<Margin kind="rule" cite="harness-td/014 D1; harness-td/015 D1; world.rs:847-877">
 				<Claim kind="proposed" />
 				Contact, restart, load, lane and energy are the five rules a spectator needs. The fixed timer
 				and the no-upgrades limit retire.

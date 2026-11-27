@@ -1,0 +1,192 @@
+{
+	"situations": [
+		"swarm-line",
+		"shield-wall",
+		"pincer",
+		"tank-column",
+		"elite-escort",
+		"fast",
+		"saturation",
+		"mixed"
+	],
+	"programs": [
+		{
+			"name": "beam",
+			"implemented": true,
+			"program": {
+				"version": 1,
+				"nodes": [
+					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
+					{
+						"id": "n2",
+						"typeKey": "flow.rotate",
+						"x": 280,
+						"y": 120,
+						"fields": { "deg": 180 }
+					},
+					{
+						"id": "n3",
+						"typeKey": "flow.fire",
+						"x": 520,
+						"y": 120,
+						"fields": { "projectile": "beam" }
+					}
+				],
+				"edges": [
+					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" },
+					{ "from": "n2", "to": "n3", "fromPort": "next", "toPort": "in" },
+					{ "from": "n3", "to": "n2", "fromPort": "next", "toPort": "in" }
+				]
+			}
+		},
+		{
+			"name": "bullet",
+			"implemented": true,
+			"program": {
+				"version": 1,
+				"nodes": [
+					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
+					{
+						"id": "n2",
+						"typeKey": "flow.rotate",
+						"x": 280,
+						"y": 120,
+						"fields": { "deg": 180 }
+					},
+					{
+						"id": "n3",
+						"typeKey": "flow.fire",
+						"x": 520,
+						"y": 120,
+						"fields": { "projectile": "bolt" }
+					}
+				],
+				"edges": [
+					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" },
+					{ "from": "n2", "to": "n3", "fromPort": "next", "toPort": "in" },
+					{ "from": "n3", "to": "n2", "fromPort": "next", "toPort": "in" }
+				]
+			}
+		},
+		{
+			"name": "wave",
+			"implemented": false,
+			"program": {
+				"version": 1,
+				"nodes": [
+					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
+					{
+						"id": "n2",
+						"typeKey": "flow.rotate",
+						"x": 280,
+						"y": 120,
+						"fields": { "deg": 90 }
+					},
+					{
+						"id": "n3",
+						"typeKey": "flow.fire",
+						"x": 520,
+						"y": 120,
+						"fields": { "projectile": "wave" }
+					}
+				],
+				"edges": [
+					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" },
+					{ "from": "n2", "to": "n3", "fromPort": "next", "toPort": "in" },
+					{ "from": "n3", "to": "n2", "fromPort": "next", "toPort": "in" }
+				]
+			}
+		},
+		{
+			"name": "grenade",
+			"implemented": true,
+			"program": {
+				"version": 1,
+				"nodes": [
+					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
+					{
+						"id": "n2",
+						"typeKey": "flow.rotate",
+						"x": 280,
+						"y": 120,
+						"fields": { "deg": 180 }
+					},
+					{
+						"id": "n3",
+						"typeKey": "flow.fire",
+						"x": 520,
+						"y": 120,
+						"fields": { "projectile": "shell" }
+					}
+				],
+				"edges": [
+					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" },
+					{ "from": "n2", "to": "n3", "fromPort": "next", "toPort": "in" },
+					{ "from": "n3", "to": "n2", "fromPort": "next", "toPort": "in" }
+				]
+			}
+		},
+		{
+			"name": "mixed",
+			"implemented": true,
+			"program": {
+				"version": 1,
+				"nodes": [
+					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
+					{ "id": "n2", "typeKey": "flow.if", "x": 280, "y": 120 },
+					{
+						"id": "n3",
+						"typeKey": "flow.fire",
+						"x": 520,
+						"y": 40,
+						"fields": { "projectile": "beam" }
+					},
+					{
+						"id": "n4",
+						"typeKey": "flow.fire",
+						"x": 520,
+						"y": 200,
+						"fields": { "projectile": "shell" }
+					},
+					{ "id": "v1", "typeKey": "value.distance", "x": 40, "y": 320 },
+					{
+						"id": "v2",
+						"typeKey": "value.lt",
+						"x": 280,
+						"y": 320,
+						"fields": { "b": 300 }
+					}
+				],
+				"edges": [
+					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" },
+					{ "from": "n2", "to": "n3", "fromPort": "true", "toPort": "in" },
+					{ "from": "n3", "to": "n2", "fromPort": "next", "toPort": "in" },
+					{ "from": "n2", "to": "n4", "fromPort": "false", "toPort": "in" },
+					{ "from": "n4", "to": "n2", "fromPort": "next", "toPort": "in" },
+					{ "from": "v1", "to": "v2", "fromPort": "out", "toPort": "a" },
+					{ "from": "v2", "to": "n2", "fromPort": "out", "toPort": "cond" }
+				]
+			}
+		},
+		{
+			"name": "boot",
+			"implemented": true,
+			"program": {
+				"version": 1,
+				"nodes": [
+					{ "id": "n1", "typeKey": "flow.start", "x": 40, "y": 120 },
+					{
+						"id": "n2",
+						"typeKey": "flow.wait",
+						"x": 280,
+						"y": 120,
+						"fields": { "t": 200 }
+					}
+				],
+				"edges": [
+					{ "from": "n1", "to": "n2", "fromPort": "next", "toPort": "in" }
+				]
+			}
+		}
+	]
+}

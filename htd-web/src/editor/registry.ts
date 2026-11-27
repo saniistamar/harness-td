@@ -1,7 +1,8 @@
-// The node catalogue, mirrored from htd-spacetime/src/language/registry.rs.
-// The Rust table is the authority; this mirror feeds the palette, the editor's
-// pin layout, and the light client pre-checks. registry.test.ts pins the key
-// set so a module-side drift surfaces as a red test.
+// The node catalogue. htd-kernel is the authority for the authored
+// content; this table carries the 002/006 runtime shape, which the module
+// mirrors into rust_snapshot.json. The kernel's content.json is the design
+// catalog; the snapshot is the runtime mirror. registry.test.ts pins the
+// shared keys against both and names the 014 additions.
 
 import type { FieldValue, NodeType, PinDef } from "./types";
 

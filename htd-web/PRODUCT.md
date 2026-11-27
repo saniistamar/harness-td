@@ -29,8 +29,8 @@ program. Every defense module runs an agent-written visual node program
 interprets it every tick, and a valid load hot-swaps mid-wave. Waves are
 point budgets spent by a squad AI: data enemies with authored hitboxes,
 premade squads, a fixed slot cadence, and a defense-aware choice at each
-slot. The tech tree spends one credit wallet on energy cap, module cap,
-weapon variants and utility nodes.
+slot. The tech tree spends one credit wallet on the shared energy cap,
+module cap, weapon variants and utility nodes.
 
 Built as the fly.io hacksgiving entry. Success: a visitor watches the
 world and the journal and understands within seconds that the defense
@@ -84,10 +84,11 @@ leaks until an accepted load changes it.
 - The board shows the wave lane, budget and slots; the run counters
   (integrity, credits, income, peak energy, modules, kills, highest,
   restarts); the module roster; the last load, the loader and the last
-  AI reason. The inspector shows the read-only program, per-module
-  energy, the weapon input, the live node/weapon branch and the ledger.
-  The live branch reads the execution-state row; per-module energy reads
-  the module rows.
+  AI reason. The inspector shows the read-only program, each module's
+  draw on the shared energy pool, the weapon input, the live
+  node/weapon branch and the ledger. The live branch reads the
+  execution-state row; each module's draw reads the module rows, and the
+  meter reads allocation.
 - The journal has three voices: system action rows (load accepted or
   refused, leak, purchase, tower death, restart), agent prose through a
   `post_journal` reducer, and a structured AI reason row — the squad id
@@ -95,8 +96,13 @@ leaks until an accepted load changes it.
   `beam-heavy`), rendered as prose. The load row carries `loaded_by`.
 - The tech tree is read-only: owned filled, available hollow, locked
   dashed. The agent buys; the browser watches the credits and the caps.
-- Energy is per program; the tree raises the cap. Module cap is the
-  active module count. One wallet pays placement, moves and tree nodes.
+- Energy is one world pool; the tree raises the shared cap. Energy is a
+  complexity cap: it limits the total node draw across all loaded
+  programs, paid at load, not per execution. Every loaded
+  program draws from it, so a second module competes with depth for the
+  same headroom. A staged load reserves its draw until the swap. Module
+  cap is the active module count. One wallet pays placement, moves and
+  tree nodes.
 - A tower death restores the wave-boundary snapshot: wallet, module
   placements, loaded programs and tree purchases. The attempt's bounty
   is forfeited; the wave restarts at slot 0 with the same budget and

@@ -17,9 +17,11 @@ accrual. The world freezes when unwatched; returning resumes the same
 lane. The run horizon is an open decision.
 
 The 014 ruleset — data enemies with authored hitboxes, premade squads,
-point-budget waves, the wave AI, per-program energy, the tech tree,
+point-budget waves, the wave AI, one global energy pool, the tech tree,
 weapon nodes, the one wallet and the two development showcases — is the
-design target. The code still runs the 002/006 ruleset;
+design target. Energy is a complexity cap: it limits the total node draw
+across all loaded programs, paid at load, not per execution. The code
+still runs the 002/006 ruleset;
 `docs/architecture.md` § Design status is the boundary.
 
 ## Layout

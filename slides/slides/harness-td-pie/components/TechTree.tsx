@@ -1,3 +1,4 @@
+import content from '../../../content/content.json';
 import { C, MONO } from '../theme';
 
 type State = 'owned' | 'available' | 'locked';
@@ -6,32 +7,32 @@ type Node = {
 	id: string;
 	x: number;
 	y: number;
-	label: string;
 	sub: string;
 	state: State;
-	cost?: string;
 };
 
 const W = 176;
 const H = 52;
 
+// The layout, captions and demo states are authored here; the node labels
+// and costs are imported from the content database.
 const NODES: Node[] = [
-	{ id: 'energy1', x: 170, y: 24, label: 'energy I', sub: 'cap +2', state: 'owned' },
-	{ id: 'energy2', x: 430, y: 24, label: 'energy II', sub: 'cap +4', state: 'available', cost: '180' },
-	{ id: 'energy3', x: 690, y: 24, label: 'energy III', sub: 'cap +6', state: 'locked', cost: '420' },
-	{ id: 'mod1', x: 170, y: 104, label: 'modules I', sub: 'cap +1', state: 'owned' },
-	{ id: 'mod2', x: 430, y: 104, label: 'modules II', sub: 'cap +1', state: 'available', cost: '360' },
-	{ id: 'beam', x: 170, y: 196, label: 'beam', sub: 'hitscan', state: 'owned' },
-	{ id: 'beam2', x: 430, y: 196, label: 'beam II', sub: 'pierce', state: 'available', cost: '260' },
-	{ id: 'bullet', x: 170, y: 276, label: 'bullet', sub: 'projectile', state: 'owned' },
-	{ id: 'bullet2', x: 430, y: 276, label: 'bullet II', sub: 'cycle', state: 'locked', cost: '220' },
-	{ id: 'wave', x: 690, y: 196, label: 'wave', sub: 'cone', state: 'owned' },
-	{ id: 'wave2', x: 950, y: 196, label: 'wave II', sub: 'widen', state: 'locked', cost: '300' },
-	{ id: 'grenade', x: 690, y: 276, label: 'grenade', sub: 'splash', state: 'available', cost: '200' },
-	{ id: 'grenade2', x: 950, y: 276, label: 'grenade II', sub: 'cluster', state: 'locked', cost: '360' },
-	{ id: 'if', x: 170, y: 370, label: 'value.if', sub: 'select', state: 'available', cost: '120' },
-	{ id: 'target', x: 430, y: 370, label: 'target modes', sub: 'advanced', state: 'owned' },
-	{ id: 'decide', x: 690, y: 370, label: 'decide', sub: 'oracle', state: 'owned' },
+	{ id: 'energy1', x: 170, y: 24, sub: 'cap +2', state: 'owned' },
+	{ id: 'energy2', x: 430, y: 24, sub: 'cap +4', state: 'available' },
+	{ id: 'energy3', x: 690, y: 24, sub: 'cap +6', state: 'locked' },
+	{ id: 'mod1', x: 170, y: 104, sub: 'cap +1', state: 'owned' },
+	{ id: 'mod2', x: 430, y: 104, sub: 'cap +1', state: 'available' },
+	{ id: 'beam', x: 170, y: 196, sub: 'hitscan', state: 'owned' },
+	{ id: 'beam2', x: 430, y: 196, sub: 'pierce', state: 'available' },
+	{ id: 'bullet', x: 170, y: 276, sub: 'projectile', state: 'owned' },
+	{ id: 'bullet2', x: 430, y: 276, sub: 'cycle', state: 'locked' },
+	{ id: 'wave', x: 690, y: 196, sub: 'cone', state: 'owned' },
+	{ id: 'wave2', x: 950, y: 196, sub: 'widen', state: 'locked' },
+	{ id: 'grenade', x: 690, y: 276, sub: 'splash', state: 'available' },
+	{ id: 'grenade2', x: 950, y: 276, sub: 'cluster', state: 'locked' },
+	{ id: 'if', x: 170, y: 370, sub: 'select', state: 'available' },
+	{ id: 'target', x: 430, y: 370, sub: 'advanced', state: 'owned' },
+	{ id: 'decide', x: 690, y: 370, sub: 'oracle', state: 'owned' },
 ];
 
 const EDGES: Array<[string, string]> = [
@@ -45,6 +46,8 @@ const EDGES: Array<[string, string]> = [
 	['if', 'target'],
 	['target', 'decide'],
 ];
+
+const metaById = new Map(content.techTree.map((node) => [node.id, node]));
 
 const byId = new Map(NODES.map((n) => [n.id, n]));
 
@@ -89,34 +92,39 @@ export default function TechTree() {
 				if (!a || !b) return null;
 				return <path key={`${from}-${to}`} d={edgePath(a, b)} fill="none" stroke={C.ring} strokeWidth={1.5} />;
 			})}
-			{NODES.map((n) => (
-				<g key={n.id}>
-					<rect
-						x={n.x}
-						y={n.y}
-						width={W}
-						height={H}
-						rx={4}
-						fill={fill(n.state)}
-						stroke={stroke(n.state)}
-						strokeWidth={n.state === 'available' ? 1.8 : 1.2}
-						strokeDasharray={n.state === 'locked' ? '4 4' : undefined}
-					/>
-					<text x={n.x + 10} y={n.y + 21} fill={n.state === 'owned' ? C.ground : n.state === 'available' ? C.ivory : C.muted} fontFamily={MONO} fontSize={12} fontWeight={600}>
-						{n.label}
-					</text>
-					<text x={n.x + 10} y={n.y + 39} fill={n.state === 'owned' ? C.ring : C.muted} fontFamily={MONO} fontSize={9}>
-						{n.sub}
-					</text>
-					{n.cost ? (
-						<text x={n.x + W - 10} y={n.y + 21} textAnchor="end" fill={n.state === 'locked' ? C.muted : 'var(--osd-accent)'} fontFamily={MONO} fontSize={10}>
-							{n.cost}c
+			{NODES.map((n) => {
+				const meta = metaById.get(n.id);
+				const label = meta?.label ?? n.id;
+				const cost = meta?.cost ?? 0;
+				return (
+					<g key={n.id}>
+						<rect
+							x={n.x}
+							y={n.y}
+							width={W}
+							height={H}
+							rx={4}
+							fill={fill(n.state)}
+							stroke={stroke(n.state)}
+							strokeWidth={n.state === 'available' ? 1.8 : 1.2}
+							strokeDasharray={n.state === 'locked' ? '4 4' : undefined}
+						/>
+						<text x={n.x + 10} y={n.y + 21} fill={n.state === 'owned' ? C.ground : n.state === 'available' ? C.ivory : C.muted} fontFamily={MONO} fontSize={12} fontWeight={600}>
+							{label}
 						</text>
-					) : null}
-				</g>
-			))}
+						<text x={n.x + 10} y={n.y + 39} fill={n.state === 'owned' ? C.ring : C.muted} fontFamily={MONO} fontSize={9}>
+							{n.sub}
+						</text>
+						{cost > 0 ? (
+							<text x={n.x + W - 10} y={n.y + 21} textAnchor="end" fill={n.state === 'locked' ? C.muted : 'var(--osd-accent)'} fontFamily={MONO} fontSize={10}>
+								{cost}c
+							</text>
+						) : null}
+					</g>
+				);
+			})}
 			<text x={8} y={438} fill={C.muted} fontFamily={MONO} fontSize={9} letterSpacing={0.6}>
-				filled owned · hollow available · dashed locked · costs in credits · one wallet
+				filled owned · hollow available · dashed locked · imports node labels and costs · one wallet
 			</text>
 		</svg>
 	);

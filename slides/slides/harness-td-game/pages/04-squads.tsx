@@ -1,5 +1,7 @@
 import type { Page } from '@open-slide/core';
+import content from '../../../content/content.json';
 import Claim from '../components/Claim';
+import type { EnemyShape } from '../components/EnemyCard';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -8,46 +10,27 @@ import SquadCard from '../components/SquadCard';
 import Spread from '../components/Spread';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
-const SQUADS = [
-	{
-		name: 'swarm line',
-		cost: 6,
-		profile: 'all-swarm',
-		read: 'punishes single-target fire',
-		members: [
-			{ shape: 'fork' as const, x: 60, y: 78 },
-			{ shape: 'fork' as const, x: 110, y: 62 },
-			{ shape: 'fork' as const, x: 160, y: 78 },
-			{ shape: 'fork' as const, x: 210, y: 62 },
-			{ shape: 'fork' as const, x: 85, y: 116 },
-			{ shape: 'fork' as const, x: 185, y: 116 },
-		],
-	},
-	{
-		name: 'shield wall',
-		cost: 22,
-		profile: 'shield-front · tank-back',
-		read: 'punishes a beam-only program',
-		members: [
-			{ shape: 'ring' as const, x: 150, y: 62 },
-			{ shape: 'hexagon' as const, x: 105, y: 112 },
-			{ shape: 'hexagon' as const, x: 195, y: 112 },
-		],
-	},
-	{
-		name: 'pincer',
-		cost: 18,
-		profile: 'pincer · split arc',
-		read: 'punishes one static firing arc',
-		members: [
-			{ shape: 'triangle' as const, x: 55, y: 72 },
-			{ shape: 'triangle' as const, x: 95, y: 100 },
-			{ shape: 'triangle' as const, x: 205, y: 100 },
-			{ shape: 'triangle' as const, x: 245, y: 72 },
-			{ shape: 'hexagon' as const, x: 150, y: 124 },
-		],
-	},
-];
+const shapeById = new Map(content.enemies.map((enemy) => [enemy.id, enemy.glyph as EnemyShape]));
+const pointsById = new Map(content.enemies.map((enemy) => [enemy.id, enemy.points]));
+
+const toCard = (squad: (typeof content.squads)[number]) => ({
+	name: squad.name,
+	cost: squad.cost,
+	profile: squad.profile.map((tag) => tag.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()).join(' · '),
+	read: squad.read,
+	members: squad.members.map((member) => ({
+		shape: shapeById.get(member.enemy)!,
+		x: member.x,
+		y: member.y,
+		delay: member.delay ? `${member.delay}` : undefined,
+	})),
+});
+
+// One example argues the formation; the database deck tabulates all eight.
+const SQUAD = toCard(content.squads.find((squad) => squad.id === 'swarm-line')!);
+const premium = (squad: (typeof content.squads)[number]) =>
+	squad.cost - squad.members.reduce((sum, member) => sum + (pointsById.get(member.enemy) ?? 0), 0);
+const premiumOf = (id: string) => premium(content.squads.find((squad) => squad.id === id)!);
 
 const READS = [
 	['all-swarm', 'many cheap bodies', 'single-target fire'],
@@ -62,16 +45,28 @@ const Squads: Page = () => (
 		<Head
 			kicker="04 · the squads"
 			title="the AI buys formations, not bodies"
-			lede="A squad is a premade shape with a point cost and a composite profile. One slot spawns one squad. The catalog is the AI's menu."
+			lede="A squad is a premade shape with a point cost and a composite profile. One slot spawns one squad. The database holds the full menu; the AI picks from it."
 		/>
 		<Spread
 			frame={
 				<Frame tag="MECHANISM 04 — PREMADE FORMATIONS">
 					<div style={{ padding: '16px 22px', height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 12 }}>
-						<div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, flex: '0 0 auto' }}>
-							{SQUADS.map((squad) => (
-								<SquadCard key={squad.name} {...squad} />
-							))}
+						<div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, flex: '0 0 auto' }}>
+							<SquadCard {...SQUAD} />
+							<div style={{ border: `1px solid ${C.ring}`, background: C.node, padding: '12px 16px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+								<div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+									<span style={{ fontFamily: DISPLAY, fontSize: 22, fontWeight: 600 }}>the rest is data</span>
+									<span style={{ ...monoStyle, fontSize: 11, color: 'var(--osd-accent)', marginLeft: 'auto' }}>deck · harness-td-content</span>
+								</div>
+								<div style={{ ...monoStyle, fontSize: 13, color: C.ivory }}>
+									{content.squads.length} squads · each is members + offsets + delays + profile + cost
+								</div>
+								<div style={{ ...monoStyle, fontSize: 10, color: C.muted }}>
+									swarm line · shield wall · pincer · tank column · elite escort · fast · saturation · mixed
+									<br />
+									this document argues the formation rule; the database deck tabulates every member list
+								</div>
+							</div>
 						</div>
 						<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '11px 14px', flex: 1, minHeight: 0 }}>
 							<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
@@ -94,7 +89,7 @@ const Squads: Page = () => (
 						</div>
 						<div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, borderTop: `1px solid ${C.ring}`, paddingTop: 8 }}>
 							<span style={{ ...monoStyle, fontSize: 10, color: C.muted }}>
-								<span style={{ color: 'var(--osd-accent)' }}>cost = member points + a formation premium</span> · swarm 0 · shield wall 2 · pincer 4
+								<span style={{ color: 'var(--osd-accent)' }}>cost = member points + a formation premium</span> · swarm line {premiumOf('swarm-line')} · shield wall {premiumOf('shield-wall')} · pincer {premiumOf('pincer')}
 							</span>
 							<span style={{ ...monoStyle, fontSize: 10, color: C.muted }}>
 								the elite flavor becomes an escort profile, not a separate roll

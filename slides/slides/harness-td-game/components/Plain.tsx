@@ -56,7 +56,7 @@ export function NodeBox({ x, y, kind, title, cost }: { x: number; y: number; kin
         {kind.toUpperCase()}
       </text>
       <text x={x + 228} y={y + 17} textAnchor="end" fill="var(--osd-accent)" fontFamily={MONO} fontSize={11}>
-        t {cost}
+        {cost}
       </text>
       <text x={x + 10} y={y + 57} fill={C.ivory} fontFamily={DISPLAY} fontSize={22} fontWeight={600}>
         {title}

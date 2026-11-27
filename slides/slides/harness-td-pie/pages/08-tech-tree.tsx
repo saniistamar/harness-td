@@ -9,7 +9,7 @@ import TechTree from '../components/TechTree';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
 const BRANCHES = [
-	['energy', 'cap +2 / +4 / +6', 'deeper programs'],
+	['energy', 'cap +2 / +4 / +6', 'deeper defense'],
 	['modules', 'cap +1', 'wider field'],
 	['weapons', 'families + variants', 'richer answers'],
 	['utility', 'value.if · target · decide', 'sharper language'],
@@ -29,7 +29,7 @@ const TechTreeScreen: Page = () => (
 						<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '6px 12px', display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontSize: 10, color: C.muted }}>
 							<span>world · harness-td</span>
 							<span>credits · 76</span>
-							<span>energy · 24 · modules · 4</span>
+							<span>energy cap · 20 · modules · 4</span>
 							<span style={{ color: 'var(--osd-accent)' }}>read-only</span>
 						</div>
 						<div style={{ flex: 1, minHeight: 0, border: `1px solid ${C.ring}`, background: C.surface, padding: 8 }}>
@@ -43,7 +43,7 @@ const TechTreeScreen: Page = () => (
 								</div>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 4 }}>
 									<span style={{ fontFamily: DISPLAY, fontSize: 24, fontWeight: 600 }}>energy II</span>
-									<span style={{ ...monoStyle, fontSize: 11, color: C.ivory }}>cap +4 · per program</span>
+									<span style={{ ...monoStyle, fontSize: 11, color: C.ivory }}>cap +4 · shared</span>
 									<span style={{ ...monoStyle, fontSize: 9, color: C.muted, marginLeft: 'auto' }}>requires energy I · persists across a normal clear · a death restores the snapshot</span>
 								</div>
 								<div style={{ ...monoStyle, fontSize: 9, color: C.muted, marginTop: 5 }}>
@@ -78,7 +78,7 @@ const TechTreeScreen: Page = () => (
 			<Margin kind="rule" cite="harness-td/014 D4">
 				<Claim kind="proposed" />
 				Energy cap, module cap, weapon unlocks and utility nodes share one credit wallet. Purchases
-				are run-scoped and survive a wave restart.
+				survive a normal wave clear; a tower death restores the boundary snapshot.
 			</Margin>
 		</Spread>
 		<Footer />

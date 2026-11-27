@@ -44,29 +44,26 @@ const line = (d: string, color: string, dash?: string) => (
 export default function WeaponWire() {
 	return (
 		<svg viewBox="0 0 1040 400" style={{ width: '100%', height: '100%', display: 'block' }} aria-hidden>
-			<Box x={20} y={18} kind="value" title="has shield?" cost="2e" ports="out · bool" />
-			<Box x={20} y={108} kind="weapon" title="beam" cost="6e" ports="out · weapon" />
-			<Box x={20} y={198} kind="weapon" title="grenade" cost="8e" ports="out · weapon" />
-			<Box x={20} y={288} kind="value" title="target" cost="1e" ports="out · target" />
+			<Box x={20} y={30} kind="value" title="has shield?" cost="2e" ports="out · bool" />
+			<Box x={20} y={130} kind="weapon" title="beam" cost="6e" ports="out · weapon" />
+			<Box x={20} y={230} kind="weapon" title="grenade" cost="5e" ports="out · weapon" />
 			<Box x={330} y={150} kind="value" title="value.if" cost="2e" ports="cond · then · else" />
 			<Box x={690} y={18} w={180} h={58} kind="flow" title="start" cost="0t" />
-			<Box x={690} y={150} w={180} h={104} kind="flow" title="fire" cost="4t" ports="target · weapon" />
+			<Box x={690} y={150} w={180} h={104} kind="flow" title="fire" cost="4t" ports="weapon" />
 
-			{line('M220 50 L278 50 L278 178 L330 178', C.sage)}
-			{line('M220 140 L290 140 L290 172 L330 172', C.amberDeep)}
-			{line('M220 230 L290 230 L290 196 L330 196', C.amberDeep)}
+			{line('M220 62 L278 62 L278 178 L330 178', C.sage)}
+			{line('M220 162 L290 162 L290 172 L330 172', C.amberDeep)}
+			{line('M220 262 L290 262 L290 196 L330 196', C.amberDeep)}
 			{line('M530 182 L600 182 L600 196 L690 196', C.amberDeep)}
-			{line('M220 320 L660 320 L660 228 L690 228', C.amberDeep, '4 5')}
 			{line('M780 76 L780 150', C.ivory)}
 
-			<text x={236} y={70} fill={C.sage} fontFamily={MONO} fontSize={8}>cond</text>
-			<text x={236} y={134} fill={C.amberDeep} fontFamily={MONO} fontSize={8}>then</text>
-			<text x={236} y={224} fill={C.amberDeep} fontFamily={MONO} fontSize={8}>else</text>
+			<text x={236} y={82} fill={C.sage} fontFamily={MONO} fontSize={8}>cond</text>
+			<text x={236} y={156} fill={C.amberDeep} fontFamily={MONO} fontSize={8}>then</text>
+			<text x={236} y={256} fill={C.amberDeep} fontFamily={MONO} fontSize={8}>else</text>
 			<text x={548} y={176} fill={C.amberDeep} fontFamily={MONO} fontSize={8}>weapon</text>
-			<text x={380} y={338} fill={C.muted} fontFamily={MONO} fontSize={8}>target · one wire into fire</text>
 
 			<text x={24} y={380} fill={C.muted} fontFamily={MONO} fontSize={9}>
-				the condition is a value · the branch is a value · one fire node stays in the frame
+				the condition is a value · the weapon is a value · the target is a policy · one fire node stays in the frame
 			</text>
 		</svg>
 	);

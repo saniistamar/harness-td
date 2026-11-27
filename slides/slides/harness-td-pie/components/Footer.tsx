@@ -18,7 +18,7 @@ export default function Footer() {
         color: C.muted,
       }}
     >
-      <span>harness-td · pie · visual language</span>
+      <span>harness-td · design system · visual language</span>
       <span>
         {String(current).padStart(2, '0')} / {String(total).padStart(2, '0')}
       </span>

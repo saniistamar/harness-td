@@ -1,0 +1,854 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "urn:harness-td:content:v1",
+  "title": "harness-td content",
+  "description": "harness-td content artifact, version 1",
+  "type": "object",
+  "required": [
+    "economy",
+    "enemies",
+    "energyCapBase",
+    "moduleCapBase",
+    "nodes",
+    "scorecard",
+    "squads",
+    "techTree",
+    "version",
+    "waves",
+    "weapons"
+  ],
+  "properties": {
+    "economy": {
+      "$ref": "#/definitions/Economy"
+    },
+    "enemies": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Enemy"
+      }
+    },
+    "energyCapBase": {
+      "description": "The pre-kit energy base; the starting kit's energy I raises it to the boot cap (the 20 / 24 / 30 ladder).",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "moduleCapBase": {
+      "description": "The module cap before the tree's module raises (4 → 5 → 6).",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/NodeDef"
+      }
+    },
+    "scorecard": {
+      "$ref": "#/definitions/Scorecard"
+    },
+    "squads": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Squad"
+      }
+    },
+    "techTree": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/TechNode"
+      }
+    },
+    "version": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0.0
+    },
+    "waves": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/WavePoint"
+      }
+    },
+    "weapons": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Weapon"
+      }
+    }
+  },
+  "definitions": {
+    "BountyBracket": {
+      "description": "One bracket of the bounty curve: from `from_wave` on (until the next bracket), kills pay `multiplier ×` the enemy bounty.",
+      "type": "object",
+      "required": [
+        "fromWave",
+        "multiplier"
+      ],
+      "properties": {
+        "fromWave": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "multiplier": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "Branch": {
+      "description": "Tech-tree branch.",
+      "type": "string",
+      "enum": [
+        "energy",
+        "modules",
+        "weapons",
+        "utility"
+      ]
+    },
+    "Dir": {
+      "description": "Pin direction.",
+      "type": "string",
+      "enum": [
+        "in",
+        "out"
+      ]
+    },
+    "Economy": {
+      "description": "The one wallet and its sinks.",
+      "type": "object",
+      "required": [
+        "bountyCurve",
+        "moveCostRule",
+        "payoutRule",
+        "placementBase",
+        "placementExponent",
+        "walletStart",
+        "waveBuyRule"
+      ],
+      "properties": {
+        "bountyCurve": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/BountyBracket"
+          }
+        },
+        "moveCostRule": {
+          "description": "The move-cost rule, as the GDD writes it.",
+          "type": "string"
+        },
+        "payoutRule": {
+          "description": "The kill payout rule, as the GDD writes it.",
+          "type": "string"
+        },
+        "placementBase": {
+          "description": "Placement cost: `placement_base × placement_exponent^n` for the nth placement (10 · 2^n).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "placementExponent": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "walletStart": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "waveBuyRule": {
+          "description": "The wave AI's spending rule, as the GDD writes it.",
+          "type": "string"
+        }
+      }
+    },
+    "Edge": {
+      "description": "A program edge: node id to node id, pin name to pin name.",
+      "type": "object",
+      "required": [
+        "from",
+        "fromPort",
+        "to",
+        "toPort"
+      ],
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "fromPort": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "toPort": {
+          "type": "string"
+        }
+      }
+    },
+    "Effect": {
+      "description": "What buying a tech node does. Every reference (weapon id, node key) must resolve — `tests/content.rs` asserts it.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "amount",
+            "kind"
+          ],
+          "properties": {
+            "amount": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "raiseEnergyCap"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "amount",
+            "kind"
+          ],
+          "properties": {
+            "amount": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0.0
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "raiseModuleCap"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "weapon"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "unlockWeapon"
+              ]
+            },
+            "weapon": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "node"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "unlockNode"
+              ]
+            },
+            "node": {
+              "type": "string"
+            }
+          }
+        }
+      ]
+    },
+    "Enemy": {
+      "description": "An enemy: data, not code. The sim derives hp/speed/leak/bounty from this record; the renderer draws the authored hitbox.",
+      "type": "object",
+      "required": [
+        "bounty",
+        "glyph",
+        "hitbox",
+        "hp",
+        "id",
+        "leak",
+        "name",
+        "note",
+        "points",
+        "speed",
+        "tags"
+      ],
+      "properties": {
+        "bounty": {
+          "description": "Credits granted on kill, before the wave multiplier.",
+          "type": "number",
+          "format": "double"
+        },
+        "glyph": {
+          "$ref": "#/definitions/Glyph"
+        },
+        "hitbox": {
+          "description": "The authored SVG hitbox path — the sim tests it, the renderer draws it.",
+          "type": "string"
+        },
+        "hp": {
+          "description": "Wave-1 stats. Speeds carry the full f64 precision of the world's `base × ratio` product (display: 0.8 / 1.33 / 0.53 / 0.4) so the stdb derives bit-identical spawn values.",
+          "type": "number",
+          "format": "double"
+        },
+        "id": {
+          "type": "string"
+        },
+        "leak": {
+          "description": "Tower damage on leak.",
+          "type": "number",
+          "format": "double"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "points": {
+          "description": "The squad-currency point cost of one body.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "speed": {
+          "type": "number",
+          "format": "double"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Tag"
+          }
+        }
+      }
+    },
+    "FieldDef": {
+      "description": "One config field of a node definition.",
+      "type": "object",
+      "required": [
+        "key",
+        "kind",
+        "options"
+      ],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/definitions/FieldKind"
+        },
+        "options": {
+          "description": "The legal values for an `enum` field; empty for the other kinds.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "FieldKind": {
+      "description": "What a field holds. `enum` values must be one of the def's options.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "number",
+            "bool",
+            "enum"
+          ]
+        },
+        {
+          "description": "A free string (no option restriction) — `instructions`.",
+          "type": "string",
+          "enum": [
+            "str"
+          ]
+        },
+        {
+          "description": "A list of strings — `decide.choice` options.",
+          "type": "string",
+          "enum": [
+            "strList"
+          ]
+        }
+      ]
+    },
+    "Glyph": {
+      "description": "The enemy glyph vocabulary (the pie symbols page is the same set).",
+      "type": "string",
+      "enum": [
+        "triangle",
+        "fork",
+        "hexagon",
+        "ring"
+      ]
+    },
+    "Group": {
+      "description": "Catalogue group: flow nodes execute; value nodes are pure functions. The decide family is flow group (it costs ticks, like every flow node).",
+      "type": "string",
+      "enum": [
+        "flow",
+        "value"
+      ]
+    },
+    "LeadBehavior": {
+      "description": "How a weapon leads a moving target. The `harness-td/016` D5 contract; `Speed` carries the authored distance factor in `lead_factor`.",
+      "type": "string",
+      "enum": [
+        "direct",
+        "speed",
+        "none"
+      ]
+    },
+    "Node": {
+      "description": "A program node instance.",
+      "type": "object",
+      "required": [
+        "id",
+        "typeKey"
+      ],
+      "properties": {
+        "fields": {
+          "description": "Literal field values. `BTreeMap` keeps the emitted artifact byte-deterministic.",
+          "default": {},
+          "type": "object",
+          "additionalProperties": true
+        },
+        "id": {
+          "type": "string"
+        },
+        "typeKey": {
+          "type": "string"
+        },
+        "x": {
+          "default": 0.0,
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "default": 0.0,
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "NodeDef": {
+      "description": "A node definition: one entry of the language catalogue (`nodes.json`). `ticks` is the intrinsic flow cost (`None` for dynamic-cost flow nodes and for value nodes, which are free); `energy` is the node's draw on the module's energy budget.",
+      "type": "object",
+      "required": [
+        "energy",
+        "fields",
+        "group",
+        "key",
+        "pins"
+      ],
+      "properties": {
+        "energy": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/FieldDef"
+          }
+        },
+        "group": {
+          "$ref": "#/definitions/Group"
+        },
+        "key": {
+          "type": "string"
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PinDef"
+          }
+        },
+        "ticks": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "unlock": {
+          "description": "The tech node that unlocks this node type, when it is not available from boot (the utility branch: target modes, the decide family).",
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "PinDef": {
+      "description": "One pin of a node definition.",
+      "type": "object",
+      "required": [
+        "dir",
+        "kind",
+        "literal",
+        "name"
+      ],
+      "properties": {
+        "dir": {
+          "$ref": "#/definitions/Dir"
+        },
+        "kind": {
+          "$ref": "#/definitions/PinKind"
+        },
+        "literal": {
+          "description": "Input pins with `literal: true` also accept a literal value (the wire overrides it).",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "PinKind": {
+      "description": "What a pin carries: an exec edge, a number, or a bool.",
+      "type": "string",
+      "enum": [
+        "exec",
+        "number",
+        "bool"
+      ]
+    },
+    "ProfileTag": {
+      "description": "The squad-profile axis — separate from the enemy tag axis. A squad's profile is the AI's read of the formation.",
+      "type": "string",
+      "enum": [
+        "allSwarm",
+        "shieldFront",
+        "tankBack",
+        "pincer",
+        "splitArc",
+        "eliteEscort",
+        "tankColumn",
+        "fast",
+        "saturation",
+        "mixed"
+      ]
+    },
+    "Program": {
+      "description": "A program graph (the content model; the stdb's wire shape keeps the 001 prototype's nested pin refs).",
+      "type": "object",
+      "properties": {
+        "edges": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Edge"
+          }
+        },
+        "nodes": {
+          "default": [],
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Node"
+          }
+        },
+        "version": {
+          "default": 0,
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "RefProgram": {
+      "description": "A scorecard reference program: a named program with its node list, the draw test's subject.",
+      "type": "object",
+      "required": [
+        "implemented",
+        "name",
+        "program"
+      ],
+      "properties": {
+        "implemented": {
+          "description": "False for a design fixture the 002/006 runtime cannot load yet: the wave program wires a 014 weapon family the legacy `flow.fire` enum does not carry. The artifact states the gap instead of blessing an unrunnable program.",
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "program": {
+          "$ref": "#/definitions/Program"
+        }
+      }
+    },
+    "Scorecard": {
+      "description": "The scorecard roster: the eight situations (each resolves to a squad id) and the six reference programs. The matrix outcomes stay in the stdb's scorecard harness.",
+      "type": "object",
+      "required": [
+        "programs",
+        "situations"
+      ],
+      "properties": {
+        "programs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/RefProgram"
+          }
+        },
+        "situations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Squad": {
+      "description": "A squad: the premade formation the wave AI buys. `cost` is the member point total plus a formation premium.",
+      "type": "object",
+      "required": [
+        "cost",
+        "id",
+        "members",
+        "name",
+        "profile",
+        "read"
+      ],
+      "properties": {
+        "cost": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "id": {
+          "type": "string"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SquadMember"
+          }
+        },
+        "name": {
+          "type": "string"
+        },
+        "profile": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ProfileTag"
+          }
+        },
+        "read": {
+          "description": "What the formation punishes.",
+          "type": "string"
+        }
+      }
+    },
+    "SquadMember": {
+      "description": "One body of a squad formation: which enemy, where it walks in, and how long after the slot fires it spawns.",
+      "type": "object",
+      "required": [
+        "enemy",
+        "x",
+        "y"
+      ],
+      "properties": {
+        "delay": {
+          "description": "Spawn delay in seconds after the slot opens.",
+          "default": 0.0,
+          "type": "number",
+          "format": "double"
+        },
+        "enemy": {
+          "description": "An enemy id.",
+          "type": "string"
+        },
+        "x": {
+          "type": "number",
+          "format": "double"
+        },
+        "y": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "Tag": {
+      "description": "The enemy tag axis: how the body approaches and what resists it. The `value.target_tag` node's field options are exactly these variants.",
+      "type": "string",
+      "enum": [
+        "fast",
+        "single",
+        "thin",
+        "slow",
+        "heavy",
+        "shield",
+        "beamResistant"
+      ]
+    },
+    "TechNode": {
+      "description": "A tech-tree node.",
+      "type": "object",
+      "required": [
+        "branch",
+        "cost",
+        "effect",
+        "id",
+        "label",
+        "prerequisites",
+        "tier"
+      ],
+      "properties": {
+        "branch": {
+          "$ref": "#/definitions/Branch"
+        },
+        "cost": {
+          "description": "Credits; 0 marks the starting kit (authored owned, unpurchasable).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "effect": {
+          "$ref": "#/definitions/Effect"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "prerequisites": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tier": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "WavePoint": {
+      "description": "One anchor of the wave ladder. The run formula interpolates between the authored anchors; `points_per_slot` is the derived display value and must satisfy `budget == slots × points_per_slot`.",
+      "type": "object",
+      "required": [
+        "budget",
+        "pointsPerSlot",
+        "slots",
+        "wave"
+      ],
+      "properties": {
+        "budget": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "pointsPerSlot": {
+          "type": "number",
+          "format": "double"
+        },
+        "slots": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "wave": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        }
+      }
+    },
+    "Weapon": {
+      "description": "A weapon: one of the four families. `id` is the projectile key the program language wires into `flow.fire` / `value.lead`; `family` is the deck's family axis.",
+      "type": "object",
+      "required": [
+        "energy",
+        "family",
+        "id",
+        "leadBehavior",
+        "leadFactor",
+        "name",
+        "note",
+        "shape",
+        "unlock"
+      ],
+      "properties": {
+        "energy": {
+          "description": "The weapon's draw on the module's energy budget (wired or not).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0.0
+        },
+        "family": {
+          "$ref": "#/definitions/WeaponFamily"
+        },
+        "id": {
+          "type": "string"
+        },
+        "leadBehavior": {
+          "description": "The lead behavior and, for `Speed`, the authored distance factor.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/LeadBehavior"
+            }
+          ]
+        },
+        "leadFactor": {
+          "type": "number",
+          "format": "double"
+        },
+        "name": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        },
+        "shape": {
+          "$ref": "#/definitions/WeaponShape"
+        },
+        "unlock": {
+          "description": "The tech node that unlocks the family.",
+          "type": "string"
+        }
+      }
+    },
+    "WeaponFamily": {
+      "description": "Weapon family (the four deck families).",
+      "type": "string",
+      "enum": [
+        "beam",
+        "bullet",
+        "wave",
+        "grenade"
+      ]
+    },
+    "WeaponShape": {
+      "description": "Weapon delivery shape.",
+      "type": "string",
+      "enum": [
+        "hitscan",
+        "projectile",
+        "cone",
+        "splash"
+      ]
+    }
+  }
+}

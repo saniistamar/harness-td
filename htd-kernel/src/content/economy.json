@@ -1,0 +1,16 @@
+{
+	"walletStart": 30,
+	"placementBase": 10,
+	"placementExponent": 2,
+	"moveCostRule": "1 + floor((wave-1)/3)",
+	"payoutRule": "value × (1 + floor((wave-1)/2))",
+	"waveBuyRule": "pooled: the wave budget is spent one squad at a time across the slots; a slot with no affordable squad is spent empty; leftover budget is lost at the wave end",
+	"bountyCurve": [
+		{ "fromWave": 1, "multiplier": 1 },
+		{ "fromWave": 3, "multiplier": 2 },
+		{ "fromWave": 5, "multiplier": 3 },
+		{ "fromWave": 7, "multiplier": 4 },
+		{ "fromWave": 9, "multiplier": 5 },
+		{ "fromWave": 11, "multiplier": 6 }
+	]
+}

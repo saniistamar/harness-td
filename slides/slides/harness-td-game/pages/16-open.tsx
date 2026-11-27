@@ -8,7 +8,7 @@ import Spread from '../components/Spread';
 import { C, DISPLAY, MONO, base, monoStyle, proseStyle } from '../theme';
 
 const QUESTIONS = [
-	'Does per-program energy create the module-versus-depth tension we want, or does it make every module feel the same?',
+	'Does one shared energy pool keep width and depth in tension, or does it flatten every build into one tall program?',
 	'Is the wave AI’s reason row enough to learn from, or does it leak the next choice?',
 	'Are four weapon families enough verbs, or does the tree need a support family?',
 	'Should the scorecard be public, or stay a harness?',

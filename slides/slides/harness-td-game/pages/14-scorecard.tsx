@@ -36,7 +36,7 @@ const Scorecard: Page = () => (
 		<Head
 			kicker="14 · the comparison"
 			title="six programs, eight situations"
-			lede="A pinned test harness, not a live match. The matrix is a proof of contrasts: every weapon has a squad it folds to, and mixed holds most while paying for both weapons in energy."
+			lede="A design matrix, not a live match. The cargo harness pins the prototype roster; these are the designed contrasts: every weapon has a squad it folds to, and mixed holds most while paying for both weapons in energy."
 		/>
 		<Spread
 			frame={
@@ -83,7 +83,7 @@ const Scorecard: Page = () => (
 									))}
 								</div>
 								<div style={{ ...monoStyle, fontSize: 8.5, color: C.muted, marginTop: 5 }}>
-									the producing rows are proposed; the harness has these numbers today
+									the harness pins the prototype roster; these rows are the design target
 								</div>
 							</div>
 							<div style={{ width: 300, borderLeft: `1px solid ${C.ring}`, paddingLeft: 12 }}>
@@ -112,8 +112,9 @@ const Scorecard: Page = () => (
 		>
 			<Margin kind="rule" cite="scorecard.rs:1-60; harness-td/014 D1">
 				<Claim kind="proposed" />
-				The harness re-pins around squads and weapons: a beam folds to a shield wall, a bullet folds to a
-				swarm line, a wave folds to a tank column, a grenade folds to a fast squad. Mixed holds.
+				The designed contrasts: a beam folds to a shield wall, a bullet folds to a swarm line, a wave folds
+				to a tank column, a grenade folds to a fast squad. Mixed holds. The cargo harness pins the
+				prototype roster; the new roster is unmeasured.
 			</Margin>
 			<Margin kind="source" cite="docs/architecture.md § The scorecard contract">
 				<Claim kind="settled" />

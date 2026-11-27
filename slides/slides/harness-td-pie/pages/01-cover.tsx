@@ -21,8 +21,8 @@ const Cover: Page = () => (
       the pie holds the line
     </h1>
     <p style={{ ...proseStyle, fontSize: 24, maxWidth: 1080, margin: '18px 0 0' }}>
-      This deck is the skin. The browser only watches; the agent's work is visible in the inspector.
-      The mechanics live in the game sketchbook.
+      This deck is the design system. The browser only watches; the agent's work is visible in the inspector.
+      The mechanics live in the game design document.
     </p>
     <div style={{ ...monoStyle, fontSize: 15, color: C.muted, marginTop: 12, maxWidth: 1080 }}>
       <Claim kind="proposed" />one wave lane, one mark per slot — cropped three ways: arena spawn ring ·

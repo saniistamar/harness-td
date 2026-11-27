@@ -31,24 +31,23 @@ function Node({ x, y, kind, title, cost }: { x: number; y: number; kind: 'flow' 
 }
 
 const LEDGER = [
-	['energy', '18 / 24'],
+	['energy', '28e / 30e'],
 	['ticks / shot', '50'],
 	['bytes used', '41,204 / 65,536'],
 	['diff vs running', 'rotate retyped · +3 nodes'],
 ] as const;
 
 const MODULES = [
-	['guard', 'LIVE', 'live', '6e'],
-	['sentry', 'LIVE', 'live', '18e'],
-	['spinner', 'STAGED', 'staged', '12e'],
+	['guard', 'LIVE', 'live', '4e'],
+	['sentry', 'LIVE', 'live', '19e'],
+	['spinner', 'STAGED', 'staged', '5e'],
 	['—', 'EMPTY', 'empty', '—'],
 ] as const;
 
 const TRACE = [
 	{ slot: 's01', module: 'sentry', result: 'load refused', note: 'E_ENERGY · 26e / 24e · guard still live', danger: true },
-	{ slot: 's02', module: 'sentry', result: 'load accepted', note: 'energy 18e · weapon input wired', danger: false },
-	{ slot: 's03', module: '—', result: 'purchase · energy II', note: '−180c · cap 24 → 28', danger: false },
-	{ slot: 's05', module: '—', result: 'tower death', note: 'restart at slot 0 · budget kept', danger: true },
+	{ slot: 's02', module: 'sentry', result: 'load accepted', note: 'world 23e · weapon input wired', danger: false },
+	{ slot: 's03', module: '—', result: 'purchase · energy III', note: '−420c · cap 24 → 30', danger: false },
 ] as const;
 
 const Inspector: Page = () => (
@@ -76,7 +75,7 @@ const Inspector: Page = () => (
 						>
 							<span>world · harness-td</span>
 							<span>w05 · 48 points · 2/4 slots</span>
-							<span>energy · 18/24</span>
+							<span>energy · 28/30</span>
 							<span style={{ color: 'var(--osd-accent)' }}>read-only · 20 Hz</span>
 						</div>
 						<div style={{ display: 'flex', gap: 8, flex: 1, minHeight: 0 }}>
@@ -93,17 +92,17 @@ const Inspector: Page = () => (
 									))}
 								</div>
 								<div style={{ border: `1px solid ${C.ring}`, background: C.node, padding: 9 }}>
-									<div style={{ ...labelStyle, fontSize: 10 }}>energy · per program</div>
+									<div style={{ ...labelStyle, fontSize: 10 }}>energy · shared pool</div>
 									<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 6 }}>
-										<span style={{ fontFamily: DISPLAY, fontSize: 28, fontWeight: 700, color: 'var(--osd-accent)' }}>18</span>
-										<span style={{ fontFamily: MONO, fontSize: 10, color: C.muted }}>cap 24</span>
+										<span style={{ fontFamily: DISPLAY, fontSize: 28, fontWeight: 700, color: 'var(--osd-accent)' }}>28</span>
+										<span style={{ fontFamily: MONO, fontSize: 10, color: C.muted }}>cap 30</span>
 									</div>
 									<div style={{ display: 'flex', gap: 3, marginTop: 6 }}>
-										{Array.from({ length: 24 }, (_, i) => (
-											<span key={i} style={{ flex: 1, height: 8, background: i < 18 ? 'var(--osd-accent)' : C.ringFaint }} />
+										{Array.from({ length: 30 }, (_, i) => (
+											<span key={i} style={{ flex: 1, height: 8, background: i < 28 ? 'var(--osd-accent)' : C.ringFaint }} />
 										))}
 									</div>
-									<div style={{ ...monoStyle, fontSize: 9, color: C.muted, marginTop: 6 }}>five nodes · headroom 6e</div>
+									<div style={{ ...monoStyle, fontSize: 9, color: C.muted, marginTop: 6 }}>live 23e · reserved 5e · headroom 2e</div>
 								</div>
 								<div style={{ flex: 1 }} />
 								<div style={{ border: `1px solid var(--osd-accent)`, background: C.surface, padding: 9, ...monoStyle, fontSize: 10, color: C.muted }}>
@@ -114,12 +113,14 @@ const Inspector: Page = () => (
 								<div style={{ flex: 1, minHeight: 0, border: `1px solid ${C.ring}`, background: C.node }}>
 									<svg viewBox="0 0 980 430" style={{ width: '100%', height: '100%' }} aria-hidden>
 										<path d="M265 72 L285 72 M515 72 L535 72" stroke={C.ivory} strokeWidth={2} fill="none" />
-										<path d="M400 150 L400 250 M630 150 L630 250" stroke={C.amberDeep} strokeWidth={2} strokeDasharray="6 6" fill="none" />
-										<path d="M400 330 L400 360 L630 360 L630 330" stroke={C.amberDeep} strokeWidth={2} strokeDasharray="5 5" fill="none" />
+										<path d="M400 150 L400 250" stroke={C.amberDeep} strokeWidth={2} strokeDasharray="6 6" fill="none" />
+										<path d="M630 150 L630 250" stroke="var(--osd-accent)" strokeWidth={2.5} fill="none" />
+										<path d="M400 330 L400 360 L630 360 L630 330" stroke={C.amberDeep} strokeWidth={2.5} fill="none" />
+										<text x={642} y={204} fill="var(--osd-accent)" fontFamily={MONO} fontSize={8}>captured cone</text>
 										<Node x={35} y={30} kind="flow" title="decide" cost="40t · 5e" />
 										<Node x={285} y={30} kind="flow" title="rotate" cost="6t · 2e" />
 										<Node x={535} y={30} kind="flow" title="fire" cost="4t · 2e" />
-										<Node x={285} y={250} kind="value" title="value.if" cost="1t · 2e" />
+										<Node x={285} y={250} kind="value" title="value.if" cost="2e" />
 										<Node x={535} y={250} kind="weapon" title="beam / grenade" cost="6e / 8e" />
 									</svg>
 								</div>
@@ -142,8 +143,8 @@ const Inspector: Page = () => (
 										<span style={{ color: 'var(--osd-accent)' }}>SELECTED NODE · fire</span>
 										<span><Claim kind="proposed" />details on select</span>
 									</div>
-									<div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 9, marginTop: 6 }}>
-										{[['kind', 'flow'], ['cost', '4t · 2e'], ['input', 'weapon'], ['output', 'shot']].map(([k, v]) => (
+									<div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 9, marginTop: 6 }}>
+										{[['kind', 'flow'], ['cost', '4t · 2e'], ['input', 'weapon'], ['target mode', 'strongest'], ['output', 'shot']].map(([k, v]) => (
 											<div key={k}>
 												<div style={{ fontFamily: MONO, fontSize: 8, color: C.muted, letterSpacing: '0.1em' }}>{k.toUpperCase()}</div>
 												<div style={{ fontFamily: DISPLAY, fontSize: 16 }}>{v}</div>
@@ -183,7 +184,7 @@ const Inspector: Page = () => (
 		>
 			<Margin kind="screen" cite="harness-td-pie · this spread">
 				<Claim kind="proposed" />
-				Strip, module roster, energy meter, canvas, ledger, details and journal replace the workspace.
+				Strip, module roster, shared energy meter, canvas, ledger, details and journal replace the workspace.
 				The live arena is the board screen, not this one.
 			</Margin>
 			<Margin kind="rule" cite="harness-td/014 D5; AGENTS.md § What this is">

@@ -18,7 +18,7 @@ export default function Footer() {
         color: C.muted,
       }}
     >
-      <span>harness-td · game sketchbook · mechanics only</span>
+      <span>harness-td · game design document · mechanics only</span>
       <span>
         {String(current).padStart(2, '0')} / {String(total).padStart(2, '0')}
       </span>

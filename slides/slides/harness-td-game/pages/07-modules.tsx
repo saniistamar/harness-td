@@ -87,7 +87,8 @@ const Modules: Page = () => (
 			<Margin kind="rule" cite="harness-td/014 D4">
 				<Claim kind="proposed" />
 				Module cap is a tech-tree branch. A purchase raises the count; placements still cost the
-				exponential ladder. The one wallet makes a second module compete with an energy tier.
+				exponential ladder. The one wallet makes a second module compete with an energy tier; its
+				program also draws from the shared pool.
 			</Margin>
 			<Margin kind="source" cite="world.rs:61-84; reducers.rs:186-216">
 				<Claim kind="settled" />

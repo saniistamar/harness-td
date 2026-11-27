@@ -14,7 +14,10 @@
 			"!htd-web/DESIGN.md",
 			"!**/module_bindings",
 			"!**/rust_snapshot.json",
-			"!**/spacetime.json"
+			"!**/spacetime.json",
+			"!htd-kernel/schemas",
+			"!htd-web/src/content.json",
+			"!htd-web/src/content.schema.json"
 		]
 	},
 	"formatter": {

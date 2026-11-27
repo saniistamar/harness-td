@@ -1,0 +1,114 @@
+[
+	{
+		"id": "swarm-line",
+		"name": "swarm line",
+		"cost": 6,
+		"profile": ["allSwarm"],
+		"read": "punishes single-target fire",
+		"members": [
+			{ "enemy": "swarm", "x": 60, "y": 78, "delay": 0.0 },
+			{ "enemy": "swarm", "x": 110, "y": 62, "delay": 0.0 },
+			{ "enemy": "swarm", "x": 160, "y": 78, "delay": 0.0 },
+			{ "enemy": "swarm", "x": 210, "y": 62, "delay": 0.0 },
+			{ "enemy": "swarm", "x": 85, "y": 116, "delay": 0.0 },
+			{ "enemy": "swarm", "x": 185, "y": 116, "delay": 0.0 }
+		]
+	},
+	{
+		"id": "shield-wall",
+		"name": "shield wall",
+		"cost": 22,
+		"profile": ["shieldFront", "tankBack"],
+		"read": "punishes a beam-only program",
+		"members": [
+			{ "enemy": "shield", "x": 150, "y": 62, "delay": 0.0 },
+			{ "enemy": "tank", "x": 105, "y": 112, "delay": 1.0 },
+			{ "enemy": "tank", "x": 195, "y": 112, "delay": 1.0 }
+		]
+	},
+	{
+		"id": "pincer",
+		"name": "pincer",
+		"cost": 18,
+		"profile": ["pincer", "splitArc"],
+		"read": "punishes one static firing arc",
+		"members": [
+			{ "enemy": "chaser", "x": 55, "y": 72, "delay": 0.0 },
+			{ "enemy": "chaser", "x": 95, "y": 100, "delay": 0.0 },
+			{ "enemy": "chaser", "x": 205, "y": 100, "delay": 2.0 },
+			{ "enemy": "chaser", "x": 245, "y": 72, "delay": 2.0 },
+			{ "enemy": "tank", "x": 150, "y": 124, "delay": 1.0 }
+		]
+	},
+	{
+		"id": "tank-column",
+		"name": "tank column",
+		"cost": 20,
+		"profile": ["tankColumn"],
+		"read": "punishes a short-range cone",
+		"members": [
+			{ "enemy": "tank", "x": 150, "y": 50, "delay": 0.0 },
+			{ "enemy": "tank", "x": 150, "y": 100, "delay": 1.5 },
+			{ "enemy": "tank", "x": 150, "y": 150, "delay": 3.0 }
+		]
+	},
+	{
+		"id": "elite-escort",
+		"name": "elite escort",
+		"cost": 20,
+		"profile": ["eliteEscort"],
+		"read": "punishes a defense with no burst",
+		"members": [
+			{ "enemy": "tank", "x": 150, "y": 70, "delay": 0.0 },
+			{ "enemy": "chaser", "x": 110, "y": 105, "delay": 1.0 },
+			{ "enemy": "chaser", "x": 190, "y": 105, "delay": 1.0 },
+			{ "enemy": "chaser", "x": 90, "y": 60, "delay": 2.0 },
+			{ "enemy": "chaser", "x": 210, "y": 60, "delay": 2.0 },
+			{ "enemy": "chaser", "x": 150, "y": 130, "delay": 3.0 }
+		]
+	},
+	{
+		"id": "fast",
+		"name": "fast",
+		"cost": 12,
+		"profile": ["fast"],
+		"read": "punishes a slow splash",
+		"members": [
+			{ "enemy": "chaser", "x": 70, "y": 80, "delay": 0.0 },
+			{ "enemy": "chaser", "x": 110, "y": 64, "delay": 0.4 },
+			{ "enemy": "chaser", "x": 150, "y": 80, "delay": 0.8 },
+			{ "enemy": "chaser", "x": 190, "y": 64, "delay": 1.2 },
+			{ "enemy": "chaser", "x": 230, "y": 80, "delay": 1.6 },
+			{ "enemy": "chaser", "x": 150, "y": 120, "delay": 2.0 }
+		]
+	},
+	{
+		"id": "saturation",
+		"name": "saturation",
+		"cost": 18,
+		"profile": ["saturation"],
+		"read": "punishes a mixed defense’s split attention",
+		"members": [
+			{ "enemy": "tank", "x": 110, "y": 80, "delay": 0.0 },
+			{ "enemy": "tank", "x": 190, "y": 80, "delay": 0.0 },
+			{ "enemy": "swarm", "x": 85, "y": 118, "delay": 1.0 },
+			{ "enemy": "swarm", "x": 135, "y": 126, "delay": 1.2 },
+			{ "enemy": "swarm", "x": 165, "y": 126, "delay": 1.4 },
+			{ "enemy": "swarm", "x": 215, "y": 118, "delay": 1.6 }
+		]
+	},
+	{
+		"id": "mixed",
+		"name": "mixed",
+		"cost": 16,
+		"profile": ["mixed"],
+		"read": "punishes a single-family answer",
+		"members": [
+			{ "enemy": "shield", "x": 150, "y": 66, "delay": 0.0 },
+			{ "enemy": "swarm", "x": 105, "y": 110, "delay": 0.5 },
+			{ "enemy": "swarm", "x": 195, "y": 110, "delay": 0.5 },
+			{ "enemy": "chaser", "x": 70, "y": 84, "delay": 1.0 },
+			{ "enemy": "chaser", "x": 230, "y": 84, "delay": 1.0 }
+		]
+	}
+]

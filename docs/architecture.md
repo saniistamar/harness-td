@@ -11,9 +11,10 @@ override it. Another repo's record is not required to read this one.
 The appliance, the hidden stream, the oracle, hot swap and the
 read-only client are built. The 014 ruleset is the design target and is
 not built: data enemies with authored hitboxes, premade squads,
-point-budget waves, the wave AI, per-program energy, the tech tree,
+point-budget waves, the wave AI, one global energy pool, the tech tree,
 weapon nodes, the one wallet, the journal rows, the tech-tree screen,
-and the two development showcases (`harness-td/014 D1`–D10).
+and the two development showcases (`harness-td/014 D1`–D10, with the
+energy pool corrected in `harness-td/015 D1`).
 
 Where the code below differs from this document, the code is
 implementation history and the target is the decision. The appliance
@@ -258,7 +259,7 @@ the frame for a 40-tick consult. The registry is the authority
 (`htd-spacetime/src/language/registry.rs`). The oracle section below
 describes the queue behind it.
 
-The 014 extensions (`harness-td/014 D3`, D5):
+The 014 extensions (`harness-td/014` D5; `harness-td/015` D1):
 
 - **`value.if` is a value-level select.** It takes a bool and two values
   and returns one. It does not branch the flow; it lets a program choose
@@ -273,12 +274,18 @@ The 014 extensions (`harness-td/014 D3`, D5):
   current registry's bool outputs are comparisons; `value.target_tag`
   ships with `value.if` so the switch story has a source. It is a
   proposed registry entry with a cost, not a deck-only drawing.
-- **Energy is a per-program budget.** Every node carries an energy cost.
-  A program's energy is the sum of its node costs. The cap is per
-  program and the tech tree raises it for every module. A load over the
-  cap refuses with `E_ENERGY`; the old program keeps running. The
-  256-node ceiling stays as the safety rail; energy is the design
-  budget.
+- **Energy is one world pool.** Energy is a complexity cap: it limits
+  the total node draw across all loaded programs, paid at load, not per
+  execution. Every node carries an energy cost. A
+  module's draw is the sum of its program's node costs; live usage is the
+  sum over live modules and allocation is live usage plus staged
+  reservations. The tech tree raises the shared cap. A load is measured
+  with the candidate in place — allocation, less the target module's
+  reservation, plus the candidate's draw — and refuses with `E_ENERGY`
+  over the cap; the old program keeps running. A staged load reserves its
+  candidate draw until the swap. Removing a module or clearing its
+  program frees the draw. The 256-node ceiling stays as a per-program
+  safety rail; energy is the design budget.
 - **The tech tree gates node types.** A registry entry names the tree
   node that unlocks it. Improved variants are separate entries with a
   higher energy cost and a better tick/damage profile. A program may use
@@ -289,6 +296,43 @@ The 014 extensions (`harness-td/014 D3`, D5):
   `match` arms. They are the public vocabulary; the client mirrors them
   through the snapshot (see § The mirror snapshot).
 
+The value pipeline and the target policy are the 016 contract
+(`harness-td/016` D1–D12):
+
+- **Values are lazy and tick-free.** A value node is a pure function
+  evaluated at the consuming flow node's entry, memoized within the
+  capture. Value evaluation pays no ticks.
+- **`flow.target` is a 1-tick policy node.** It is module
+  configuration, not world state: it sets how the module's world-pulling
+  value nodes select the enemy. Modes are `nearest`, `strongest` and
+  `advanced`, and ties break to the lower enemy id. The mode persists
+  with the module, and a hot swap resets it to `nearest`.
+- **`flow.fire` shoots along the heading.** It carries a weapon input
+  and no target input. The aiming policy lives in `flow.target`.
+- **`flow.rotate` is relative and constant.** It spends 6 ticks at any
+  angle, a zero delta included.
+- **`value.lead` takes a weapon.** The weapon descriptor carries
+  `lead: direct | speed | none`; the `projectile` field retires from the
+  fire node and the lead node.
+- **`value.target_tag` returns a bool.** The language owns the tag
+  enum. The enemy catalog's tags are a subset, and the node's tag field
+  options are the language's `Tag` variants.
+- **`value.if` is typed and eager.** The two branches share one value
+  type — number, bool or weapon — and a mismatch refuses at compile.
+  Both branches evaluate at the capture, and both wired branches count
+  toward the load-time allocation.
+- **A no-target read is defined.** When the policy selects no enemy,
+  bearing and lead return the current heading; distance returns
+  infinity, so range gates read false; `target_tag` returns false.
+  `flow.fire` still shoots along the heading.
+- **The policy is player-visible, AI-blind.** `target_mode` rides the
+  module query and the inspector; `DefenseProfile` does not carry it. A
+  dynamic mode change is a flow decision: `flow.if` routes between
+  separate `flow.target` nodes, one per mode.
+- **The snapshot seam is accepted.** The editor derives the captured
+  cone from the program graph and the execution-state row. No per-tick
+  value trace ships.
+
 Caps and discipline:
 
 - 256 nodes max (`MAX_NODES`, `htd-spacetime/src/language/types.rs`);
@@ -297,8 +341,9 @@ Caps and discipline:
 - 64 KiB payload max at `push_program`
   (`MAX_PROGRAM_BYTES`, `htd-spacetime/src/reducers.rs`), checked
   before parse.
-- A load over the energy cap refuses with `E_ENERGY`; the old program
-  keeps running. The refusal carries the measured energy and the cap.
+- A load that would put live usage plus staged reservations over the
+  energy cap refuses with `E_ENERGY`; the old program keeps running. The
+  refusal carries the measured allocation and the shared cap.
 - `compile.rs` is the validation authority. Refusals carry structured
   `E_*` codes in deterministic order. A refused load leaves the old
   program running.
@@ -308,14 +353,23 @@ Caps and discipline:
 
 Hot swap works by node identity. `push_program` validates, stages the
 program in the module row's `pending_json`, and the next tick swaps it
-in. The interpreter frame carries by node id: same id and type keeps
+in. A staged load holds its candidate draw as the module's reservation
+until the swap, so a second load cannot spend the same headroom; a
+replacement releases the old reservation and takes the new one. The
+interpreter frame carries by node id: same id and type keeps
 the in-flight frame. A vanished or retyped node restarts the program
-at `start` (`prototype/README.md`, the spec). Behavior changes at the
+at `start` (`prototype/README.md`, the spec). A hot swap also resets the
+module's `target_mode` to `nearest` (`harness-td/016 D2`). Behavior
+changes at the
 next tick; the next spawn slot's AI read sees the new program.
 
 ### The sandbox boundary
 
 Value nodes evaluate per capture, with memoization and a hard budget.
+The capture is tick-free by contract: values evaluate lazily at the
+consuming flow node's entry, and energy is a load cost paid once against
+the shared cap, not a per-execution spend (`harness-td/016 D1`,
+`harness-td/015 D1`).
 The budget exists because the first shape breached: a diamond value
 graph paid double per node (the cycle guard re-walked each path), and
 at depth ~30 the scheduled tick hung forever inside the serial
@@ -361,7 +415,9 @@ The wave AI (`harness-td/014 D1`, D8):
 
 - It reads a typed `DefenseProfile` built from public state: module
   count, weapon families, peak energy, module cap, recent leaks and
-  kills, integrity and node types.
+  kills, integrity and node types. `target_mode` is not a profile
+  feature: the AI reads the defense's shape, never the aiming policy
+  (`harness-td/016 D9`).
 - It scores the affordable squads by profile tags.
 - It picks among the top band; the hidden chain breaks the tie and sets
   the bearing.
@@ -413,7 +469,9 @@ reuses ids (`harness-td/002 R19`, `harness-td/006 D1`).
 The journal records the loop: load accepted or refused, a leak, a
 purchase, a tower death, a wave restart, and the AI reason row. Agent
 prose arrives through `post_journal`. The board's energy counter is
-peak live program usage; the inspector carries per-module energy.
+allocation against the shared cap — live draws plus staged reservations
+— and peak energy is that allocation's peak. The inspector carries each
+module's draw and the shared meter.
 
 ### The scorecard contract
 
@@ -428,7 +486,8 @@ wave, grenade, mixed and boot. The folds are the proof:
 - wave folds to tank column;
 - grenade folds to fast;
 - mixed holds most, but both wired weapon nodes draw energy even when
-  one branch is idle, so breadth competes with depth;
+  one branch is idle, so breadth competes with depth and every other
+  module for headroom;
 - boot leaks by design.
 
 The pins are bounds, not exact zeros. The harness is a test contract,
@@ -582,8 +641,10 @@ Queries:
 - **World and wave** — budget, slot count, spent slots, integrity,
   credits, highest wave, restarts, next slot.
 - **Modules and programs** — the roster, each program in force, each
-  pending load, each module's energy and cap, and each module's
-  execution state (live node id, weapon family in force).
+  pending load, the shared energy cap and allocation, each module's draw
+  and reservation, each module's `target_mode`, and each module's
+  execution state (live node id,
+  weapon family in force).
 - **Catalogs** — enemies with hitboxes and point costs, squads with
   profiles and costs, weapon families and variants.
 - **Tech tree** — owned, available and locked nodes with costs.
@@ -594,8 +655,8 @@ Queries:
 Actions:
 
 - **Load a program** — the payload, the target module, the measured
-  energy; a refusal leaves the old program. An accepted load records the
-  sender as `loaded_by`; it is attribution, not authorization.
+  allocation; a refusal leaves the old program. An accepted load records
+  the sender as `loaded_by`; it is attribution, not authorization.
 - **Place, remove or move a module** — the position and the credit
   cost; a refusal debits nothing.
 - **Buy a tech-tree node** — the node id; a refusal debits nothing.
@@ -785,6 +846,13 @@ library persists in localStorage and re-checks the `version` field on
 load, refusing stale shapes. The oracle consult cost renders on decide
 palette entries.
 
+The execution highlight is the one live-reading affordance
+(`harness-td/016 D12`): when a flow node executes, the editor
+highlights the value cone it pulled at entry. The direct inputs render
+brightest, and the upstream cone dims with distance. Captured values
+render for the duration of the highlight. `value.if` highlights both
+branches and marks the selected one.
+
 ### The tests
 
 vitest runs two projects (`htd-web/vite.config.ts`,
@@ -876,11 +944,13 @@ Open debts, as ruled and recorded:
    wallet, the journal rows, the tech-tree screen and the showcases are
    the target. The code still runs the 002/006 ruleset
    (`harness-td/014 D1`–D10).
-8. **Catalogs and constants have no data home yet.** Enemy, squad and
-   weapon records, the tech tree and the balance constants need one
-   authored source and a snapshot re-emit before the screens trust
-   them. Today the numbers live in the sketches and `world.rs`
-   (`harness-td/014 D1`–D5).
+8. **The design data home exists; the runtime cutover is open.** The
+   authored enemy, squad, weapon, tech-tree and balance records live in
+   `htd-kernel/`; the generator emits `content.json` and its schema, and
+   the decks and client read the artifact. The stdb still owns the enemy
+   stats in `world.rs` and the runtime node catalog in `registry.rs`;
+   the first implementation derives them from the kernel and re-emits
+   the snapshot (`harness-td/017 D1`, D10, D14).
 9. **The wave AI's input seam is a design, not an enforcement.** The
    typed `DefenseProfile` is the intended boundary; nothing yet prevents
    a future edit from reading the journal or a program row

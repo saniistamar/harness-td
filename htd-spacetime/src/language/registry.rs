@@ -23,8 +23,7 @@ pub const DECIDE_SCORE: &str = "decide.score";
 /// a hidden-stream draw (see `interpret::DECIDE_TIMEOUT_TICKS`).
 pub const DECIDE_TICKS: u32 = 40;
 
-pub const PROJECTILES: &[&str] = &["bolt", "shell", "beam"];
-pub const TARGET_MODES: &[&str] = &["nearest", "strongest", "advanced"];
+pub use htd_kernel::language::{PROJECTILES, TARGET_MODES};
 
 pub struct PinDef {
     pub name: &'static str,
