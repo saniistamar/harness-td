@@ -6,10 +6,20 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 ## What this is
 
 - The game is The Perfect Tower with the tower as a program.
-- A modified pi-coding-agent writes each defense module as a visual node
-  program (flow nodes + value nodes, JSON). The player steers that agent
-  outside `htd-web`. The server validates it, the module interprets it every
-  tick, and a valid load hot-swaps it mid-wave. The Lua plan is retired.
+- A modified pi-coding-agent is a player outside the system. It calls
+  public queries and public actions: load a program, place, move or
+  remove a module, buy a tech-tree node, post to the journal. The player
+  steers that agent; the browser only watches.
+- A valid load hot-swaps mid-wave: the server validates it, the module
+  interprets it every tick, and the next spawn slot's AI read sees it.
+  The Lua plan is retired.
+- Waves are point budgets spent by a squad AI: data enemies with
+  authored hitboxes, premade squads, and a fixed slot cadence.
+  Difficulty is the total points and the slot count. The tech tree
+  spends one credit wallet on energy cap, module cap, weapon variants
+  and utility nodes.
+- The 014 ruleset is the design target; the code still runs the 002/006
+  ruleset. `docs/architecture.md` § Design status is the boundary.
 - The play loop: one fly.io sprite boots the whole game from one
   setup script (the appliance). A SpacetimeDB module holds the world,
   a Phoenix frontman serves the SPA and proxies the database API, and
@@ -32,8 +42,9 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 | `prototype/`                 | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                               |
 | `htd-spacetime/`             | The game module (Rust): node language, world sim, reducers, scorecard.                                                                                                                     |
 | `htd-server/`                | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                                    |
-| `htd-web/`                   | The SPA. Design target: read-only board, inspector and journal; the incumbent code still carries the retired editor.                                                                       |
-| `htd-web/editor-playground/` | Development-only Foldkit app around the editor core; no server, world, or product controls.                                                                                                |
+| `htd-web/`                   | The SPA. Design target: read-only board, journal, tech tree and inspector/canvas; the incumbent code still carries the retired editor.                                                     |
+| `htd-web/editor-playground/` | Incumbent development bench around the editor core; no server, world, or product controls.                                                                                                 |
+| `htd-web/showcases/`         | Target: development-only arena and canvas showcases; not built.                                                                                                                            |
 | `scripts/`                   | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package.                                                                                                    |
 | `docs/`                      | `architecture.md`, the design record.                                                                                                                                                      |
 | `references/`                | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`. |
@@ -51,10 +62,16 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
   in the docs.
 - Sketches and docs lead; code lands when the work needs it. Authority
   stays in docs and journal entries, never in a sketch.
-- The browser design is read-only: board, inspector and journal. `htd-web`
-  offers no editing, gating or world controls; the agent's steering surface
-  is outside this repo's SPA and undecided. The editor playground is a
-  development bench for the incumbent editor, not a product surface.
+- The browser design is read-only: board, journal, tech tree and the
+  inspector (the read-only canvas). `htd-web` offers no editing, gating
+  or world controls; the agent's steering surface is outside this repo's
+  SPA and undecided. The editor playground is the incumbent bench; the
+  target is two development-only showcases: `showcases/arena` (a
+  scripted battle) and `showcases/canvas` (a read-only program gallery).
+  The canvas showcase never mounts an arena.
+- The 014 target: enemies, squads, weapons and the tech tree are data;
+  the balance constants live in the registry and the snapshot, not in
+  the decks. The docs are authority; the sketches lead them in time.
 - `references/` holds read-only pinned upstream source. Never edit
   inside it. Bump a pointer deliberately: the SpacetimeDB pin pairs
   with the `spacetimedb` dependency pins in `htd-web/package.json`,
@@ -72,26 +89,31 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 `htd-web/` runs on foldkit (the shell) with UnoCSS and a TinyBase game
 database. The product application is `htd-web/index.html`: it boots
 `htd-web/src/entry.ts` and the product build emits `index.html` only.
-`htd-web/editor-playground/` is a second, development-only Foldkit entry
-that mounts the editor core with no shell, game database, or server; run
-it with `pnpm dev:editor` from `htd-web`. The tree
+`htd-web/editor-playground/` is the incumbent, development-only Foldkit
+entry that mounts the editor core with no shell, game database, or
+server; run it with `pnpm dev:editor` from `htd-web`. The 014 target
+replaces it with `showcases/arena` and `showcases/canvas`; both import
+the shared arena and editor libs, and the canvas showcase never mounts an
+arena. The tree
 under `src/`: `entry.ts`, `main.ts` (the shell), `message.ts` (the
-schema-typed messages), `arena/` (the stage and miniature mounts, the
-FX), `editor/` (the draft process), `game/` (the database, its codec,
+schema-typed messages), `arena/` (the stage mounts, the FX), `editor/`
+(the editor core and its canvas mount), `game/` (the database, its codec,
 handlers, projections, motion), `shell/` (connection, feed, commands,
-refusals), `styles/`, `views/`, `tokens.ts`. `src/module_bindings/` is
+refusals), `styles/`, `views/`, `tokens.ts`. The target adds the journal
+and tech-tree views under `views/`. `src/module_bindings/` is
 generated. `tests/` holds the node-side pins: refusals, the Rust
 snapshot, the bindings surface.
 
 - The process model: the shell is one foldkit program. Its model holds
   shell state and the HUD summary only. The game world lives in a
   TinyBase database outside the model. The connection is a managed
-  resource; the arena and the editor are their own processes the shell
-  mounts — the stage in spectate, the workspace's live miniature in
-  play, each with its own profile. Props go down as captured-at-mount
-  args and element commands; messages come up. The connection's
-  handlers are the only writers of the game database, created exactly
-  once at entry start.
+  resource; the arena and the canvas are their own processes the shell
+  mounts — the stage on the spectate screen, the canvas read-only in the
+  inspector. The play mode and its live miniature are retired. Props go
+  down as captured-at-mount args and element commands; messages come up.
+  The connection's handlers are the only writers of the game database,
+  created exactly once at entry start. The tech tree and journal are
+  views over that database, not processes.
 - Every process is a scoped Effect fiber or stream inside its mount,
   resource, or subscription. No bare timers. Nothing outlives its
   owner. A process catches its own defect, reports one `ProcessDied`,
@@ -106,7 +128,7 @@ snapshot, the bindings surface.
   `modifyFields`, the entry and definitions split, commands named for
   the effect they perform.
 - Mount is the escape hatch for an imperative canvas or widget; the
-  arena and the editor mount through `Mount.defineStream`. `foldkit/canvas`
+  arena and the canvas mount through `Mount.defineStream`. `foldkit/canvas`
   stays closed (five shapes, no device-pixel ratio): the arena draws
   through its own painter module.
 - UnoCSS runs `preset-wind3` (`htd-web/uno.config.ts`); the theme reads
@@ -118,7 +140,12 @@ snapshot, the bindings surface.
   happy-dom, foldkit's setup; story tests drive `update`, scene tests
   drive the rendered view, beside the code) and `node` (`tests/`: the
   refusal surface, the Rust snapshot pins, the bindings surface).
-  Clocks are injected. No test sleeps.
+  Clocks are injected. No test sleeps. The 014 target adds catalog shape
+  pins and the `P(w) ≥ S(w) × cheapest squad` feasibility test;
+  `E_ENERGY`/`E_MODULE_CAP` refusals; the tech-tree prerequisite graph;
+  journal ordering and `loaded_by`; execution state and weapon-family
+  rows; the wave-AI `DefenseProfile` input; a dominance test; and a
+  `value.if` switch scenario.
 - Checks, run in `htd-web/`: `mise exec -- pnpm test`,
   `mise exec -- pnpm run build`, `mise exec -- pnpm exec tsc -p
   tsconfig.json --noEmit` (strict flags over hand-written code),
@@ -127,6 +154,10 @@ snapshot, the bindings surface.
 
 ## Open questions
 
+- The authoritative list is `docs/architecture.md` § The Debts. The
+  headline open items: the run horizon, the agent's decision cadence
+  between slots, a multi-module score axis, the single-tenant door, and
+  the missing authoring desk.
 - Client reach is solved for the sprite: the frontman's allowlisted
   `/stdb` proxy carries the whole SDK surface (see `docs/architecture.md`
   § The frontman's door).

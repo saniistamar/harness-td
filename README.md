@@ -1,28 +1,40 @@
 # harness-td
 
-An agentic idle tower defense. Each defense module is a program: the player
-writes a node graph, the server validates it, and the game interprets it
-every tick. Modules are editable mid-wave, so a failing defense gets
-rewritten while the wave runs. The whole game boots on one fly.io sprite
-with one script: a SpacetimeDB module holds the world, a Phoenix frontman
-serves the client and proxies the database API, and the browser SPA renders
-the arena and edits programs. `prototype/` holds the 001 language prototype,
-and `prototype/README.md` is the language spec reference.
-Authoritative design lives in `docs/architecture.md`. Sketches in
-`slides/` illustrate that record; they are not authority.
+An agentic incremental tower defense. The agent is a player outside the
+system: it calls the public API to read the world, load programs, place
+modules, buy upgrades and post to the journal. The browser is a read-only
+spectator: live arena, journal, tech tree, and the inspector (the
+read-only canvas). Waves are point budgets spent by a squad AI. The whole
+game boots on one fly.io sprite with one script: a SpacetimeDB module
+holds the world, a Phoenix frontman serves the client and proxies the
+database API, and the browser SPA renders the arena. `prototype/` holds
+the 001 language prototype, and `prototype/README.md` is the language
+spec reference. Authoritative design lives in `docs/architecture.md`.
+Sketches in `slides/` illustrate that record; they are not authority.
+
+Incremental here means the run-scoped tree and the wave ladder, not idle
+accrual. The world freezes when unwatched; returning resumes the same
+lane. The run horizon is an open decision.
+
+The 014 ruleset — data enemies with authored hitboxes, premade squads,
+point-budget waves, the wave AI, per-program energy, the tech tree,
+weapon nodes, the one wallet and the two development showcases — is the
+design target. The code still runs the 002/006 ruleset;
+`docs/architecture.md` § Design status is the boundary.
 
 ## Layout
 
-| Path                         | Holds                                                                                    |
-| ---------------------------- | ---------------------------------------------------------------------------------------- |
-| `prototype/`                 | The 001 prototype: engine, editor, harness. Its README is the language spec.             |
-| `htd-spacetime/`             | The game module (Rust): node language, world sim, reducers, scorecard.                   |
-| `htd-server/`                | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                  |
-| `htd-web/`                   | The SPA: the foldkit shell, the game database, the arena and its FX, the node editor.    |
-| `htd-web/editor-playground/` | Development-only Foldkit app for the node editor; no server, world, or product controls. |
-| `scripts/`                   | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client).                  |
-| `docs/`                      | `architecture.md`, the design record.                                                    |
-| `AGENTS.md`                  | Project intent and repo facts.                                                           |
+| Path                         | Holds                                                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `prototype/`                 | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                |
+| `htd-spacetime/`             | The game module (Rust): node language, world sim, reducers, scorecard.                                                      |
+| `htd-server/`                | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                     |
+| `htd-web/`                   | The SPA: the foldkit shell, the game database, the arena and its FX, the read-only inspector/canvas, journal and tech tree. |
+| `htd-web/editor-playground/` | Incumbent development bench for the editor core; no server, world, or product controls.                                     |
+| `htd-web/showcases/`         | Target: development-only arena and canvas showcases; not built.                                                             |
+| `scripts/`                   | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client).                                                     |
+| `docs/`                      | `architecture.md`, the design record.                                                                                       |
+| `AGENTS.md`                  | Project intent and repo facts.                                                                                              |
 
 Pinned upstream references (SpacetimeDB `v2.16.3`, pi `v1.6.1`,
 sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`,
@@ -86,9 +98,12 @@ mise exec -- pnpm run dev:editor   # isolated editor at http://localhost:5174
 mise exec -- pnpm run build:editor # typecheck + bundle to dist-editor/
 ```
 
-The editor playground is a development bench, not a second product
+The editor playground is the incumbent bench, not a second product
 surface: it mounts the real editor core without the shell, game database,
-or server.
+or server. The 014 target replaces it with `htd-web/showcases/arena` (a
+scripted battle) and `htd-web/showcases/canvas` (a read-only program
+gallery); both import the shared arena and editor libs. The product
+inspector mounts the canvas read-only. Neither showcase is built yet.
 
 The client talks to `<origin>/stdb/` only. In dev, vite proxies that to
 the frontman, so the browser never needs a second origin. The strict
@@ -293,5 +308,7 @@ The answer rows are public and carry `source` and the answering `model`.
 The request rows and the question state stay private.
 
 `docs/architecture.md` records the design: the appliance shape, the
-hidden stream, the language model, the wave model, the oracle queue, the
-sandbox boundary, the client, and the open debts.
+hidden stream, the language model, the 014 wave model, the player API,
+the oracle queue, the sandbox boundary, the client, the showcases and
+the open debts. The 014 ruleset is the design target; the code still
+runs the 002/006 ruleset.

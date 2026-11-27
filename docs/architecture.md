@@ -6,6 +6,27 @@ the text are historical labels from the design round; this document is
 the local authority. Sketches in `slides/` illustrate it and never
 override it. Another repo's record is not required to read this one.
 
+## Design status
+
+The appliance, the hidden stream, the oracle, hot swap and the
+read-only client are built. The 014 ruleset is the design target and is
+not built: data enemies with authored hitboxes, premade squads,
+point-budget waves, the wave AI, per-program energy, the tech tree,
+weapon nodes, the one wallet, the journal rows, the tech-tree screen,
+and the two development showcases (`harness-td/014 D1`–D10).
+
+Where the code below differs from this document, the code is
+implementation history and the target is the decision. The appliance
+and security sections remain settled. The 014 sections are proposed
+until code lands; the sketches in `slides/` are the illustrations that
+led them.
+
+The label is **agentic incremental tower defense**. Incremental here
+means the run-scoped tree and the wave ladder, not idle accrual. The
+world freezes when unwatched; there is no offline progress; returning
+resumes the same lane. The run horizon — a wall, a plateau, or a reset
+that carries something — is an open decision, recorded in § The debts.
+
 ## The appliance
 
 One fly.io sprite runs the whole game. Three components, one public
@@ -49,6 +70,22 @@ Attended time: the world runs while the sprite is awake and freezes on
 pause. No offline progress, no catch-up (`harness-td/002 D2`). A request
 wakes the sprite, the world resumes from disk, and the tick gap guard
 handles the jump (see the wave model below).
+
+### Supervision and recovery
+
+The sprite has no systemd and no docker. The frontman is a sprite-env
+service; its restart is a re-run of `setup-sprite.sh`. After a `kill -9`,
+`ssh` may keep reporting the service `running` with a dead pid; that
+stale record suppresses the proxy's auto-start-on-request until the next
+run. SpacetimeDB runs as a raw daemon and has no restart rung between
+script runs. Recovery is human-supervised. The accepted demo risk is a
+frozen board until the operator re-runs the script (`harness-td/014
+D10`).
+
+`/health` answers for the frontman only. It does not probe the database;
+a dead module or daemon leaves the frontman healthy-looking while
+`/stdb` requests fail. A database probe or a separate rung is a debt,
+not a decision.
 
 ### The frontman's door
 
@@ -137,11 +174,20 @@ and preloads the deliberately naive boot program (`SWEEPER` in
 leaking (`harness-td/002 D8`).
 
 Clients subscribe to the public tables: the world, waves, modules,
-enemies, projectiles, beams, and oracle answers. Three tables are
-private (`htd-spacetime/src/tables.rs`): `rng_secrets` holds the hidden
-chain key and the digest salt, `decide_requests` holds the oracle queue,
-and `system_auth` holds the claim row. The TS codegen filters private
-tables. The generator still emits their row types, so
+enemies, projectiles, beams, and oracle answers. The 014 target adds
+the enemy catalog, the squad catalog, the tech tree, the journal rows
+and one execution-state row per module as public tables
+(`harness-td/014 D1`, D2, D4, D8). The execution-state row carries the
+live node id and the weapon family in force; the tick reducer writes it
+only on change. It is the live branch's source. The journal's load row
+carries the sender identity as `loaded_by`; it is attribution, not
+authorization. The catalogs are authored data, not per-world state; the
+tree is per-world; the journal is per-world and append-only.
+Projectile and beam rows carry the weapon family id of the firing node.
+Three tables are private (`htd-spacetime/src/tables.rs`): `rng_secrets`
+holds the hidden chain key and the digest salt, `decide_requests` holds
+the oracle queue, and `system_auth` holds the claim row. The TS codegen
+filters private tables. The generator still emits their row types, so
 `scripts/strip-private-bindings.mjs` clears those blocks after every
 generate, and a cargo freeze test scans the web bindings for the same
 names (`harness-td/006 D1`, R1). The tick reducer writes only what
@@ -163,6 +209,13 @@ the chain advance, so a reset world never replays spawn angles
 Determinism stays at the `SimState::new` seam: the constructor takes the
 32-byte key, so headless runs and tests inject fixed keys, and the
 scorecard stays exact at a fixed seed.
+
+In the 014 ruleset the chain also supplies the wave AI's tie-break and a
+per-attempt nonce (`harness-td/014 D1`). The AI's composition is
+defense-aware and deterministic; the chain varies the bearings and the
+choice among the top band, so an unchanged defense does not replay an
+identical attempt. The composition is not a chain draw: a precomputed
+run cannot know which squads the AI will buy.
 
 The trust boundary is the sprite host, not the wire. `HTD_SEED` and
 `HTD_SYSTEM_TOKEN` live in `/srv/htd/secrets.env` on the sprite. The
@@ -186,7 +239,7 @@ stable across a re-key.
 The language starts from the 001 node graph (`harness-td/002 D1`): a
 program is JSON with `nodes` and `edges`. Flow nodes execute, value
 nodes are pure functions. Every value input accepts a typed literal or
-a wire. Tick costs live in the registry as data
+a wire. Tick costs and energy costs live in the registry as data
 (`htd-spacetime/src/language/registry.rs`), so retuning is a table
 edit.
 
@@ -205,6 +258,37 @@ the frame for a 40-tick consult. The registry is the authority
 (`htd-spacetime/src/language/registry.rs`). The oracle section below
 describes the queue behind it.
 
+The 014 extensions (`harness-td/014 D3`, D5):
+
+- **`value.if` is a value-level select.** It takes a bool and two values
+  and returns one. It does not branch the flow; it lets a program choose
+  a value without a second flow path.
+- **Weapons are value nodes.** `weapon.beam`, `weapon.bullet`,
+  `weapon.wave` and `weapon.grenade` each output a weapon descriptor and
+  carry their own energy cost. `flow.fire` has a `weapon` input port;
+  the projectile enum field retires. A program switches weapons with one
+  fire node by wiring `value.if` into that port.
+- **`value.target_tag` is the companion node.** `value.if` needs a bool
+  from the world (for example, the target carries a shield tag). The
+  current registry's bool outputs are comparisons; `value.target_tag`
+  ships with `value.if` so the switch story has a source. It is a
+  proposed registry entry with a cost, not a deck-only drawing.
+- **Energy is a per-program budget.** Every node carries an energy cost.
+  A program's energy is the sum of its node costs. The cap is per
+  program and the tech tree raises it for every module. A load over the
+  cap refuses with `E_ENERGY`; the old program keeps running. The
+  256-node ceiling stays as the safety rail; energy is the design
+  budget.
+- **The tech tree gates node types.** A registry entry names the tree
+  node that unlocks it. Improved variants are separate entries with a
+  higher energy cost and a better tick/damage profile. A program may use
+  only unlocked types. The tree is data; the agent queries it and the
+  browser reads it.
+- **The catalogs are data.** Enemy records, squad records, weapon
+  entries and the tech tree all live in the registry's data home, not in
+  `match` arms. They are the public vocabulary; the client mirrors them
+  through the snapshot (see § The mirror snapshot).
+
 Caps and discipline:
 
 - 256 nodes max (`MAX_NODES`, `htd-spacetime/src/language/types.rs`);
@@ -213,8 +297,10 @@ Caps and discipline:
 - 64 KiB payload max at `push_program`
   (`MAX_PROGRAM_BYTES`, `htd-spacetime/src/reducers.rs`), checked
   before parse.
+- A load over the energy cap refuses with `E_ENERGY`; the old program
+  keeps running. The refusal carries the measured energy and the cap.
 - `compile.rs` is the validation authority. Refusals carry structured
-  `E_*` codes in deterministic order. A refused push leaves the old
+  `E_*` codes in deterministic order. A refused load leaves the old
   program running.
 - Clearing is an armed idiom: an empty or start-only program is valid,
   so the editor arms a two-push danger state before a clear commits
@@ -224,8 +310,8 @@ Hot swap works by node identity. `push_program` validates, stages the
 program in the module row's `pending_json`, and the next tick swaps it
 in. The interpreter frame carries by node id: same id and type keeps
 the in-flight frame. A vanished or retyped node restarts the program
-at `start` (`prototype/README.md`, the spec). Behavior changes
-mid-wave within one tick.
+at `start` (`prototype/README.md`, the spec). Behavior changes at the
+next tick; the next spawn slot's AI read sees the new program.
 
 ### The sandbox boundary
 
@@ -253,74 +339,105 @@ Regression tests cover the diamond in debug and release
 
 ### The wave model
 
-Waves are the idle-incremental core (`harness-td/002 D8`): numbered
-waves, each stronger, a lost wave restarts with no player progress
-lost, higher waves pay more, and mid-wave loads by the external author are expected. The
-persistent rising number is `highest_wave`.
+The 014 ruleset replaces the fixed curve (`harness-td/014 D1`). A wave
+is a public point budget `P(w)`, a slot count `S(w)`, and a cadence `X`.
+The lane fires one slot every `X` seconds; one slot buys one premade
+squad from the catalog. Difficulty is the budget and the slot count;
+variety is the squad catalog. Enemy HP and speed are catalog values;
+the wave does not scale them.
 
-Waves roll from the hidden stream at each boundary
-(`harness-td/006 D2`). The boundary draws three pacing jitters — spawn
-interval, HP, and speed, each ×U(0.85, 1.15) — a band-edge shift of ±0.1
-per mix edge the wave uses, and one event in roughly three waves: surge
-(spawn interval ×1.6), armored (HP ×1.4, speed ×0.75), or swarm (speed
-×1.3, HP ×0.6). The wave row carries the result before the wave's first
-spawn. Elites are two-stage (`harness-td/006 R2`): a 20% boundary roll
-marks an elite wave from wave 6, each spawn then fires an elite with
-p = 1/12, capped at 4 per wave, and elite stats roll at spawn (HP
-×U(1.5, 2.5), speed ×U(1.1, 1.4)).
+The enemy is a record (`harness-td/014 D2`): id, glyph, authored
+hitbox polygons, hp, speed, leak, bounty, point cost and tags. The sim
+tests the hitbox; the renderer draws the same outline. A shield's front
+arc is the first tactical hitbox. The catalog is public: the agent
+queries it, the wave AI reads it, the browser draws it.
 
-Publication cadence hides the elite's numbers, not the roll timing. The
-spawn row publishes the stats when the enemy appears, so a spawn-time
-roll hides exactly what a boundary roll hides. Do not cite the
-spawn-time roll as a security property (P3 volley, auditor seat).
+The squad is a record (`harness-td/014 D1`): id, name, point cost,
+members (enemy id, formation offset, delay) and profile tags. Cost is
+member points plus a formation premium. One slot spawns one squad. The
+AI chooses from the catalog, never individual enemies.
 
-Shape (`htd-spacetime/src/world.rs`):
+The wave AI (`harness-td/014 D1`, D8):
 
-- A wave runs 1200 ticks — 60 s at the 50 ms tick (`harness-td/002
-  R12`). Spawn interval, enemy HP, and enemy speed scale per wave;
-  `WAVE_SCALE` is 1.30. R12 recorded a 1.15 baseline; the P5 fix round
-  steepened it to 1.30 because 1.15 never re-breaks a competent
-  defense in-window (panel 1, M4).
-- A lost wave keeps its number, refills integrity, clears the field,
-  restarts its timer at tick 0, and keeps resources, modules, programs,
-  and `highest_wave` (`harness-td/002 R12`). `world.restarts` counts them.
-- Kill pay rises with the wave: base value × (1 + ⌊(wave−1)/2⌋), so
-  camping early waves visibly underpays climbing (panel 1, M5).
-- Placement costs 10·2^count; `flow.move` charges 1+⌊(wave−1)/3⌋
-  floored at held resource (`harness-td/002 R16`).
-- Projectiles are retuned for the circular arena: beam 4 damage at
-  300 range, shell 4 damage with 55 splash — every approach passes
-  within engagement range, so the scorecard demands real coverage math
-  (`harness-td/002 R13`).
-- A shielded archetype debuts at wave 8. The scorecard's shield
-  situation is its holdable analogue (spawn 60, hp 2 ×8, speed
-  ×0.5), not the literal ×1.30⁷ curve (`harness-td/002 R28`).
+- It reads a typed `DefenseProfile` built from public state: module
+  count, weapon families, peak energy, module cap, recent leaks and
+  kills, integrity and node types.
+- It scores the affordable squads by profile tags.
+- It picks among the top band; the hidden chain breaks the tie and sets
+  the bearing.
+- It reveals the squad and a structured reason row after the spawn: the
+  squad id plus the `DefenseProfile` feature the choice exploited (for
+  example `beam-heavy`). The tag is the defense read, not the squad's
+  own profile. The profiles are public; the scoring weights are not.
+- It never receives a journal, program or prompt handle. It is
+  constructed unaware of the agent. A mid-wave load changes the next
+  slot's read.
 
-Pause handling: a wall gap over 5 s (`PAUSE_GAP_SECS`) is a sprite
-pause. The resumed tick writes the fresh wave window post-step, so no
-tick burns the reset, and `world.pause_skips` counts the skipped
-ticks (`harness-td/002 R18`). The proof measured a 55.7 s gap as 47
-skipped ticks — skip, not burst. `reset_world` restores boot state and
-keeps the hidden-chain key and the id counters. The chain advances, so
-a reset world never replays spawn angles, and it never reuses ids
-(`harness-td/002 R19`, `harness-td/006 D1`).
+Termination and retry:
+
+- A slot with no affordable squad is spent empty; leftover budget is
+  lost. The wave ends when every slot is spent and the field clears. A
+  catalog is valid only if every authored wave's `P(w)` is at least
+  `S(w) × cheapest squad`; a validation test pins that invariant.
+- A tower death restores the wave-boundary snapshot: wallet, module
+  placements, loaded programs and tech-tree purchases. The snapshot is
+  captured at the wave boundary, after the previous field clears and
+  before the first slot; it includes each module's `program_json` and
+  `pending_json`. `highest_wave`, kills and `restarts` persist. The
+  attempt's bounty is forfeited. The wave restarts at slot 0 with the
+  same `P` and `S`.
+- A per-attempt hidden nonce varies tie-breaks and bearings, so an
+  unchanged defense does not replay an identical attempt.
+- The fixed 1200-tick timer, boundary jitters, named events and the
+  elite flag retire. Their variety moves into squad profiles.
+- Boot credits are 30. Placement costs 10·2^count; `flow.move` charges
+  1+⌊(wave−1)/3⌋ floored at held credits. A misplaced module can be
+  moved for that price; removal refunds nothing.
+- The sketch uses a 5 s slot cadence. The final `X` is a balance
+  constant; a wave's spawn span is `S(w) × X` plus the time to clear.
+- Kill pay rises with the wave: base bounty × (1 + ⌊(wave−1)/2⌋).
+  Bounty roughly tracks point cost (1 credit per 2 points, rounded up),
+  so the AI's squad choice does not set the income rate.
+- The intended first session: boot 30 credits, two placements, the
+  first tree tier around wave 3–5. The tree is the mid-game ladder, not
+  a per-wave purchase.
+
+Pause and reset: a wall gap over 5 s (`PAUSE_GAP_SECS`) is a sprite
+pause. The resumed wave keeps its budget, slot count and spent slots;
+no slot is replayed and no catch-up burst runs. `world.pause_skips`
+counts the skipped ticks (`harness-td/002 R18`). `reset_world` restores
+boot state and keeps the hidden-chain key and the id counters. The
+chain advances, so a reset world never replays bearings, and it never
+reuses ids (`harness-td/002 R19`, `harness-td/006 D1`).
+
+The journal records the loop: load accepted or refused, a leak, a
+purchase, a tower death, a wave restart, and the AI reason row. Agent
+prose arrives through `post_journal`. The board's energy counter is
+peak live program usage; the inspector carries per-module energy.
 
 ### The scorecard contract
 
 The scorecard pins six programs × eight situations as cargo tests
-(`htd-spacetime/src/scorecard.rs`): stream, rush, tanks, and the shield
-analogue, plus the 006 modifier situations. `stream+surge` and
-`armored+tanks` pin the events' nominal rolls. `surge+worst` and
-`armored+worst` pin the composed adverse jitter edge — HP ×1.61, speed
-×0.8625 for armored, spawn interval ×1.36 for surge
-(`harness-td/006 D7`, P3 fix round). The pins are bounds, not exact
-zeros — the lane-era exact zeros are unsatisfiable on a circular arena,
-and the bounds preserve the teaching contrast: guard and sentry hold
-everything, hunter folds under rush, spinner leaks worst
-(`harness-td/002 R14`). The shield situation breaks guard (shell-primary
-`mixed` holds it — `harness-td/002 R27`). The language is only whole
-while these programs behave as pinned. A retune that shifts a pin must
-re-pin it deliberately.
+(`htd-spacetime/src/scorecard.rs`, `harness-td/014 D1`). The 014
+situations are squads: swarm, shield wall, pincer, tank column, elite
+escort, fast, saturation and mixed. The programs are beam, bullet,
+wave, grenade, mixed and boot. The folds are the proof:
+
+- beam folds to shield wall;
+- bullet folds to swarm;
+- wave folds to tank column;
+- grenade folds to fast;
+- mixed holds most, but both wired weapon nodes draw energy even when
+  one branch is idle, so breadth competes with depth;
+- boot leaks by design.
+
+The pins are bounds, not exact zeros. The harness is a test contract,
+not a spectator score. The live client does not subscribe to shots or
+hits; impact effects remain a synthesis from rows and timing
+(`harness-td/008 R10`). A post-wave score panel is proposed and its
+producing rows do not exist yet. A retune that shifts a pin must re-pin
+it deliberately. The matrix is not a multi-module measurement; the
+module-cap branch has no score axis yet (see § The debts).
 
 ## The oracle
 
@@ -453,6 +570,44 @@ serial drain cannot strand tail jobs on a shared clock
 matching the `target_mode` precedent. A program that needs two scores
 must consume the first before the second asks.
 
+## The player API
+
+The agent is a player outside the system (`harness-td/014 D8`). It calls
+public queries and public actions; the world holds no agent runtime and
+reads no transcript. The same public rows the browser reads answer the
+queries.
+
+Queries:
+
+- **World and wave** — budget, slot count, spent slots, integrity,
+  credits, highest wave, restarts, next slot.
+- **Modules and programs** — the roster, each program in force, each
+  pending load, each module's energy and cap, and each module's
+  execution state (live node id, weapon family in force).
+- **Catalogs** — enemies with hitboxes and point costs, squads with
+  profiles and costs, weapon families and variants.
+- **Tech tree** — owned, available and locked nodes with costs.
+- **Journal** — system rows, agent prose, AI reason rows, and the
+  `loaded_by` identity on a load row.
+- **Scorecard** — the harness, not a live score.
+
+Actions:
+
+- **Load a program** — the payload, the target module, the measured
+  energy; a refusal leaves the old program. An accepted load records the
+  sender as `loaded_by`; it is attribution, not authorization.
+- **Place, remove or move a module** — the position and the credit
+  cost; a refusal debits nothing.
+- **Buy a tech-tree node** — the node id; a refusal debits nothing.
+- **Post journal prose** — short, attributable, capped.
+
+Errors are data: `E_*` codes and measured values. A valid load stages
+and applies at the next tick; the next slot's AI read sees it. The
+public door is single-tenant: any identity may act, and owner keys are
+debt 2. The API is a player surface, not an authorization model. The
+wave AI receives a typed `DefenseProfile`, not a journal or program
+handle.
+
 ## The client
 
 `htd-web/` is the post-cutover SPA: a foldkit shell (`foldkit` 0.171.0)
@@ -462,15 +617,27 @@ SDK at 2.16.3. The product SPA lives directly under `htd-web/src/` —
 `index.html` boots `src/entry.ts` and the product build emits
 `index.html` only. A second, development-only Foldkit entry lives in
 `htd-web/editor-playground/`; it mounts the incumbent editor core without
-the shell, game database, or server, and builds to `dist-editor/`. It is a
-test bench, not the read-only product target. The generated bindings in
+the shell, game database, or server, and builds to `dist-editor/`. It is
+the incumbent bench. The 014 target replaces it with two development
+showcases: `htd-web/showcases/arena` (a scripted battle) and
+`htd-web/showcases/canvas` (a read-only program gallery). Both import the
+shared arena and editor libs; the canvas showcase never mounts an arena
+(`harness-td/014 D6`). The generated bindings in
 `src/module_bindings/` follow the regenerate
 steps in the root README; they keep the base TypeScript flags under
 `tsconfig.bindings.json`, while the strict flags
 (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) gate the
 hand-written code through `tsconfig.json`.
 
-The design target is read-only: the browser shows the board, the inspector and the journal. The incumbent code still carries the editor and play mode described below; those are implementation history, not the target. The editor playground is the development exception: it exists to exercise that editor core in isolation, not to restore editing in the product SPA. Agent loads arrive through public reducers. The proposed journal needs module-written action rows and a `post_journal` reducer for prose; neither ships today.
+The design target is read-only: the browser shows the board, the
+journal, the tech tree and the inspector (the read-only canvas). The
+incumbent code still carries the editor and play mode described below;
+those are implementation history, not the target. Agent loads arrive
+through public reducers. The journal and the tech tree need
+module-written rows and a `post_journal` reducer for prose; neither
+ships today. The board's wave lane replaces the fixed 1200-tick dial;
+the lane is the same dial cropped as arena bearing, board track and
+journal ruler (`harness-td/014 D9`).
 
 ### The process model
 
@@ -478,9 +645,9 @@ The shell is one foldkit program (`src/entry.ts`, `src/main.ts`). Its
 model holds shell state and the HUD summary only — connection status,
 mode, selection, push state, banner, toast, veil. The game world lives
 in the game database outside the model (`harness-td/008 D2`). Three
-kinds of process hang off the shell, each a scoped Effect fiber or
-stream inside its mount, resource, or subscription — no bare timers,
-nothing outlives its owner (`harness-td/008 D2`):
+processes and two views hang off the shell, each process a scoped Effect
+fiber or stream inside its mount, resource, or subscription — no bare
+timers, nothing outlives its owner (`harness-td/008 D2`):
 
 - **The connection** is a managed resource (`src/shell/connection.ts`)
   owning the SDK connection's lifetime only: connect at the start,
@@ -490,18 +657,23 @@ nothing outlives its owner (`harness-td/008 D2`):
   change, protocol close) is `CannotReach` — reload is the remedy —
   while retrying endings stay transport-stale under the veil
   (`harness-td/008 R6`, R11).
-- **The arena** runs the frame loop. Spectate mounts the full stage
-  (`src/views/stage.ts`); play swaps the whole wrapper for the workspace
-  and mounts a live miniature with its compact profile
-  (`src/views/workspace.ts`) — the keyed swap unmounts the stage arena
-  (`harness-td/008 R15a`). The capture rig's `?both=1` stress boot keeps
-  both mounted, DEV-only. The arena never writes the store.
-- **The editor** is a mount stream that owns the program draft
-  (`src/editor/mount.ts`). Validation never leaves it: invalid drafts
-  flag the rail locally and never emit. Shell-to-process state rides
-  element commands into a queue the mount's stream consumes — foldkit
-  props are captured at mount and never refreshed
-  (`harness-td/008 R7`).
+- **The arena** runs the frame loop. The product mounts the full stage
+  (`src/views/stage.ts`). The arena showcase mounts the same stage with
+  a scripted world and no connection (`harness-td/014 D6`). The play
+  mode and its live miniature are implementation history, not the
+  target. The arena never writes the store.
+- **The canvas** is the editor core mounted read-only. The product
+  inspector mounts it with no draft ownership and no write path. The
+  canvas showcase mounts it at three crops (`harness-td/014 D6`). The
+  incumbent editor's draft and validation stream
+  (`src/editor/mount.ts`) is implementation history; the read-only
+  mount does not emit a load.
+- **The tech tree** is a view over the game database, not a process. It
+  reads owned, available and locked rows and renders the shape states
+  (`harness-td/014 D4`). No purchase control exists in the browser.
+- **The journal** is a view over the journal rows and the agent prose.
+  It interleaves system, AI and agent rows by slot; no transcript is
+  read (`harness-td/012 D2`, `harness-td/014 D1`).
 
 One writer rule: the store and the handlers are created exactly once at
 entry start, outside every scope; the connection binds SDK events onto
@@ -530,6 +702,13 @@ capped at write, kept for the wave. The handlers are the only writers
 listener surface and filters empty and rolled-back transactions
 (`harness-td/008 R9`). Frame positions are a transient — never stored.
 
+The 014 target adds the catalog tables (enemies, squads, weapons), the
+tech tree and the journal to the same codec. Catalogs are authored data
+with stable ids; the tree is per-world; journal rows are append-only.
+The board derives peak energy and the last AI reason from the rows. The
+codec's byte equality test covers the new scalar shapes before any
+screen trusts them (`harness-td/014 D1`, D2, D4, D8).
+
 ### The motion view
 
 Rows arrive at 20 Hz; the arena draws at 60 fps. Each moving entity
@@ -555,17 +734,41 @@ game engine. The thesis (`harness-td/008 R13`): the tarmac window, where
 hostile against ours, healthy against dying, and about to hit read in
 one glance — bearing and distance radiating from the tower, and every
 kill pays where the eye already is, carried by the Board's income and
-kill counters. The FX reads positions and timing only: the server
-exposes no kill attribution, so impact feedback is a synthesis —
-presence then absence, contact then loss — and nothing claims a damage
-type the client cannot know (`harness-td/008 R10`). Reduced motion gates
-the particles and marks. The glyph contract carries: archetype as vertex
-count, the heading nose tick, health as arc length, the shield as a
-double outline (`harness-td/008 D8`). The perf gate is the p95 of
+kill counters. The FX reads positions, timing and the weapon family only:
+the server exposes no kill attribution, so impact feedback is a synthesis
+— presence then absence, contact then loss — and nothing claims a damage
+type the client cannot know. `008 R10` is amended to "positions, timing
+and weapon family; still no kill attribution." Reduced motion drops the
+particles and keeps the marks. The glyph contract carries: archetype as
+vertex count, the heading nose tick, health as arc length, the shield as
+a double outline (`harness-td/008 D8`). The perf gate is the p95 of
 advance+render at 200 seeded entities, budget 8 ms, Chrome-gated with
-Firefox rows printed with their environment (`harness-td/008 R14`).
+Firefox rows printed with their environment (`harness-td/008 R14`). The
+014 catalog re-pins the gate at the saturation squad's worst slot before
+any screen ships.
 
-### The incumbent editor process
+The 014 target adds four weapon marks (`harness-td/014 D5`, D6): a beam
+line with an impact mark, a bullet tracer, an expanding wave cone and a
+grenade arc with a cluster burst. Projectile and beam rows carry the
+weapon family id of the firing node; that field is what lets the
+renderer choose the mark. The shield's authored front arc reads on the
+enemy glyph. The live renderer draws solid strokes with a minimum 1.5 px
+at the inspector and canvas crops, and is DPR-aware; the board strip is
+a showcase crop. The dashed guides in the sketches are construction
+marks, not live strokes. The sim reads the authored hitbox; the live
+renderer draws the glyph, not the dashed hitbox. A debug overlay may
+show the hitbox; the product does not. Motion tokens sit beside the
+palette tokens: hold 120 ms, slew 80 ms, flash 90 ms; reduced motion
+keeps the marks and drops the particles. The board's integrity ring
+takes the danger band; the shield glyph shares the ivory stroke.
+
+### The canvas lib and the incumbent editor
+
+The editor core is the canvas lib (`harness-td/014 D6`). The product
+inspector mounts it read-only; the canvas showcase mounts it at the
+board-strip, inspector and full-canvas crops; it never mounts an arena.
+The current editor playground is the incumbent bench. The write path
+below is implementation history.
 
 The incumbent editor is the workspace behind the Board's retired gate
 (`harness-td/008 D13`): graph, palette, library, controls, status, a
@@ -598,6 +801,15 @@ The gates: `pnpm test`, `pnpm run build`, `tsc -p tsconfig.json
 --noEmit`, `tsc -p tsconfig.bindings.json --noEmit`, and
 `biome check .` — all through `mise exec -- pnpm exec` where R1 applies.
 
+The 014 target adds tests before the screens ship: catalog shape pins
+for enemies, squads and weapons; the feasibility check that every
+wave's `P(w)` covers `S(w) × cheapest squad`; `E_ENERGY` and
+`E_MODULE_CAP` refusal rows; the tech-tree prerequisite graph; journal
+row ordering and `loaded_by`; the execution-state row and the weapon
+family on projectile/beam rows; the wave-AI `DefenseProfile` input; a
+per-family/per-pair dominance test; and a `value.if` switch scenario
+(`harness-td/014 D1`–D8).
+
 ### The mirror snapshot
 
 The client needs the module's public vocabulary: node catalogue, caps,
@@ -609,6 +821,19 @@ literal in the tree (`harness-td/002 R30`). It is a cargo test, not
 `build.rs`, because the wasm target and a write outside `OUT_DIR` rule
 build.rs out. The discipline: touch the module's public surface,
 re-emit the snapshot, commit both together (`htd-spacetime/README.md`).
+
+The 014 catalogs (enemies, squads, weapons), the tech tree and the
+balance constants join the snapshot (`harness-td/014 D1`–D5). They are
+the single data home; the decks' numbers are sketches. A catalog or
+constant change re-emits the snapshot and commits both together. The
+agent queries the same snapshot the browser reads.
+
+At runtime the module's published tables win; the snapshot is the
+client's compile-time vocabulary, and a table/snapshot mismatch is a
+deploy error, not a merge. Only the refusal codes are test-frozen today;
+the catalogs need the same source-scan guard, plus the feasibility test
+that every wave's `P(w)` covers `S(w) × cheapest squad`. The commit
+discipline covers the source tree, not a half-deployed appliance.
 
 ### The pipe
 
@@ -622,16 +847,17 @@ prod run one code path.
 Open debts, as ruled and recorded:
 
 1. **Keepout camping.** Camping the module keepout ring is a degenerate
-   dominant strategy. Enemies damaging modules is the next-pass design
-   change (panel 1, Zach seat). The keepout policy lives solely in
-   `htd-spacetime/src/geom.rs` (`harness-td/002 R17`).
+   dominant strategy. The 014 wave AI can pressure it with pincer and
+   saturation squads, but enemies still never target modules. The
+   keepout policy lives solely in `htd-spacetime/src/geom.rs`
+   (`harness-td/002 R17`).
 2. **Owner keys / master tenancy.** The world keys on the module's
-   database identity (`harness-td/002 R11`). A real master needs a
-   sender-keyed schema plus issuance reducers beyond that identity.
-   This pass ships the open door on purpose: any identity may push,
-   and no sender enforcement exists (P3 volley, assumption-auditor
-   seat).
-3. **Program attribution.** Nothing records which identity pushed the
+   database identity (`harness-td/002 R11`). The 014 one wallet makes
+   the open door sharper: any identity on the public door may load,
+   place, move, buy and post. A real master needs a sender-keyed schema
+   plus issuance reducers. The player API is a player surface, not an
+   authorization model (`harness-td/014 D8`).
+3. **Program attribution.** Nothing records which identity loaded the
    program a module runs. A master-model seam, deferred with debt
    (panel 1, Zach seat).
 4. **Recompile cache.** Programs recompile per tick on the hot path.
@@ -645,3 +871,54 @@ Open debts, as ruled and recorded:
    landed at P3. The vocabulary doc was booked for P8 and is now this
    document plus `htd-web/src/rust_snapshot.json` (P3 volley,
    premortem seat).
+7. **The 014 ruleset is unbuilt.** Data enemies, squads, point-budget
+   waves, the wave AI, energy, the tech tree, weapon nodes, the one
+   wallet, the journal rows, the tech-tree screen and the showcases are
+   the target. The code still runs the 002/006 ruleset
+   (`harness-td/014 D1`–D10).
+8. **Catalogs and constants have no data home yet.** Enemy, squad and
+   weapon records, the tech tree and the balance constants need one
+   authored source and a snapshot re-emit before the screens trust
+   them. Today the numbers live in the sketches and `world.rs`
+   (`harness-td/014 D1`–D5).
+9. **The wave AI's input seam is a design, not an enforcement.** The
+   typed `DefenseProfile` is the intended boundary; nothing yet prevents
+   a future edit from reading the journal or a program row
+   (`harness-td/014 D8`).
+10. **The showcases and the lib extraction are unbuilt.** The arena and
+    canvas libs exist as product modules; the two dev showcases and the
+    shared imports are the target (`harness-td/014 D6`).
+11. **The run has no horizon or recovery rung.** The tree and the caps
+    are finite, the budget climbs, and a dead-end build has no refund
+    except `reset_world`. What the run converges to, and what a reset
+    carries, is an open question, not a decision.
+12. **Measurement is narrow.** The scorecard measures one program ×
+    squads; the module-cap axis (several cheap programs vs one mixed
+    program) has no score. Post-wave score rows are proposed and
+    unbuilt. The agent's decision cadence between slots is unmeasured.
+13. **Host supervision is human.** The frontman restarts by re-running
+    `setup-sprite.sh`; SpacetimeDB has no restart rung; `/health` probes
+    only the frontman. The accepted demo risk is a frozen board until
+    the operator acts (`harness-td/014 D10`). A database probe or a
+    daemon service is a later decision.
+14. **Attribution is not authorization.** An accepted load records
+    `loaded_by`, and the board names it. The public door is still
+    single-tenant: any identity may act. The row makes authorship
+    legible; it does not make it secure.
+15. **Catalog feasibility and precedence need guards.** Every wave's
+    `P(w)` must cover `S(w) × cheapest squad`, and the runtime tables
+    must match the snapshot. Both are tests, not conventions, before the
+    catalogs ship.
+16. **The live branch and weapon marks need wire rows.** Execution
+    state (live node id, weapon family) and the weapon family on
+    projectile/beam rows are the source for the inspector's live branch
+    and the four marks. They are proposed tables/fields, not built.
+17. **The authoring desk is gone.** The browser write path is retired,
+    the canvas showcase is read-only, and the agent's steering surface
+    is outside this repo and undecided. Hand-written JSON against
+    `push-program.mjs` is the only authoring path in the repository.
+18. **Dominance is not measured.** The scorecard pins folds, not a
+    per-family or per-pair dominance test, and it has no cell for the
+    `value.if` switch under an adapting AI. A wave+grenade pair could
+    still solve the game if the scoring weights are weak. A dominance
+    test and a switch scenario are the next harness work.
