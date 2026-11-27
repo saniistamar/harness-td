@@ -296,8 +296,13 @@ pub struct Economy {
     /// nth placement (10 · 2^n).
     pub placement_base: u32,
     pub placement_exponent: u32,
-    /// The move-cost rule, as the GDD writes it.
-    pub move_cost_rule: String,
+    /// Move cost: `move_base + (wave − 1) / move_divisor` (integer
+    /// division), 018 R28 — the numeric fields, not the prose rule.
+    pub move_base: u32,
+    pub move_divisor: u32,
+    /// The move-cost rule, as the GDD writes it (a note; the numeric
+    /// fields above are the rule).
+    pub move_cost_note: String,
     /// The kill payout rule, as the GDD writes it (018 D3: flat, pool-capped).
     pub payout_rule: String,
     /// The wave AI's spending rule, as the GDD writes it.
@@ -415,6 +420,16 @@ impl Content {
     /// The target-selection policies `flow.target` accepts.
     pub fn target_modes(&self) -> &[String] {
         self.field_options("flow.target", "mode")
+    }
+
+    /// The tree's authored free nodes (018 D3): owned at boot and after a
+    /// reset, never purchasable.
+    pub fn starting_kit(&self) -> Vec<String> {
+        self.tech_tree
+            .iter()
+            .filter(|t| t.cost == 0)
+            .map(|t| t.id.clone())
+            .collect()
     }
 
     /// The one global slot cooldown `X` in ticks (018 D1).

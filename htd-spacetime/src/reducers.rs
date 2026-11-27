@@ -52,7 +52,7 @@ pub fn init(ctx: &ReducerContext) {
         ctx.db.worlds().insert(World {
             identity,
             integrity: world::INTEGRITY_MAX,
-            resource: world::BOOT_RESOURCE,
+            resource: world::boot_resource(),
             wave: 1,
             highest_wave: 1,
             tick_no: 0,
@@ -68,9 +68,10 @@ pub fn init(ctx: &ReducerContext) {
             pause_skips: 0,
             restarts: 0,
             kills: 0,
+            leaks: 0,
             wave_kills: 0,
             wave_bounty_paid: 0.0,
-            owned_techs: starting_kit(),
+            owned_techs: Content::shared().starting_kit(),
             wave_ticks_left: 0,
             oracle_degraded: false,
         });
@@ -151,17 +152,6 @@ fn hex_val(c: u8) -> Result<u8, String> {
 }
 
 // ---- player reducers ----
-
-/// The starting kit (018 D3): the tree's authored free nodes — owned at
-/// boot and after a reset, never purchasable.
-fn starting_kit() -> Vec<String> {
-    Content::shared()
-        .tech_tree
-        .iter()
-        .filter(|t| t.cost == 0)
-        .map(|t| t.id.clone())
-        .collect()
-}
 
 /// Program payloads above this many bytes are refused at push, before any
 /// parse or validation work (the 30 MiB-ignored-field rebroadcast converge,
@@ -338,7 +328,7 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
 
     // Boot state (R12 keeps are undone — this is the do-over).
     w.integrity = world::INTEGRITY_MAX;
-    w.resource = world::BOOT_RESOURCE;
+    w.resource = world::boot_resource();
     w.wave = 1;
     w.highest_wave = 1;
     w.tick_no = 0;
@@ -348,11 +338,12 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     w.restarts = 0;
     w.pause_skips = 0;
     w.kills = 0;
+    w.leaks = 0;
     w.wave_kills = 0;
     w.wave_bounty_paid = 0.0;
     // The do-over un-buys the tree: the starting kit is owned again
     // (018 P3.2 — purchases persist across clears and deaths, not resets).
-    w.owned_techs = starting_kit();
+    w.owned_techs = Content::shared().starting_kit();
     w.wave_ticks_left = 0;
     w.last_tick_at = ctx.timestamp;
     // Degradation is world state, not claim state: a reset world starts
@@ -502,6 +493,8 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         next_module_id: world_row.next_module_id,
         restarts: world_row.restarts,
         kills_lifetime: world_row.kills,
+        leaks_lifetime: world_row.leaks,
+        owned_techs: world_row.owned_techs.clone(),
         wave_kills: world_row.wave_kills,
         wave_bounty_paid: world_row.wave_bounty_paid,
         modifier: wave_modifier_core(&wave_row.modifier),
@@ -532,6 +525,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         .fill_bytes(&mut next_seed);
 
     // Write back — only rows that changed.
+    let boundary = state.wave > world_row.wave;
     let mut w = world_row;
     w.integrity = state.integrity;
     w.resource = state.resource;
@@ -542,6 +536,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     w.next_module_id = state.next_module_id;
     w.restarts = state.restarts;
     w.kills = state.kills_lifetime;
+    w.leaks = state.leaks_lifetime;
     w.wave_kills = state.wave_kills;
     w.wave_bounty_paid = state.wave_bounty_paid;
     w.wave_ticks_left = 0; // retired with the fixed wave window (018 P2.5)
@@ -634,6 +629,34 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
                 squad: crate::content::Content::shared().squads[spawn.squad].id.clone(),
                 bearing: spawn.bearing,
             });
+        }
+    }
+
+    // R27: the trace keeps the last 20 waves — the endless run prunes the
+    // private plan rows and the public fired-spawn rows at every boundary.
+    if boundary {
+        let keep_from = state.wave.saturating_sub(19);
+        let dead_plans: Vec<u64> = ctx
+            .db
+            .wave_plans()
+            .identity()
+            .filter(identity)
+            .filter(|p| p.wave < keep_from)
+            .map(|p| p.id)
+            .collect();
+        for id in dead_plans {
+            ctx.db.wave_plans().id().delete(id);
+        }
+        let dead_spawns: Vec<u64> = ctx
+            .db
+            .wave_spawns()
+            .identity()
+            .filter(identity)
+            .filter(|s| s.wave < keep_from)
+            .map(|s| s.id)
+            .collect();
+        for id in dead_spawns {
+            ctx.db.wave_spawns().id().delete(id);
         }
     }
 

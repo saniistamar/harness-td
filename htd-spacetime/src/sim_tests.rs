@@ -110,7 +110,7 @@ fn init_issues_the_world_and_preloads_the_naive_program() {
     assert_eq!(w.wave, 1);
     assert_eq!(w.highest_wave, 1);
     assert_eq!(w.integrity, crate::world::INTEGRITY_MAX);
-    assert_eq!(w.resource, crate::world::BOOT_RESOURCE);
+    assert_eq!(w.resource, crate::world::boot_resource());
     assert_eq!(w.kills, 0);
     assert_eq!(w.wave_kills, 0);
 
@@ -178,7 +178,7 @@ fn kill_income_and_placement_costs_rise() {
     // the income ramps late in the first wave.
     step(&test, 1500);
     let w = world_row(&test);
-    assert!(w.resource > crate::world::BOOT_RESOURCE, "kills paid: {}", w.resource);
+    assert!(w.resource > crate::world::boot_resource(), "kills paid: {}", w.resource);
 }
 
 #[test]
@@ -527,7 +527,7 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
     assert_eq!(w.wave, 1);
     assert_eq!(w.highest_wave, 1);
     assert_eq!(w.integrity, INTEGRITY_MAX);
-    assert_eq!(w.resource, crate::world::BOOT_RESOURCE);
+    assert_eq!(w.resource, crate::world::boot_resource());
     assert_eq!(w.tick_no, 0);
     assert_eq!(w.restarts, 0);
     assert_eq!(w.pause_skips, 0);
@@ -1213,6 +1213,347 @@ fn a_constructed_profile_scores_exactly_one_pair() {
     let pairs: Vec<&u32> = per_tick.values().filter(|n| **n >= 2).collect();
     assert_eq!(pairs.len(), 1, "exactly one pair: {:?}", per_tick);
     assert_eq!(*pairs[0], 2, "the pair is exactly two spawns");
+}
+
+// ---- P3.4: the C2 corrections (018 R25-R29, D2) ----
+
+#[test]
+fn a_delayed_squad_does_not_clear_until_its_members_walk_in() {
+    // 018 R25: a fired spawn is not a delivered squad. One delayed spawn;
+    // the delay-0 member dies the moment it walks in — the field empties
+    // while the delayed members are still pending, and the wave must not
+    // advance until they arrive, walk, and leak.
+    let content = crate::content::Content::shared();
+    let squad_idx = content
+        .squads
+        .iter()
+        .position(|s| s.id == "tank-column")
+        .expect("the tank-column squad");
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(9), programs::SWEEPER);
+    state.plan = Some(CorePlan {
+        wave: 1,
+        started_at: 0,
+        nonce: 1,
+        spawns: vec![crate::world::PlannedSpawn {
+            tick: 0,
+            slot: 0,
+            squad: squad_idx,
+            bearing: 2.1,
+        }],
+        fired: 0,
+    });
+    let last = state.plan.as_ref().expect("planned").last_arrival();
+    assert_eq!(last, 61, "fire tick 1 + the squad's 3.0 s member delay");
+    let mut killed_zero = false;
+    let mut cleared_at = None;
+    for tick in 1..=3000usize {
+        state.step();
+        if tick == 1 {
+            assert_eq!(state.enemies.len(), 1, "the delay-0 member walked in on the fire tick");
+            state.damage(0, 1000.0);
+            assert!(state.enemies.is_empty(), "the field is empty with members pending");
+            killed_zero = true;
+        }
+        if state.wave > 1 {
+            cleared_at = Some(tick);
+            break;
+        }
+        assert_eq!(
+            state.wave, 1,
+            "no advance while members are pending (tick {tick})"
+        );
+    }
+    assert!(killed_zero, "the delay-0 member was killed");
+    let cleared_at = cleared_at.expect("the wave cleared once the members walked in");
+    assert!(
+        cleared_at > last as usize,
+        "the clear waited for the last arrival ({last}): cleared at {cleared_at}"
+    );
+}
+
+#[test]
+fn a_missing_plan_row_holds_on_a_live_field() {
+    // 018 R26: a missing private plan row with a live field holds — no
+    // fresh plan onto a live field. It re-plans at the field's clear.
+    use crate::world::EnemyKind;
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(10), programs::SWEEPER);
+    // The partial-wipe shape: a live field, no plan row.
+    state.enemies.push(crate::world::Enemy {
+        id: state.next_id,
+        kind: EnemyKind::Tank,
+        x: 400.0,
+        y: 0.0,
+        hp: 10_000.0,
+        r: 16.0,
+        speed: 0.0,
+        spawn_wave: 1,
+        elite: false,
+    });
+    state.next_id += 1;
+    for _ in 0..40 {
+        state.step();
+    }
+    assert!(state.plan.is_none(), "the hold stood: no plan onto the live field");
+    assert_eq!(state.wave, 1, "a held wave does not advance");
+    assert_eq!(state.enemies.len(), 1, "the held field spawns nothing");
+    // The field clears: the wave plans from the emptied field, same wave.
+    let last = state.enemies.len() - 1;
+    state.damage(last, 20_000.0);
+    state.step();
+    let plan = state.plan.as_ref().expect("the hold released at the clear");
+    assert_eq!(plan.wave, 1, "the held wave plans; it does not advance");
+    assert_eq!(plan.started_at, state.tick_no, "the plan counts from the clear tick");
+    assert!(state.enemies.is_empty(), "the clear planned onto an empty field");
+}
+
+#[test]
+fn the_profile_reads_the_live_cap_and_lifetime_leaks() {
+    // 018 R29: the profile's module cap is the live cap (the data base plus
+    // the owned raises), and its leaks read is the persistent lifetime
+    // counter — not a tick-local residue.
+    use crate::world::EnemyKind;
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(21), programs::SWEEPER);
+    let base_cap = crate::world::module_cap(&state.owned_techs);
+    state.owned_techs.push("moduleTier".into());
+    state.owned_techs.push("moduleTier".into());
+    let profile = state.defense_profile();
+    assert_eq!(
+        profile.module_cap,
+        base_cap + 2,
+        "the cap reads the owned raises, not the bare base"
+    );
+    // A body parked on the leak ring leaks on the next tick; the counter
+    // (and the profile's read) carries it.
+    state.enemies.push(crate::world::Enemy {
+        id: state.next_id,
+        kind: EnemyKind::Chaser,
+        x: 35.0,
+        y: 0.0,
+        hp: 100.0,
+        r: 10.0,
+        speed: 0.0,
+        spawn_wave: 1,
+        elite: false,
+    });
+    state.next_id += 1;
+    state.step();
+    assert!(state.leaks_lifetime >= 1, "the leak landed");
+    assert_eq!(
+        state.defense_profile().leaks,
+        state.leaks_lifetime,
+        "the profile reads the lifetime counter"
+    );
+}
+
+#[test]
+fn every_profile_field_feeds_a_score_feature() {
+    // 018 R29: the tag features consume the whole profile — flipping any
+    // one field moves some squad's score, so no field is dead.
+    use crate::content::{Content, WeaponFamily};
+    use crate::world::squad_score;
+    let base = DefenseProfile {
+        module_count: 3,
+        families: vec![WeaponFamily::Beam, WeaponFamily::Grenade],
+        peak_energy: 24.0,
+        module_cap: 6,
+        leaks: 4,
+        kills: 9,
+        integrity: 90.0,
+        node_types: vec![
+            "flow.start".into(),
+            "flow.fire".into(),
+            "flow.target".into(),
+            "flow.move".into(),
+        ],
+    };
+    let scores = |p: &DefenseProfile| -> Vec<f64> {
+        Content::shared().squads.iter().map(|s| squad_score(s, p)).collect()
+    };
+    let base_scores = scores(&base);
+    let flips: [(&str, DefenseProfile); 8] = [
+        ("module_count", DefenseProfile { module_count: 1, ..base.clone() }),
+        ("families", DefenseProfile { families: vec![WeaponFamily::Beam], ..base.clone() }),
+        ("peak_energy", DefenseProfile { peak_energy: 0.0, ..base.clone() }),
+        ("module_cap", DefenseProfile { module_cap: 3, ..base.clone() }),
+        ("leaks", DefenseProfile { leaks: 0, ..base.clone() }),
+        ("kills", DefenseProfile { kills: 0, ..base.clone() }),
+        ("integrity", DefenseProfile { integrity: 40.0, ..base.clone() }),
+        ("node_types", DefenseProfile { node_types: vec!["flow.start".into(), "flow.fire".into()], ..base.clone() }),
+    ];
+    for (name, flipped) in flips {
+        assert_ne!(
+            scores(&flipped),
+            base_scores,
+            "{name} is dead: flipping it moved no squad's score"
+        );
+    }
+}
+
+#[test]
+fn the_score_band_survives_a_beam_only_maxed_kit() {
+    // 018 R29/C2: at a maxed beam-only kit the 25% band cannot collapse to
+    // one squad — the hidden chain must still have a choice.
+    use crate::content::{Content, WeaponFamily};
+    use crate::world::squad_score;
+    let kit = DefenseProfile {
+        module_count: 5,
+        families: vec![WeaponFamily::Beam],
+        peak_energy: 30.0,
+        module_cap: 5,
+        leaks: 6,
+        kills: 40,
+        integrity: 100.0,
+        node_types: vec![
+            "flow.start".into(),
+            "flow.move".into(),
+            "flow.fire".into(),
+            "value.lead".into(),
+            "flow.wait".into(),
+        ],
+    };
+    let scores: Vec<f64> = Content::shared().squads.iter().map(|s| squad_score(s, &kit)).collect();
+    let top = scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let floor = top * (1.0 - 0.25);
+    let in_band = scores.iter().filter(|s| **s >= floor).count();
+    assert!(in_band >= 2, "the band collapsed to {in_band}: {scores:?}");
+}
+
+#[test]
+fn the_economy_data_drives_the_wallet_and_the_costs() {
+    // 018 R28: the wallet start, the placement cost and the move cost are
+    // the data's numbers — an edited economy record changes the rules the
+    // pure helpers apply, and the sim reads the singleton record and
+    // nothing else.
+    use crate::world::{boot_resource, move_cost, move_cost_from, place_cost, place_cost_from};
+    let economy = crate::content::Economy {
+        wallet_start: 50,
+        placement_base: 7,
+        placement_exponent: 3,
+        move_base: 2,
+        move_divisor: 4,
+        move_cost_note: "2 + floor((wave-1)/4)".into(),
+        payout_rule: "test".into(),
+        wave_buy_rule: "test".into(),
+    };
+    assert_eq!(place_cost_from(&economy, 0), 7.0);
+    assert_eq!(place_cost_from(&economy, 2), 63.0, "7 · 3²");
+    assert_eq!(move_cost_from(&economy, 1), 2.0);
+    assert_eq!(move_cost_from(&economy, 9), 4.0, "2 + ⌊8/4⌋");
+    // The sim's accessors derive from the authored record — no copies.
+    let authored = &crate::content::Content::shared().economy;
+    assert_eq!(place_cost(0), place_cost_from(authored, 0));
+    assert_eq!(place_cost(3), place_cost_from(authored, 3));
+    assert_eq!(move_cost(1), move_cost_from(authored, 1));
+    assert_eq!(move_cost(25), move_cost_from(authored, 25));
+    assert_eq!(boot_resource(), authored.wallet_start as f64);
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(0), programs::SWEEPER);
+    assert_eq!(state.resource, authored.wallet_start as f64, "the boot wallet is the data's start");
+}
+
+#[test]
+fn plan_rows_prune_to_the_last_twenty_waves() {
+    // 018 R27: the boundary prunes the private plan rows and the public
+    // fired-spawn rows to the last 20 waves — the endless run cannot grow
+    // the trace without bound.
+    let test = ctx();
+    boot(&test);
+    let id = spacetimedb::Identity::ZERO;
+    // Deep history: rows for waves 1..=40, then jump the run to wave 40.
+    // Wave 40's seeded plan is empty, so the first tick crosses the
+    // boundary to 41 and prunes.
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let identity = ctx.database_identity();
+        for wave in 1..=40u32 {
+            ctx.db.wave_plans().insert(WavePlan {
+                id: 0,
+                identity,
+                wave,
+                started_at: 0,
+                nonce: wave as u64,
+                spawns: vec![],
+                fired: 0,
+            });
+            ctx.db.wave_spawns().insert(crate::tables::WaveSpawn {
+                id: 0,
+                identity,
+                wave,
+                index: 0,
+                tick: 0,
+                slot: 0,
+                squad: "fast".into(),
+                bearing: 0.0,
+            });
+        }
+        let mut w = ctx.db.worlds().identity().find(identity).unwrap();
+        w.wave = 40;
+        w.highest_wave = 40;
+        ctx.db.worlds().identity().update(w);
+        Ok(())
+    })
+    .unwrap();
+    step(&test, 1);
+    assert_eq!(world_row(&test).wave, 41, "the empty wave-40 plan cleared at once");
+    let plans: Vec<u32> = test
+        .db
+        .wave_plans()
+        .identity()
+        .filter(id)
+        .map(|p| p.wave)
+        .collect();
+    assert_eq!(plans.len(), 20, "the last 20 waves of plans remain: {plans:?}");
+    assert!(plans.iter().all(|w| *w >= 22), "old plans pruned: {plans:?}");
+    assert!(plans.contains(&41), "the boundary's fresh plan survived the prune");
+    let spawns: Vec<u32> = test
+        .db
+        .wave_spawns()
+        .identity()
+        .filter(id)
+        .map(|s| s.wave)
+        .collect();
+    assert!(!spawns.is_empty(), "fired rows survive for the kept waves");
+    assert!(spawns.iter().all(|w| *w >= 22), "old fired rows pruned: {spawns:?}");
+}
+
+#[test]
+fn a_mid_wave_load_keeps_the_plan_in_flight_and_shapes_the_next_boundary() {
+    // 018 D2: a mid-wave load shapes the next boundary's plan, never the
+    // plan in flight — its arrangement, nonce and start carry unchanged;
+    // the boundary then plans from the loaded profile.
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(17), programs::SWEEPER);
+    state.step();
+    let before = state.plan.clone().expect("wave 1 planned on the first tick");
+    let profile_before = state.defense_profile();
+    // The load lands mid-wave: the sweeper (beam-only) becomes the mixed
+    // program (beam + shell).
+    state.modules[0].rt.program =
+        crate::world::compiled(programs::MIXED).expect("the mixed program compiles");
+    let mut boundary_profile = None;
+    for _ in 0..4000 {
+        state.step();
+        if state.wave != 1 {
+            boundary_profile = Some(state.defense_profile());
+            break;
+        }
+        let plan = state.plan.as_ref().expect("planned");
+        assert_eq!(plan.nonce, before.nonce, "the plan in flight keeps its nonce");
+        assert_eq!(plan.started_at, before.started_at, "the plan in flight keeps its start");
+        assert_eq!(plan.spawns, before.spawns, "the plan in flight keeps its arrangement");
+    }
+    let profile_after = boundary_profile.expect("the wave cleared and the boundary planned");
+    assert!(
+        profile_after.families.contains(&crate::content::WeaponFamily::Grenade)
+            && !profile_before.families.contains(&crate::content::WeaponFamily::Grenade),
+        "the load changed the planner's input: {:?} -> {:?}",
+        profile_before.families,
+        profile_after.families
+    );
+    let plan2 = state.plan.as_ref().expect("the boundary planned wave 2");
+    assert_eq!(plan2.wave, 2);
+    let expected = plan_for(2, &profile_after, plan2.nonce);
+    assert_eq!(
+        plan2.spawns, expected.spawns,
+        "the boundary plan is an exact replay of the loaded profile"
+    );
 }
 
 #[test]

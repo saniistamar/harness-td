@@ -37,6 +37,10 @@ pub struct World {
     pub restarts: u64,
     /// Lifetime kills this world has paid out (M1 measurement surface).
     pub kills: u64,
+    /// Lifetime leaks this world has hosted (018 R29): the persistent
+    /// counter the wave AI's defense profile reads. Additive and
+    /// client-blind until the bindings regenerate (018 R21).
+    pub leaks: u32,
     /// Kills in the current wave; resets when the wave changes (M1).
     pub wave_kills: u32,
     /// Credits this wave's kills have already paid (018 D3). The wave's

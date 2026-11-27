@@ -356,7 +356,9 @@
 				"walletStart",
 				"placementBase",
 				"placementExponent",
-				"moveCostRule",
+				"moveBase",
+				"moveDivisor",
+				"moveCostNote",
 				"payoutRule",
 				"waveBuyRule"
 			],
@@ -364,7 +366,9 @@
 				"walletStart": { "$ref": "#/$defs/positiveInt" },
 				"placementBase": { "$ref": "#/$defs/positiveInt" },
 				"placementExponent": { "$ref": "#/$defs/positiveInt" },
-				"moveCostRule": {
+				"moveBase": { "$ref": "#/$defs/positiveInt" },
+				"moveDivisor": { "$ref": "#/$defs/positiveInt" },
+				"moveCostNote": {
 					"type": "string",
 					"description": "The move-cost rule, as the GDD writes it."
 				},

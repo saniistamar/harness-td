@@ -26,18 +26,20 @@ pub const TICK_MS: u64 = 50;
 pub const TICKS_PER_SEC: u32 = (1000 / TICK_MS) as u32;
 /// Tower integrity; a depleted tower restarts the wave.
 pub const INTEGRITY_MAX: f64 = 100.0;
-/// Modules per world — the scorecard rig's pinned preset (R15). Live
-/// worlds gate placement on `module_cap(owned)`: the data base plus the
-/// tree's raises (018 P3.3).
-pub const MODULE_CAP: usize = 4;
 /// A wall gap between ticks longer than this many seconds is a pause (a
 /// sprite pause resumed): the resumed tick steps the sim once — never
 /// catch-up — and `world.pause_skips` counts it. The plan's wave-relative
 /// ticks advance by the one simulated tick, never by the gap (018 D1).
 pub const PAUSE_GAP_SECS: u64 = 5;
-/// Placement cost: rises with the module count already placed.
+/// Placement cost: rises with the module count already placed (018 R28:
+/// the data's base × exponent^n).
 pub fn place_cost(existing: usize) -> f64 {
-    10.0 * 2f64.powi(existing as i32)
+    place_cost_from(&Content::shared().economy, existing)
+}
+/// The pure placement rule over an economy record — the seam the tests
+/// drive with edited data.
+pub(crate) fn place_cost_from(economy: &crate::content::Economy, existing: usize) -> f64 {
+    economy.placement_base as f64 * (economy.placement_exponent as f64).powi(existing as i32)
 }
 /// The live module cap (018 P3.2/P3.3): the data's base plus every owned
 /// module-cap raise, repeatable ladder tiers included. `owned` is the
@@ -56,12 +58,21 @@ pub fn module_cap(owned: &[String]) -> u32 {
     cap
 }
 
-/// Move cost: rises with the wave number.
+/// Move cost: rises with the wave number (018 R28: the data's base plus
+/// every `move_divisor` ticks of wave past the first).
 pub fn move_cost(wave: u32) -> f64 {
-    1.0 + ((wave as f64 - 1.0) / 3.0).floor()
+    move_cost_from(&Content::shared().economy, wave)
 }
-/// Boot resource: covers two placements at wave 1 costs.
-pub const BOOT_RESOURCE: f64 = 30.0;
+/// The pure move rule over an economy record — the seam the tests drive
+/// with edited data.
+pub(crate) fn move_cost_from(economy: &crate::content::Economy, wave: u32) -> f64 {
+    economy.move_base as f64 + ((wave.saturating_sub(1)) / economy.move_divisor) as f64
+}
+/// Boot resource: covers two placements at wave 1 costs (018 R28: the
+/// data's wallet start).
+pub fn boot_resource() -> f64 {
+    Content::shared().economy.wallet_start as f64
+}
 /// Where the boot module stands: east of the tower. Every enemy approach
 /// path passes within 200 units of this point — the sweep disc covers the
 /// whole rim (closest approach to (200,0) on any path is 200·|sin φ| ≤ 200).
@@ -493,9 +504,36 @@ pub struct WavePlan {
     pub fired: u32,
 }
 
+impl WavePlan {
+    /// The wave-relative tick by which every member of every planned squad
+    /// has walked in (018 R25): the last spawn tick + 1 (the fire tick) +
+    /// that squad's max member delay. A fired spawn is not a delivered
+    /// squad — the clear waits for this tick too.
+    pub fn last_arrival(&self) -> u32 {
+        let content = Content::shared();
+        self.spawns
+            .iter()
+            .map(|s| {
+                let squad = &content.squads[s.squad];
+                let max_delay = squad
+                    .members
+                    .iter()
+                    .map(|m| member_delay_ticks(m.delay))
+                    .max()
+                    .unwrap_or(0);
+                s.tick + 1 + max_delay
+            })
+            .max()
+            .unwrap_or(0)
+    }
+}
+
 /// One hidden profile-tag weight: how strongly the tag's feature read
 /// lifts a squad's selection score (018 D1: the profiles are public, the
-/// scoring is not).
+/// scoring is not). The features consume the whole profile (018 R29) —
+/// module count, families, peak energy, module cap, leaks, kills,
+/// integrity and node types — so no field is dead and no single tag
+/// stack runs the band away.
 fn tag_multiplier(tag: ProfileTag, profile: &DefenseProfile) -> f64 {
     let weight = PLAN_TAG_WEIGHTS
         .iter()
@@ -505,22 +543,29 @@ fn tag_multiplier(tag: ProfileTag, profile: &DefenseProfile) -> f64 {
     let beam = profile.families.contains(&WeaponFamily::Beam);
     let grenade = profile.families.contains(&WeaponFamily::Grenade);
     let feature = match tag {
-        // punishes single-target fire
-        ProfileTag::AllSwarm => !grenade,
+        // punishes single-target fire, and bites a leaky field
+        ProfileTag::AllSwarm => !grenade || profile.leaks > 0,
         // punishes a beam-only program
         ProfileTag::ShieldFront | ProfileTag::TankBack => beam,
-        // punish one static firing arc
-        ProfileTag::Pincer | ProfileTag::SplitArc => profile.module_count <= 1,
-        // punishes a defense with no burst
-        ProfileTag::EliteEscort => !grenade,
-        // punishes a short-range cone
-        ProfileTag::TankColumn => profile.module_count <= 2,
+        // punish one static firing arc, or a narrow program vocabulary
+        ProfileTag::Pincer => profile.module_count <= 1,
+        ProfileTag::SplitArc => {
+            profile.module_count <= 1 || profile.node_types.len() < 4
+        }
+        // punishes a defense with no burst, a thin draw, or a wounded tower
+        ProfileTag::EliteEscort => {
+            !grenade || profile.peak_energy < 12.0 || profile.integrity <= 50.0
+        }
+        // punishes a short-range cone, or a defense committed to its cap
+        ProfileTag::TankColumn => {
+            profile.module_count <= 2 || profile.module_cap <= profile.module_count + 1
+        }
         // punishes a slow splash
         ProfileTag::Fast => grenade,
         // punishes a mixed defense's split attention
         ProfileTag::Saturation => profile.module_count >= 2,
-        // punishes a single-family answer
-        ProfileTag::Mixed => profile.families.len() <= 1,
+        // punishes a single-family answer, or an unproven defense
+        ProfileTag::Mixed => profile.families.len() <= 1 || profile.kills == 0,
     };
     if feature {
         weight
@@ -530,10 +575,13 @@ fn tag_multiplier(tag: ProfileTag, profile: &DefenseProfile) -> f64 {
 }
 
 /// A squad's selection score at the boundary: the authored base score
-/// lifted by the tag matches against the defense profile.
-fn squad_score(squad: &crate::content::Squad, profile: &DefenseProfile) -> f64 {
+/// lifted by the tag matches against the defense profile. The lift
+/// saturates at one — the tags never more than double a squad — so a
+/// maxed beam-only kit cannot run the 25% band down to one squad (018
+/// R29/C2). Crate-visible: the profile tests read it directly.
+pub(crate) fn squad_score(squad: &crate::content::Squad, profile: &DefenseProfile) -> f64 {
     let lift: f64 = squad.profile.iter().map(|t| tag_multiplier(*t, profile)).sum();
-    squad.score as f64 * (1.0 + lift)
+    squad.score as f64 * (1.0 + lift.min(1.0))
 }
 
 /// Plan one wave (018 D1). Deterministic given the defense profile and the
@@ -843,6 +891,16 @@ pub struct SimState {
     pub restarts: u64,
     /// Lifetime kills across every wave this run (M1 measurement surface).
     pub kills_lifetime: u64,
+    /// Lifetime leaks across every run this world has hosted (018 R29):
+    /// the persistent counter the defense profile reads — a tick-local or
+    /// wave-local read would price the planner on noise. Mirrored on the
+    /// world row.
+    pub leaks_lifetime: u32,
+    /// The owned tech tree (018 R29): the profile's module cap reads the
+    /// live cap — the data base plus the owned raises — so a maxed kit
+    /// plans against the cap it actually has. Hydrated from the world row;
+    /// the sim never buys, so it rides back unchanged.
+    pub owned_techs: Vec<String>,
     /// Kills in the current wave only; resets when the wave number changes
     /// or a wave restarts (M1).
     pub wave_kills: u32,
@@ -894,7 +952,7 @@ impl SimState {
             config,
             tick_no: 0,
             integrity: INTEGRITY_MAX,
-            resource: BOOT_RESOURCE,
+            resource: boot_resource(),
             wave: 1,
             highest_wave: 1,
             rng: Some(ChaCha12Rng::from_seed(key)),
@@ -907,6 +965,8 @@ impl SimState {
             next_module_id: 1,
             restarts: 0,
             kills_lifetime: 0,
+            leaks_lifetime: 0,
+            owned_techs: Content::shared().starting_kit(),
             wave_kills: 0,
             wave_bounty_paid: 0.0,
             modifier: config.modifier,
@@ -943,8 +1003,8 @@ impl SimState {
     /// The typed defense profile the wave AI reads at the boundary (014
     /// D8): module count, wired weapon families, peak program draw, cap,
     /// leaks/kills and loaded node types — the defense's shape, never the
-    /// aiming policy.
-    fn defense_profile(&self) -> DefenseProfile {
+    /// aiming policy. Crate-visible so the profile tests read it.
+    pub(crate) fn defense_profile(&self) -> DefenseProfile {
         let content = Content::shared();
         let mut families: Vec<WeaponFamily> = Vec::new();
         let mut node_types: Vec<String> = Vec::new();
@@ -979,8 +1039,12 @@ impl SimState {
             module_count: self.modules.len() as u32,
             families,
             peak_energy,
-            module_cap: MODULE_CAP as u32,
-            leaks: self.stats.leaks,
+            // The live cap (018 R29): the data base plus the owned raises —
+            // never the bare base.
+            module_cap: module_cap(&self.owned_techs),
+            // The persistent lifetime counter (018 R29), not a per-tick or
+            // per-wave residue.
+            leaks: self.leaks_lifetime,
             kills: self.wave_kills,
             integrity: self.integrity,
             node_types,
@@ -1062,39 +1126,45 @@ impl SimState {
         //    rig paces its archetype stream by the config interval.
         if self.config.waves_enabled {
             if self.plan.is_none() {
-                self.plan = Some(self.plan_wave());
-                self.plan_dirty = true;
-            }
-            let wave_tick = {
-                let plan = self.plan.as_mut().expect("just planned");
-                let wave_tick = (self.tick_no - plan.started_at) as u32;
-                // Fire due spawns: the ordered prefix advances while the
-                // wave tick passed the spawn's planned tick (the pair fires
-                // both on its shared tick). Members place below.
-                while plan.fired < plan.spawns.len() as u32
-                    && plan.spawns[plan.fired as usize].tick < wave_tick
-                {
-                    plan.fired += 1;
+                // R26: a missing plan row over a live field holds — no
+                // fresh plan onto a live field. It re-plans at the field's
+                // clear (phase 6); an empty field plans now.
+                if self.enemies.is_empty() {
+                    self.plan = Some(self.plan_wave());
+                    self.plan_dirty = true;
                 }
-                wave_tick
-            };
-            // Squad members walk in on their own ticks: delay-0 members on
-            // the fire tick, the rest one tick per authored delay — derived
-            // from the fired prefix, no pending state.
-            let pending: Vec<(f64, String, f64, f64)> = {
-                let plan = self.plan.as_ref().expect("just planned");
-                let mut out = Vec::new();
-                for i in 0..plan.fired as usize {
-                    let spawn = plan.spawns[i];
-                    let rel = wave_tick - spawn.tick; // ≥ 1: fired on this tick or earlier
-                    let squad = &Content::shared().squads[spawn.squad];
-                    for member in &squad.members {
-                        if member_delay_ticks(member.delay) + 1 == rel {
-                            out.push((spawn.bearing, member.enemy.clone(), member.x, member.y));
+            }
+            // The plan in flight fires its due spawns; a hold (no plan,
+            // live field) fires nothing. Members place after the borrow.
+            let pending: Vec<(f64, String, f64, f64)> = match self.plan.as_mut() {
+                Some(plan) => {
+                    let wave_tick = (self.tick_no - plan.started_at) as u32;
+                    // Fire due spawns: the ordered prefix advances while
+                    // the wave tick passed the spawn's planned tick (the
+                    // pair fires both on its shared tick).
+                    while plan.fired < plan.spawns.len() as u32
+                        && plan.spawns[plan.fired as usize].tick < wave_tick
+                    {
+                        plan.fired += 1;
+                    }
+                    // Squad members walk in on their own ticks: delay-0
+                    // members on the fire tick, the rest one tick per
+                    // authored delay — derived from the fired prefix, no
+                    // pending state.
+                    let mut out = Vec::new();
+                    for i in 0..plan.fired as usize {
+                        let spawn = plan.spawns[i];
+                        let rel = wave_tick - spawn.tick; // ≥ 1: fired on this tick or earlier
+                        let squad = &Content::shared().squads[spawn.squad];
+                        for member in &squad.members {
+                            if member_delay_ticks(member.delay) + 1 == rel {
+                                out.push((spawn.bearing, member.enemy.clone(), member.x, member.y));
+                            }
                         }
                     }
+                    out
                 }
-                out
+                None => Vec::new(),
             };
             for (bearing, enemy, mx, my) in pending {
                 self.spawn_member(&enemy, bearing, mx, my);
@@ -1122,6 +1192,7 @@ impl SimState {
             true
         });
         self.stats.leaks += leaks;
+        self.leaks_lifetime += leaks;
         if self.config.integrity_enabled {
             self.integrity -= leaked_damage;
         }
@@ -1136,14 +1207,22 @@ impl SimState {
         self.beams.retain(|b| b.ttl > 0);
 
         // 6. Wave progression / restart — live worlds only. The wave ends
-        //    when every planned spawn has fired and the field clears; a
-        //    depleted tower re-plans the same wave with a fresh nonce
-        //    (018 D1/D2).
+        //    when every planned spawn has fired, every member has arrived,
+        //    and the field clears (018 R25: a fired spawn is not a
+        //    delivered squad); a depleted tower re-plans the same wave
+        //    with a fresh nonce (018 D1/D2).
         if self.config.waves_enabled {
-            let plan = self.plan.as_ref().expect("live worlds plan in phase 2");
-            let all_fired = plan.fired == plan.spawns.len() as u32;
             let death = self.config.integrity_enabled && self.integrity <= 0.0;
-            let clear = all_fired && self.enemies.is_empty();
+            let clear = match self.plan.as_ref() {
+                Some(plan) => {
+                    let all_fired = plan.fired == plan.spawns.len() as u32;
+                    let wave_tick = (self.tick_no - plan.started_at) as u32;
+                    all_fired && wave_tick >= plan.last_arrival() && self.enemies.is_empty()
+                }
+                // R26: the hold releases at the field's clear — the wave
+                // plans from the emptied field.
+                None => self.enemies.is_empty(),
+            };
             if death {
                 // D2: a death restarts the wave and nothing rolls back —
                 // wallet, placements, programs and tree stay. The field
@@ -1162,14 +1241,20 @@ impl SimState {
                 self.plan = Some(self.plan_wave());
                 self.plan_dirty = true;
             } else if clear {
-                // The boundary: the next wave plans now, from the field the
-                // defense actually held.
-                self.wave += 1;
-                self.highest_wave = self.highest_wave.max(self.wave);
-                self.wave_kills = 0; // M1: per-wave measurement resets on change
-                self.wave_bounty_paid = 0.0; // D3: the new wave's pool refills
-                self.plan = Some(self.plan_wave());
-                self.plan_dirty = true;
+                if self.plan.is_none() {
+                    // R26: the held wave plans now, onto the cleared field.
+                    self.plan = Some(self.plan_wave());
+                    self.plan_dirty = true;
+                } else {
+                    // The boundary: the next wave plans now, from the field
+                    // the defense actually held.
+                    self.wave += 1;
+                    self.highest_wave = self.highest_wave.max(self.wave);
+                    self.wave_kills = 0; // M1: per-wave measurement resets on change
+                    self.wave_bounty_paid = 0.0; // D3: the new wave's pool refills
+                    self.plan = Some(self.plan_wave());
+                    self.plan_dirty = true;
+                }
             }
         }
     }

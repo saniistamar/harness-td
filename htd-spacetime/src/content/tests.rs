@@ -316,7 +316,9 @@ fn the_extrapolation_grows_budget_and_tracks_slots_past_the_last_anchor() {
 fn every_wave_keeps_slots_and_cadence_in_range() {
     let c = content();
     let x = c.cooldown_ticks() as u32;
-    for wave in 1..=60 {
+    // 018 P3.4: the whole regime — the g-floor and the S = X crossings sit
+    // inside 1..=100 (S passes X = 40 at w16).
+    for wave in 1..=100 {
         let (budget, slots) = c.wave_params(wave);
         assert!(slots >= 2, "w{wave} carries at least two slots: {slots}");
         // The base cadence g = max(1, ⌊X/S⌋) never collapses below one
