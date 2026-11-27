@@ -851,7 +851,7 @@ fn swap_resets_target_mode_to_the_incoming_default() {
     assert_eq!(rt.target_mode, "nearest", "the swap did not inherit advanced");
 }
 
-// ---- the 016 value pipeline (018 P4.1–P4.4) ----
+// ---- the 016 value pipeline (019 P4.1–P4.4) ----
 
 #[test]
 fn values_are_tick_free_and_capture_is_one_entry() {

@@ -49,7 +49,7 @@ export const ROSTER_QUERY = "hudRoster";
 // ---- encoded row shapes (what the codec stores) ----
 
 /** A world row as stored: u64 scalars are decimal strings, the identity is
- *  hex, the timestamp a millisecond number. 018 P6.1 (R50): the retired
+ *  hex, the timestamp a millisecond number. 019 P6.1 (R50): the retired
  *  curve/timer columns are gone with their readers. */
 export interface EncodedWorld {
 	identity: string;
@@ -69,7 +69,7 @@ export interface EncodedWorld {
 	waveBountyPaid: number;
 	ownedTechs: string[];
 	oracleDegraded: boolean;
-	/** The stopwatch's zero and the run ordinal (018 P5): u64 → decimal. */
+	/** The stopwatch's zero and the run ordinal (019 P5): u64 → decimal. */
 	runStartTick: string;
 	runOrdinal: string;
 }
@@ -80,13 +80,13 @@ export interface EncodedWaveState {
 	modifier: WaveModifier;
 	elitesSpawned: number;
 	/** The live wave's budget and slots, each slot's next ready tick
-	 *  (018 P5.4) — the board's budget readout and slot refill marks. */
+	 *  (019 P5.4) — the board's budget readout and slot refill marks. */
 	budget: number;
 	slots: number;
 	slotReady: number[];
 }
 
-/** A run row (018 D5/P5.2), keyed by decimal ordinal in the row id: the
+/** A run row (019 D5/P5.2), keyed by decimal ordinal in the row id: the
  *  stopwatch's zero and the run's live restart count. */
 export interface EncodedRun {
 	identity: string;
@@ -94,7 +94,7 @@ export interface EncodedRun {
 	restarts: string;
 }
 
-/** A wave split (018 D5/P5.2), keyed by decimal id: the wave, the tick it
+/** A wave split (019 D5/P5.2), keyed by decimal id: the wave, the tick it
  *  cleared on, and the run ordinal + restart count as of the clear. */
 export interface EncodedWaveSplit {
 	identity: string;
@@ -104,7 +104,7 @@ export interface EncodedWaveSplit {
 	restarts: string;
 }
 
-/** A journal row (018 D6/P5.3), keyed by decimal id: the tick it landed
+/** A journal row (019 D6/P5.3), keyed by decimal id: the tick it landed
  *  on, a system kind or `agent`, and the text. */
 export interface EncodedJournalRow {
 	identity: string;
@@ -222,7 +222,7 @@ export interface EventRow {
 
 /** `enemyMeta` — the spawn-time mirror, keyed with the entity key: what the
  *  enemy's first row showed at intake, written in the same transaction as
- *  that insert and deleted with the entity. 018 P6.1: the max HP IS the
+ *  that insert and deleted with the entity. 019 P6.1: the max HP IS the
  *  intake hp — the row arrives full (the sim spawns from the authored
  *  record), damage only lowers it; no wave formula predicts a price. */
 export interface EnemyMetaRow {

@@ -15,7 +15,7 @@
 //        scale); toLocal reads the pan; the DEV pan probe instruments the
 //        gestures and the fit loads (window.__htdPanProbe).
 
-// The graph geometry is the canvas lib's (018 P8.2): the editor and the
+// The graph geometry is the canvas lib's (019 P8.2): the editor and the
 // read-only renderer draw ONE grammar from one set of constants.
 import {
 	contentExtents,

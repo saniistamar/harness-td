@@ -1,7 +1,7 @@
-// The arena showcase shell (018 P8.1/P8.3): a foldkit program whose view
+// The arena showcase shell (019 P8.1/P8.3): a foldkit program whose view
 // is one full-bleed stage — the shared arena lib's stage mount over the
 // scripted world — and a rail that reads the run the script drives: the
-// beats, the stopwatch (018 D5 — the only time read), the wave's budget
+// beats, the stopwatch (019 D5 — the only time read), the wave's budget
 // and slot marks, the split table and the journal's system rows. Pure in
 // the model: the view reads; the sampling subscription folds the store
 // into one message ~5 times a second.

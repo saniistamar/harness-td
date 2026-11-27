@@ -1,4 +1,4 @@
-// The shared energy pool, read on the client (018 P6.5). The mirror of the
+// The shared energy pool, read on the client (019 P6.5). The mirror of the
 // module's own arithmetic — world.rs `energy_cap` and
 // `Content::program_energy_draw` (reducers.rs `load_refusal` measures with
 // them): the cap is the authored base plus every owned raise, the draw is
@@ -59,7 +59,7 @@ function wiredWeapons(program: ProgramJson): Set<string> {
 	return wired;
 }
 
-/** The program's energy draw (018 P4.5, R42): every node's catalog energy
+/** The program's energy draw (019 P4.5, R42): every node's catalog energy
  *  plus each wired weapon's record energy. A program the client cannot
  *  parse (a staged row mid-flight) draws 0 — the server's refusal stays
  *  authority; the meter only reads rows the module accepted into rows. */
@@ -83,7 +83,7 @@ export function programDraw(programJson: string): number {
 
 /** The pool as the rows carry it (P6.5): the live programs' committed
  *  draw, the staged reservations on top (a staged load reserves its draw
- *  until the swap lands — 018 P4.5), and the cap the owned tree buys. */
+ *  until the swap lands — 019 P4.5), and the cap the owned tree buys. */
 export function energyPool(
 	modules: ReadonlyArray<Module>,
 	ownedTechs: ReadonlyArray<string>,

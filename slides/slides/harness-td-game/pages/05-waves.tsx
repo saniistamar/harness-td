@@ -106,13 +106,13 @@ const Waves: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/018 D1">
+			<Margin kind="rule" cite="harness-td/019 D1">
 				<Claim kind="proposed" />
 				The wave is arranged at the boundary over slot cooldowns. When the previous field clears, the
 				AI reads the typed defense profile and plans the whole wave: squad, slot, tick and bearing per
 				spawn. The plan lives in a private row per wave; a fired spawn becomes a public row.
 			</Margin>
-			<Margin kind="source" cite="harness-td/018 R13; harness-td/006 D1">
+			<Margin kind="source" cite="harness-td/019 R13; harness-td/006 D1">
 				<Claim kind="settled" />
 				Readiness and stagger are different clocks: all slots are ready at the boundary; the
 				⌊s·X/S⌋ first-readies are the plan’s scheduling stagger. A host pause advances the sim one

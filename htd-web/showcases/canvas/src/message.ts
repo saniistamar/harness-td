@@ -1,4 +1,4 @@
-// The canvas showcase's one message union (018 P8.2): a static gallery —
+// The canvas showcase's one message union (019 P8.2): a static gallery —
 // the only message reports the read-only mounts' completion. There is no
 // draft, no library, no push, and no arena anywhere in this app.
 

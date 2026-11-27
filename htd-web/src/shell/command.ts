@@ -20,7 +20,7 @@ import { parseRefusals } from "./refusals";
 /** W4: the server's answer splits at the refusal shape — validation
  *  refusals keep their codes, a transport failure rides as one raw line
  *  and never renders as a calm state. A naked failure names the command
- *  that failed, not a shared "push failed". R47 (018): a module refusal on
+ *  that failed, not a shared "push failed". R47 (019): a module refusal on
  *  the push path is caller-reported before the refused answer resolves. */
 const serverCall = <S extends Message, R extends Message, F extends Message>(
 	invoke: (conn: DbConnection) => Promise<unknown>,

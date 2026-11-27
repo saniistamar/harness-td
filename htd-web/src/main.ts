@@ -127,7 +127,7 @@ export const Model = Schema.Struct({
 	library: Schema.Array(LibraryEntryRow),
 	saveName: Schema.String,
 	examplesPick: Schema.Number,
-	/** The journal and the splits (018 P6.3): appended cursor-incremental —
+	/** The journal and the splits (019 P6.3): appended cursor-incremental —
 	 *  the feed ships rows past the cursors; the journal keeps the cap the
 	 *  module enforces (256 rows), the splits keep the run's whole ladder. */
 	journal: Schema.Array(JournalEntryRow),
@@ -768,7 +768,7 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 						[
 							stageView(model, h),
 							boardView(model, h),
-							// The records column (018 P6.3/P6.4): the journal and the
+							// The records column (019 P6.3/P6.4): the journal and the
 							// tree, one column so the spectate face reads the run's
 							// memory beside its announcements.
 							h.keyed("div")(

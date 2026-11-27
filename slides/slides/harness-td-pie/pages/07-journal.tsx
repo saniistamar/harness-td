@@ -151,12 +151,12 @@ const Journal: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="screen" cite="harness-td/018 D6; harness-td/012 D2">
+			<Margin kind="screen" cite="harness-td/019 D6; harness-td/012 D2">
 				<Claim kind="proposed" />
 				The screen is named journal. Mono rows are module facts, body rows are agent prose. Two voices:
 				no AI rows, no spawn rows; the wave-clear row carries the split and the squad multiset.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/018 D5; harness-td/018 R51">
+			<Margin kind="rule" cite="harness-td/019 D5; harness-td/019 R51">
 				<Claim kind="proposed" />
 				The slot lane is the dial, cropped as arena bearing, board track and journal ruler. Rows
 				aggregate per event kind per tick — a leak row carries the count and the damage — and the

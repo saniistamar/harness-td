@@ -43,10 +43,10 @@ pub const REFUSAL_CODES: &[&str] = &[
     "E_MODULE_CAP",
     "E_TOWER",
     "E_POOR",
-    // 018 P4.5 — the global energy pool (reducers.rs): the load path's
+    // 019 P4.5 — the global energy pool (reducers.rs): the load path's
     // allocation refusal.
     "E_ENERGY",
-    // 018 P3 — the economy (reducers.rs): the tech purchase path.
+    // 019 P3 — the economy (reducers.rs): the tech purchase path.
     "E_NO_TECH",
     "E_OWNED",
     "E_LOCKED",
@@ -72,7 +72,7 @@ fn snapshot_path() -> String {
 
 #[cfg(test)]
 fn snapshot_json() -> serde_json::Value {
-    // 018 D7: the snapshot keeps code constants only. The node catalog and
+    // 019 D7: the snapshot keeps code constants only. The node catalog and
     // the enum vocabularies live in data/game/nodes.json and weapons.json —
     // the web reads them there (the editor registry test pins them).
     // The selection vectors (008 P5 fix pass): (enemy set, mode, module

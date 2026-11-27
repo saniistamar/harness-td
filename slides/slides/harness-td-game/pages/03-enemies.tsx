@@ -65,7 +65,7 @@ const Enemies: Page = () => (
 				Enemies are data, not code. A new enemy is a new record and a new hitbox, not a new branch in
 				the sim. The records are public: the agent queries them, the AI reads them, the browser draws them.
 			</Margin>
-			<Margin kind="source" cite="htd-web DESIGN.md § Shapes; harness-td/018 R31">
+			<Margin kind="source" cite="htd-web DESIGN.md § Shapes; harness-td/019 R31">
 				<Claim kind="settled" />
 				The current four shapes and their stats are the first records. The authored hitbox is the shape
 				grammar — the shield's arc encodes its front arc; the renderer draws it.

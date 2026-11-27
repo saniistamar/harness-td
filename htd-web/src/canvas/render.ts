@@ -1,4 +1,4 @@
-// The canvas lib's read-only renderer (018 P8.2): the editor core's graph
+// The canvas lib's read-only renderer (019 P8.2): the editor core's graph
 // grammar rendered with no draft ownership, no write path, no library —
 // the product inspector's read and the canvas showcase's gallery mount
 // the same surface. The program is data: nodes, pins, literal values and

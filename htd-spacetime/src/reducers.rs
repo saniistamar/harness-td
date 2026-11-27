@@ -74,11 +74,11 @@ pub fn init(ctx: &ReducerContext) {
             wave_bounty_paid: 0.0,
             owned_techs: Content::shared().starting_kit(),
             oracle_degraded: false,
-            // The stopwatch starts at issue (018 D5/P5.1): run 1, tick 0.
+            // The stopwatch starts at issue (019 D5/P5.1): run 1, tick 0.
             run_start_tick: 0,
             run_ordinal: 1,
         });
-        // The run row (018 P5.2): the run history keys on the ordinal.
+        // The run row (019 P5.2): the run history keys on the ordinal.
         ctx.db.runs().insert(Run {
             id: 1,
             identity,
@@ -103,7 +103,7 @@ pub fn init(ctx: &ReducerContext) {
             slots,
             slot_ready,
         });
-        // The public catalogs (018 P5.4): one row per authored record.
+        // The public catalogs (019 P5.4): one row per authored record.
         seed_catalogs(ctx, identity);
         // Boot preload (M7): one module east of the tower running the
         // sweeper — it earns a trickle while visibly failing (kills a
@@ -176,7 +176,7 @@ pub const MAX_PROGRAM_BYTES: usize = 65_536;
 /// structured codes and the old program keeps running; a valid one hot-swaps
 /// at the next tick (frame carried by node identity).
 ///
-/// The energy pool (018 P4.5, 015 D1): a load is measured with the candidate
+/// The energy pool (019 P4.5, 015 D1): a load is measured with the candidate
 /// in place — allocation (live usage plus every staged reservation), less
 /// this module's own reservation, plus the candidate's draw — and refused
 /// with `E_ENERGY` when the result exceeds the shared cap. The staged
@@ -192,7 +192,7 @@ pub const MAX_PROGRAM_BYTES: usize = 65_536;
 pub fn push_program(ctx: &ReducerContext, module_id: u32, program_json: String) -> Result<(), String> {
     let identity = ctx.database_identity();
     let result = push_program_checked(ctx, module_id, program_json);
-    // The journal's load rows (018 D6/P5.3): accepted and refused both
+    // The journal's load rows (019 D6/P5.3): accepted and refused both
     // record — the refusal carries the codes it refused with.
     match &result {
         Ok(()) => post_system_row(ctx, identity, "load_accepted", format!("module {module_id} accepted a program")),
@@ -264,7 +264,7 @@ fn push_program_checked(
     Ok(())
 }
 
-/// Report a refused load for the journal (018 D6/P5.3). A refusal aborts its
+/// Report a refused load for the journal (019 D6/P5.3). A refusal aborts its
 /// own transaction — a reducer that returns Err rolls every write back — so
 /// the refused push cannot journal itself. The caller reports the refused
 /// push; the module re-derives the refusal from the same validation path and
@@ -305,7 +305,7 @@ pub fn place_module(ctx: &ReducerContext, x: f64, y: f64) -> Result<(), String> 
         return Err("E_FIELD: x and y must be finite numbers".into());
     }
     let count = ctx.db.modules().identity().filter(identity).count();
-    // The live cap (018 P3.2/P3.3): the data base plus the owned raises —
+    // The live cap (019 P3.2/P3.3): the data base plus the owned raises —
     // the boot kit's modules I makes it 5; the tree buys past it.
     let cap = world::module_cap(&world_row.owned_techs) as usize;
     if count >= cap {
@@ -341,11 +341,11 @@ pub fn remove_module(ctx: &ReducerContext, module_id: u32) -> Result<(), String>
     Ok(())
 }
 
-/// Buy one tech-tree node (018 P3.2): prerequisites owned, not already
+/// Buy one tech-tree node (019 P3.2): prerequisites owned, not already
 /// owned, enough credits — the world row's wallet is the sink and the
 /// owned set rides the world row, so purchases persist across wave clears
 /// and death restarts; a reset restores the starting kit. A ladder node
-/// (018 P3.3) buys again and again: tier t costs `cost × growth^(t−1)`
+/// (019 P3.3) buys again and again: tier t costs `cost × growth^(t−1)`
 /// until its bound.
 #[reducer]
 pub fn buy_tech(ctx: &ReducerContext, node_id: String) -> Result<(), String> {
@@ -388,7 +388,7 @@ pub fn buy_tech(ctx: &ReducerContext, node_id: String) -> Result<(), String> {
 
 /// Restore the boot state: wave 1, full integrity, baseline resources, one
 /// naive boot module, empty field and plan history, and the observability
-/// counters zeroed. A reset starts a new run (018 D2/D5: the wave-1 plan
+/// counters zeroed. A reset starts a new run (019 D2/D5: the wave-1 plan
 /// re-forms at the first tick). Idempotent. Determinism note: the RNG state
 /// and entity-id counters carry across a reset (ids stay monotonic — no
 /// reuse — and a reset world does not replay the same spawn angles).
@@ -447,10 +447,10 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     w.wave_kills = 0;
     w.wave_bounty_paid = 0.0;
     // The do-over un-buys the tree: the starting kit is owned again
-    // (018 P3.2 — purchases persist across clears and deaths, not resets).
+    // (019 P3.2 — purchases persist across clears and deaths, not resets).
     w.owned_techs = Content::shared().starting_kit();
     w.last_tick_at = ctx.timestamp;
-    // A reset starts a new run (018 D5/P5.1): the stopwatch zeroes and the
+    // A reset starts a new run (019 D5/P5.1): the stopwatch zeroes and the
     // ordinal increments — the old run's rows stay as history.
     w.run_start_tick = 0;
     w.run_ordinal += 1;
@@ -503,7 +503,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     // paused (a sprite pause resumed). The resumed tick steps the sim once —
     // never catch-up simulation. The wave's plan is untouched: its ticks are
     // wave-relative, so a pause advances the plan by the one simulated tick,
-    // never by the gap (018 D1).
+    // never by the gap (019 D1).
     let paused = match ctx.timestamp.duration_since(world_row.last_tick_at) {
         Some(gap) => gap > Duration::from_secs(world::PAUSE_GAP_SECS),
         None => false,
@@ -567,7 +567,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         (map, superseded)
     };
 
-    // The current wave's plan (018 D1): one private row per wave. A missing
+    // The current wave's plan (019 D1): one private row per wave. A missing
     // row means the first live tick plans wave 1 inside step().
     let plan_row = ctx
         .db
@@ -587,7 +587,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         config: SimConfig {
             waves_enabled: true,
             integrity_enabled: true,
-            // Live worlds field the whole squad roster (018 P4.7: the rig
+            // Live worlds field the whole squad roster (019 P4.7: the rig
             // seam stays out of the tick path).
             rig_squad: None,
         },
@@ -638,7 +638,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
 
     // Write back — only rows that changed.
     let boundary = state.wave > world_row.wave;
-    // A wave restart (018 D2): the restart counter moved — the tower died
+    // A wave restart (019 D2): the restart counter moved — the tower died
     // this tick (the journal's tower_death and wave_restart rows read it).
     let died = state.restarts > world_row.restarts;
     let mut w = world_row;
@@ -669,7 +669,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     secret.seed = next_seed.to_vec();
     ctx.db.rng_secrets().identity().update(secret);
 
-    // The live marks (018 P5.4) re-read every tick — budget, slots and
+    // The live marks (019 P5.4) re-read every tick — budget, slots and
     // each slot's next ready tick for the board. The boundary rolls ride
     // neutral NONE: the rig presets are gone, the planner drives.
     let mut ws = wave_row;
@@ -681,7 +681,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     ws.slot_ready = slot_ready;
     ctx.db.wave_states().identity().update(ws);
 
-    // The plan (018 D1/P2.3): upsert the private row on change, publish the
+    // The plan (019 D1/P2.3): upsert the private row on change, publish the
     // newly fired spawns, and retire a dead attempt's fired rows on a death
     // re-plan.
     if state.plan_dirty {
@@ -780,7 +780,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
             ctx.db.wave_spawns().id().delete(id);
         }
 
-        // The split (018 P5.2): the cleared wave, its clear tick and the
+        // The split (019 P5.2): the cleared wave, its clear tick and the
         // run's restart count as of the clear — keyed on the run ordinal.
         let cleared = state.wave - 1;
         ctx.db.wave_splits().insert(WaveSplit {
@@ -791,7 +791,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
             clear_tick: state.tick_no,
             restarts: run_restarts,
         });
-        // The wave-clear journal row (018 D6/P5.3): the split and the
+        // The wave-clear journal row (019 D6/P5.3): the split and the
         // wave's squad composition (the fired multiset), never a per-spawn
         // history. The fired-spawn rows are the public truth of what fired.
         let mut fired: Vec<WaveSpawn> = ctx
@@ -822,7 +822,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         );
     }
 
-    // The tick-side journal rows (018 D6/P5.3): leaks, moves, and the
+    // The tick-side journal rows (019 D6/P5.3): leaks, moves, and the
     // death pair. Each is one row per event kind per tick.
     if state.stats.leaks > 0 {
         post_system_row(
@@ -851,7 +851,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
             "wave_restart",
             format!("wave {} restarts (restart {} this run)", state.wave, state.restarts),
         );
-        // The run row's restart count mirrors the live counter (018 P5.2).
+        // The run row's restart count mirrors the live counter (019 P5.2).
         if let Some(mut run) = ctx.db.runs().id().find(run_ordinal) {
             run.restarts = run_restarts;
             ctx.db.runs().id().update(run);
@@ -1309,7 +1309,7 @@ fn decision_answer_tag(answer: DecisionAnswer) -> DecideAnswerTag {
     }
 }
 
-/// The row-layer NONE modifier (018 P4.7): live worlds carry NONE all wave
+/// The row-layer NONE modifier (019 P4.7): live worlds carry NONE all wave
 /// — the planner drives the pressure; the retired rig presets are gone.
 fn none_modifier_row() -> WaveModifier {
     WaveModifier {
@@ -1401,7 +1401,7 @@ fn beam_row(b: &CoreBeam, identity: Identity) -> Beam {
     }
 }
 
-// ---- the journal (018 D6/P5.3) ----
+// ---- the journal (019 D6/P5.3) ----
 
 /// The journal's per-world cap: the oldest rows drop past it.
 pub(crate) const JOURNAL_CAP: usize = 256;
@@ -1437,7 +1437,7 @@ fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: S
     }
 }
 
-/// Agent prose (018 D6): the journal's second voice, attributable and
+/// Agent prose (019 D6): the journal's second voice, attributable and
 /// capped. Empty text is malformed; prose above 1 KiB refuses `E_TOO_LARGE`
 /// before any row lands.
 #[reducer]
@@ -1459,9 +1459,9 @@ pub fn post_journal(ctx: &ReducerContext, text: String) -> Result<(), String> {
     Ok(())
 }
 
-// ---- the public read surface (018 P5.4) ----
+// ---- the public read surface (019 P5.4) ----
 
-/// The live wave's public marks (018 P5.4): the budget and slot count from
+/// The live wave's public marks (019 P5.4): the budget and slot count from
 /// the data ladder, and each slot's next ready tick (wave-relative, the
 /// plan's clock). Derived from the plan's fired prefix — the plan row
 /// itself stays private; the marks say when a spawn CAN happen, never what.
@@ -1489,7 +1489,7 @@ fn catalog_json<T: serde::Serialize>(value: &T) -> String {
     serde_json::to_string(value).expect("a catalog record serializes")
 }
 
-/// Seed the nine catalog tables (018 P5.4): one row per record of each
+/// Seed the nine catalog tables (019 P5.4): one row per record of each
 /// `data/game/` collection, written once at init. Authored data — nothing
 /// in the tick or the reset touches them.
 fn seed_catalogs(ctx: &ReducerContext, identity: Identity) {

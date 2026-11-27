@@ -37,7 +37,7 @@ export interface HudCounters {
 	waveKills: number;
 }
 
-/** The shared energy pool as the rows carry it (018 P6.5): the committed
+/** The shared energy pool as the rows carry it (019 P6.5): the committed
  *  live draw, the staged reservations on top, the owned cap. */
 export interface HudEnergy {
 	live: number;
@@ -58,21 +58,21 @@ export interface HudSummary {
 	/** No world row for longer than the stale token (or none ever). */
 	stale: boolean;
 	restarts: number;
-	/** The stopwatch (018 D5/P6.2): ticks since the run row's zero —
+	/** The stopwatch (019 D5/P6.2): ticks since the run row's zero —
 	 *  pauses are excluded by construction (the tick counter only advances
 	 *  on simulated ticks). The run row is the read; the world row's own
 	 *  `runStartTick` covers the boot burst that precedes it. */
 	elapsedTicks: number;
 	runOrdinal: number;
-	/** The live wave's budget and slot marks (018 P5.4): the budget the
+	/** The live wave's budget and slot marks (019 P5.4): the budget the
 	 *  AI buys against, and each slot's next ready tick, wave-relative —
 	 *  when a spawn can happen, never what. */
 	budget: number | null;
 	slots: number | null;
 	slotReady: number[];
-	/** The owned tree (018 P3.2) — the inspector's and the tree's fill. */
+	/** The owned tree (019 P3.2) — the inspector's and the tree's fill. */
 	ownedTechs: string[];
-	/** The shared energy pool (018 P6.5): allocation vs cap. */
+	/** The shared energy pool (019 P6.5): allocation vs cap. */
 	energy: HudEnergy;
 }
 
@@ -107,7 +107,7 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 				),
 			};
 		});
-	// The run row is the stopwatch's read (018 D5); the world row carries
+	// The run row is the stopwatch's read (019 D5); the world row carries
 	// the same zero and covers the burst before the run row lands.
 	const runOrdinal = world === null ? 0n : world.runOrdinal;
 	const run = runOrdinal === 0n ? null : readRun(db, runOrdinal);

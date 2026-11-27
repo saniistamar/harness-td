@@ -128,7 +128,7 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
     let mut frame = Frame {
         node_id: node.id.clone(),
         key: node.key,
-        // Tick-free (018 P4.1): a framed node runs its authored cost; a
+        // Tick-free (019 P4.1): a framed node runs its authored cost; a
         // value node never frames, and a cost-less flow node (start) chains
         // immediately. Values pay no ticks.
         ticks_left: node.ticks.unwrap_or(0),
@@ -447,7 +447,7 @@ fn apply_swap(rt: &mut Runtime) {
     // Target selection always resets to the incoming program's default —
     // a SENTRY→GUARD swap must not inherit "advanced" (the new program
     // re-selects when its own flow.target runs). The default is the
-    // catalog's first authored mode (018 P4.2).
+    // catalog's first authored mode (019 P4.2).
     rt.target_mode = registry::default_target_mode();
     if !carried {
         // Structural restart: a fresh load. The consumed decision is

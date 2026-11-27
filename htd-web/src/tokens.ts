@@ -13,7 +13,7 @@ import snapshot from "./rust_snapshot.json";
 
 /** The Rust side of the mirror, read at runtime from rust_snapshot.json
  *  (re-emitted by `HTD_UPDATE_SNAPSHOT=1 cargo test client_snapshot` in
- *  htd-spacetime and committed). 018 P6.1: code constants only — the wave
+ *  htd-spacetime and committed). 019 P6.1: code constants only — the wave
  *  reads the run row and the public rows, the enemies read data/game
  *  (enemies.json); the retired scalars (waveScale, baseEnemyHp,
  *  waveDurationTicks) are gone with their readers. */
@@ -328,7 +328,7 @@ export const FX = {
 		/** The hot-swap bloom on the module. */
 		swapBloom: { alpha: 0.7, radiusMult: 2.4, ms: 420 },
 		/** The faint danger-tinted rim pool; paints at its base alpha (the
-		 *  spawn-pressure brightening retired with the spawn timer, 018
+		 *  spawn-pressure brightening retired with the spawn timer, 019
 		 *  P6.1). */
 		rimPool: { alpha: 0.16 },
 	},
@@ -514,7 +514,7 @@ export const CURVES = {
 	linear: (t: number): number => 1 - t,
 } as const;
 
-/** Shared canvas geometry (018 P6.6: the enemy archetypes are DATA —
+/** Shared canvas geometry (019 P6.6: the enemy archetypes are DATA —
  *  enemies.json authors each hitbox and glyph; GLYPH carries only the
  *  shapes nothing authors). */
 export const GLYPH = {

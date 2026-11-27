@@ -1,6 +1,6 @@
-//! The schema gate (018 P1.2): every `data/game` file validates against its
+//! The schema gate (019 P1.2): every `data/game` file validates against its
 //! hand-written `data/schema` document. The schema is the shape authority
-//! (018 D7) — a data↔schema disagreement fails here and the data is fixed.
+//! (019 D7) — a data↔schema disagreement fails here and the data is fixed.
 
 use jsonschema::{Registry, Resource};
 use serde_json::Value;

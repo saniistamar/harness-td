@@ -32,7 +32,7 @@ import { makeViewport } from "./viewport";
 const IDENTITY = Identity.zero();
 
 /** The authored hull and its enclosing radius — the shape data every
- *  enemy fixture draws with (018 P6.6: the silhouette IS the record). */
+ *  enemy fixture draws with (019 P6.6: the silhouette IS the record). */
 const recordOf = (shape: string): { hitbox: string; radius: number } => {
 	const record = enemyRecord(shape);
 	return { hitbox: record.hitbox, radius: hitboxRadius(record.hitbox) };
@@ -217,7 +217,7 @@ const bodyPath = (ctx: StubContext): StubCall[] => {
 	return path;
 };
 
-describe("the carried glyph encoding — now the authored hull (018 P6.6)", () => {
+describe("the carried glyph encoding — now the authored hull (019 P6.6)", () => {
 	test("each silhouette traces its authored hull: line work, one arc, closed", () => {
 		// The hulls: 3-line chaser, 4-line swarm, 6-line tank; the shield
 		// carries its front arc (the shape grammar the content passes
@@ -362,10 +362,10 @@ describe("the paint order that is law", () => {
 	});
 });
 
-describe("the glyph reads (008 D8 carried, 018 P6.6 drawn)", () => {
+describe("the glyph reads (008 D8 carried, 019 P6.6 drawn)", () => {
 	test("the size floor keeps the authored size order at full-arena zoom", () => {
 		// A frame so wide the row radii collapse under the floor. The floor
-		// scales off the SMALLEST authored hull (018 P6.6), so a floored
+		// scales off the SMALLEST authored hull (019 P6.6), so a floored
 		// tank still out-sizes a floored swarm.
 		const tiny = makeViewport(100, 100);
 		const swarm = enemyEntity({ shape: "swarm", radius: 1 });
@@ -736,7 +736,7 @@ describe("the vignette", () => {
 	});
 });
 
-// The authored-data paint pin (018 P6.6, the P6 review): every record in
+// The authored-data paint pin (019 P6.6, the P6 review): every record in
 // data/game/enemies.json traces a REAL, non-empty, on-canvas hull at a
 // realistic viewport — the fixtures above hand-build glyphs, so a record
 // whose path the tracer drops would only fail on camera. Fill area is

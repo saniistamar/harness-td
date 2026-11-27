@@ -1,4 +1,4 @@
-// The arena showcase's boot (018 P8.1): the same created-once shape as the
+// The arena showcase's boot (019 P8.1): the same created-once shape as the
 // product entry — one store, one handlers set, one clock, registered at
 // the borrow seam — with no connection and the scripted battle behind it.
 

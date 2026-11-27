@@ -1,5 +1,5 @@
 //! The world simulation core: circular arena, tower at center, plan-driven
-//! waves (018 D1: budgeted squads arranged at the boundary from
+//! waves (019 D1: budgeted squads arranged at the boundary from
 //! `data/game`), projectiles, modules, economy. The scorecard rig keeps a
 //! fixed-interval archetype spawner for its pinned situations until P4.7.
 //!
@@ -29,10 +29,10 @@ pub const INTEGRITY_MAX: f64 = 100.0;
 /// A wall gap between ticks longer than this many seconds is a pause (a
 /// sprite pause resumed): the resumed tick steps the sim once — never
 /// catch-up — and `world.pause_skips` counts it. The plan's wave-relative
-/// ticks advance by the one simulated tick, never by the gap (018 D1).
+/// ticks advance by the one simulated tick, never by the gap (019 D1).
 pub const PAUSE_GAP_SECS: u64 = 5;
 
-/// Elapsed run ticks (018 D5/P5.1): the simulated ticks since the run
+/// Elapsed run ticks (019 D5/P5.1): the simulated ticks since the run
 /// started. Pauses are excluded by construction — the tick counter advances
 /// only on simulated ticks (the gap guard steps one tick per resume), so
 /// no wall-clock subtraction ever enters the read.
@@ -40,7 +40,7 @@ pub fn run_elapsed(run_start_tick: u64, tick_no: u64) -> u64 {
     tick_no.saturating_sub(run_start_tick)
 }
 
-/// Placement cost: rises with the module count already placed (018 R28:
+/// Placement cost: rises with the module count already placed (019 R28:
 /// the data's base × exponent^n).
 pub fn place_cost(existing: usize) -> f64 {
     place_cost_from(&Content::shared().economy, existing)
@@ -50,7 +50,7 @@ pub fn place_cost(existing: usize) -> f64 {
 pub(crate) fn place_cost_from(economy: &crate::content::Economy, existing: usize) -> f64 {
     economy.placement_base as f64 * (economy.placement_exponent as f64).powi(existing as i32)
 }
-/// The live module cap (018 P3.2/P3.3): the data's base plus every owned
+/// The live module cap (019 P3.2/P3.3): the data's base plus every owned
 /// module-cap raise, repeatable ladder tiers included. `owned` is the
 /// world row's tech set — the reducer path reads it; the rig keeps its
 /// pinned preset.
@@ -67,7 +67,7 @@ pub fn module_cap(owned: &[String]) -> u32 {
     cap
 }
 
-/// Move cost: rises with the wave number (018 R28: the data's base plus
+/// Move cost: rises with the wave number (019 R28: the data's base plus
 /// every `move_divisor` ticks of wave past the first).
 pub fn move_cost(wave: u32) -> f64 {
     move_cost_from(&Content::shared().economy, wave)
@@ -77,7 +77,7 @@ pub fn move_cost(wave: u32) -> f64 {
 pub(crate) fn move_cost_from(economy: &crate::content::Economy, wave: u32) -> f64 {
     economy.move_base as f64 + ((wave.saturating_sub(1)) / economy.move_divisor) as f64
 }
-/// Boot resource: covers two placements at wave 1 costs (018 R28: the
+/// Boot resource: covers two placements at wave 1 costs (019 R28: the
 /// data's wallet start).
 pub fn boot_resource() -> f64 {
     Content::shared().economy.wallet_start as f64
@@ -91,7 +91,7 @@ pub const BOOT_MODULE_POS: (f64, f64) = (200.0, 0.0);
 /// fixed-seam default pins one salt so headless digests stay stable.
 pub const HEADLESS_DIGEST_SALT: [u8; 32] = [0; 32];
 
-// ---- the wave plan (018 D1) — hidden scoring knobs (R6: tunable) ----
+// ---- the wave plan (019 D1) — hidden scoring knobs (R6: tunable) ----
 
 /// Per-tag hidden weights: how strongly a squad's profile tag reads the
 /// typed defense profile. The profiles are public; these are not.
@@ -139,7 +139,7 @@ pub enum EnemyKind {
     Chaser,
     Swarm,
     Tank,
-    /// The armored body: its authored front arc blocks beams (018 P2.1) —
+    /// The armored body: its authored front arc blocks beams (019 P2.1) —
     /// beams approaching inside `shieldArcDeg` splash off, outside it they
     /// land.
     Shield,
@@ -294,7 +294,7 @@ pub struct ModuleUnit {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SimConfig {
     /// Plan-driven wave progression. The live sim and the scorecard rig run
-    /// the same planner (018 P4.7); the rig only pins one squad per
+    /// the same planner (019 P4.7); the rig only pins one squad per
     /// situation (`rig_squad` — the candidate pool the planner selects
     /// from) and keeps the tower alive (`integrity_enabled: false`) so
     /// 3000-tick runs stay comparable.
@@ -310,7 +310,7 @@ pub struct SimConfig {
 
 impl SimConfig {
     /// The live defaults: the wave is planned at the boundary from the
-    /// records (018 D1) over the whole squad roster.
+    /// records (019 D1) over the whole squad roster.
     pub fn live() -> Self {
         SimConfig { waves_enabled: true, integrity_enabled: true, rig_squad: None }
     }
@@ -321,7 +321,7 @@ impl SimConfig {
     }
 }
 
-// ---- the wave plan (018 D1: the wave is arranged at the boundary) ----
+// ---- the wave plan (019 D1: the wave is arranged at the boundary) ----
 
 /// The typed defense profile (014 D8): the wave AI reads the defense's
 /// shape from public state — never a journal or program handle, and never
@@ -345,7 +345,7 @@ pub struct DefenseProfile {
 }
 
 /// One planned spawn of the wave: which squad, on which slot, at which
-/// wave-relative tick, and at which rim bearing (018 D1).
+/// wave-relative tick, and at which rim bearing (019 D1).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PlannedSpawn {
     /// Wave-relative tick the squad fires on (a pause advances the sim one
@@ -378,7 +378,7 @@ pub struct WavePlan {
 
 impl WavePlan {
     /// The wave-relative tick by which every member of every planned squad
-    /// has walked in (018 R25): the last spawn tick + 1 (the fire tick) +
+    /// has walked in (019 R25): the last spawn tick + 1 (the fire tick) +
     /// that squad's max member delay. A fired spawn is not a delivered
     /// squad — the clear waits for this tick too.
     pub fn last_arrival(&self) -> u32 {
@@ -401,8 +401,8 @@ impl WavePlan {
 }
 
 /// One hidden profile-tag weight: how strongly the tag's feature read
-/// lifts a squad's selection score (018 D1: the profiles are public, the
-/// scoring is not). The features consume the whole profile (018 R29) —
+/// lifts a squad's selection score (019 D1: the profiles are public, the
+/// scoring is not). The features consume the whole profile (019 R29) —
 /// module count, families, peak energy, module cap, leaks, kills,
 /// integrity and node types — so no field is dead and no single tag
 /// stack runs the band away.
@@ -449,14 +449,14 @@ fn tag_multiplier(tag: ProfileTag, profile: &DefenseProfile) -> f64 {
 /// A squad's selection score at the boundary: the authored base score
 /// lifted by the tag matches against the defense profile. The lift
 /// saturates at one — the tags never more than double a squad — so a
-/// maxed beam-only kit cannot run the 25% band down to one squad (018
+/// maxed beam-only kit cannot run the 25% band down to one squad (019
 /// R29/C2). Crate-visible: the profile tests read it directly.
 pub(crate) fn squad_score(squad: &crate::content::Squad, profile: &DefenseProfile) -> f64 {
     let lift: f64 = squad.profile.iter().map(|t| tag_multiplier(*t, profile)).sum();
     squad.score as f64 * (1.0 + lift.min(1.0))
 }
 
-/// Plan one wave (018 D1). Deterministic given the defense profile and the
+/// Plan one wave (019 D1). Deterministic given the defense profile and the
 /// nonce: the multiset is selected greedily by score within the budget P
 /// (top-band ties break on the nonce-seeded chain), ordered cheapest-first,
 /// then scheduled onto the slots — slot `s` first ready ⌊s·X/S⌋ after the
@@ -465,7 +465,7 @@ pub(crate) fn squad_score(squad: &crate::content::Squad, profile: &DefenseProfil
 /// shifts that slot's clock by the delay. Leftover budget is lost.
 /// `candidates` indexes the content's squad list: the pool the planner
 /// selects from. Live worlds field the whole roster; the scorecard's rig
-/// pins one squad per situation (018 P4.7).
+/// pins one squad per situation (019 P4.7).
 pub fn plan_for(wave: u32, candidates: &[usize], profile: &DefenseProfile, nonce: u64) -> WavePlan {
     let content = Content::shared();
     let (budget, slots) = content.wave_params(wave);
@@ -528,7 +528,7 @@ pub fn plan_for(wave: u32, candidates: &[usize], profile: &DefenseProfile, nonce
         })
         .collect();
 
-    // 4. The pair (018 D1): at most one, emergent — two consecutive
+    // 4. The pair (019 D1): at most one, emergent — two consecutive
     //    top-band spawns on different slots fold onto one tick. The earlier
     //    spawn delays onto the next spawn's tick and that slot's clock
     //    (every later fire on it) shifts by the delay. The refit re-places
@@ -636,7 +636,7 @@ pub struct SimState {
     /// `self.rng` there panics instead of silently reading a placeholder
     /// stream.
     pub rng: Option<ChaCha12Rng>,
-    /// The current wave's plan (018 D1). `None` until the first live tick
+    /// The current wave's plan (019 D1). `None` until the first live tick
     /// plans it (the chain must be unparked).
     pub plan: Option<WavePlan>,
     /// The plan changed this tick (planned, re-planned on death, or
@@ -651,12 +651,12 @@ pub struct SimState {
     pub restarts: u64,
     /// Lifetime kills across every wave this run (M1 measurement surface).
     pub kills_lifetime: u64,
-    /// Lifetime leaks across every run this world has hosted (018 R29):
+    /// Lifetime leaks across every run this world has hosted (019 R29):
     /// the persistent counter the defense profile reads — a tick-local or
     /// wave-local read would price the planner on noise. Mirrored on the
     /// world row.
     pub leaks_lifetime: u32,
-    /// The owned tech tree (018 R29): the profile's module cap reads the
+    /// The owned tech tree (019 R29): the profile's module cap reads the
     /// live cap — the data base plus the owned raises — so a maxed kit
     /// plans against the cap it actually has. Hydrated from the world row;
     /// the sim never buys, so it rides back unchanged.
@@ -664,7 +664,7 @@ pub struct SimState {
     /// Kills in the current wave only; resets when the wave number changes
     /// or a wave restarts (M1).
     pub wave_kills: u32,
-    /// Credits the current wave's kills have already paid (018 D3). The
+    /// Credits the current wave's kills have already paid (019 D3). The
     /// wave's pool caps at budget/2; the counter survives a death restart
     /// (a re-attempt pays only the unearned remainder) and resets at the
     /// clear. Mirrored on the world row.
@@ -680,7 +680,7 @@ pub struct SimState {
     pub decide_pends: Vec<DecisionRequest>,
     pub decide_fallbacks: Vec<(String, DecisionAnswer)>,
     /// This tick's `flow.move` charges as (module id, moves) — the tick
-    /// reducer turns them into the journal's move rows (018 P5.3). An
+    /// reducer turns them into the journal's move rows (019 P5.3). An
     /// outbox, like the decide queue's: hydrated empty, drained after the
     /// step, never carried across ticks.
     pub move_events: Vec<(u32, u32)>,
@@ -807,10 +807,10 @@ impl SimState {
             module_count: self.modules.len() as u32,
             families,
             peak_energy,
-            // The live cap (018 R29): the data base plus the owned raises —
+            // The live cap (019 R29): the data base plus the owned raises —
             // never the bare base.
             module_cap: module_cap(&self.owned_techs),
-            // The persistent lifetime counter (018 R29), not a per-tick or
+            // The persistent lifetime counter (019 R29), not a per-tick or
             // per-wave residue.
             leaks: self.leaks_lifetime,
             kills: self.wave_kills,
@@ -820,7 +820,7 @@ impl SimState {
     }
 
     /// Plan the current wave from the chain: one nonce draw, then the pure
-    /// planner (018 D1). The rig's `rig_squad` seam narrows the candidate
+    /// planner (019 D1). The rig's `rig_squad` seam narrows the candidate
     /// pool (the scorecard pins one squad per situation); live worlds field
     /// the whole roster. Chain draws spell the unparked field, so this runs
     /// outside the module loop only.
@@ -880,7 +880,7 @@ impl SimState {
             }
             let (x, y) = (self.modules[i].rt.x, self.modules[i].rt.y);
             self.apply_queue(x, y, &queue);
-            // The journal's move rows (018 P5.3): which module walked, and
+            // The journal's move rows (019 P5.3): which module walked, and
             // how many moves it charged this tick.
             if queue.moves > 0 {
                 self.move_events.push((self.modules[i].id, queue.moves));
@@ -983,9 +983,9 @@ impl SimState {
 
         // 6. Wave progression / restart — live worlds only. The wave ends
         //    when every planned spawn has fired, every member has arrived,
-        //    and the field clears (018 R25: a fired spawn is not a
+        //    and the field clears (019 R25: a fired spawn is not a
         //    delivered squad); a depleted tower re-plans the same wave
-        //    with a fresh nonce (018 D1/D2).
+        //    with a fresh nonce (019 D1/D2).
         if self.config.waves_enabled {
             let death = self.config.integrity_enabled && self.integrity <= 0.0;
             let clear = match self.plan.as_ref() {
@@ -1076,7 +1076,7 @@ impl SimState {
                     self.spawn_projectile(x, y, rad, ProjKind::Bolt);
                     true
                 }
-                _ => false, // the cone: unimplemented shape (018 P4.3)
+                _ => false, // the cone: unimplemented shape (019 P4.3)
             };
             if delivered {
                 self.stats.shots += 1;
@@ -1128,7 +1128,7 @@ impl SimState {
         self.beams.push(Beam { id: self.next_id, x1: x, y1: y, x2: x + dx * end, y2: y + dy * end, ttl: BEAM_FX_TTL });
         self.next_id += 1;
         if let Some(i) = best {
-            // 018 P2.1: the shield's authored front arc blocks beams. The
+            // 019 P2.1: the shield's authored front arc blocks beams. The
             // shield faces the tower (its approach); a beam approaching
             // inside `shieldArcDeg` splashes off — the tracer draws, no
             // damage lands, no hit is credited. Outside the arc the beam
@@ -1167,7 +1167,7 @@ impl SimState {
     }
 
     /// Kill bookkeeping: stats, lifetime + per-wave counters (M1), and the
-    /// flat catalog bounty (018 D3): the record's bounty — points / 2, no
+    /// flat catalog bounty (019 D3): the record's bounty — points / 2, no
     /// wave multiplier — capped by the wave pool, so the wave pays out at
     /// most half its budget.
     fn credit_kill(&mut self, kind: EnemyKind) {
@@ -1467,7 +1467,7 @@ pub fn expand_key_u64(seed: u64) -> [u8; 32] {
     key
 }
 
-/// The live energy cap (018 P4.5): the data's pre-kit base plus every owned
+/// The live energy cap (019 P4.5): the data's pre-kit base plus every owned
 /// energy-cap raise, repeatable ladder tiers included. `owned` is the world
 /// row's tech set. A purchase moves the cap, never the allocation.
 pub fn energy_cap(owned: &[String]) -> u32 {
@@ -1483,7 +1483,7 @@ pub fn energy_cap(owned: &[String]) -> u32 {
     cap
 }
 
-/// A program's energy draw (018 P4.5): its node energies plus each wired
+/// A program's energy draw (019 P4.5): its node energies plus each wired
 /// weapon's record energy. The wire JSON the clients push is converted to
 /// the content model first — one pricing path, `program_energy_draw`. None
 /// when the JSON does not parse (the compile gate upstream already
@@ -1580,7 +1580,7 @@ pub struct ScenarioRow {
     pub error: Option<String>,
 }
 
-/// Run one reference program against one squad situation (018 P4.7): the
+/// Run one reference program against one squad situation (019 P4.7): the
 /// live planner fields ONLY that squad's pool (`SimConfig::rig`) and the
 /// tower stays up so 3000-tick runs stay comparable. Same pure sim core
 /// the scheduled tick runs.

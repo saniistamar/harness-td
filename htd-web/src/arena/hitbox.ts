@@ -1,4 +1,4 @@
-// The authored hitbox tracer (018 P6.6): the renderer draws each enemy's
+// The authored hitbox tracer (019 P6.6): the renderer draws each enemy's
 // authored SVG path (enemies.json `hitbox`) scaled to the row's `r` and
 // rotated to its bearing — the silhouette IS the data. The path grammar is
 // the hulls the content passes author: M/L line work, one circular A arc

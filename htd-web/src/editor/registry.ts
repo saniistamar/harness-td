@@ -1,5 +1,5 @@
 // The node catalogue. data/game/nodes.json is the authority for the
-// authored catalog (018 D7); this table carries the 002/006 runtime shape
+// authored catalog (019 D7); this table carries the 002/006 runtime shape
 // the module compiles, and rust_snapshot.json keeps only the module's code
 // constants. registry.test.ts pins this table against the catalog and
 // names the 014 additions.
@@ -23,7 +23,7 @@ export const DECIDE_CHOICE = "decide.choice";
 export const DECIDE_SCORE = "decide.score";
 export const DECISION = "value.decision";
 
-/** The descriptor node keys — one per weapon family (018 P4.3); the family
+/** The descriptor node keys — one per weapon family (019 P4.3); the family
  *  is the key suffix and weapons.json carries the record each outputs. */
 export const WEAPON_DESCRIPTORS = [
 	"weapon.beam",
@@ -144,7 +144,7 @@ export const NODE_TYPES: NodeType[] = [
 		],
 	},
 	// ---- value ----
-	// Tick-free (018 P4.1, 016 D1): value nodes price no ticks — they are
+	// Tick-free (019 P4.1, 016 D1): value nodes price no ticks — they are
 	// pure functions evaluated at the consuming flow node's entry. No
 	// `ticks` field at all; the cost badge carries nothing.
 	{
@@ -277,7 +277,7 @@ export const NODE_TYPES: NodeType[] = [
 		label: "if",
 		pins: [boolIn("cond"), anyIn("then"), anyIn("else"), anyOut],
 	},
-	// The weapon descriptors (016 D5, 018 P4.3): constants over the weapon
+	// The weapon descriptors (016 D5, 019 P4.3): constants over the weapon
 	// catalog — the family's record, output as a value.
 	{
 		key: "weapon.beam",

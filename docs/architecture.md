@@ -9,9 +9,9 @@ override it. Another repo's record is not required to read this one.
 ## Design status
 
 The appliance, the hidden stream, the oracle, hot swap and the
-read-only client are built. The 014 ruleset is built in its 018 form
+read-only client are built. The 014 ruleset is built in its 019 form
 (`harness-td/014 D1`–D10, the energy pool corrected in `harness-td/015
-D1`, the revisions ruled in `harness-td/018 D1`–D8): the data home
+D1`, the revisions ruled in `harness-td/019 D1`–D8): the data home
 (`data/game/` with the hand-written schema under `data/schema/` as the
 shape authority), data enemies with authored hitboxes, premade squads,
 the boundary plan over slot cooldowns, the flat economy with the
@@ -180,9 +180,9 @@ leaking (`harness-td/002 D8`).
 
 Clients subscribe to the public tables: the world, the wave row,
 modules, enemies, projectiles, beams, the run row and its splits, the
-journal, and the catalog tables (`harness-td/018 P5.4`). The catalog
+journal, and the catalog tables (`harness-td/019 P5.4`). The catalog
 tables are the public read surface over `data/game/` — one table per
-collection, one `(id, json)` row per record (`harness-td/018 R49`).
+collection, one `(id, json)` row per record (`harness-td/019 R49`).
 The wave row carries the budget, the slot count and each slot's next
 ready tick (`slot_ready`) for the board's marks; the marks say when a
 spawn can happen, never what. The plan itself is hidden in a private
@@ -190,9 +190,9 @@ spawn can happen, never what. The plan itself is hidden in a private
 tick and the fired count — and a fired spawn becomes a public
 `wave_spawns` row in fire order. A death re-plan retires the dead
 attempt's spawn rows, and each clear prunes the plan and spawn rows to
-the last 20 waves (`harness-td/018 R17`, R27, R34). The journal is
+the last 20 waves (`harness-td/019 R17`, R27, R34). The journal is
 per-world, append-only and capped at 256 rows, oldest dropped
-(`harness-td/018 D6`, R51). The execution-state row per module carries
+(`harness-td/019 D6`, R51). The execution-state row per module carries
 the live node id and the weapon family in force; the tick reducer
 writes it only on change. It is the live branch's source. Projectile
 and beam rows carry the weapon family id of the firing node. Four
@@ -223,7 +223,7 @@ Determinism stays at the `SimState::new` seam: the constructor takes the
 32-byte key, so headless runs and tests inject fixed keys, and the
 scorecard stays exact at a fixed seed.
 
-The chain also supplies the wave plan's nonce (`harness-td/018 D1`).
+The chain also supplies the wave plan's nonce (`harness-td/019 D1`).
 The composition is defense-aware and deterministic; the nonce varies
 the top-band tie-breaks, the one pair and the bearings, and lives in
 the private plan row, so an unchanged defense does not replay an
@@ -257,7 +257,7 @@ nodes are pure functions. Every value input accepts a typed literal or
 a wire. Tick costs and energy costs live in `data/game/nodes.json`,
 parsed once into the content singleton and read through the registry
 (`htd-spacetime/src/language/registry.rs`), so retuning is a catalog
-edit and the schema keeps step (`harness-td/018 D7`).
+edit and the schema keeps step (`harness-td/019 D7`).
 
 The 002 extensions: `flow.move` moves the module (movement lives
 inside programs), `flow.target` sets the module's target mode — the
@@ -265,7 +265,7 @@ policy node the 016 contract defines below — and `flow.init` is the
 restart-safe latch
 that runs exactly once per program start. The catalogue is
 `data/game/nodes.json`: the editor builds its registry from it and the
-web validates it against `data/schema/` (`harness-td/018 D7`).
+web validates it against `data/schema/` (`harness-td/019 D7`).
 
 The 006 extension is the decide family plus its read
 (`harness-td/006 D3`): `decide.noul` (yes/no, with true and false exec
@@ -277,7 +277,7 @@ the frame for a 40-tick consult. The registry is the authority
 describes the queue behind it.
 
 The catalog extensions (`harness-td/014` D5; `harness-td/015` D1),
-built in `harness-td/018` P1 and P4:
+built in `harness-td/019` P1 and P4:
 
 - **`value.if` is a value-level select.** It takes a bool and two values
   and returns one. It does not branch the flow; it lets a program choose
@@ -287,47 +287,47 @@ built in `harness-td/018` P1 and P4:
   `weapon.wave` and `weapon.grenade` each output a weapon descriptor;
   the keys ride the family names, so `weapon.bullet` resolves the
   `bolt` record and `weapon.grenade` the `shell` record
-  (`harness-td/018 R38`). `flow.fire` has a `weapon` input port;
+  (`harness-td/019 R38`). `flow.fire` has a `weapon` input port;
   the projectile enum field retires. A program switches weapons with one
   fire node by wiring `value.if` into that port. The runtime weapon
   vocabulary is code (`PROJECTILES`: bolt, shell, beam — the cone is
   the recorded gap), and the constructor pins every descriptor's id to
-  a `weapons.json` record (`harness-td/018 R8`).
+  a `weapons.json` record (`harness-td/019 R8`).
 - **`value.target_tag` ships with `value.if`.** The switch story needs a
   bool from the world (for example, the target carries a shield tag).
   The node's tag field's options are the language's `Tag` variants, and
-  the enemy catalog's tags are a subset (`harness-td/018 P4.4`).
+  the enemy catalog's tags are a subset (`harness-td/019 P4.4`).
 - **Energy is one world pool.** Energy is a complexity cap: it limits
   the total node draw across all loaded programs, paid at load, not per
   execution. Every node carries an energy cost, and a wired weapon
   descriptor costs its own one draw plus the weapon record's energy
-  (`harness-td/018 R42`). A
+  (`harness-td/019 R42`). A
   module's draw is the sum of its program's node costs; live usage is the
   sum over live modules and allocation is live usage plus staged
   reservations. The tree raises the shared cap through one-off nodes and
   two repeatable ladders — the energy-cap ladder (40 credits × 2 per
   tier, unbounded) and the module-cap ladder (60 × 2, bound 4)
-  (`harness-td/018 R20`, R62). A purchase moves the cap, never the
+  (`harness-td/019 R20`, R62). A purchase moves the cap, never the
   allocation, so it cannot free a reservation. A load is measured
   with the candidate in place — allocation, less the target module's
   reservation, plus the candidate's draw — and refuses with `E_ENERGY`
   over the cap; the old program keeps running. A staged load reserves its
   candidate draw until the swap. Removing a module or clearing its
   program frees the draw. `E_MODULE_CAP` refuses a placement past the
-  cap, base 4 plus every owned raise (`harness-td/018 R19`, R45). The
+  cap, base 4 plus every owned raise (`harness-td/019 R19`, R45). The
   256-node ceiling stays as a per-program
   safety rail; energy is the design budget.
 - **The tree gates through the data.** A node def names the tree node
   that unlocks it, and the constructor pins every unlock reference to a
   real tech id and every descriptor to its weapon's tech node
-  (`harness-td/018 D7`). The tree is data; the agent queries it and the
+  (`harness-td/019 D7`). The tree is data; the agent queries it and the
   browser reads it. The load-time gate that refuses a locked node type
   is not built yet (§ The debts).
 - **The catalogs are data.** The nine collections live in `data/game/`;
   the hand-written JSON Schema under `data/schema/` is the shape
   authority, the module parses the files directly (`include_str!`, serde
   with `deny_unknown_fields`, one `LazyLock`, the semantic invariants in
-  the constructor), and `htd-kernel/` is gone (`harness-td/018 D7`).
+  the constructor), and `htd-kernel/` is gone (`harness-td/019 D7`).
   They are the public vocabulary: the catalog tables mirror them, the
   client and the decks import `data/game/` directly, and the snapshot
   keeps code constants only (see § The mirror snapshot).
@@ -384,7 +384,7 @@ Caps and discipline:
   compile codes, `E_ENERGY`, then the stage; `E_MODULE_CAP` gates
   placement, and the purchase path refuses `E_NO_TECH`, `E_OWNED`,
   `E_LOCKED`, `E_MAXED`, `E_POOR`
-  (`htd-spacetime/src/reducers.rs`, `harness-td/018 R45`).
+  (`htd-spacetime/src/reducers.rs`, `harness-td/019 R45`).
 - `compile.rs` is the validation authority. Refusals carry structured
   `E_*` codes in deterministic order. A refused load leaves the old
   program running.
@@ -435,13 +435,13 @@ Regression tests cover the diamond in debug and release
 
 ### The wave model
 
-The 018 model builds the wave from `data/game/waves.json`
-(`harness-td/018 D1`): one global slot cooldown `X` (40 ticks) and a
+The 019 model builds the wave from `data/game/waves.json`
+(`harness-td/019 D1`): one global slot cooldown `X` (40 ticks) and a
 public point budget `P(w)` with a slot count `S(w)` interpolated
 piecewise-linearly between the anchors — 12/2 at w1, 24/3 at w3, 60/5
 at w5, 84/5 at w8, 120/6 at w10. Past the last anchor the budget grows
 +12 per wave and the slots track it through the last anchor's points
-per slot, so the run is endless (`harness-td/018 D4`). The base
+per slot, so the run is endless (`harness-td/019 D4`). The base
 cadence is `g = max(1, ⌊X/S⌋)`: while `S < X` the wave length stays
 roughly constant; past `S = X` the g-floor stops double-firing and the
 wave lengthens instead. Crowding and length are the accepted
@@ -459,32 +459,32 @@ the first tactical hitbox. The catalog is public: the agent
 queries it, the wave AI reads it, the browser draws it.
 
 The squad is a record (`data/game/squads.json`): id, name, authored
-`score` (the 1–4 ladder, final per `harness-td/018 R63`), members
+`score` (the 1–4 ladder, final per `harness-td/019 R63`), members
 (enemy id, formation offset, delay) and profile tags. One spawn
 delivers one squad. The AI chooses from the catalog, never individual
 enemies.
 
-The wave is arranged at the boundary (`harness-td/018 D1`). When the
+The wave is arranged at the boundary (`harness-td/019 D1`). When the
 previous field clears, the wave AI reads a typed `DefenseProfile` built
 from public state — module count, wired weapon families, peak energy,
 module cap, leaks this run, kills this wave, integrity and node types;
 no field is dead, and `target_mode` is not a profile feature: the AI
 reads the defense's shape, never the aiming policy
-(`harness-td/018 R29`; `harness-td/016 D9`). It plans the whole wave
+(`harness-td/019 R29`; `harness-td/016 D9`). It plans the whole wave
 before the first spawn:
 
 - It scores each affordable squad by its profile tags: the authored
   `score` lifted by hidden per-tag weights (0.5–0.9, code) whose
   feature reads consume the whole profile; the lift saturates at one so
   a single tag stack cannot run the 25 % band down to one squad
-  (`harness-td/018 R32`). The profiles are public; the weights are not.
+  (`harness-td/019 R32`). The profiles are public; the weights are not.
 - It selects a multiset of squads within `P` by that score — a squad
   may repeat — breaks the top-band tie (the best 25 %) with the
   nonce-seeded chain, then orders the chosen squads cheapest-first.
   Leftover budget is lost.
 - It schedules the spawns onto the slots: slot `s` first becomes ready
   at `⌊s·X/S⌋` after the boundary and refills `X` ticks after every
-  fire (`harness-td/018 R13` — the stagger is the plan's scheduling,
+  fire (`harness-td/019 R13` — the stagger is the plan's scheduling,
   not a readiness limit); every spawn goes to the earliest ready slot,
   and the lane fires at most one spawn per tick, except the one pair.
 - The pair is emergent, never a squad declaration: the planner folds
@@ -500,24 +500,24 @@ before the first spawn:
   window.
 - The AI never receives a journal, program or prompt handle. It is
   constructed unaware of the agent. A mid-wave load changes the next
-  boundary's plan, never the plan in flight (`harness-td/018 D2`).
+  boundary's plan, never the plan in flight (`harness-td/019 D2`).
 
 Termination, retry and the clock:
 
 - The wave ends when every planned spawn has fired, every member of
   every fired squad has arrived, and the field clears — a fired spawn
-  is not a delivered squad (`harness-td/018 R25`). The clear tick is
+  is not a delivered squad (`harness-td/019 R25`). The clear tick is
   the split. There is no fixed wave timer; `wave_ticks_left` and the
   countdown retired with the 1200-tick window.
 - A tower death re-plans the wave with a fresh nonce and nothing rolls
-  back (`harness-td/018 D2`): the wallet, placements, loaded programs
+  back (`harness-td/019 D2`): the wallet, placements, loaded programs
   and tree purchases stay; the field clears, integrity refills, every
   slot is ready, and the clock keeps running. `highest_wave`, kills and
   the restart count persist. A death is a legal concede that costs
   time.
 - A missing plan row with a live field holds — no fresh plan onto a
-  live field; it plans at the field's clear (`harness-td/018 R26`).
-- The stopwatch (`harness-td/018 D5`): elapsed time is
+  live field; it plans at the field's clear (`harness-td/019 R26`).
+- The stopwatch (`harness-td/019 D5`): elapsed time is
   `tick − run_start_tick`. The tick counter advances only on simulated
   ticks, so pauses are excluded by construction; `pause_skips` counts
   pause events and is never subtracted. Run start is world `init` or
@@ -525,7 +525,7 @@ Termination, retry and the clock:
   and the live restart count; a split row per wave carries the wave,
   its clear tick and the run's restart count as of the clear — a
   wave's own deaths are the difference against the previous split
-  (`harness-td/018 R48`). `reset_world` increments the run ordinal and
+  (`harness-td/019 R48`). `reset_world` increments the run ordinal and
   starts a new run; runs and splits persist across resets, and split
   rows key on the ordinal. No personal best and no leaderboard
   service.
@@ -536,7 +536,7 @@ Termination, retry and the clock:
   chain advances, so a reset world never replays bearings, and it never
   reuses ids (`harness-td/002 R19`, `harness-td/006 D1`).
 
-The economy is flat and normalized (`harness-td/018 D3`):
+The economy is flat and normalized (`harness-td/019 D3`):
 
 - A kill pays the record's bounty — `points / 2` per enemy (swarm 0.5,
   chaser 1, tank 3, shield 4); a constructor invariant pins it. The
@@ -546,27 +546,27 @@ The economy is flat and normalized (`harness-td/018 D3`):
   dying cannot farm a wave. The counter resets at the clear. Income
   grows with the budget alone (+6 per wave past w10); the
   delivery-gated clear and the clock replace any anti-camping lever.
-- The tree is repriced for the flat pool (`harness-td/018 R62`):
+- The tree is repriced for the flat pool (`harness-td/019 R62`):
   `value.if` 30, energy II 35, energy III 105, modules II 55, the
   second weapon tiers 55–90, plus the two ladders. Geometric costs
   against linear income wall the ladder; the wall is intended — the
   tree is the mid-game ladder.
 - One wallet pays everything: boot 30 (`walletStart`), placement
   10·2^count, `flow.move` 1+⌊(wave−1)/3⌋, and the tree. The numbers
-  read from `data/game/economy.json` (`harness-td/018 R28`); removal
+  read from `data/game/economy.json` (`harness-td/019 R28`); removal
   refunds nothing.
 - The intended first session: boot 30 credits, two placements, the
   first tree tier around wave 3–5; the pacing test pins w3 and w5
-  (`harness-td/018 P7.2`).
+  (`harness-td/019 P7.2`).
 
-The journal keeps two voices (`harness-td/018 D6`): system rows — load
+The journal keeps two voices (`harness-td/019 D6`): system rows — load
 accepted, load refused, place, move, remove, purchase, leak, tower
 death, wave restart, wave clear with the split — and agent prose
 through `post_journal` (empty text refuses `E_MALFORMED`; prose over
 1 KiB refuses `E_TOO_LARGE`). The wave-clear row carries the wave's
 composition (the squad multiset), never a per-spawn history; rows
 aggregate per kind per tick, so a leak row carries the count and the
-damage (`harness-td/018 R51`). No spawn row, no AI voice, no reason
+damage (`harness-td/019 R51`). No spawn row, no AI voice, no reason
 row: what spawned is the fired-spawn trace, and why is the counter read
 — the squad reads at game speed through glyph and formation. The board's
 energy counter is allocation against the shared cap — live draws plus
@@ -576,7 +576,7 @@ inspector carries each module's draw and the shared meter.
 ### The scorecard contract
 
 The scorecard pins six reference programs × eight squad situations as
-cargo tests (`htd-spacetime/src/scorecard.rs`, `harness-td/018 P4.7`).
+cargo tests (`htd-spacetime/src/scorecard.rs`, `harness-td/019 P4.7`).
 The programs are the six of `data/game/scorecard.json`, written in the
 016 language: beam, bullet, wave (the cone fixture), grenade (the
 shell), mixed and boot. The situations are the eight squads of
@@ -606,7 +606,7 @@ who is worst — never fixed-interval spawn columns:
 - the aimed programs engage inside 600 ticks where they hold.
 
 The pins are bounds, not exact zeros, and the bounds were re-taken for
-the live planner (`harness-td/018 R16`). The harness is a test contract,
+the live planner (`harness-td/019 R16`). The harness is a test contract,
 not a spectator score. The live client does not subscribe to shots or
 hits; impact effects remain a synthesis from rows and timing
 (`harness-td/008 R10`). A retune that shifts a pin must re-pin
@@ -779,7 +779,7 @@ Actions:
   allocation; a refusal leaves the old program and journals itself
   (`load_refused` carries the codes). A refused load can be reported by
   its caller through `report_load_refusal`, which journals only a
-  refusal it reproduces (`harness-td/018 R47`).
+  refusal it reproduces (`harness-td/019 R47`).
 - **Place or remove a module** — the position and the credit
   cost; a refusal debits nothing. A module moves through its program's
   `flow.move`, which charges the wallet the move rule's price inside
@@ -809,7 +809,7 @@ two development showcases are built: `htd-web/showcases/arena` (a
 scripted battle over the shared arena lib) and
 `htd-web/showcases/canvas` (a read-only program gallery over the shared
 canvas lib). Both are dev-only entries; the canvas showcase never
-mounts an arena (`harness-td/014 D6`, `harness-td/018 P8`). The generated bindings in
+mounts an arena (`harness-td/014 D6`, `harness-td/019 P8`). The generated bindings in
 `src/module_bindings/` follow the regenerate
 steps in the root README; they keep the base TypeScript flags under
 `tsconfig.bindings.json`, while the strict flags
@@ -818,14 +818,14 @@ hand-written code through `tsconfig.json`.
 
 The design target is read-only: the browser shows the board, the
 records column (journal and tech tree beside the board,
-`harness-td/018 R58`) and the inspector (the read-only canvas). The
+`harness-td/019 R58`) and the inspector (the read-only canvas). The
 incumbent code still carries the editor and play mode described below;
 those are implementation history, not the target. Agent loads arrive
 through public reducers. The journal reads the module-written rows;
 agent prose rides `post_journal`; the tree reads
 `data/game/tech-tree.json`. The board's clock is the stopwatch — the
 tower is the clock face's centre, arrivals and leaks sit on the marks,
-and the stopwatch is the only time read (`harness-td/018 R30`). The
+and the stopwatch is the only time read (`harness-td/019 R30`). The
 slot refill marks say when a spawn can happen, never what; the arena
 carries the same bearings, and the journal unrolls the run against the
 run-relative clock.
@@ -863,11 +863,11 @@ timers, nothing outlives its owner (`harness-td/008 D2`):
   reads `data/game/tech-tree.json` for the shape and the world's owned
   set for the states — owned filled, available hollow, locked dashed,
   the ladder tiers rendered as their tier rule (`harness-td/014 D4`,
-  `harness-td/018 P6.4`). No purchase control exists in the browser.
+  `harness-td/019 P6.4`). No purchase control exists in the browser.
 - **The journal** is a view over the journal rows and the splits. Two
   voices — the system rows in mono and the agent prose in body type —
   one slot-ordered feed against the run-relative clock; no transcript
-  is read and no AI voice exists (`harness-td/018 D6`, P6.3).
+  is read and no AI voice exists (`harness-td/019 D6`, P6.3).
 
 One writer rule: the store and the handlers are created exactly once at
 entry start, outside every scope; the connection binds SDK events onto
@@ -896,7 +896,7 @@ capped at write, kept for the wave. The handlers are the only writers
 listener surface and filters empty and rolled-back transactions
 (`harness-td/008 R9`). Frame positions are a transient — never stored.
 
-The 018 cutover reads `data/game/` at build time: the enemy glyphs and
+The 019 cutover reads `data/game/` at build time: the enemy glyphs and
 hitboxes, the tree, the node catalog and the schema ride the import
 paths, and the catalog tables (one per collection, `(id, json)` rows)
 land in the same codec. Catalogs are authored data with stable ids; the
@@ -905,7 +905,7 @@ derives the stopwatch, the budget, the slot refill marks and the
 rolling income from the rows; the run row and the splits feed the
 journal's split table. The
 codec's byte equality test covers the new scalar shapes before any
-screen trusts them (`harness-td/014 D1`, D2, D4, D8; `harness-td/018
+screen trusts them (`harness-td/014 D1`, D2, D4, D8; `harness-td/019
 P6.1`).
 
 ### The motion view
@@ -944,7 +944,7 @@ a double outline (`harness-td/008 D8`). The perf gate is the p95 of
 advance+render at 200 seeded entities, budget 8 ms, Chrome-gated with
 Firefox rows printed with their environment (`harness-td/008 R14`).
 The fixture's field holds its ring and re-issues in place; only the
-eight closers walk in (`harness-td/018 R59`). The endless run's late
+eight closers walk in (`harness-td/019 R59`). The endless run's late
 waves grow past the pinned fixture; that render budget is a debt
 (§ The debts).
 
@@ -1009,7 +1009,7 @@ The gates: `pnpm test`, `pnpm run build`, `tsc -p tsconfig.json
 --noEmit`, `tsc -p tsconfig.bindings.json --noEmit`, and
 `biome check .` — all through `mise exec -- pnpm exec` where R1 applies.
 
-The 018 model carries its pins: the data constructor's invariants
+The 019 model carries its pins: the data constructor's invariants
 (`src/content/tests.rs` — unique ids, references, the wave ladder and
 its `P(w) ≥ S(w) × cheapest squad` feasibility, the `points/2` bounty
 yield, the cap ladders, the glyph shape grammar, the program draws); the
@@ -1022,7 +1022,7 @@ load, `E_MODULE_CAP` at placement); and the `ajv` validation of every
 The editor registry test reads `data/game/nodes.json` and
 `weapons.json` for its vocabularies. The tree pacing, the act-one pool
 and the ladder-dominance pins live beside the invariants
-(`harness-td/018 P7.2`).
+(`harness-td/019 P7.2`).
 
 ### The mirror snapshot
 
@@ -1036,7 +1036,7 @@ literal in the tree (`harness-td/002 R30`). It is a cargo test, not
 build.rs out. The discipline: touch the module's public surface,
 re-emit the snapshot, commit both together (`htd-spacetime/README.md`).
 
-The snapshot carries code constants only (`harness-td/018 D7`):
+The snapshot carries code constants only (`harness-td/019 D7`):
 `generatedFrom`, `maxNodes`, `maxProgramBytes`, `integrityMax`,
 `tickMs`, `selectVectors` and `refusalCodes`. The catalogs do not ride
 it: the nine collections live in `data/game/` — the web, the decks and
@@ -1093,41 +1093,41 @@ Open debts, as ruled and recorded:
    the tech node that unlocks them and the constructor pins the
    references, but `compile.rs` does not refuse a locked node type —
    the second weapon tiers and `value.if` are purchasable sinks whose
-   vocabulary gate is not built (`harness-td/018 P4`).
+   vocabulary gate is not built (`harness-td/019 P4`).
 8. **The repriced tree's wall.** Ladder costs double per tier against
    linear income (+6 per wave past w10), so the cap ladders wall
-   out — the wall is the intended shape (`harness-td/018 D3`), and
+   out — the wall is the intended shape (`harness-td/019 D3`), and
    what a maxed tree converges to is the run-horizon question below.
 9. **The plan's nonce privacy.** The nonce seeds the tie-breaks, the
    pair and the bearings and lives in the private plan row; the public
    fired-spawn trace carries ticks, slots, squads and bearings. An
    auditor has not yet shown the trace cannot fit the nonce and
    predict a future plan; the chain's key stays the real boundary
-   (`harness-td/018 D1`).
+   (`harness-td/019 D1`).
 10. **The render budget for the endless tail.** The perf fixture pins
     200 seeded entities with the eight-closer walk-in
-    (`harness-td/018 R59`); past `S = X` the endless waves grow bodies
-    without a body cap (`harness-td/018 R64`), and the render budget
+    (`harness-td/019 R59`); past `S = X` the endless waves grow bodies
+    without a body cap (`harness-td/019 R64`), and the render budget
     for that tail is unmeasured. A cap or a re-pinned fixture is a
     later decision.
 11. **The uno target-family anomaly.** The generator's `target-*`
     UnoCSS rules never matched; the inspector composes the passing
     `roster-id`/`journal-kind` families instead
-    (`harness-td/018 R60`). The matcher's behaviour is unexplained;
+    (`harness-td/019 R60`). The matcher's behaviour is unexplained;
     the wording lands once it is understood.
 12. **The scorecard's rig seam.** `SimConfig::rig` narrows the
     planner's candidates per situation, so no cell measures a plan
     against the whole roster; live worlds pass the whole roster
-    (`harness-td/018 R43`). The seam's removal is a re-aim.
+    (`harness-td/019 R43`). The seam's removal is a re-aim.
 13. **The checkout wipes the world.** The table-shape change (the plan
     row, the run row, the splits, the journal, the catalogs) forces a
     data-wiping republish at the next deploy; the demo world is
-    disposable and nothing carries over (`harness-td/018` Risk).
+    disposable and nothing carries over (`harness-td/019` Risk).
 14. **The same-model review.** The council checkpoints for this entry
     were reviewed by the same model family that wrote the work; no
     independent reviewer has read the diff. Human review of the
     counter-beat read and the plan shape remains open
-    (`harness-td/018 P8.3`, C3).
+    (`harness-td/019 P8.3`, C3).
 15. **The run has no horizon or recovery rung.** The tree and the caps
     are finite, the budget climbs, and a dead-end build has no refund
     except `reset_world`. What the run converges to, and what a reset
@@ -1138,7 +1138,7 @@ Open debts, as ruled and recorded:
     unbuilt. The agent's decision cadence between slots is unmeasured,
     and no per-family/per-pair weapon dominance test or `value.if`
     switch scenario exists yet (the tree's ladder-dominance pin
-    landed, `harness-td/018 P7.2`).
+    landed, `harness-td/019 P7.2`).
 17. **Host supervision is human.** The frontman restarts by re-running
     `setup-sprite.sh`; SpacetimeDB has no restart rung; `/health` probes
     only the frontman. The accepted demo risk is a frozen board until

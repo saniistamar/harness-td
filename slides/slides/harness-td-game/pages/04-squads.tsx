@@ -99,13 +99,13 @@ const Squads: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D1; harness-td/018 D1">
+			<Margin kind="rule" cite="harness-td/014 D1; harness-td/019 D1">
 				<Claim kind="proposed" />
 				A squad is data: members, offsets, delays, profile tags, an authored score, point cost. Cost is
 				member points plus a formation premium. The planner never invents a formation; it chooses
 				squads the designer authored, within the budget, cheapest-first.
 			</Margin>
-			<Margin kind="source" cite="harness-td/006 D2; harness-td/018 D1">
+			<Margin kind="source" cite="harness-td/006 D2; harness-td/019 D1">
 				<Claim kind="settled" />
 				The old elite and event flavor moves here: an elite escort is a squad profile, not a separate
 				wave roll. The hidden chain breaks the top-band tie; the nonce seeds the bearings.

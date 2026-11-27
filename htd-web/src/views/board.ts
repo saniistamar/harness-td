@@ -1,6 +1,6 @@
 // The Board column (008 P7.3): the cabinet announcing the world. Every
 // semantic state change arrives as a split-flap fold — the wave headline,
-// the stopwatch over its run clock (018 D5/P6.2), the slot refill marks,
+// the stopwatch over its run clock (019 D5/P6.2), the slot refill marks,
 // the wave's roll, each module's program state. 20 Hz row noise
 // (integrity, resource, kills) renders as plain tabular text and never
 // flips: the fold carries meaning, not motion.
@@ -8,11 +8,11 @@
 // Kept from the branch's Board (D8): the W1 threshold system drives the
 // integrity bands, the rolling 30 s income (W14) rides the summary the feed
 // ships, and the honest "—" renders whenever no world has arrived (W7) —
-// the board never invents defaults. 018 D8's grant: the stopwatch, the pie
+// the board never invents defaults. 019 D8's grant: the stopwatch, the pie
 // mock's slot refill marks (from the wave row's `slot_ready` — when a
 // spawn can happen, never what) and the budget readout; the countdown
 // graticule and its wave timer are gone with the fixed wave window, and
-// no last-AI-reason rail ever prints (018 D6). The bottom rail carries the
+// no last-AI-reason rail ever prints (019 D6). The bottom rail carries the
 // status plate (connected, transport-stale, oracle-degraded, cannot-reach
 // — R4/R6 extend the plate past the entry's three states) and the play
 // gate, which keeps its `aria-expanded` and opens the workspace. Pure in
@@ -46,10 +46,10 @@ const COUNTER_LABELS = [
 	"restarts",
 ] as const;
 
-/** The stopwatch (018 D5/P6.2): mm:ss over the run's elapsed ticks — the
+/** The stopwatch (019 D5/P6.2): mm:ss over the run's elapsed ticks — the
  *  only time read on the board (R30). The tick counter advances only on
  *  simulated ticks, so pauses are excluded by construction; no countdown
- *  ring, no wave timer — the run is endless (018 D4). */
+ *  ring, no wave timer — the run is endless (019 D4). */
 const clockCells = (hud: HudSummaryRow): Array<string> => {
 	if (!hasWorld(hud)) return [DASH, DASH, DASH, DASH];
 	const secs = Math.max(0, Math.floor((hud.elapsedTicks * RUST.tickMs) / 1000));
@@ -57,7 +57,7 @@ const clockCells = (hud: HudSummaryRow): Array<string> => {
 	return [...text];
 };
 
-/** The slot refill marks (018 P6.2): one mark per slot, from the public
+/** The slot refill marks (019 P6.2): one mark per slot, from the public
  *  wave row's `slot_ready` — the wave-relative tick each slot's next spawn
  *  CAN happen on. The marks say when, never what: a spent slot shows the
  *  second it refills, a ready slot shows nothing (it can fire now). The
@@ -285,7 +285,7 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 					}),
 				],
 			),
-			// The stopwatch (018 D5/P6.2): the run's elapsed time, the only
+			// The stopwatch (019 D5/P6.2): the run's elapsed time, the only
 			// clock on the board. The run is endless; no countdown rides it.
 			h.div(
 				[h.Class("board-row")],
@@ -302,7 +302,7 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 					),
 				],
 			),
-			// The slot refill marks (018 P6.2): when a spawn can happen,
+			// The slot refill marks (019 P6.2): when a spawn can happen,
 			// never what. The plan stays hidden until each spawn fires.
 			h.div(
 				[h.Class("board-row")],

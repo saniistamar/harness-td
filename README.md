@@ -16,8 +16,8 @@ Incremental here means the run-scoped tree and the wave ladder, not idle
 accrual. The world freezes when unwatched; returning resumes the same
 lane. The run horizon is an open decision.
 
-The 014/015/016 ruleset runs in its 018 form
-(`journals/harness-td/018-the-run-the-clock-and-the-data-home.md`): the
+The 014/015/016 ruleset runs in its 019 form
+(`journals/harness-td/019-the-run-the-clock-and-the-data-home.md`): the
 collections live in `data/game/` and the hand-written JSON Schema under
 `data/schema/` is the shape authority. Enemies carry authored hitboxes;
 squads are premade and the wave AI plans each wave at the boundary over

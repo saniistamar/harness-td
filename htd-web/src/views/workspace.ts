@@ -308,7 +308,7 @@ export const workspaceView = (model: Model, h: HtmlBuilder<Message>): Html => {
 						],
 					),
 					arenaRail(model, h),
-					// The inspector (018 P6.5): the bench surface reads the
+					// The inspector (019 P6.5): the bench surface reads the
 					// shared pool and the module target modes — no steering.
 					inspectorView(model, h),
 				],

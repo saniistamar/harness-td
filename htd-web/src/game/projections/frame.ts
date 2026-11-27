@@ -1,6 +1,6 @@
 // The frame projection (008 P5.4): what the arena draws this frame.
 // Rendered positions come from the motion view; glyphs carry the authored
-// shape (018 P6.6: the silhouette reads enemies.json — the authored
+// shape (019 P6.6: the silhouette reads enemies.json — the authored
 // hitbox path and glyph per archetype, scaled to the row's `r`), the
 // heading nose tick, health as a value the renderer arcs; beams pass
 // through; target lines run from module to selected enemy at RENDERED
@@ -37,7 +37,7 @@ export interface FrameGlyph {
 	heading: number;
 	/** Enemies only; the renderer arcs it. */
 	hp: number;
-	/** Enemies only — the spawn-time mirror's price (the intake hp, 018
+	/** Enemies only — the spawn-time mirror's price (the intake hp, 019
 	 *  P6.1); the current hp covers a missing mirror row. */
 	maxHp: number;
 	elite: boolean;

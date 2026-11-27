@@ -6,7 +6,7 @@ import { RUST } from "../src/tokens";
 
 // W6: the hand-copied mirrors are dead — every constant the client compiles
 // against the module is pinned to the Rust-emitted snapshot file. Drift is
-// a red test on either side. 018 P6.1: the snapshot carries code constants
+// a red test on either side. 019 P6.1: the snapshot carries code constants
 // ONLY — the wave reads the run row and the public rows, the enemies read
 // data/game; the three frozen scalars are gone and stay gone.
 
@@ -36,7 +36,7 @@ describe("rust snapshot pins", () => {
 		expect(RUST.tickMs).toBe(snap.tickMs);
 	});
 
-	it("carries the code constants only (018 P6.1)", () => {
+	it("carries the code constants only (019 P6.1)", () => {
 		// The snapshot is the D7 surface: generatedFrom, the two caps, the
 		// integrity max, the tick length, the selection vectors, and the
 		// refusal vocabulary. The wave's curve params live in data/game —

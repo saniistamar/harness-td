@@ -1,4 +1,4 @@
-//! The authored content home (018 D7): the nine `data/game` collections,
+//! The authored content home (019 D7): the nine `data/game` collections,
 //! parsed once into the process-wide [`Content`] singleton. The
 //! hand-written schemas under `data/schema/` own the shape — these structs
 //! mirror them with `deny_unknown_fields` — and this module's constructor
@@ -49,7 +49,7 @@ pub enum ProfileTag {
 }
 
 /// Weapon family (the four deck families). The family string is also the
-/// descriptor node key's suffix (`weapon.<family>`, 018 P4.3).
+/// descriptor node key's suffix (`weapon.<family>`, 019 P4.3).
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum WeaponFamily {
@@ -173,7 +173,7 @@ pub struct Squad {
     pub id: String,
     pub name: String,
     pub cost: u32,
-    /// Authored base selection weight (018 D1: the hidden weights map the
+    /// Authored base selection weight (019 D1: the hidden weights map the
     /// squad's profile tags onto the defense profile and multiply this).
     pub score: u32,
     pub profile: Vec<ProfileTag>,
@@ -185,7 +185,7 @@ pub struct Squad {
 /// A weapon: one of the four families. `id` is the projectile key the
 /// program language wires into `flow.fire` / `value.lead`; `family` is the
 /// deck's family axis — and the descriptor node key's suffix
-/// (`weapon.<family>`, 018 P4.3).
+/// (`weapon.<family>`, 019 P4.3).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Weapon {
@@ -238,7 +238,7 @@ pub struct TechNode {
     pub cost: u32,
     pub prerequisites: Vec<String>,
     pub tier: u32,
-    /// Present on the repeatable cap ladders (018 P3.3); absent means a
+    /// Present on the repeatable cap ladders (019 P3.3); absent means a
     /// plain one-shot node.
     pub ladder: Option<Ladder>,
 }
@@ -255,7 +255,7 @@ pub struct WavePoint {
     pub points_per_slot: f64,
 }
 
-/// The wave ladder (018 P2.5): one global slot cooldown `X` plus the anchor
+/// The wave ladder (019 P2.5): one global slot cooldown `X` plus the anchor
 /// rows. Between anchors budget and slots interpolate linearly; past the
 /// last anchor the budget grows `+12` per wave and slots track it through
 /// the last anchor's `points_per_slot`.
@@ -268,10 +268,10 @@ pub struct Waves {
     pub anchors: Vec<WavePoint>,
 }
 
-/// A repeatable cap ladder (018 P3.3): the node buys again and again; tier
+/// A repeatable cap ladder (019 P3.3): the node buys again and again; tier
 /// `t` costs `cost × growth^(t−1)` and applies the effect again. `bound`
 /// caps the tiers purchasable; `None` is unbounded — geometric costs wall
-/// the ladder against linear income by design (018 D3).
+/// the ladder against linear income by design (019 D3).
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Ladder {
@@ -291,13 +291,13 @@ pub struct Economy {
     pub placement_base: u32,
     pub placement_exponent: u32,
     /// Move cost: `move_base + (wave − 1) / move_divisor` (integer
-    /// division), 018 R28 — the numeric fields, not the prose rule.
+    /// division), 019 R28 — the numeric fields, not the prose rule.
     pub move_base: u32,
     pub move_divisor: u32,
     /// The move-cost rule, as the GDD writes it (a note; the numeric
     /// fields above are the rule).
     pub move_cost_note: String,
-    /// The kill payout rule, as the GDD writes it (018 D3: flat, pool-capped).
+    /// The kill payout rule, as the GDD writes it (019 D3: flat, pool-capped).
     pub payout_rule: String,
     /// The wave AI's spending rule, as the GDD writes it.
     pub wave_buy_rule: String,
@@ -328,7 +328,7 @@ pub struct Scorecard {
 }
 
 /// Version + cap constants (the small non-collection slice of the home).
-/// Published (018 P5.4): the manifest is one of the nine public catalog
+/// Published (019 P5.4): the manifest is one of the nine public catalog
 /// rows, so it serializes to the file's exact shape.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -420,7 +420,7 @@ impl Content {
         self.weapons.iter().find(|w| w.family.key() == family)
     }
 
-    /// The tree's authored free nodes (018 D3): owned at boot and after a
+    /// The tree's authored free nodes (019 D3): owned at boot and after a
     /// reset, never purchasable.
     pub fn starting_kit(&self) -> Vec<String> {
         self.tech_tree
@@ -430,12 +430,12 @@ impl Content {
             .collect()
     }
 
-    /// The one global slot cooldown `X` in ticks (018 D1).
+    /// The one global slot cooldown `X` in ticks (019 D1).
     pub fn cooldown_ticks(&self) -> u32 {
         self.waves.cooldown_ticks
     }
 
-    /// The manifest record (018 P5.4): the version and cap constants the
+    /// The manifest record (019 P5.4): the version and cap constants the
     /// catalog row carries.
     pub fn manifest(&self) -> crate::content::Manifest {
         crate::content::Manifest {
@@ -445,7 +445,7 @@ impl Content {
         }
     }
 
-    /// The wave plan's budget and slot count at `wave` (018 D1/P2.5):
+    /// The wave plan's budget and slot count at `wave` (019 D1/P2.5):
     /// anchors exactly, linear interpolation between anchors (both values
     /// round to nearest), and past the last anchor the budget grows +12 per
     /// wave with slots tracking it through that anchor's points per slot.
@@ -453,7 +453,7 @@ impl Content {
         let anchors = &self.waves.anchors;
         let last = anchors.last().expect("data/game: the ladder has anchors");
         if wave >= last.wave {
-            // Extrapolation (018 D4): P += 12 per wave past the last
+            // Extrapolation (019 D4): P += 12 per wave past the last
             // anchor; S = round(P / pps_last). Keeps growing forever — the
             // run is endless.
             let budget = last.budget + 12 * (wave - last.wave);
@@ -471,7 +471,7 @@ impl Content {
         (budget, slots.max(1))
     }
 
-    /// The wave's bounty pool (018 D3): half the wave budget. A kill pays
+    /// The wave's bounty pool (019 D3): half the wave budget. A kill pays
     /// `min(bounty, pool − paid)`; a death re-attempt pays only the
     /// unearned remainder, and the clear refills the pool.
     pub fn wave_payout_cap(&self, wave: u32) -> f64 {
@@ -479,7 +479,7 @@ impl Content {
         budget as f64 / 2.0
     }
 
-    /// Total energy draw of a program (018 P4.5): the catalog energy of
+    /// Total energy draw of a program (019 P4.5): the catalog energy of
     /// every node plus the record energy of each weapon wired into a
     /// `flow.fire` / `value.lead` weapon pin (both wired weapons draw
     /// whether selected or not — breadth competes with depth; 016 D7's
@@ -524,7 +524,7 @@ impl Content {
         draw
     }
 
-    // ---- the semantic invariants (018 D7: the constructor owns them) ----
+    // ---- the semantic invariants (019 D7: the constructor owns them) ----
 
 /// The authored outline's grammar: its polygon vertex count and its arc
 /// hulls (radius, from, to per `A` command). Enough absolute SVG for the
@@ -609,7 +609,7 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
             assert_eq!(set.len(), names.len(), "data/game: duplicate {what}: {names:?}");
         };
         unique(&self.enemies.iter().map(|e| e.id.clone()).collect::<Vec<_>>(), "enemy id");
-        // The sim's enemy kernel resolves record ids (018 P2.1): the
+        // The sim's enemy kernel resolves record ids (019 P2.1): the
         // vocabulary is exactly the four archetypes.
         for enemy in &self.enemies {
             assert!(
@@ -978,7 +978,7 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
                 squad.cost
             );
         }
-        // The extrapolation (018 D4) keeps the feasibility rule forever:
+        // The extrapolation (019 D4) keeps the feasibility rule forever:
         // S tracks P through the last anchor's points per slot, so it holds
         // while the cheapest squad stays within that points-per-slot value.
         assert!(
@@ -987,7 +987,7 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         );
     }
 
-    /// The yield invariant (018 D3): every enemy's bounty is exactly its
+    /// The yield invariant (019 D3): every enemy's bounty is exactly its
     /// points over two — swarm 0.5, chaser 1, tank 3, shield 4. The wave
     /// multiplier retired with the bounty curve.
     fn assert_bounty_yield(&self) {
@@ -1002,7 +1002,7 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         }
     }
 
-    /// The cap ladders (018 P3.3): a ladder node repeats a cap raise,
+    /// The cap ladders (019 P3.3): a ladder node repeats a cap raise,
     /// prices its first tier, grows geometrically (≥ 2, D3's doubling), and
     /// bounds at least one tier when authored so. One ladder per cap kind —
     /// two repeatable raises of the same cap would race the sum.
@@ -1047,7 +1047,7 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         );
     }
 
-    /// The 008 D8 shape grammar (018 P7.4): the glyph vocabulary is closed
+    /// The 008 D8 shape grammar (019 P7.4): the glyph vocabulary is closed
     /// and the four archetypes cover it one-to-one; every hitbox silhouette
     /// is authored and distinct; the polygon archetypes keep their 3/4/6
     /// vertex hulls and carry no arc; the shield's arc hull encodes its
@@ -1121,7 +1121,7 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
 
     /// Every reference program's draw fits the boot kit's energy cap (the
     /// data base plus the starting kit's raise) — a fresh world can load
-    /// every fixture (018 P4.5's pool, the scorecard rig's ceiling). The
+    /// every fixture (019 P4.5's pool, the scorecard rig's ceiling). The
     /// cap sums over `self` — the constructor runs inside the
     /// `Content::shared()` LazyLock, so the world-level helpers (which
     /// re-enter the singleton) are off-limits here.

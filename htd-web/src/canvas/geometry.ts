@@ -1,4 +1,4 @@
-// The canvas lib's geometry (018 P8.2): the program graph's layout
+// The canvas lib's geometry (019 P8.2): the program graph's layout
 // constants and pure coordinate math, extracted from the editor core so
 // the read-only renderer and the editor draw ONE graph grammar. No DOM
 // decisions here — coordinates, distances, and the fit scale only; the

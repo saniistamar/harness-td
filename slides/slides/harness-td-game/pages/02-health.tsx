@@ -65,14 +65,14 @@ const Health: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/018 D2">
+			<Margin kind="rule" cite="harness-td/019 D2">
 				<Claim kind="proposed" />
 				A death restarts the wave; nothing rolls back. The wave number stays. The wallet, placements,
 				programs and tree purchases stay as they are. The field clears, integrity refills, every slot
 				is ready, and the AI re-plans with a fresh nonce. The clock keeps running: a death is a legal
 				concede that costs time.
 			</Margin>
-			<Margin kind="source" cite="harness-td/011 D3; harness-td/018 D2">
+			<Margin kind="source" cite="harness-td/011 D3; harness-td/019 D2">
 				<Claim kind="settled" />
 				Movement ends on contact. The enemy is removed and its authored leak value leaves integrity.
 				The values are authored data, not an archetype switch.

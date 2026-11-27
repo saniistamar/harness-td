@@ -1,4 +1,4 @@
-// The product's arena bindings (018 P8.1): the shared arena lib's mount
+// The product's arena bindings (019 P8.1): the shared arena lib's mount
 // factory bound to the shell — the created-once game database service
 // (R8: one writer, registered at entry) and the shell's message union —
 // plus the placement Commands the workspace's miniature answers. The lib

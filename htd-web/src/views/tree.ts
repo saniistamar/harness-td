@@ -1,4 +1,4 @@
-// The tech tree view (018 P6.4): read-only, drawn straight from
+// The tech tree view (019 P6.4): read-only, drawn straight from
 // data/game/tech-tree.json. The authored tiers render as authored: the
 // one-off nodes in their branch tier order, and the repeatable ladders
 // (energyTier — cost doubles per tier, unbounded; moduleTier — bounded by
@@ -120,7 +120,7 @@ const branchView = (
 		[
 			h.div([h.Class("journal-head")], [branch]),
 			// Tier order is the authored order within a branch; the tiers
-			// render with their authored number (018 P6.4: as authored).
+			// render with their authored number (019 P6.4: as authored).
 			...[...nodes]
 				.sort((a, b) => a.tier - b.tier)
 				.map((node) => nodeRow(h, node, owned)),

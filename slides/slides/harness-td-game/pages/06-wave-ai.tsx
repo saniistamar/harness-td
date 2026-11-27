@@ -126,14 +126,14 @@ const WaveAI: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/018 D1; harness-td/018 D6">
+			<Margin kind="rule" cite="harness-td/019 D1; harness-td/019 D6">
 				<Claim kind="proposed" />
 				The planner is old-fashioned: a scoring table over authored squads, not a model. It reacts to
 				the defense, so a balanced program can force a bad plan. Squad profiles are public; the
 				weights are not. The reason row retires: each squad must read as a counter at game speed
 				through glyph and formation. The matrix on this page is the designer’s sketch.
 			</Margin>
-			<Margin kind="source" cite="harness-td/006 D1; harness-td/018 R56">
+			<Margin kind="source" cite="harness-td/006 D1; harness-td/019 R56">
 				<Claim kind="proposed" />
 				The hidden chain breaks the top-band tie and sets the bearings, seeded by a per-attempt nonce.
 				The plan’s boundary is private, so no honest pressure read exists — the slot marks own the

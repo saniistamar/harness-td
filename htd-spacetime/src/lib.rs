@@ -1,7 +1,7 @@
 //! htd-spacetime — the harness-td game module for SpacetimeDB v2.16.3.
 //!
 //! Language port of the 001 turret-program engine plus the 002 world sim:
-//! circular arena, tower, plan-driven waves (018: budgeted squads arranged
+//! circular arena, tower, plan-driven waves (019: budgeted squads arranged
 //! at the boundary), chaser/swarm/tank/shield records from `data/game`,
 //! movable modules, kill income, clear-gated wave end, death restart with
 //! progress kept.

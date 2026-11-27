@@ -1,4 +1,4 @@
-// The enemy records, read from data/game/enemies.json (018 D7/P6.6): the
+// The enemy records, read from data/game/enemies.json (019 D7/P6.6): the
 // authored hitbox path and glyph per archetype id. The row's `kind` IS the
 // record id — the constructor binds every sim archetype to a record, so the
 // lookup cannot miss; an unknown kind falls back to the first record rather
@@ -18,7 +18,7 @@ export interface EnemyRecord {
 	glyph: string;
 	/** The authored SVG path — the sim tests it, the renderer draws it. */
 	hitbox: string;
-	/** The authored hp — the spawn-time full health (018 P6.1). */
+	/** The authored hp — the spawn-time full health (019 P6.1). */
 	hp: number;
 }
 

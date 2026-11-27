@@ -584,7 +584,7 @@ describe("world bookkeeping", () => {
 	});
 });
 
-// The spawn-time mirror (enemyMeta), 018 P6.1: the price the renderer arcs
+// The spawn-time mirror (enemyMeta), 019 P6.1: the price the renderer arcs
 // against is the intake hp — the sim spawns from the authored record, so
 // the first row arrives full and damage only lowers it. No wave formula
 // predicts a price, no boundary modifier touches it.
@@ -628,7 +628,7 @@ describe("the spawn-time mirror (enemyMeta)", () => {
 		expect(readEnemyMeta(r.db, enemyKey(1n))?.maxHp).toBe(9);
 	});
 
-	test("the mirror carries no wave formula and no roll (018 P6.1)", () => {
+	test("the mirror carries no wave formula and no roll (019 P6.1)", () => {
 		// The mirror row's shape IS the contract: one cell, the intake hp.
 		// A wave-scaled price here would let the client predict the wave
 		// the data drives.
@@ -646,7 +646,7 @@ describe("the spawn-time mirror (enemyMeta)", () => {
 	});
 });
 
-describe("the run row, the splits, and the journal (018 P5/P6.1)", () => {
+describe("the run row, the splits, and the journal (019 P5/P6.1)", () => {
 	test("the run row lands readable behind its ordinal", async () => {
 		const r = rig();
 		r.h.markApplied();

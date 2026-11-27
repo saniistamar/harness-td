@@ -185,7 +185,7 @@ export function readBeams(db: GameStore): Beam[] {
 	return readRows(db, TABLES.beams, decodeBeam);
 }
 
-// ---- runs / waveSplits / journal (018 P6.1; row id = decimal id) ----
+// ---- runs / waveSplits / journal (019 P6.1; row id = decimal id) ----
 
 export function putRun(db: GameStore, r: Run): void {
 	db.store.setRow(TABLES.runs, r.id.toString(), { ...encodeRun(r) });

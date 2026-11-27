@@ -322,7 +322,7 @@ export const createFx = (
 					kills.push({ x: event.x, y: event.y, neutral: !evidence });
 					if (evidence) {
 						const direction = beamAngle ?? Math.atan2(event.y, event.x);
-						// The archetype reads its authored record (018 P6.6): the
+						// The archetype reads its authored record (019 P6.6): the
 						// shatter carries the hull's edge count, the spray scales
 						// with the hull's enclosing radius.
 						const record = enemyRecord(event.enemyKind);

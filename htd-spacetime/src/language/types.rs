@@ -323,7 +323,7 @@ pub fn wrap(deg: f64) -> f64 {
     ((deg % 360.0) + 360.0) % 360.0
 }
 
-// ---- the program-language catalogue model (018 D7) ----
+// ---- the program-language catalogue model (019 D7) ----
 
 /// The vocabulary the authored `data/game/nodes.json` carries and the
 /// runtime registry resolves against. Serialization is camelCase; the

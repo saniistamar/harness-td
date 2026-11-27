@@ -90,7 +90,7 @@ pub fn compile_program(p: &ProgramJson) -> Result<CompiledProgram, Vec<CompileEr
             errors.push(err("E_UNKNOWN_NODE", format!("unknown node type {}", n.type_), Some(&n.id)));
             continue;
         };
-        // The canary (018 P4.6): a catalog key the runtime does not
+        // The canary (019 P4.6): a catalog key the runtime does not
         // implement refuses the publish — a program whose node the runtime
         // lacks must fail here, never no-op mid-wave.
         if !registry::is_implemented(&n.type_) {

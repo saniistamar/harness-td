@@ -1,10 +1,10 @@
-// The journal view (018 P6.3): the wave lane unrolled. The two voices the
-// table carries (018 D6) — the system rows (mono, the ten kinds) and the
+// The journal view (019 P6.3): the wave lane unrolled. The two voices the
+// table carries (019 D6) — the system rows (mono, the ten kinds) and the
 // agent prose (body type, the `agent` kind posted through post_journal).
 // No AI voice, no reason row: the composition reads through the journal's
 // wave-clear row and the fired spawns, never a printed reason. Beneath the
 // rows, the wave-clear split: the run's cleared waves and the tick each
-// cleared on — the split the stopwatch reads (018 D5, R48: a wave's own
+// cleared on — the split the stopwatch reads (019 D5, R48: a wave's own
 // deaths are the difference against the previous split's restart count).
 //
 // Pure in the model: rows and splits ride the model's cursor-incremental
@@ -18,7 +18,7 @@ import { RUST } from "../tokens";
 import { DASH, hasWorld } from "./board";
 
 /** mm:ss over run-relative ticks: the journal's clock is the world's, and
- *  the world's clock is the run (018 D5). A row before the run row's zero
+ *  the world's clock is the run (019 D5). A row before the run row's zero
  *  (none today — init issues run 1 at tick 0) reads absolute. */
 export function elapsedText(tick: number, runStartTick: number): string {
 	const secs = Math.max(

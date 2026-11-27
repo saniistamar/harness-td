@@ -37,7 +37,7 @@ export const costBadge = (
 	fields: Record<string, FieldValue> | undefined,
 	pinWired: (pin: string) => boolean,
 ): { text: string; dynamic: boolean } => {
-	// Value nodes are tick-free (018 P4.1, 016 D1): they price no ticks and
+	// Value nodes are tick-free (019 P4.1, 016 D1): they price no ticks and
 	// no badge — only flow nodes occupy the frame.
 	if (def.group === "value") {
 		return { text: "", dynamic: false };

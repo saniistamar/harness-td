@@ -114,7 +114,7 @@ const States: Page = () => (
 				<Claim kind="proposed" />
 				Roster, journal and planner states are read-only plates; no button writes to the world.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/018 D1; harness-td/018 D5">
+			<Margin kind="rule" cite="harness-td/019 D1; harness-td/019 D5">
 				<Claim kind="settled" />
 				Stale retries on its own; cannot-reach needs a reload. Degradation is world state and clears
 				only on a jev answer. The plan stays hidden until each spawn fires; the chain never surfaces.

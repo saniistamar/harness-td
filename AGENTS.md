@@ -24,8 +24,8 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
   repeatable cap ladders. Energy is a complexity cap: it limits the
   total node draw across all loaded programs, paid at load, not per
   execution.
-- The ruleset is built in its 018 form
-  (`journals/harness-td/018-the-run-the-clock-and-the-data-home.md`):
+- The ruleset is built in its 019 form
+  (`journals/harness-td/019-the-run-the-clock-and-the-data-home.md`):
   `data/game/` holds the collections, `data/schema/` is the shape
   authority, and the docs state the running model.
   `docs/architecture.md` § Design status is the boundary.

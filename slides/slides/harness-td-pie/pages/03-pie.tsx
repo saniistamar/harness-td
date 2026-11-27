@@ -68,7 +68,7 @@ const PieDetail: Page = () => (
         </Frame>
       }
     >
-      <Margin kind="rule" cite="harness-td/018 D2">
+      <Margin kind="rule" cite="harness-td/019 D2">
         <Claim kind="settled" />
         At zero the field clears, integrity refills to 100 and the wave re-plans with nothing rolled back — its number stays, the
         clock keeps running. The drawing shows a retry; it does not show a repair rule.

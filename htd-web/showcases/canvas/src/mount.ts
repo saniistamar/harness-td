@@ -1,4 +1,4 @@
-// The canvas showcase's read-only mounts (018 P8.2): a small stream per
+// The canvas showcase's read-only mounts (019 P8.2): a small stream per
 // crop that renders one program through the shared canvas lib at acquire
 // and owns nothing — no draft, no listeners, no write path, and no arena
 // anywhere. Refits once more after the fonts settle (the crop's width

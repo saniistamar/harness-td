@@ -50,14 +50,14 @@ const Upgrades: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/018 D3; harness-td/018 R20">
+			<Margin kind="rule" cite="harness-td/019 D3; harness-td/019 R20">
 				<Claim kind="proposed" />
 				The tree is the run’s shape: one-time unlocks plus repeatable cap tiers. The energy ladder is
 				unbounded (first tier 40, each next doubles); the module ladder is bounded (first tier 60,
 				growth ×2, four tiers). Geometric costs against linear income wall the ladder — the wall is
 				intended: the tree is the mid-game ladder, not the shop.
 			</Margin>
-			<Margin kind="source" cite="htd-web/DESIGN.md § Layout; harness-td/018 D2">
+			<Margin kind="source" cite="htd-web/DESIGN.md § Layout; harness-td/019 D2">
 				<Claim kind="proposed" />
 				The web screen is a read-only tree. Owned is filled, available hollow, locked dashed. The
 				state language is the roster’s shape language, not a second hue. A death leaves the tree

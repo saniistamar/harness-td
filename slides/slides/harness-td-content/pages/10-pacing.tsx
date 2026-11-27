@@ -6,7 +6,7 @@ import Head from '../components/Head';
 import { content } from '../../data';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle, plateStyle, proseStyle } from '../theme';
 
-// ---- the flat income model (018 D3) ----
+// ---- the flat income model (019 D3) ----
 // Every spawn buys the point-cheapest squad, all bodies die, a kill pays
 // bounty — flat, points / 2 — and the wave pays out at most half its
 // budget. The budget interpolates linearly between the authored anchors
@@ -32,7 +32,7 @@ const anchorAt = (wave: number): { budget: number; slots: number } => {
 		const t = (wave - lower.wave) / (upper.wave - lower.wave);
 		return { budget: lower.budget + t * (upper.budget - lower.budget), slots: lower.slots + t * (upper.slots - lower.slots) };
 	}
-	// Past the last anchor (018 D4): +12 per wave, slots track the budget
+	// Past the last anchor (019 D4): +12 per wave, slots track the budget
 	// through the last anchor's points per slot, g floors at one tick.
 	const budget = lastAnchor.budget + 12 * (wave - lastAnchor.wave);
 	return { budget, slots: Math.max(2, Math.floor(budget / lastAnchor.pointsPerSlot)) };

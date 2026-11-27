@@ -1,5 +1,5 @@
 //! The content's validation gate, moved from the retired content kernel's
-//! test suite (018 P1.3). The names are the record: the constructor in
+//! test suite (019 P1.3). The names are the record: the constructor in
 //! `htd-spacetime/src/content/mod.rs` enforces these same invariants at
 //! parse time; these tests keep them visible and pinned. The six-copy and
 //! schema-copy tests retired with the copies — the shape gate now lives
@@ -79,7 +79,7 @@ fn glyphs_and_tags_round_trip_through_the_enum() {
     }
 }
 
-/// The glyph coverage (018 P7.4): the closed enum is fully covered by the
+/// The glyph coverage (019 P7.4): the closed enum is fully covered by the
 /// four archetypes, one body each — every glyph reads exactly one enemy at
 /// board scale, and no two archetypes share a silhouette.
 #[test]
@@ -112,7 +112,7 @@ fn the_four_archetypes_cover_the_glyph_enum() {
     }
 }
 
-/// The formation read (018 P7.4): every squad profile carries a distinct
+/// The formation read (019 P7.4): every squad profile carries a distinct
 /// formation shape. The shapes compare centroid-relative on a 5-unit grid,
 /// enemy kinds aside — glyph and composition separate what geometry rhymes.
 #[test]
@@ -144,7 +144,7 @@ fn every_squad_profile_carries_a_distinct_formation() {
     }
 }
 
-/// The read at the w10 density (018 P7.4/D6): at wave 10 the whole war
+/// The read at the w10 density (019 P7.4/D6): at wave 10 the whole war
 /// coexists on one field — the spawns fire within a cooldown band, walk in
 /// over their delays, and walk out slowly — so no stagger thins the read.
 /// The identification is carried entirely by glyph and shape: the squads
@@ -433,7 +433,7 @@ fn every_squad_is_affordable_at_some_anchor() {
     }
 }
 
-// ---- the wave formula (018 P2.5) ----
+// ---- the wave formula (019 P2.5) ----
 
 #[test]
 fn wave_params_interpolate_between_the_anchors() {
@@ -455,14 +455,14 @@ fn wave_params_interpolate_between_the_anchors() {
 #[test]
 fn the_extrapolation_grows_budget_and_tracks_slots_past_the_last_anchor() {
     let c = content();
-    // 018 D4: past w10 P += 12 per wave; S = round(P / pps10).
+    // 019 D4: past w10 P += 12 per wave; S = round(P / pps10).
     assert_eq!(c.wave_params(11), (132, 7), "132/20 rounds to 7");
     assert_eq!(c.wave_params(15), (180, 9));
     assert_eq!(c.wave_params(20), (240, 12));
     assert_eq!(c.wave_params(30), (360, 18));
 }
 
-/// The trickle test (018 P7.1): the slot machinery holds across the whole
+/// The trickle test (019 P7.1): the slot machinery holds across the whole
 /// endless run. Every wave keeps S ≥ 2 and the base cadence
 /// g = max(1, ⌊X/S⌋) ≥ 1 with the feasibility rule intact, and the
 /// extrapolated plans — through the S = X crossing (S reaches 40 at w66)
@@ -477,7 +477,7 @@ fn the_trickle_holds_across_the_extrapolation() {
         assert!(slots >= 2, "w{wave} carries at least two slots: {slots}");
         // The base cadence g = max(1, ⌊X/S⌋) never collapses below one
         // tick — past S = X the wave lengthens instead of double-firing
-        // (018 D4).
+        // (019 D4).
         let g = std::cmp::max(1, x / slots);
         assert!(g >= 1, "w{wave} cadence {g} collapsed");
         // The plan's feasibility rule survives the extrapolation.
@@ -636,7 +636,7 @@ fn flow_nodes_have_ticks_and_value_nodes_do_not() {
 #[test]
 fn reference_program_draws_fit_the_energy_cap() {
     let c = content();
-    // The 016-language fixtures' draws (018 P4.5): every node's catalog
+    // The 016-language fixtures' draws (019 P4.5): every node's catalog
     // energy — descriptor nodes included — plus each wired weapon's record
     // energy.
     let expected = [
@@ -727,7 +727,7 @@ fn fire_and_lead_take_weapons_and_target_stays_the_policy_node() {
     }
 }
 
-/// The canary (018 P4.6): the catalog is exactly the keys the runtime
+/// The canary (019 P4.6): the catalog is exactly the keys the runtime
 /// implements — a data-side addition the runtime lacks fails the publish
 /// (compile's E_UNKNOWN_NODE) instead of no-oping mid-wave.
 #[test]
@@ -763,7 +763,7 @@ fn target_tag_options_are_exactly_the_tag_variants() {
 
 // ---- economy ----
 
-/// The yield invariant (018 D3): every enemy's bounty is exactly its points
+/// The yield invariant (019 D3): every enemy's bounty is exactly its points
 /// over two — swarm 0.5, chaser 1, tank 3, shield 4. The wave multiplier
 /// retired with the bounty curve.
 #[test]
@@ -780,7 +780,7 @@ fn bounty_is_points_over_two() {
     }
 }
 
-/// The wave pool (018 D3): half the wave's budget, interpolation included.
+/// The wave pool (019 D3): half the wave's budget, interpolation included.
 #[test]
 fn the_wave_pool_is_half_the_budget() {
     let c = content();
@@ -793,7 +793,7 @@ fn the_wave_pool_is_half_the_budget() {
 /// The income model the ladder must clear: every slot buys the
 /// point-cheapest squad (swarm line), all bodies die, kills pay the flat
 /// bounty (points / 2) capped by the wave pool — a wave pays out at most
-/// half its budget (018 D3).
+/// half its budget (019 D3).
 fn modeled_credits_through(c: &Content, last_wave: u32) -> f64 {
     let cheapest = c.squads.iter().min_by_key(|s| s.cost).unwrap();
     let per_kill: f64 = cheapest
@@ -843,8 +843,8 @@ fn income_by_the_first_tier_wave_covers_the_first_tier_cost() {
     );
 }
 
-/// The act-1 pacing (018 P7.2): the wave pool is the economy's payout — a
-/// defense that clears the wave earns exactly half its budget (018 D3). By
+/// The act-1 pacing (019 P7.2): the wave pool is the economy's payout — a
+/// defense that clears the wave earns exactly half its budget (019 D3). By
 /// wave 3 the wallet plus the paid pools covers the tree's cheapest
 /// purchasable node, and by wave 5 it covers the second and third
 /// placements (the boot module stands first) plus the cheapest purchasable
@@ -884,9 +884,9 @@ fn the_act_one_pool_funds_the_opening_build() {
     );
 }
 
-/// The dominance pin (018 P7.2): a one-off cap raise never costs more than
+/// The dominance pin (019 P7.2): a one-off cap raise never costs more than
 /// the repeatable ladder tiers that buy the same cap — the ladder is the
-/// rational repeatable buy (018 D3), and a pricier one-off would strand it.
+/// rational repeatable buy (019 D3), and a pricier one-off would strand it.
 #[test]
 fn no_one_off_cap_node_costs_more_than_the_ladder_tiers() {
     let c = content();
@@ -922,7 +922,7 @@ fn no_one_off_cap_node_costs_more_than_the_ladder_tiers() {
 
 // ---- energy ladder ----
 
-/// The cap-raise sums (018 P3.3): the static raises build the authored
+/// The cap-raise sums (019 P3.3): the static raises build the authored
 /// 18 → 20 → 24 → 30 ladder, and the repeatable energy tier continues it
 /// at +2 per purchase, geometrically priced, unbounded (D3).
 #[test]
@@ -945,7 +945,7 @@ fn energy_cap_raises_build_the_20_24_30_ladder() {
         ladder.push(cap);
     }
     assert_eq!(ladder, vec![18, 20, 24, 30], "the energy ladder");
-    // The repeatable tier (018 P3.3): +2 per purchase, doubling in cost,
+    // The repeatable tier (019 P3.3): +2 per purchase, doubling in cost,
     // no bound — the geometric wall against linear income is intended.
     let tier = c
         .tech_tree
@@ -968,7 +968,7 @@ fn energy_cap_raises_build_the_20_24_30_ladder() {
     assert_eq!(&ladder[4..], &[32, 34, 36], "the ladder continues at +2 per tier");
 }
 
-/// The module-cap sums (018 P3.3): the static raises build 4 → 5 → 6 and
+/// The module-cap sums (019 P3.3): the static raises build 4 → 5 → 6 and
 /// the repeatable module tier adds +1 per purchase up to its authored
 /// bound — the bounded half of D3's ladder pair.
 #[test]
@@ -999,7 +999,7 @@ fn module_cap_raises_build_the_4_5_6_ladder_and_bound_the_tiers() {
         .expect("the repeatable module-cap ladder exists");
     let repeat = tier.ladder.as_ref().unwrap();
     assert_eq!(repeat.growth, 2, "the module tier's cost doubles per tier");
-    let bound = repeat.bound.expect("the module ladder is bounded (018 D3)");
+    let bound = repeat.bound.expect("the module ladder is bounded (019 D3)");
     assert!(matches!(tier.effect, Effect::RaiseModuleCap { amount: 1 }));
     for _ in 0..bound {
         cap += 1;

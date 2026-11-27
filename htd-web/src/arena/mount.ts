@@ -13,7 +13,7 @@
 // frame. The stream also watches the view state: a Paused historical
 // render stops the loop; the resumed live view restarts it.
 //
-// This module is the shared arena lib (018 P8.1): it imports no shell, no
+// This module is the shared arena lib (019 P8.1): it imports no shell, no
 // app message union. Hosts bind both through `ArenaMountBindings` — the
 // product's bindings live in `mounts.ts`, the dev arena showcase hands
 // its own.
@@ -132,7 +132,7 @@ const programOf = (m: Module): "live" | "staged" | "idle" =>
 
 /** The world reads the painter needs beyond the frame projection: the
  *  tower's integrity and the module states. The spawn-pressure read
- *  retired with the spawn timer (018 P6.1) — the rim pool paints at its
+ *  retired with the spawn timer (019 P6.1) — the rim pool paints at its
  *  base alpha, and the wave's timing reads on the board's slot marks. */
 interface WorldState {
 	readonly integrity: number;
@@ -373,7 +373,7 @@ export interface ArenaMountBindings {
 }
 
 /** The one arena mount factory, parameterized by process name, profile
- *  and host bindings (008 P9; the bindings seam is 018 P8.1): the stage's
+ *  and host bindings (008 P9; the bindings seam is 019 P8.1): the stage's
  *  full tarmac and the workspace miniature are the same stream — canvas
  *  and loop live and die with the element (the stream's scope); the
  *  view-state stream pauses the loop for historical renders. */

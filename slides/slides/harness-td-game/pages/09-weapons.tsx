@@ -63,7 +63,7 @@ const Weapons: Page = () => (
 				stats and the energy cost. <span style={{ color: 'var(--osd-accent)' }}>value.if</span> makes
 				the choice a value.
 			</Margin>
-			<Margin kind="source" cite="harness-td/018 D7; harness-td/014 D5">
+			<Margin kind="source" cite="harness-td/019 D7; harness-td/014 D5">
 				<Claim kind="settled" />
 				Each family is a value node whose descriptor resolves its weapon record at boot: the node pays
 				its own energy, the wired record adds its draw. The fire node stays in the frame; the weapon

@@ -89,7 +89,7 @@ const Journal: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/018 D6; harness-td/018 R51">
+			<Margin kind="rule" cite="harness-td/019 D6; harness-td/019 R51">
 				<Claim kind="proposed" />
 				The journal is the memory of the loop, in two voices. System rows aggregate per event kind per
 				tick — a leak row carries the count and the damage — and cap at 256 rows per world. The

@@ -93,7 +93,7 @@ const summary = (overrides: Partial<HudSummaryRow> = {}): HudSummaryRow => ({
 	stale: false,
 	restarts: 0,
 	// The slot marks' two states ride the connected families: slot 1
-	// refills at tick 24, the rest ready or waiting (018 P6.2).
+	// refills at tick 24, the rest ready or waiting (019 P6.2).
 	elapsedTicks: 900,
 	runOrdinal: 1,
 	budget: 48,
@@ -424,7 +424,7 @@ describe("the safelist guard", () => {
 			"flap-under-glint",
 			"board-promise",
 			"board-down:flap-xl-narrow",
-			// The records column's families (018 P6.3/P6.4).
+			// The records column's families (019 P6.3/P6.4).
 			"journal-row",
 			"journal-splits",
 			"tree-node",

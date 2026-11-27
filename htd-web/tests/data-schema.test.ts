@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import Ajv2020 from "ajv/dist/2020";
 import { describe, expect, it } from "vitest";
 
-// The web-side schema gate (018 P1.6, D7): every data/game file validates
+// The web-side schema gate (019 P1.6, D7): every data/game file validates
 // against its hand-written data/schema document (draft 2020-12). The
 // schema is the shape authority; this test fails on any data↔schema
 // disagreement. The Rust twin lives at htd-spacetime/tests/schema.rs.

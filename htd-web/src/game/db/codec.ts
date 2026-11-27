@@ -58,7 +58,7 @@ const str = (cells: Cells, key: string): string => cells[key] as string;
 const num = (cells: Cells, key: string): number => cells[key] as number;
 const bool = (cells: Cells, key: string): boolean => cells[key] as boolean;
 const obj = <T>(cells: Cells, key: string): T => cells[key] as T;
-/** Array cells (018 P5: ownedTechs, slotReady) ride verbatim. */
+/** Array cells (019 P5: ownedTechs, slotReady) ride verbatim. */
 const arr = <T>(cells: Cells, key: string): T[] => cells[key] as T[];
 
 // ---- worlds (singleton row) ----
@@ -111,7 +111,7 @@ export function decodeWorld(cells: Cells): World {
 	};
 }
 
-// ---- runs / waveSplits / journal (018 P6.1: id from the row id) ----
+// ---- runs / waveSplits / journal (019 P6.1: id from the row id) ----
 
 export function encodeRun(r: Run): EncodedRun {
 	return {

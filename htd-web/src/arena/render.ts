@@ -80,7 +80,7 @@ const screenAngle = (bearing: { dx: number; dy: number }): number =>
 
 /** The enemy glyph radius under the size floor (008 D8, never-move 9): the
  *  floor scales with the row's radius relative to the smallest AUTHORED
- *  hitbox (018 P6.6 reads the size floor's reference from data), so a
+ *  hitbox (019 P6.6 reads the size floor's reference from data), so a
  *  floored tank still out-sizes a floored swarm. */
 const glyphRadius = (vp: Viewport, rowRadius: number): number =>
 	Math.max(
@@ -211,7 +211,7 @@ const drawRimPool = (
 	vp: Viewport,
 	sprites: Sprites,
 ): void => {
-	// 018 P6.1: the spawn pressure read retired with the spawn timer —
+	// 019 P6.1: the spawn pressure read retired with the spawn timer —
 	// the rim pool paints at its base alpha; the wave's timing reads live
 	// on the board (the slot marks), not in the arena light.
 	const alpha = Tokens.light.rimPool.alpha;
@@ -379,7 +379,7 @@ const drawEnemy = (
 	// The heading nose: along the velocity; at rest it aims at the tower
 	// (the bearing map carries the rest fallback).
 	const angle = bearing !== undefined ? screenAngle(bearing) : 0;
-	// 018 P6.6: the silhouette is the authored hitbox, scaled to the row's
+	// 019 P6.6: the silhouette is the authored hitbox, scaled to the row's
 	// `r` and rotated so its forward (the authored −y — the chaser's apex,
 	// the shield's front arc) follows the motion.
 	const drawBody = (radius: number): void => {
@@ -758,7 +758,7 @@ export const paint = (
 	// never reduces its contrast). The compact profile drops the light
 	// pools (008 P9) but keeps the spawn rim's base pool — the rim pool is
 	// that keep (008 R15a); its pressure brightening retired with the
-	// spawn timer (018 P6.1).
+	// spawn timer (019 P6.1).
 	if (compact) {
 		drawRimPool(ctx, input.vp, sprites);
 	} else {

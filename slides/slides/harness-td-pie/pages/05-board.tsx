@@ -87,7 +87,7 @@ const BoardScreen: Page = () => (
         Stage plus fixed board column: stopwatch, slot refill marks, the budget readout, seven counters,
         the module roster by shape and an author rail. No gate, no controls, no reason rail.
       </Margin>
-      <Margin kind="rule" cite="harness-td/018 R30; harness-td/018 R56">
+      <Margin kind="rule" cite="harness-td/019 R30; harness-td/019 R56">
         <Claim kind="settled" />
         The board’s idea is a clock face: the tower at the centre, arrivals and leaks on the marks, the
         stopwatch the only time read. The plan’s boundary is private, so the slot marks own the timing —

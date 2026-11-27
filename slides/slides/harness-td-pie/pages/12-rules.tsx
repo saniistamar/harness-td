@@ -51,7 +51,7 @@ const Rules: Page = () => (
 				<Claim kind="proposed" />
 				The rule plates use the warm palette and the display face. They are copy, not a new system.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/018 D1; harness-td/018 D3; harness-td/015 D1">
+			<Margin kind="rule" cite="harness-td/019 D1; harness-td/019 D3; harness-td/015 D1">
 				<Claim kind="proposed" />
 				Contact, restart, load, lane, bounty and energy are the six rules a spectator needs. The fixed
 				timer, the pay rise and the no-upgrades limit retire.

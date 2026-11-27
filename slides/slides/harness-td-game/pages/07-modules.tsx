@@ -90,7 +90,7 @@ const Modules: Page = () => (
 				exponential ladder. The one wallet makes a second module compete with an energy tier; its
 				program also draws from the shared pool.
 			</Margin>
-			<Margin kind="source" cite="harness-td/018 R19; harness-td/018 R45">
+			<Margin kind="source" cite="harness-td/019 R19; harness-td/019 R45">
 				<Claim kind="settled" />
 				Placement is server-authorized, uses the keepout and arena clamp, and refunds nothing on
 				removal. The cap gates at its home: E_MODULE_CAP at placement against the live cap, E_ENERGY

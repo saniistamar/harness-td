@@ -75,7 +75,7 @@ const TechTreeScreen: Page = () => (
 				The tree uses the same shape language as the roster: filled owned, hollow available, dashed
 				locked. No new hue. The screen is a reading surface, not a purchase surface.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/018 D3; harness-td/018 R62">
+			<Margin kind="rule" cite="harness-td/019 D3; harness-td/019 R62">
 				<Claim kind="proposed" />
 				Energy cap, module cap, weapon unlocks and utility nodes share one credit wallet. Purchases
 				persist through a wave clear and through a tower death — nothing rolls back; reset_world

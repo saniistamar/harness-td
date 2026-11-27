@@ -48,8 +48,8 @@ progress; returning resumes the same lane. The run is endless — the
 competition is the stopwatch — and the run horizon is an open
 decision recorded in `docs/architecture.md` § The debts.
 
-The ruleset is built in its 018 form
-(`journals/harness-td/018-the-run-the-clock-and-the-data-home.md`).
+The ruleset is built in its 019 form
+(`journals/harness-td/019-the-run-the-clock-and-the-data-home.md`).
 See `docs/architecture.md` § Design status.
 
 ## Positioning

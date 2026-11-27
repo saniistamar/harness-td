@@ -3,7 +3,7 @@ import { foldkit } from "@foldkit/vite-plugin";
 import UnoCSS from "unocss/vite";
 import { defineConfig } from "vite";
 
-// The dev showcases (018 P8.1–P8.3): one config, two pages — the arena
+// The dev showcases (019 P8.1–P8.3): one config, two pages — the arena
 // showcase (a scripted battle over the shared arena lib) and the canvas
 // showcase (the read-only editor core, never an arena). The uno scan
 // (uno.config.ts) covers the showcases' files and the lib files they

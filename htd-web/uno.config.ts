@@ -59,20 +59,20 @@ const COMPOSED = [
 	"roster-staged",
 	"roster-idle",
 	"roster-selected",
-	// 018 P6.2: the slot refill marks compose from the wave row's ready
+	// 019 P6.2: the slot refill marks compose from the wave row's ready
 	// ticks — ready or refilling.
 	"slot-ready",
 	"slot-refilling",
-	// 018 P6.3: the journal's two voices and the danger row family.
+	// 019 P6.3: the journal's two voices and the danger row family.
 	"voice-system",
 	"voice-agent",
 	"row-danger",
-	// 018 P6.4: the tree's owned/available/locked states compose from the
+	// 019 P6.4: the tree's owned/available/locked states compose from the
 	// owned set.
 	"tree-owned",
 	"tree-available",
 	"tree-locked",
-	// 018 P6.5: the pool meter's segments compose from the allocation.
+	// 019 P6.5: the pool meter's segments compose from the allocation.
 	"pool-seg-live",
 	"pool-seg-reserved",
 	"counter-warn",
@@ -96,7 +96,7 @@ const COMPOSED = [
 	"wire-exec",
 	"wire-number",
 	"wire-selected",
-	// 018 P4.3/P4.4: the weapon and any wires compose from data like the
+	// 019 P4.3/P4.4: the weapon and any wires compose from data like the
 	// rest of the kind family.
 	"wire-weapon",
 	"wire-any",
@@ -140,7 +140,7 @@ export default defineConfig({
 				// `src/` tree already matches the rule above; this keeps any
 				// future playground file outside `src/` in the scan too.
 				/\/editor-playground\/.*\.[jt]s($|\?)/,
-				// The dev showcases (018 P8): same treatment — the showcases'
+				// The dev showcases (019 P8): same treatment — the showcases'
 				// own files join the scan, the lib files under `src/` they
 				// import are already covered.
 				/\/showcases\/.*\.[jt]s($|\?)/,
@@ -1047,7 +1047,7 @@ export default defineConfig({
 		["pin-exec", { background: v("wire-exec") }],
 		["pin-number", { background: v("amber") }],
 		["pin-bool", { background: v("amber-deep") }],
-		// The weapon descriptors (018 P4.3) and value.if's resolved-any pins
+		// The weapon descriptors (019 P4.3) and value.if's resolved-any pins
 		// (016 D7): the weapon carries the accent's dim shadow, the any pin
 		// the sage — both quiet next to the amber value kinds.
 		["pin-weapon", { background: v("amber-dim") }],
@@ -1160,7 +1160,7 @@ export default defineConfig({
 				"border-bottom": `1px solid ${v("ring")}`,
 			},
 		],
-		// ---- the records column (018 P6.3/P6.4): journal + tree ----
+		// ---- the records column (019 P6.3/P6.4): journal + tree ----
 		[
 			"records",
 			{
@@ -1253,7 +1253,7 @@ export default defineConfig({
 				"overflow-wrap": "anywhere",
 			},
 		],
-		// The agent prose voice: body type, quiet (018 D6's two voices).
+		// The agent prose voice: body type, quiet (019 D6's two voices).
 		[
 			"journal-prose",
 			{
@@ -1387,7 +1387,7 @@ export default defineConfig({
 				"min-height": "10px",
 			},
 		],
-		// ---- the inspector (018 P6.5): pool + target modes on the bench ----
+		// ---- the inspector (019 P6.5): pool + target modes on the bench ----
 		[
 			"inspector",
 			{
@@ -1465,7 +1465,7 @@ export default defineConfig({
 			},
 		],
 		// The row's two spans compose the cabinet's existing text families
-		// (roster-id, journal-kind) — no rules of their own (018 P6.5).
+		// (roster-id, journal-kind) — no rules of their own (019 P6.5).
 		[
 			"mini-frame",
 			{

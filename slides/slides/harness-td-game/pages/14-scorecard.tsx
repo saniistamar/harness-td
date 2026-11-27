@@ -110,7 +110,7 @@ const Scorecard: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/018 D1; harness-td/014 D1">
+			<Margin kind="rule" cite="harness-td/019 D1; harness-td/014 D1">
 				<Claim kind="proposed" />
 				The designed contrasts: a beam folds to a shield wall, a bullet folds to a swarm line, a wave folds
 				to a tank column, a grenade folds to a fast squad. Mixed holds. The cargo harness pins the

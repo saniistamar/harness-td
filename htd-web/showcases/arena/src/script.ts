@@ -1,4 +1,4 @@
-// The arena showcase's scripted battle (018 P8.3). The script stands in
+// The arena showcase's scripted battle (019 P8.3). The script stands in
 // for the connection and the wave AI: it seeds a run through the
 // handlers' apply path (the one writer, R8) and then advances one sim
 // tick per interval, delivering a wave built from the data home's squads
@@ -37,7 +37,7 @@ import { borrowGameDb } from "../../../src/shell/db";
 import { ARENA, RUST, FX as Tokens } from "../../../src/tokens";
 
 /** The authored stats the client record keeps out of the draw shape —
- *  the leak damage and the flat bounty (018 D3) read straight from the
+ *  the leak damage and the flat bounty (019 D3) read straight from the
  *  data home. */
 interface EnemyStats {
 	readonly id: string;
@@ -162,7 +162,7 @@ const journal = (
 	text,
 });
 
-// ---- the plan (the showcase's stand-in for the wave AI, 018 D1) ----
+// ---- the plan (the showcase's stand-in for the wave AI, 019 D1) ----
 
 /** The multiset the plan buys: repeatedly the highest-score squad that
  *  still fits the remaining budget (ties by the pool's order). */
@@ -683,7 +683,7 @@ export const bootScript = (): void => {
 				beamId += 1n;
 				handlers.beamInserted(shot);
 				beams.push({ row: shot, until: tick + 10 });
-				// Damage only lowers the row (018 P6.1); the price holds.
+				// Damage only lowers the row (019 P6.1); the price holds.
 				member.row = {
 					...member.row,
 					hp: Math.max(0, member.row.hp - dmg),

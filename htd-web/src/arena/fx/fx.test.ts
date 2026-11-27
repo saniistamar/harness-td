@@ -19,7 +19,7 @@ const chaserRecord = enemyRecord("chaser");
 const chaserRadius = hitboxRadius(chaserRecord.hitbox);
 const chaserHitbox = chaserRecord.hitbox;
 
-/** A frame glyph off the shape the row carries (018 P6.6: enemies read the
+/** A frame glyph off the shape the row carries (019 P6.6: enemies read the
  *  authored record; projectiles read the token dots). */
 const enemyGlyph = (shape: string): FrameGlyph => {
 	if (shape === "bolt") {

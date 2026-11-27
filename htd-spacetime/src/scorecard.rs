@@ -1,4 +1,4 @@
-//! The pinned scorecard — re-aimed at the live planner (018 P4.7). The six
+//! The pinned scorecard — re-aimed at the live planner (019 P4.7). The six
 //! reference programs of `data/game/scorecard.json` (in the 016 language:
 //! weapons ride descriptor values into `flow.fire` / `value.lead`) × the
 //! eight squad situations, 3000 ticks, seed 2026, all through the same pure

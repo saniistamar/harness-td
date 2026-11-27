@@ -72,12 +72,12 @@ import { positionAt } from "./views/motion";
 export interface Handlers {
 	world(w: World): void;
 	waveState(ws: WaveState): void;
-	/** The run row (018 D5/P5.2): the stopwatch's zero and the run's live
+	/** The run row (019 D5/P5.2): the stopwatch's zero and the run's live
 	 *  restart count (P6.1 reads the run row). */
 	runUpserted(r: Run): void;
-	/** A wave split (018 D5/P5.2): written once at the clear, never updated. */
+	/** A wave split (019 D5/P5.2): written once at the clear, never updated. */
 	waveSplitInserted(s: WaveSplit): void;
-	/** A journal row (018 D6/P5.3): written once, the cap drops the oldest. */
+	/** A journal row (019 D6/P5.3): written once, the cap drops the oldest. */
 	journalInserted(j: JournalRow): void;
 	moduleUpserted(m: Module): void;
 	moduleDeleted(m: Module): void;
@@ -386,7 +386,7 @@ export function createHandlers(
 					debutEmitted = true;
 				}
 				// The spawn-time mirror rides the first insert's transaction:
-				// the intake hp — the spawn-time full health (018 P6.1) — and
+				// the intake hp — the spawn-time full health (019 P6.1) — and
 				// never rewritten after (006 D2/P3). The sim spawns from the
 				// authored record, damage only lowers the row.
 				if (isNew) {

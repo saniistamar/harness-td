@@ -120,7 +120,7 @@ const journal = (
 
 /** The seeded wave: mid-arrival marks — slot 1 spent (it fires on the
  *  plan's tick-0 spawn), the rest counting down to their wave-relative
- *  ready ticks (018 P6.2's marks read from this row). */
+ *  ready ticks (019 P6.2's marks read from this row). */
 const waveState = (): WaveState => ({
 	identity: IDENTITY,
 	modifier: {
@@ -247,7 +247,7 @@ export const ArenaSeed: ArenaSeed = {
 					handlers.world(world(tick, integrity));
 					handlers.runUpserted(run(1n, 0n));
 					handlers.waveState(waveState());
-					// The run's splits and the journal's two voices (018 P6.3's
+					// The run's splits and the journal's two voices (019 P6.3's
 					// preview fixtures): eight cleared waves, a death on wave 5,
 					// and the rows a live run writes.
 					for (let w = 1; w <= 8; w += 1) {
@@ -298,7 +298,7 @@ export const ArenaSeed: ArenaSeed = {
 					}
 					// The dramas' actors: 201 dies under a beam (the kill's
 					// evidence), 202 dies at the rim contact (the leak). Stats
-					// read the authored record (018 P6.1: no scaled seed hp).
+					// read the authored record (019 P6.1: no scaled seed hp).
 					const chaser = enemyRecord("chaser");
 					const chaserR = hitboxRadius(chaser.hitbox);
 					const killVictim: Enemy = {
@@ -334,7 +334,7 @@ export const ArenaSeed: ArenaSeed = {
 					const enemies: Enemy[] = [killVictim, leakVictim];
 					/** The rows' pristine twins: the field arrives DAMAGED, so
 					 *  the intake burst upserts each row full first (the mirror
-					 *  prices the spawn-time full health, 018 P6.1), then
+					 *  prices the spawn-time full health, 019 P6.1), then
 					 *  re-delivers it hurt — damage landed, the price holds. */
 					const pristine: Enemy[] = [];
 					for (let i = 0; i < count; i += 1) {

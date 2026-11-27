@@ -45,7 +45,7 @@ const Limits: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/018 D2; harness-td/018 D3; harness-td/011 D3">
+			<Margin kind="rule" cite="harness-td/019 D2; harness-td/019 D3; harness-td/011 D3">
 				<Claim kind="proposed" />
 				The wave restart, the no-repair rule and the no-module-damage rule survive. This pass retires
 				the fixed timer, the pay rise and the profit of staying on a wave.

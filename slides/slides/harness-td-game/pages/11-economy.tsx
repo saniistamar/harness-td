@@ -90,13 +90,13 @@ const Economy: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/018 D3">
+			<Margin kind="rule" cite="harness-td/019 D3">
 				<Claim kind="proposed" />
 				One wallet is the tension: a module now or a tier now. The tier prices are balance knobs; the
 				ladders double per tier — an unbounded energy ladder, a bounded module ladder. The deck shows
 				the shape, not a pinned tune.
 			</Margin>
-			<Margin kind="source" cite="harness-td/018 D3; harness-td/018 R2">
+			<Margin kind="source" cite="harness-td/019 D3; harness-td/019 R2">
 				<Claim kind="settled" />
 				The wallet starts at 30. The pay rise per wave retires: bounty is flat and the wave pool caps
 				the payout at half the budget. Staying on a wave on purpose retires with it — the clear gates

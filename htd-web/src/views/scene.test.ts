@@ -361,7 +361,7 @@ describe("the counters", () => {
 			expect(role("img", { name: "roll —" })).toExist(),
 			// The seven counter cells read the dash; the stopwatch's four
 			// cells carry it as the fold's value; the records column's
-			// empty journal and split list join (018 P6.3).
+			// empty journal and split list join (019 P6.3).
 			expect(selector(".board-counters")).toContainText("—"),
 			expect(selector(".clock-cells htd-flap")).toHaveAttr("value", "—"),
 			expect(selector(".journal-rows")).toContainText("—"),

@@ -60,7 +60,7 @@ async function field(r: ReturnType<typeof rig>): Promise<void> {
 }
 
 describe("glyphs", () => {
-	test("archetypes carry the authored hull, glyph, and row radius (018 P6.6)", async () => {
+	test("archetypes carry the authored hull, glyph, and row radius (019 P6.6)", async () => {
 		const r = rig();
 		await field(r);
 		const frame = renderFrame(r.db, frameMs(5000));

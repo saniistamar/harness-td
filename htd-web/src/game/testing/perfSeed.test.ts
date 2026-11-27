@@ -68,15 +68,15 @@ describe("the perf seed", () => {
 		expect(store.getRowIds("beams")).toHaveLength(Tokens.perfBeams + 1);
 		expect(store.getRowIds("modules")).toHaveLength(4);
 		// The world is the arrival scenario's state: wave 9, one restart,
-		// the run clock zeroed at issue (018 P5) — no spawn timer, the
-		// pressure read retired with it (018 P6.1).
+		// the run clock zeroed at issue (019 P5) — no spawn timer, the
+		// pressure read retired with it (019 P6.1).
 		expect(store.getRow("worlds", "world")?.wave).toBe(9);
 		expect(store.getRow("worlds", "world")?.restarts).toBe("1");
 		expect(store.getRow("worlds", "world")?.runOrdinal).toBe("1");
 		const waveState = readWaveState(gameDb);
 		expect(waveState).not.toBeNull();
 		// The wave row carries the budget and the slot marks — the board's
-		// readouts (018 P6.2).
+		// readouts (019 P6.2).
 		expect(waveState?.budget).toBe(84);
 		expect(waveState?.slots).toBe(5);
 		expect(waveState?.slotReady).toEqual([0, 24, 12, 28, 36]);
@@ -110,7 +110,7 @@ describe("the perf seed", () => {
 		expect(closerRadius).toBeLessThan(300);
 		const firstKey = store.getRowIds("enemies")[0]!;
 		// The mirror prices the spawn-time full health — the authored record
-		// hp (018 P6.1) — and holds when the damaged row re-delivers.
+		// hp (019 P6.1) — and holds when the damaged row re-delivers.
 		const firstRow = store.getRow("enemies", firstKey);
 		expect(readEnemyMeta(gameDb, enemyKey(BigInt(firstKey)))?.maxHp).toBe(
 			enemyRecord(String(firstRow?.kind ?? "chaser")).hp,

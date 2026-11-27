@@ -438,7 +438,7 @@
 							}
 						}
 					],
-					"description": "Repeatable cap ladder (018 P3.3): the node buys again and again; tier t costs cost × growth^(t−1) and applies the effect again. Bound caps the tiers purchasable; absent means unbounded."
+					"description": "Repeatable cap ladder (019 P3.3): the node buys again and again; tier t costs cost × growth^(t−1) and applies the effect again. Bound caps the tiers purchasable; absent means unbounded."
 				}
 			}
 		},

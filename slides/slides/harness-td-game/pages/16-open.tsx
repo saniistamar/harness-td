@@ -79,14 +79,14 @@ const Run: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/018 D4; harness-td/018 D5">
+			<Margin kind="rule" cite="harness-td/019 D4; harness-td/019 D5">
 				<Claim kind="proposed" />
 				The run is endless: crowding and length are the accepted pressures, and vertical scaling is the
 				noted lever past them. The run row carries the run ordinal, run_start_tick and the restart
 				count; a split row per wave carries the wave and its clear tick. reset_world increments the
 				ordinal and zeroes the stopwatch; the old runs stay as history.
 			</Margin>
-			<Margin kind="source" cite="harness-td/018 R48; harness-td/018 R5">
+			<Margin kind="source" cite="harness-td/019 R48; harness-td/019 R5">
 				<Claim kind="settled" />
 				The split’s restart count is the run total — clients difference. No persistence beyond the
 				run: no personal best keeping at all in this scope, and printing waits for human review.

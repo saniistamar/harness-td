@@ -54,7 +54,7 @@ export const GameEventRow = Schema.Struct({
 });
 export type GameEventRow = typeof GameEventRow.Type;
 
-/** One journal row off the store (018 D6, P6.3): the two voices share the
+/** One journal row off the store (019 D6, P6.3): the two voices share the
  *  table — a system kind (`load_accepted`, `load_refused`, `place`,
  *  `move`, `remove`, `purchase`, `leak`, `tower_death`, `wave_restart`,
  *  `wave_clear`) or `agent` prose. No AI voice, no reason row. */
@@ -66,7 +66,7 @@ export const JournalEntryRow = Schema.Struct({
 });
 export type JournalEntryRow = typeof JournalEntryRow.Type;
 
-/** One wave split (018 D5, P6.3): the wave, the tick it cleared on (the
+/** One wave split (019 D5, P6.3): the wave, the tick it cleared on (the
  *  split), and the run ordinal + restart count as of the clear — the
  *  wave's own deaths are the difference against the previous split. */
 export const WaveSplitRow = Schema.Struct({
@@ -81,7 +81,7 @@ export type WaveSplitRow = typeof WaveSplitRow.Type;
 /** The HUD summary the feed recomputes per transaction — the shell's only
  *  window into the game database (008 D2). The Board's fields ride beside
  *  the P5 shape: the roster's program state, the world's highest wave, and
- *  the W14 income window the feed keeps (008 P7.3); 018 P6 extends it with
+ *  the W14 income window the feed keeps (008 P7.3); 019 P6 extends it with
  *  the run clock, the wave marks, the owned tree and the energy pool. */
 
 /** The wave's boundary roll, verbatim off the waveStates singleton (the
@@ -130,7 +130,7 @@ export const HudSummaryRow = Schema.Struct({
 	degraded: Schema.Boolean,
 	stale: Schema.Boolean,
 	restarts: Schema.Number,
-	/** The stopwatch (018 D5/P6.2): ticks since the run row's zero. */
+	/** The stopwatch (019 D5/P6.2): ticks since the run row's zero. */
 	elapsedTicks: Schema.Number,
 	/** The live run ordinal (the splits key on it). */
 	runOrdinal: Schema.Number,
@@ -141,9 +141,9 @@ export const HudSummaryRow = Schema.Struct({
 	/** Each slot's next ready tick, wave-relative — when a spawn can
 	 *  happen, never what. */
 	slotReady: Schema.Array(Schema.Number),
-	/** The owned tree ids (018 P3.2). */
+	/** The owned tree ids (019 P3.2). */
 	ownedTechs: Schema.Array(Schema.String),
-	/** The shared energy pool (018 P6.5): allocation vs cap. */
+	/** The shared energy pool (019 P6.5): allocation vs cap. */
 	energy: Schema.Struct({
 		live: Schema.Number,
 		reserved: Schema.Number,

@@ -22,12 +22,12 @@ pub struct World {
     pub tick_no: u64,
     pub next_id: u64,
     pub next_module_id: u32,
-    /// The stopwatch's zero (018 D5/P5.1): the tick the run started on.
+    /// The stopwatch's zero (019 D5/P5.1): the tick the run started on.
     /// Elapsed is `tick_no − run_start_tick`; init and `reset_world` start
     /// a run, and the tick counter advances only on simulated ticks, so
     /// pauses are excluded by construction.
     pub run_start_tick: u64,
-    /// The run ordinal (018 D5/P5.2): init issues 1, `reset_world`
+    /// The run ordinal (019 D5/P5.2): init issues 1, `reset_world`
     /// increments; the run and split rows key on it.
     pub run_ordinal: u64,
     /// Last run of the scheduled tick — P7's "world froze" evidence and the
@@ -40,17 +40,17 @@ pub struct World {
     pub restarts: u64,
     /// Lifetime kills this world has paid out (M1 measurement surface).
     pub kills: u64,
-    /// Lifetime leaks this world has hosted (018 R29): the persistent
+    /// Lifetime leaks this world has hosted (019 R29): the persistent
     /// counter the wave AI's defense profile reads. Additive and
-    /// client-blind until the bindings regenerate (018 R21).
+    /// client-blind until the bindings regenerate (019 R21).
     pub leaks: u32,
     /// Kills in the current wave; resets when the wave changes (M1).
     pub wave_kills: u32,
-    /// Credits this wave's kills have already paid (018 D3). The wave's
+    /// Credits this wave's kills have already paid (019 D3). The wave's
     /// pool caps at budget/2; the counter survives a death restart and
     /// resets at the clear.
     pub wave_bounty_paid: f64,
-    /// The owned tech tree (018 P3.2): the starting kit at boot, purchases
+    /// The owned tech tree (019 P3.2): the starting kit at boot, purchases
     /// appended, repeatable ladder tiers as repeated ids. Persists across
     /// wave clears and death restarts; a reset restores the kit.
     pub owned_techs: Vec<String>,
@@ -120,14 +120,14 @@ pub struct WaveState {
     /// NONE live — the planner drives the pressure; the rig's pinned
     /// presets surface here in scorecard worlds only.
     pub modifier: WaveModifier,
-    /// Retired with the live elite rolls (018 D1). Always 0.
+    /// Retired with the live elite rolls (019 D1). Always 0.
     pub elites_spawned: u32,
-    /// The live wave's budget `P(w)` from the data ladder (018 P5.4) — the
+    /// The live wave's budget `P(w)` from the data ladder (019 P5.4) — the
     /// board's budget readout. Leftover budget is lost, never carried.
     pub budget: u32,
     /// The live wave's slot count `S(w)`.
     pub slots: u32,
-    /// Each slot's next ready tick, wave-relative (018 P5.4) — the board's
+    /// Each slot's next ready tick, wave-relative (019 P5.4) — the board's
     /// slot refill marks say when a spawn can happen, never what. Derived
     /// from the private plan row's fired prefix: slot `s` first readies at
     /// `⌊s·X/S⌋` after the boundary and refills `X` after every fire; a
@@ -135,7 +135,7 @@ pub struct WaveState {
     pub slot_ready: Vec<u32>,
 }
 
-/// One planned spawn of the wave plan (018 D1): squad, slot, wave-relative
+/// One planned spawn of the wave plan (019 D1): squad, slot, wave-relative
 /// tick and rim bearing. The row-layer mirror of `world::PlannedSpawn` (the
 /// squad rides its catalog id).
 #[derive(Debug, Clone, PartialEq, SpacetimeType)]
@@ -150,7 +150,7 @@ pub struct PlanSpawn {
     pub bearing: f64,
 }
 
-/// The wave AI's private arrangement (018 D1/P2.3), one row per wave: the
+/// The wave AI's private arrangement (019 D1/P2.3), one row per wave: the
 /// ordered spawns with tick/slot/squad/bearing, the nonce that seeded the
 /// tie-breaks, pair and bearings, the boundary tick the wave-relative plan
 /// ticks count from, and how many of the ordered spawns have fired. PRIVATE:
@@ -177,10 +177,10 @@ pub struct WavePlan {
     pub fired: u32,
 }
 
-/// One fired spawn of a wave plan, PUBLIC (018 D1/P2.3): a spawn becomes a
+/// One fired spawn of a wave plan, PUBLIC (019 D1/P2.3): a spawn becomes a
 /// public row the moment the lane fires it — the plan's public trace, in
 /// fire order. A death re-plan retires the dead attempt's rows; the journal
-/// (018 D6, P5) carries the restart history.
+/// (019 D6, P5) carries the restart history.
 #[table(accessor = wave_spawns, public)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct WaveSpawn {
@@ -202,7 +202,7 @@ pub struct WaveSpawn {
     pub bearing: f64,
 }
 
-/// One row per run (018 D5/P5.2): init issues run 1, `reset_world` starts
+/// One row per run (019 D5/P5.2): init issues run 1, `reset_world` starts
 /// the next — the world row's `run_ordinal` is this table's key. The row
 /// carries the stopwatch's zero and the live restart count (the tick
 /// updates it on every death; a run's row freezes at its final count when
@@ -221,7 +221,7 @@ pub struct Run {
     pub restarts: u64,
 }
 
-/// A per-wave split (018 D5/P5.2): the wave and the tick it cleared on,
+/// A per-wave split (019 D5/P5.2): the wave and the tick it cleared on,
 /// keyed on the run ordinal so a reset's new run never collides with the
 /// old run's waves. `restarts` is the run's restart count as of the clear —
 /// the wave's own death count is the difference against the previous
@@ -243,7 +243,7 @@ pub struct WaveSplit {
     pub restarts: u64,
 }
 
-/// One journal row (018 D6/P5.3): the two voices share the table. System
+/// One journal row (019 D6/P5.3): the two voices share the table. System
 /// rows carry a kind from the ten-row set — `load_accepted`,
 /// `load_refused`, `place`, `move`, `remove`, `purchase`, `leak`,
 /// `tower_death`, `wave_restart`, `wave_clear` (the clear's text carries
@@ -265,7 +265,7 @@ pub struct JournalRow {
     pub text: String,
 }
 
-/// The public read surface over `data/game/` (018 P5.4): one catalog table
+/// The public read surface over `data/game/` (019 P5.4): one catalog table
 /// per collection (the nine data files), one row per record — `id` is the
 /// record's id key (a fixed key for the singleton files) and `json` is the
 /// record in the file's exact serde shape. The rows are authored data

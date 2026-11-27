@@ -94,7 +94,7 @@ fn fund(test: &TestContext, amount: f64) {
     .unwrap();
 }
 
-/// Buy energy-ladder tiers so a heavy program fits the pool (018 P4.5: a
+/// Buy energy-ladder tiers so a heavy program fits the pool (019 P4.5: a
 /// purchase moves the cap, never the allocation). Two tiers take the boot
 /// cap 20 to 30.
 fn raise_energy_cap(test: &TestContext, tiers: usize) {
@@ -108,7 +108,7 @@ fn raise_energy_cap(test: &TestContext, tiers: usize) {
 }
 
 /// Replace the naive boot module with the flagship: free its draw, place a
-/// fresh module at the boot position, load GUARD there (018 P4.5 — the
+/// fresh module at the boot position, load GUARD there (019 P4.5 — the
 /// load is measured with the candidate in place, so the boot sweep must
 /// come out first).
 fn install_flagship(test: &TestContext) {
@@ -177,7 +177,7 @@ fn push_program_refuses_invalid_and_keeps_the_old_running() {
 
     // A valid program stages and applies at the next tick (hot swap).
     // SWEEPER re-staged over its own live copy: candidate 7 + live 7 fits
-    // the boot pool (018 P4.5) — the flagship would need the ladder.
+    // the boot pool (019 P4.5) — the flagship would need the ladder.
     push(&test, programs::SWEEPER).expect("valid program accepted");
     let row = &module_rows(&test)[0];
     assert_eq!(row.pending_json, programs::SWEEPER, "staged, not yet active");
@@ -242,7 +242,7 @@ fn placement_costs_rise_and_the_cap_holds() {
     test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 0.0, 400.0))
         .expect("second placement");
     assert_eq!(world_row(&test).resource, 40.0, "cost 40");
-    // The boot kit's modules I raises the live cap to 5 (base 4 + 1, 018
+    // The boot kit's modules I raises the live cap to 5 (base 4 + 1, 019
     // P3.3): refill, take the last two slots, refuse the sixth module.
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
@@ -265,7 +265,7 @@ fn placement_costs_rise_and_the_cap_holds() {
 
 #[test]
 fn buy_tech_purchases_and_debits_the_wallet() {
-    // 018 P3.2: the purchase path — prerequisites owned, not already owned,
+    // 019 P3.2: the purchase path — prerequisites owned, not already owned,
     // enough credits — with the world row's wallet as the sink.
     let test = ctx();
     boot(&test);
@@ -318,7 +318,7 @@ fn buy_tech_refuses_locked_poor_and_unknown() {
 
 #[test]
 fn buy_tech_buys_ladder_tiers_until_the_bound() {
-    // 018 P3.3: a tier costs cost × growth^(tiers owned); the module ladder
+    // 019 P3.3: a tier costs cost × growth^(tiers owned); the module ladder
     // stops at its bound — and the module cap moves with the raises.
     let test = ctx();
     boot(&test);
@@ -346,7 +346,7 @@ fn buy_tech_buys_ladder_tiers_until_the_bound() {
 
 #[test]
 fn the_tree_survives_a_death_and_a_reset_restores_the_kit() {
-    // 018 D2/D3: purchases persist across wave clears and death restarts;
+    // 019 D2/D3: purchases persist across wave clears and death restarts;
     // a reset restores the starting kit.
     let test = ctx();
     boot(&test);
@@ -379,7 +379,7 @@ fn the_tree_survives_a_death_and_a_reset_restores_the_kit() {
 
 #[test]
 fn waves_advance_on_the_clear_and_highest_wave_persists() {
-    // 018 P2.4: the wave ends when every planned spawn has fired and the
+    // 019 P2.4: the wave ends when every planned spawn has fired and the
     // field clears — the naive boot program leaks, and the leaks clear the
     // field, so the run climbs without a defense.
     let test = ctx();
@@ -530,7 +530,7 @@ fn push_program_refuses_oversized_payloads_before_parsing() {
 
 #[test]
 fn the_refusal_order_is_no_module_malformed_too_large_compile_energy() {
-    // 018 P4.5's order: E_NO_MODULE → E_MALFORMED → E_TOO_LARGE → the
+    // 019 P4.5's order: E_NO_MODULE → E_MALFORMED → E_TOO_LARGE → the
     // compile codes → E_ENERGY → the stage. A program that fails compile
     // AND would break the pool reports the compile codes — energy is
     // measured only on a program that would run.
@@ -789,7 +789,7 @@ fn tick_records_last_tick_at_and_the_gap_guard_recovers_from_a_pause() {
     assert_eq!(fired, 1, "tick 2 fired the tick-0 spawn");
 
     // A sprite pause resumed: 10 s of wall gap between ticks. The gap guard
-    // steps the sim once and does NOT reset any wave window (018 D1: the
+    // steps the sim once and does NOT reset any wave window (019 D1: the
     // plan's ticks are wave-relative; a pause advances it one tick).
     test.clock.advance(TimeDuration::from_micros(10_000_000));
     step(&test, 1);
@@ -812,7 +812,7 @@ fn live_window_holds_with_guard_at_seed_2026() {
     // The loop-proof contrast, pinned against tuning drift: the LIVE wave
     // model (plan-driven squads from data, integrity on — not the scorecard
     // rig) with guard never leaks and never loses an integrity point while
-    // the run climbs by clears (018 D1/D2).
+    // the run climbs by clears (019 D1/D2).
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(2026), programs::GUARD);
     for _ in 0..7200 {
         state.step();
@@ -854,7 +854,7 @@ fn kill_measurement_fields_track_the_kill_path() {
 
 #[test]
 fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
-    // 018 P2.1: the shield's authored front arc (shieldArcDeg, 120) is the
+    // 019 P2.1: the shield's authored front arc (shieldArcDeg, 120) is the
     // beam rule. A shield approached inside its arc — the beam coming from
     // the tower side it faces — shrugs every beam off: tracers draw, no
     // damage lands, no hit is credited. A beam from behind the shield's
@@ -910,7 +910,7 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
 
 #[test]
 fn kills_pay_the_flat_bounty() {
-    // 018 D3: a kill pays the record bounty (points / 2) — no wave
+    // 019 D3: a kill pays the record bounty (points / 2) — no wave
     // multiplier. The same kind pays the same at wave 1 and wave 9.
     use crate::world::EnemyKind;
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(11), programs::SWEEPER);
@@ -943,7 +943,7 @@ fn kills_pay_the_flat_bounty() {
 
 #[test]
 fn the_wave_pool_caps_the_payout_and_a_death_pays_the_remainder() {
-    // 018 D3: the wave pays out at most half its budget; a death restart
+    // 019 D3: the wave pays out at most half its budget; a death restart
     // keeps the paid counter (the re-attempt only fills the unearned
     // remainder), and an exhausted pool pays nothing.
     use crate::world::EnemyKind;
@@ -987,7 +987,7 @@ fn the_wave_pool_caps_the_payout_and_a_death_pays_the_remainder() {
 
 #[test]
 fn the_wave_clear_refills_the_pool() {
-    // 018 D3: the paid counter is per-wave — the clear refills the pool.
+    // 019 D3: the paid counter is per-wave — the clear refills the pool.
     // The boot sweeper leaks the field clear, so the run advances on its
     // own; injected tanks keep the pool exercised along the way.
     use crate::world::EnemyKind;
@@ -1200,7 +1200,7 @@ fn republish_with_the_same_seed_never_replays() {
 
 #[test]
 fn the_plan_row_lands_before_the_waves_first_spawn() {
-    // 018 D1/P2.3: the boundary plans the wave before its first spawn —
+    // 019 D1/P2.3: the boundary plans the wave before its first spawn —
     // after the first tick the private row exists unfired, and the members
     // then spawn with the records' stats.
     let test = ctx_at(1_700_000_000_000_000);
@@ -1254,9 +1254,9 @@ fn the_plan_row_lands_before_the_waves_first_spawn() {
     }
 }
 
-// ---- the boundary planner (018 P2.3) ----
+// ---- the boundary planner (019 P2.3) ----
 
-/// The plan constraints of 018 D1, asserted over one plan: the budget cap,
+/// The plan constraints of 019 D1, asserted over one plan: the budget cap,
 /// the per-slot X-gaps with the ⌊s·X/S⌋ first-readies, one spawn per tick
 /// except the single pair, and every slot in play.
 fn assert_plan_constraints(wave: u32, profile: &DefenseProfile, nonce: u64) -> CorePlan {
@@ -1347,7 +1347,7 @@ fn the_boundary_constraints_hold_for_a_live_profile() {
 
 #[test]
 fn a_constructed_profile_scores_exactly_one_pair() {
-    // 018 D1: the pair is emergent — the planner folds two consecutive
+    // 019 D1: the pair is emergent — the planner folds two consecutive
     // top-band spawns onto one tick, at most once per wave. The beam-heavy
     // profile selects several squads; exactly one pair forms.
     let profile = DefenseProfile {
@@ -1376,11 +1376,11 @@ fn a_constructed_profile_scores_exactly_one_pair() {
     assert_eq!(*pairs[0], 2, "the pair is exactly two spawns");
 }
 
-// ---- P3.4: the C2 corrections (018 R25-R29, D2) ----
+// ---- P3.4: the C2 corrections (019 R25-R29, D2) ----
 
 #[test]
 fn a_delayed_squad_does_not_clear_until_its_members_walk_in() {
-    // 018 R25: a fired spawn is not a delivered squad. One delayed spawn;
+    // 019 R25: a fired spawn is not a delivered squad. One delayed spawn;
     // the delay-0 member dies the moment it walks in — the field empties
     // while the delayed members are still pending, and the wave must not
     // advance until they arrive, walk, and leak.
@@ -1434,7 +1434,7 @@ fn a_delayed_squad_does_not_clear_until_its_members_walk_in() {
 
 #[test]
 fn a_missing_plan_row_holds_on_a_live_field() {
-    // 018 R26: a missing private plan row with a live field holds — no
+    // 019 R26: a missing private plan row with a live field holds — no
     // fresh plan onto a live field. It re-plans at the field's clear.
     use crate::world::EnemyKind;
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(10), programs::SWEEPER);
@@ -1469,7 +1469,7 @@ fn a_missing_plan_row_holds_on_a_live_field() {
 
 #[test]
 fn the_profile_reads_the_live_cap_and_lifetime_leaks() {
-    // 018 R29: the profile's module cap is the live cap (the data base plus
+    // 019 R29: the profile's module cap is the live cap (the data base plus
     // the owned raises), and its leaks read is the persistent lifetime
     // counter — not a tick-local residue.
     use crate::world::EnemyKind;
@@ -1508,7 +1508,7 @@ fn the_profile_reads_the_live_cap_and_lifetime_leaks() {
 
 #[test]
 fn every_profile_field_feeds_a_score_feature() {
-    // 018 R29: the tag features consume the whole profile — flipping any
+    // 019 R29: the tag features consume the whole profile — flipping any
     // one field moves some squad's score, so no field is dead.
     use crate::content::{Content, WeaponFamily};
     use crate::world::squad_score;
@@ -1552,7 +1552,7 @@ fn every_profile_field_feeds_a_score_feature() {
 
 #[test]
 fn the_score_band_survives_a_beam_only_maxed_kit() {
-    // 018 R29/C2: at a maxed beam-only kit the 25% band cannot collapse to
+    // 019 R29/C2: at a maxed beam-only kit the 25% band cannot collapse to
     // one squad — the hidden chain must still have a choice.
     use crate::content::{Content, WeaponFamily};
     use crate::world::squad_score;
@@ -1581,7 +1581,7 @@ fn the_score_band_survives_a_beam_only_maxed_kit() {
 
 #[test]
 fn the_economy_data_drives_the_wallet_and_the_costs() {
-    // 018 R28: the wallet start, the placement cost and the move cost are
+    // 019 R28: the wallet start, the placement cost and the move cost are
     // the data's numbers — an edited economy record changes the rules the
     // pure helpers apply, and the sim reads the singleton record and
     // nothing else.
@@ -1613,7 +1613,7 @@ fn the_economy_data_drives_the_wallet_and_the_costs() {
 
 #[test]
 fn plan_rows_prune_to_the_last_twenty_waves() {
-    // 018 R27: the boundary prunes the private plan rows and the public
+    // 019 R27: the boundary prunes the private plan rows and the public
     // fired-spawn rows to the last 20 waves — the endless run cannot grow
     // the trace without bound.
     let test = ctx();
@@ -1677,7 +1677,7 @@ fn plan_rows_prune_to_the_last_twenty_waves() {
 
 #[test]
 fn a_mid_wave_load_keeps_the_plan_in_flight_and_shapes_the_next_boundary() {
-    // 018 D2: a mid-wave load shapes the next boundary's plan, never the
+    // 019 D2: a mid-wave load shapes the next boundary's plan, never the
     // plan in flight — its arrangement, nonce and start carry unchanged;
     // the boundary then plans from the loaded profile.
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(17), programs::SWEEPER);
@@ -1724,7 +1724,7 @@ fn a_mid_wave_load_keeps_the_plan_in_flight_and_shapes_the_next_boundary() {
 
 #[test]
 fn squads_spawn_their_formation_at_one_bearing_over_the_member_delays() {
-    // 018 P2.2: a squad spawn walks its members in at the plan's rim
+    // 019 P2.2: a squad spawn walks its members in at the plan's rim
     // bearing — the authored offsets place them, the authored delays
     // stagger them — and one spawn spends one slot.
     use crate::world::formation_position;
@@ -2545,7 +2545,7 @@ fn push_to(test: &TestContext, module_id: u32, program: &str) -> Result<(), Stri
 }
 
 
-// ---- the run, the journal, the rows and the snapshot (018 P5) ----
+// ---- the run, the journal, the rows and the snapshot (019 P5) ----
 
 /// P5.1: the stopwatch. init issues run 1 at tick 0; elapsed is
 /// `tick_no − run_start_tick`; a pause advances exactly one simulated tick

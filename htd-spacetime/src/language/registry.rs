@@ -1,7 +1,7 @@
 //! The node catalogue. Flow nodes execute; value nodes are pure functions.
 //! The authored definitions live in `data/game/nodes.json`, parsed once
 //! into the content singleton; the runtime reads them through here. Tick
-//! costs are data — retuning is a catalog edit, not a code change (018 D7).
+//! costs are data — retuning is a catalog edit, not a code change (019 D7).
 
 use super::types::{CompiledNode, CompiledProgram, DecisionKind, FieldValue};
 
@@ -40,7 +40,7 @@ pub const PROJECTILES: &[&str] = &["bolt", "shell", "beam"];
 /// module default is the catalog's first mode (`default_target_mode`).
 pub const TARGET_MODES: &[&str] = &["nearest", "strongest", "advanced"];
 
-/// The node keys the interpreter implements — the canary record (018 P4.6).
+/// The node keys the interpreter implements — the canary record (019 P4.6).
 /// `canary_proves_the_catalog_is_implemented` pins this to `nodes.json`
 /// exactly, and compile refuses a catalog key missing here
 /// (`E_UNKNOWN_NODE`), so a data-side addition the runtime lacks fails the
@@ -87,7 +87,7 @@ pub const INTERPRETED: &[&str] = &[
 ];
 
 /// The module's boot target mode: the catalog's first authored mode
-/// (018 P4.2 — the policy vocabulary and its default live in nodes.json).
+/// (019 P4.2 — the policy vocabulary and its default live in nodes.json).
 pub fn default_target_mode() -> &'static str {
     crate::content::Content::shared()
         .target_modes()

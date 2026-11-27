@@ -16,17 +16,17 @@ import {
 	WEAPON_DESCRIPTORS,
 } from "./registry";
 
-// 018 D7: data/game is the authority. The authored catalog (nodes.json —
+// 019 D7: data/game is the authority. The authored catalog (nodes.json —
 // 38 defs: the 34 language nodes plus the four weapon descriptors) carries
 // the design shape the module's runtime registry derives itself from, and
 // weapons.json carries the weapon records the descriptor nodes output.
 // This suite pins the editor registry against that catalog: the key set
-// (now the FULL catalog — 018 P4.4 landed value.if and value.target_tag),
-// ticks, groups, fields, pins, and the enum vocabularies. 018 P4.1: value
+// (now the FULL catalog — 019 P4.4 landed value.if and value.target_tag),
+// ticks, groups, fields, pins, and the enum vocabularies. 019 P4.1: value
 // nodes price NO ticks — the old "value reads 1 tick" fallback is gone and
 // this suite pins the new rule. A drift surfaces as a red test the moment
 // the data changes. The module's remaining client mirror is
-// rust_snapshot.json — code constants only since 018 D7.
+// rust_snapshot.json — code constants only since 019 D7.
 
 /** The catalog's node entry — the shape data/schema pins (_defs.schema.json
  *  $defs/nodeDef is the formal contract). */
@@ -72,7 +72,7 @@ describe("registry mirror", () => {
 	});
 
 	it("pins every node tick cost against the catalog — values free", () => {
-		// 018 P4.1: the R12 fallback (value reads price 1 tick) is gone.
+		// 019 P4.1: the R12 fallback (value reads price 1 tick) is gone.
 		// The editor carries the data's cost verbatim: flow nodes price
 		// ticks, value nodes price none (`ticks` absent ↔ catalog null).
 		for (const n of catalog) {
@@ -238,7 +238,7 @@ describe("registry mirror", () => {
 			readFileSync("src/rust_snapshot.json", "utf8"),
 		) as Record<string, unknown>;
 		expect(raw.generatedFrom).toBe("htd-spacetime");
-		// 018 D7: the snapshot keeps code constants only — the catalog keys
+		// 019 D7: the snapshot keeps code constants only — the catalog keys
 		// (nodes, projectiles, targetModes) are gone; the editor reads them
 		// from data/game.
 		expect(raw).not.toHaveProperty("nodes");

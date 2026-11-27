@@ -1,4 +1,4 @@
-// The canvas showcase (018 P8.2): one program, three crops — the board
+// The canvas showcase (019 P8.2): one program, three crops — the board
 // strip, the inspector's compact read, the full canvas — every crop the
 // shared canvas lib's read-only rendering of the editor core's grammar.
 // Read-only: no draft, no library, no push, and never an arena (014 D6).
