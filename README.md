@@ -13,15 +13,16 @@ Authoritative design lives in `docs/architecture.md`. Sketches in
 
 ## Layout
 
-| Path             | Holds                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------- |
-| `prototype/`     | The 001 prototype: engine, editor, harness. Its README is the language spec.          |
-| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard.                |
-| `htd-server/`    | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.               |
-| `htd-web/`       | The SPA: the foldkit shell, the game database, the arena and its FX, the node editor. |
-| `scripts/`       | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client).               |
-| `docs/`          | `architecture.md`, the design record.                                                 |
-| `AGENTS.md`      | Project intent and repo facts.                                                        |
+| Path                         | Holds                                                                                    |
+| ---------------------------- | ---------------------------------------------------------------------------------------- |
+| `prototype/`                 | The 001 prototype: engine, editor, harness. Its README is the language spec.             |
+| `htd-spacetime/`             | The game module (Rust): node language, world sim, reducers, scorecard.                   |
+| `htd-server/`                | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                  |
+| `htd-web/`                   | The SPA: the foldkit shell, the game database, the arena and its FX, the node editor.    |
+| `htd-web/editor-playground/` | Development-only Foldkit app for the node editor; no server, world, or product controls. |
+| `scripts/`                   | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client).                  |
+| `docs/`                      | `architecture.md`, the design record.                                                    |
+| `AGENTS.md`                  | Project intent and repo facts.                                                           |
 
 Pinned upstream references (SpacetimeDB `v2.16.3`, pi `v1.6.1`,
 sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`,
@@ -81,7 +82,13 @@ mise exec -- pnpm test     # story, scene, refusals, rust-snapshot, bindings
 mise exec -- pnpm run build
 mise exec -- pnpm exec tsc -p tsconfig.json --noEmit          # strict, hand-written code
 mise exec -- pnpm exec tsc -p tsconfig.bindings.json --noEmit # base flags, generated tree
+mise exec -- pnpm run dev:editor   # isolated editor at http://localhost:5174
+mise exec -- pnpm run build:editor # typecheck + bundle to dist-editor/
 ```
+
+The editor playground is a development bench, not a second product
+surface: it mounts the real editor core without the shell, game database,
+or server.
 
 The client talks to `<origin>/stdb/` only. In dev, vite proxies that to
 the frontman, so the browser never needs a second origin. The strict

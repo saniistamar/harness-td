@@ -5,9 +5,12 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite",
+		"dev:editor": "vite --config editor-playground/vite.config.ts",
 		"build": "tsc --noEmit && vite build",
+		"build:editor": "tsc --noEmit -p editor-playground/tsconfig.json && vite build --config editor-playground/vite.config.ts",
 		"test": "vitest run",
 		"preview": "vite preview",
+		"preview:editor": "vite preview --config editor-playground/vite.config.ts",
 		"capture": "node scripts/capture.mjs"
 	},
 	"dependencies": {

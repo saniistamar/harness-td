@@ -458,15 +458,19 @@ must consume the first before the second asks.
 `htd-web/` is the post-cutover SPA: a foldkit shell (`foldkit` 0.171.0)
 over a TinyBase game database (`tinybase` 10.1.0), styled with UnoCSS
 (`preset-wind3`), Effect fibers for every process, and the `spacetimedb`
-SDK at 2.16.3. The application lives directly under `htd-web/src/` —
-`index.html` boots `src/entry.ts` and the build emits `index.html` only.
-The generated bindings in `src/module_bindings/` follow the regenerate
+SDK at 2.16.3. The product SPA lives directly under `htd-web/src/` —
+`index.html` boots `src/entry.ts` and the product build emits
+`index.html` only. A second, development-only Foldkit entry lives in
+`htd-web/editor-playground/`; it mounts the incumbent editor core without
+the shell, game database, or server, and builds to `dist-editor/`. It is a
+test bench, not the read-only product target. The generated bindings in
+`src/module_bindings/` follow the regenerate
 steps in the root README; they keep the base TypeScript flags under
 `tsconfig.bindings.json`, while the strict flags
 (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) gate the
 hand-written code through `tsconfig.json`.
 
-The design target is read-only: the browser shows the board, the inspector and the journal. The incumbent code still carries the editor and play mode described below; those are implementation history, not the target. Agent loads arrive through public reducers. The proposed journal needs module-written action rows and a `post_journal` reducer for prose; neither ships today.
+The design target is read-only: the browser shows the board, the inspector and the journal. The incumbent code still carries the editor and play mode described below; those are implementation history, not the target. The editor playground is the development exception: it exists to exercise that editor core in isolation, not to restore editing in the product SPA. Agent loads arrive through public reducers. The proposed journal needs module-written action rows and a `post_journal` reducer for prose; neither ships today.
 
 ### The process model
 

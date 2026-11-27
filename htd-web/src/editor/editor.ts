@@ -213,7 +213,9 @@ export class Editor {
 	clearGraph(): void {
 		this.entries.clear();
 		this.edges = [];
-		this.nextId = 1;
+		// The seeded start node is n1; the next palette add must be n2, or it
+		// overwrites the start and the draft loses its one required entry.
+		this.nextId = 2;
 		this.selectedNode = null;
 		this.selectedEdge = -1;
 		this.highlightId = null;

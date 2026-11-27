@@ -27,17 +27,18 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 
 ## Map
 
-| Path             | Holds                                                                                                                                                                            |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `prototype/`     | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                     |
-| `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard.                                                                                                           |
-| `htd-server/`    | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                          |
-| `htd-web/`       | The SPA. Design target: read-only board, inspector and journal; the incumbent code still carries the retired editor.                                                                                  |
-| `scripts/`       | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package.                                                                                          |
-| `docs/`          | `architecture.md`, the design record.                                                                                                                                            |
-| `references/`    | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`. |
-| `README.md`      | How to run, develop, and deploy. The mechanical authority.                                                                                                                       |
-| `slides/`        | Sketches: illustrations of authority, not authority. Change usually begins here.                                                                                                |
+| Path                         | Holds                                                                                                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `prototype/`                 | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                               |
+| `htd-spacetime/`             | The game module (Rust): node language, world sim, reducers, scorecard.                                                                                                                     |
+| `htd-server/`                | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                                    |
+| `htd-web/`                   | The SPA. Design target: read-only board, inspector and journal; the incumbent code still carries the retired editor.                                                                       |
+| `htd-web/editor-playground/` | Development-only Foldkit app around the editor core; no server, world, or product controls.                                                                                                |
+| `scripts/`                   | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package.                                                                                                    |
+| `docs/`                      | `architecture.md`, the design record.                                                                                                                                                      |
+| `references/`                | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`. |
+| `README.md`                  | How to run, develop, and deploy. The mechanical authority.                                                                                                                                 |
+| `slides/`                    | Sketches: illustrations of authority, not authority. Change usually begins here.                                                                                                           |
 
 ## Orientation
 
@@ -48,11 +49,12 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 - Sketches in `slides/` are illustrations of that authority, never
   authority themselves. Change usually begins in a sketch, then lands
   in the docs.
-- For now, work stays in sketches and docs; code and implementation are
-  out of scope.
+- Sketches and docs lead; code lands when the work needs it. Authority
+  stays in docs and journal entries, never in a sketch.
 - The browser design is read-only: board, inspector and journal. `htd-web`
   offers no editing, gating or world controls; the agent's steering surface
-  is outside this repo's SPA and undecided.
+  is outside this repo's SPA and undecided. The editor playground is a
+  development bench for the incumbent editor, not a product surface.
 - `references/` holds read-only pinned upstream source. Never edit
   inside it. Bump a pointer deliberately: the SpacetimeDB pin pairs
   with the `spacetimedb` dependency pins in `htd-web/package.json`,
@@ -68,8 +70,11 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 ## Webapp
 
 `htd-web/` runs on foldkit (the shell) with UnoCSS and a TinyBase game
-database. The application is the only one: `htd-web/index.html` boots
-`htd-web/src/entry.ts` and the build emits `index.html` only. The tree
+database. The product application is `htd-web/index.html`: it boots
+`htd-web/src/entry.ts` and the product build emits `index.html` only.
+`htd-web/editor-playground/` is a second, development-only Foldkit entry
+that mounts the editor core with no shell, game database, or server; run
+it with `pnpm dev:editor` from `htd-web`. The tree
 under `src/`: `entry.ts`, `main.ts` (the shell), `message.ts` (the
 schema-typed messages), `arena/` (the stage and miniature mounts, the
 FX), `editor/` (the draft process), `game/` (the database, its codec,

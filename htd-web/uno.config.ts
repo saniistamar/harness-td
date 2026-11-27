@@ -118,6 +118,10 @@ export default defineConfig({
 			// F4).
 			include: [
 				/\/src\/.*\.[jt]s($|\?)/,
+				// The editor playground is a second, isolated Foldkit entry. Its
+				// `src/` tree already matches the rule above; this keeps any
+				// future playground file outside `src/` in the scan too.
+				/\/editor-playground\/.*\.[jt]s($|\?)/,
 				/\.(vue|svelte|[jt]sx|mdx?|astro|elm|php|phtml|marko|html)($|\?)/,
 			],
 			exclude: [/\/node_modules\//],
