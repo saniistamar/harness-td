@@ -259,7 +259,6 @@ class Cycle {
 	readonly members = new Map<string, FieldMember>();
 	/** Members waiting on their squad's authored delay (whole ticks). */
 	readonly pending: Array<{
-		readonly squad: SquadRecord;
 		readonly member: SquadMember;
 		readonly bearing: number;
 		at: number;
@@ -304,28 +303,26 @@ class Cycle {
 			const fire = this.fires[this.fired]!;
 			this.fired += 1;
 			const bearing = (this.fired * GOLDEN + this.nonce * 0.9) % (Math.PI * 2);
-			this.place(fire.squad, bearing, fire.tick, fire.pair, true, apply);
+			this.place(fire.squad, bearing, fire.tick, fire.pair, apply);
 		}
-		// The squads' delayed members land on their authored delay. Their
-		// delay is already spent: the landing spawns, it never re-defers.
+		// The squads' delayed members land on their authored delay — one
+		// member per entry, the delay already spent.
 		for (let i = this.pending.length - 1; i >= 0; i -= 1) {
 			const p = this.pending[i]!;
 			if (p.at > now) continue;
 			this.pending.splice(i, 1);
-			this.place(p.squad, p.bearing, p.at, false, false, apply);
+			apply(this.spawnOne(p.member, p.bearing), false);
 		}
 	}
 
 	/** Place one squad on its bearing: the formation's authored offsets
-	 *  read with the approach inward and the lead in front. On the fire
-	 *  path (`defer`), members with an authored delay land that many ticks
-	 *  later; a landing never re-defers. */
+	 *  read with the approach inward and the lead in front; members with
+	 *  an authored delay land that many ticks later. */
 	private place(
 		squad: SquadRecord,
 		bearing: number,
 		nowTick: number,
 		pair: boolean,
-		defer: boolean,
 		apply: (member: FieldMember, pair: boolean) => void,
 	): void {
 		const inward = { x: -Math.cos(bearing), y: -Math.sin(bearing) };
@@ -339,37 +336,70 @@ class Cycle {
 		for (const member of squad.members) {
 			const depth = member.y - cy;
 			const side = member.x - cx;
-			const wait = defer ? Math.ceil(member.delay) : 0;
+			const wait = Math.ceil(member.delay);
 			if (wait > 0) {
 				this.pending.push({
-					squad,
 					member,
 					bearing,
 					at: nowTick + wait,
 				});
 				continue;
 			}
-			const record = enemyRecord(member.enemy);
-			const field: FieldMember = {
-				row: {
-					id: BigInt(this.nextId),
-					identity: IDENTITY,
-					kind: member.enemy,
-					spawnWave: this.wave,
-					x: rimX + inward.x * -depth + lateral.x * side,
-					y: rimY + inward.y * -depth + lateral.y * side,
-					hp: record.hp,
-					r: hitboxRadius(record.hitbox),
-					speed: SPEEDS[member.enemy] ?? 60,
-					elite: false,
-				},
-				leak: statOf(member.enemy).leak,
-				speed: SPEEDS[member.enemy] ?? 60,
-				hits: 0,
-			};
-			this.nextId += 1;
-			apply(field, pair);
+			apply(
+				this.memberAt(
+					member,
+					{ x: rimX, y: rimY },
+					inward,
+					lateral,
+					depth,
+					side,
+				),
+				pair,
+			);
 		}
+	}
+
+	/** Build one live member at its formation offset. */
+	private memberAt(
+		member: SquadMember,
+		rim: { x: number; y: number },
+		inward: { x: number; y: number },
+		lateral: { x: number; y: number },
+		depth: number,
+		side: number,
+	): FieldMember {
+		const record = enemyRecord(member.enemy);
+		const speed = SPEEDS[member.enemy] ?? 60;
+		const field: FieldMember = {
+			row: {
+				id: BigInt(this.nextId),
+				identity: IDENTITY,
+				kind: member.enemy,
+				spawnWave: this.wave,
+				x: rim.x + inward.x * -depth + lateral.x * side,
+				y: rim.y + inward.y * -depth + lateral.y * side,
+				hp: record.hp,
+				r: hitboxRadius(record.hitbox),
+				speed,
+				elite: false,
+			},
+			leak: statOf(member.enemy).leak,
+			speed,
+			hits: 0,
+		};
+		this.nextId += 1;
+		return field;
+	}
+
+	/** Spawn one delayed member at its squad's bearing. */
+	private spawnOne(member: SquadMember, bearing: number): FieldMember {
+		const inward = { x: -Math.cos(bearing), y: -Math.sin(bearing) };
+		const lateral = { x: -inward.y, y: inward.x };
+		const rim = {
+			x: Math.cos(bearing) * SPAWN_RADIUS,
+			y: Math.sin(bearing) * SPAWN_RADIUS,
+		};
+		return this.memberAt(member, rim, inward, lateral, 0, 0);
 	}
 
 	/** Walk every live member one cadence step inward. */
@@ -425,6 +455,12 @@ declare global {
 	}
 }
 
+/** The delivery-phase beats rank against each other: a beat never falls
+ *  back — the walls' delayed members land after their shields, and the
+ *  read must hold the strongest phase the cycle reached. The ranks index
+ *  DELIVERY_ID. */
+const DELIVERY_ID = ["boundary", "trickle", "pair", "counter"] as const;
+
 const setBeat = (id: string): void => {
 	window.__htdArenaBeat = id;
 	const states = window.__htdArenaBeats;
@@ -436,13 +472,6 @@ const setBeat = (id: string): void => {
 		entry.state = i < index ? "done" : i === index ? "live" : "todo";
 	}
 };
-
-// TEMPORARY P8 debug mirror — removed after the captures settle.
-declare global {
-	interface Window {
-		__htdField?: { members: number; pending: number; fired: number; fires: number };
-	}
-}
 
 /** Boot the scripted battle: seed the run through the handlers, then
  *  advance one sim tick per interval. Idempotent against an already-
@@ -465,6 +494,12 @@ export const bootScript = (): void => {
 	let splitId = 1n;
 	let cycle: Cycle | null = null;
 	let boundary = 0;
+	let beatRank = 0;
+	/** The beat hold: a landed beat keeps the rail for one second before
+	 *  the world moves on — the death, the re-plan and the split are
+	 *  beats to read, not flashes. */
+	let holdTicks = 0;
+	let holdNext: (() => void) | null = null;
 	const beams: Array<{ row: Beam; until: number }> = [];
 	let beamId = 1n;
 
@@ -534,6 +569,7 @@ export const bootScript = (): void => {
 		nonce = nextNonce;
 		cycle = new Cycle(wave, nonce);
 		boundary = tick;
+		beatRank = 0;
 		integrity = RUST.integrityMax;
 		paid = 0;
 		handlers.waveState(waveStateRow());
@@ -564,6 +600,15 @@ export const bootScript = (): void => {
 		if (cycle === null) return;
 		tick += 1;
 		pushWorld();
+		if (holdTicks > 0) {
+			holdTicks -= 1;
+			if (holdTicks === 0 && holdNext !== null) {
+				const next = holdNext;
+				holdNext = null;
+				next();
+			}
+			return;
+		}
 		const c = cycle;
 		const now = tick - boundary;
 
@@ -583,9 +628,14 @@ export const bootScript = (): void => {
 			}
 			handlers.waveState(waveStateRow());
 			pushWorld();
-			if (wallLanded) setBeat("counter");
-			else if (pairLanded) setBeat("pair");
-			else setBeat("trickle");
+			// The delivery phase never falls back: the walls' delayed
+			// members land after their shields, and the strongest reached
+			// phase holds the read.
+			const want = wallLanded ? 3 : pairLanded ? 2 : 1;
+			if (want > beatRank) {
+				beatRank = want;
+				setBeat(DELIVERY_ID[want]!);
+			}
 		}
 
 		// The field walks in; the motion records play the segments.
@@ -709,7 +759,8 @@ export const bootScript = (): void => {
 				),
 			);
 			journalId += 1n;
-			startCycle(wave, nonce + 1);
+			holdTicks = 20;
+			holdNext = () => startCycle(wave, nonce + 1);
 			return;
 		}
 
@@ -741,7 +792,8 @@ export const bootScript = (): void => {
 			);
 			journalId += 1n;
 			setBeat("clear");
-			startCycle(wave + 1, nonce + 1);
+			holdTicks = 20;
+			holdNext = () => startCycle(wave + 1, nonce + 1);
 		}
 	}
 };

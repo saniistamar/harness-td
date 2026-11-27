@@ -22,14 +22,6 @@ const handlers = createHandlers(db);
 const clock = systemClock;
 registerGameDb({ db, handlers, clock });
 
-// TEMPORARY P8 debug hook — removed after the captures settle.
-declare global {
-	interface Window {
-		__htdDbg?: unknown;
-	}
-}
-window.__htdDbg = { db, handlers };
-
 Runtime.run(
 	Runtime.makeApplication({
 		Model,
