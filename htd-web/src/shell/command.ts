@@ -20,51 +20,68 @@ import { parseRefusals } from "./refusals";
 /** W4: the server's answer splits at the refusal shape — validation
  *  refusals keep their codes, a transport failure rides as one raw line
  *  and never renders as a calm state. A naked failure names the command
- *  that failed, not a shared "push failed". */
-function outcome<R extends Message, F extends Message>(
-	error: unknown,
-	fallback: string,
-	refused: (refusals: ReadonlyArray<RefusalRow>) => R,
-	failed: (reason: string) => F,
-): R | F {
-	const raw =
-		error instanceof Error ? error.message : String(error ?? fallback);
-	const refusals = parseRefusals(raw);
-	if (Arr.some(refusals, (refusal) => refusal.validation)) {
-		return refused(
-			Arr.map(refusals, (refusal) => ({
-				code: refusal.code,
-				text: refusal.text,
-				...(refusal.node !== undefined ? { node: refusal.node } : {}),
-				validation: refusal.validation,
-			})),
-		);
-	}
-	const text = Arr.isArrayEmpty(refusals)
-		? raw
-		: Arr.map(refusals, (refusal) => refusal.text).join("; ");
-	return failed(text.length > 0 ? text : fallback);
-}
-
+ *  that failed, not a shared "push failed". R47 (018): a module refusal on
+ *  the push path is caller-reported before the refused answer resolves. */
 const serverCall = <S extends Message, R extends Message, F extends Message>(
 	invoke: (conn: DbConnection) => Promise<unknown>,
 	fallback: string,
 	succeed: () => S,
 	refused: (refusals: ReadonlyArray<RefusalRow>) => R,
 	failed: (reason: string) => F,
-): Effect.Effect<S | R | F, never, GameConnectionService> =>
-	GameConnectionTag.get.pipe(
+	/** R47: called after a module refusal (a shaped `CODE: …` Err), before
+	 *  the refused answer resolves — the push path reports the refused load
+	 *  for the journal. Transport failures never reach it. */
+	reportRefusal?: (conn: DbConnection) => void,
+): Effect.Effect<S | R | F, never, GameConnectionService> => {
+	/** The W4 split: a shaped refusal resolves refused (reporting first,
+	 *  R47), everything else resolves failed. */
+	const outcome = (
+		error: unknown,
+		report: (() => void) | undefined,
+	): Effect.Effect<S | R | F> => {
+		const refusals = parseRefusals(
+			error instanceof Error ? error.message : String(error ?? fallback),
+		);
+		if (Arr.some(refusals, (refusal) => refusal.validation)) {
+			report?.();
+			return Effect.succeed(
+				refused(
+					Arr.map(refusals, (refusal) => ({
+						code: refusal.code,
+						text: refusal.text,
+						...(refusal.node !== undefined ? { node: refusal.node } : {}),
+						validation: refusal.validation,
+					})),
+				),
+			);
+		}
+		const text = Arr.isArrayEmpty(refusals)
+			? error instanceof Error
+				? error.message
+				: String(error ?? fallback)
+			: Arr.map(refusals, (refusal) => refusal.text).join("; ");
+		return Effect.succeed(failed(text.length > 0 ? text : fallback));
+	};
+	return GameConnectionTag.get.pipe(
 		Effect.flatMap(({ conn }) =>
 			Effect.tryPromise({
 				try: () => invoke(conn),
 				catch: (error) => error,
-			}),
+			}).pipe(
+				Effect.as(succeed()),
+				Effect.catch((error) =>
+					outcome(
+						error,
+						reportRefusal === undefined ? undefined : () => reportRefusal(conn),
+					),
+				),
+			),
 		),
-		Effect.as(succeed()),
-		Effect.catch((error) =>
-			Effect.succeed(outcome(error, fallback, refused, failed)),
-		),
+		// The connection resource is gone (the client stopped): the command
+		// answers failed — the plate carries the connection truth (R6).
+		Effect.catch((error) => outcome(error, undefined)),
 	);
+};
 
 export const PushProgram = Command.define("PushProgram", {
 	args: { moduleId: Schema.Number, programJson: Schema.String },
@@ -80,6 +97,16 @@ export const PushProgram = Command.define("PushProgram", {
 			() => Message.SucceededPushProgram(),
 			(refusals) => Message.RefusedPushProgram({ refusals }),
 			(reason) => Message.FailedPushProgram({ reason }),
+			(conn) => {
+				// R47: a refused load is caller-reported. A reducer Err aborts
+				// its transaction — the refused push cannot journal itself — so
+				// the web reports the (module, program) pair; the module
+				// re-derives the refusal through the load path and journals
+				// only a refusal it reproduces.
+				void conn.reducers
+					.reportLoadRefusal({ moduleId, programJson })
+					.catch(() => undefined);
+			},
 		),
 });
 

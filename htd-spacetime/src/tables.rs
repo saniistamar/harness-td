@@ -22,12 +22,6 @@ pub struct World {
     pub tick_no: u64,
     pub next_id: u64,
     pub next_module_id: u32,
-    /// Retired curve params (018 P2.5: the wave reads data/game/waves.json);
-    /// the columns ride until the P6 web cutover drops them with their
-    /// readers (kept additive through P5 per 018 R21).
-    pub spawn_interval: f64,
-    pub enemy_hp: f64,
-    pub enemy_speed: f64,
     /// The stopwatch's zero (018 D5/P5.1): the tick the run started on.
     /// Elapsed is `tick_no − run_start_tick`; init and `reset_world` start
     /// a run, and the tick counter advances only on simulated ticks, so
@@ -60,9 +54,6 @@ pub struct World {
     /// appended, repeatable ladder tiers as repeated ids. Persists across
     /// wave clears and death restarts; a reset restores the kit.
     pub owned_techs: Vec<String>,
-    /// Retired with the fixed wave window (018 P2.5); rides until the P6
-    /// web cutover drops it with its readers. Always 0.
-    pub wave_ticks_left: u32,
     /// Degraded oracle (006 D4): set when any decide timed out to a
     /// fallback draw, cleared when a `jev`-sourced answer lands. The HUD's
     /// degraded chip reads it.
@@ -126,11 +117,6 @@ pub struct WaveModifier {
 pub struct WaveState {
     #[primary_key]
     pub identity: Identity,
-    /// The rig's spawn timer (live spawns ride the plan); always 0 live.
-    pub spawn_timer: f64,
-    /// Retired with the fixed wave window (018 P2.5); rides until the P6
-    /// web cutover drops it with its readers. Always 0.
-    pub wave_timer: u32,
     /// NONE live — the planner drives the pressure; the rig's pinned
     /// presets surface here in scorecard worlds only.
     pub modifier: WaveModifier,

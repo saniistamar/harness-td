@@ -6,9 +6,12 @@ import { Identity, Timestamp } from "spacetimedb";
 import type {
 	Beam,
 	Enemy,
+	JournalRow,
 	Module,
 	Projectile,
+	Run,
 	WaveModifier,
+	WaveSplit,
 	WaveState,
 	World,
 } from "../../module_bindings/types";
@@ -105,9 +108,6 @@ export function worldRow(
 		tickNo: BigInt(tickNo),
 		nextId: 1n,
 		nextModuleId: 1,
-		spawnInterval: 40,
-		enemyHp: 3,
-		enemySpeed: 0.8,
 		lastTickAt: new Timestamp(BigInt(tickNo) * 50_000n),
 		pauseSkips: 0n,
 		restarts: 0n,
@@ -116,10 +116,52 @@ export function worldRow(
 		waveKills: 0,
 		waveBountyPaid: 0,
 		ownedTechs: [],
-		waveTicksLeft: 1200,
 		oracleDegraded: false,
 		runStartTick: 0n,
 		runOrdinal: 1n,
+		...overrides,
+	};
+}
+
+export function runRow(ordinal: number, overrides: Partial<Run> = {}): Run {
+	return {
+		id: BigInt(ordinal),
+		identity: new Identity(1n),
+		runStartTick: 0n,
+		restarts: 0n,
+		...overrides,
+	};
+}
+
+export function splitRow(
+	wave: number,
+	clearTick: number,
+	overrides: Partial<WaveSplit> = {},
+): WaveSplit {
+	return {
+		id: BigInt(wave),
+		identity: new Identity(1n),
+		run: 1n,
+		wave,
+		clearTick: BigInt(clearTick),
+		restarts: 0n,
+		...overrides,
+	};
+}
+
+export function journalRow(
+	id: number,
+	tick: number,
+	kind: string,
+	text: string,
+	overrides: Partial<JournalRow> = {},
+): JournalRow {
+	return {
+		id: BigInt(id),
+		identity: new Identity(1n),
+		tick: BigInt(tick),
+		kind,
+		text,
 		...overrides,
 	};
 }
@@ -147,8 +189,6 @@ export function beam(
 export function waveState(modifier: WaveModifier): WaveState {
 	return {
 		identity: new Identity(1n),
-		spawnTimer: 2,
-		waveTimer: 1200,
 		modifier,
 		elitesSpawned: 0,
 		budget: 12,

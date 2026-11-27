@@ -9,8 +9,11 @@ import { createStore, type Row, type Store } from "tinybase/store";
 import type {
 	Beam,
 	Enemy,
+	JournalRow,
 	Module,
 	Projectile,
+	Run,
+	WaveSplit,
 	WaveState,
 	World,
 } from "../../module_bindings/types";
@@ -32,14 +35,20 @@ import {
 	cellsOf,
 	decodeBeam,
 	decodeEnemy,
+	decodeJournalRow,
 	decodeModule,
 	decodeProjectile,
+	decodeRun,
+	decodeWaveSplit,
 	decodeWaveState,
 	decodeWorld,
 	encodeBeam,
 	encodeEnemy,
+	encodeJournalRow,
 	encodeModule,
 	encodeProjectile,
+	encodeRun,
+	encodeWaveSplit,
 	encodeWaveState,
 	encodeWorld,
 } from "./codec";
@@ -174,6 +183,53 @@ export function deleteBeam(db: GameStore, id: bigint): void {
 
 export function readBeams(db: GameStore): Beam[] {
 	return readRows(db, TABLES.beams, decodeBeam);
+}
+
+// ---- runs / waveSplits / journal (018 P6.1; row id = decimal id) ----
+
+export function putRun(db: GameStore, r: Run): void {
+	db.store.setRow(TABLES.runs, r.id.toString(), { ...encodeRun(r) });
+}
+
+/** The run row behind the world's live ordinal, or null before it lands. */
+export function readRun(db: GameStore, ordinal: bigint): Run | null {
+	const key = ordinal.toString();
+	return db.store.hasRow(TABLES.runs, key)
+		? decodeRun(key, cellsOf(db.store.getRow(TABLES.runs, key)))
+		: null;
+}
+
+export function putWaveSplit(db: GameStore, s: WaveSplit): void {
+	db.store.setRow(TABLES.waveSplits, s.id.toString(), {
+		...encodeWaveSplit(s),
+	});
+}
+
+/** Every split row, ascending by row id (the write order). The journal
+ *  view filters by the live run ordinal; nothing needs a pre-filtered
+ *  read. */
+export function readWaveSplitRows(db: GameStore): WaveSplit[] {
+	return db.store
+		.getRowIds(TABLES.waveSplits)
+		.map((key) =>
+			decodeWaveSplit(key, cellsOf(db.store.getRow(TABLES.waveSplits, key))),
+		)
+		.sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+export function putJournalRow(db: GameStore, j: JournalRow): void {
+	db.store.setRow(TABLES.journal, j.id.toString(), { ...encodeJournalRow(j) });
+}
+
+/** The journal, ascending by row id (the write order; the cap already
+ *  dropped the oldest). */
+export function readJournalRows(db: GameStore): JournalRow[] {
+	return db.store
+		.getRowIds(TABLES.journal)
+		.map((key) =>
+			decodeJournalRow(key, cellsOf(db.store.getRow(TABLES.journal, key))),
+		)
+		.sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
 // ---- motion (row id = entity key) ----

@@ -26,6 +26,7 @@ import { EXAMPLES } from "../editor/programs";
 import { isDecide, MOVE, NODE_TYPES } from "../editor/registry";
 import type { Model } from "../main";
 import { Message } from "../message";
+import { inspectorView } from "./inspector";
 import { BANNER_CELL_MAX_MINI, bannerView, toastView } from "./overlays";
 import { stripView } from "./strip";
 
@@ -307,6 +308,9 @@ export const workspaceView = (model: Model, h: HtmlBuilder<Message>): Html => {
 						],
 					),
 					arenaRail(model, h),
+					// The inspector (018 P6.5): the bench surface reads the
+					// shared pool and the module target modes — no steering.
+					inspectorView(model, h),
 				],
 			),
 			// The center: the graph (the editor mount owns its draft; the

@@ -8,6 +8,7 @@ import snapshot from "../../rust_snapshot.json";
 import { GLYPH } from "../../tokens";
 import { frameMs } from "../db/clock";
 import { createGameStore, readEnemies } from "../db/store";
+import { ENEMIES, hitboxRadius } from "../enemies";
 import { createHandlers } from "../handlers";
 import {
 	beam,
@@ -27,6 +28,22 @@ function rig() {
 	return { db, h, setNow: set };
 }
 
+/** The authored record for one archetype id (the data is the authority the
+ *  test reads — a missing id is a red test, not a fallback). */
+function authored(id: string): {
+	glyph: string;
+	hitbox: string;
+	radius: number;
+} {
+	const record = ENEMIES.find((rec) => rec.id === id);
+	if (record === undefined) throw new Error(`no authored record for ${id}`);
+	return {
+		glyph: record.glyph,
+		hitbox: record.hitbox,
+		radius: hitboxRadius(record.hitbox),
+	};
+}
+
 async function field(r: ReturnType<typeof rig>): Promise<void> {
 	r.h.markApplied();
 	r.setNow(5000);
@@ -43,31 +60,36 @@ async function field(r: ReturnType<typeof rig>): Promise<void> {
 }
 
 describe("glyphs", () => {
-	test("archetypes carry vertex counts and row radii", async () => {
+	test("archetypes carry the authored hull, glyph, and row radius (018 P6.6)", async () => {
 		const r = rig();
 		await field(r);
 		const frame = renderFrame(r.db, frameMs(5000));
 		const byKey = new Map(frame.entities.map((e) => [e.key, e]));
+		// The row's r is authoritative; the fixture rows carry their own.
 		expect(byKey.get("enemies:1")?.glyph).toMatchObject({
 			shape: "chaser",
-			sides: GLYPH.chaser.sides,
+			glyph: authored("chaser").glyph,
+			hitbox: authored("chaser").hitbox,
 			radius: 10,
 			hp: 3,
 			elite: false,
 		});
 		expect(byKey.get("enemies:2")?.glyph).toMatchObject({
 			shape: "tank",
-			sides: GLYPH.tank.sides,
+			glyph: authored("tank").glyph,
+			hitbox: authored("tank").hitbox,
 			radius: 14,
 		});
 		expect(byKey.get("enemies:3")?.glyph).toMatchObject({
 			shape: "shield",
-			sides: GLYPH.shield.sides,
+			glyph: authored("shield").glyph,
+			hitbox: authored("shield").hitbox,
 			radius: 16,
 		});
 		expect(byKey.get("enemies:4")?.glyph).toMatchObject({
 			shape: "swarm",
-			sides: GLYPH.swarm.sides,
+			glyph: authored("swarm").glyph,
+			hitbox: authored("swarm").hitbox,
 		});
 		expect(byKey.get("projectiles:9")?.glyph).toMatchObject({
 			shape: "bolt",
@@ -79,10 +101,25 @@ describe("glyphs", () => {
 		});
 		expect(byKey.get("modules:1")?.glyph).toMatchObject({
 			shape: "module",
-			sides: 4,
 			radius: GLYPH.moduleHalf,
 			heading: 1.25,
 		});
+	});
+
+	test("a zero-radius row falls back to its authored hull radius", async () => {
+		const r = rig();
+		r.h.markApplied();
+		r.setNow(5000);
+		r.h.world(worldRow(100));
+		// A synthetic row with r 0 (a store seeded without the sim's price):
+		// the authored hull covers the draw, never a zero-scale silhouette.
+		r.h.enemyUpserted(enemy(5, 0, 0, { kind: "tank", r: 0 }));
+		await flush();
+		const glyph = renderFrame(r.db, frameMs(5000)).entities.find(
+			(e) => e.key === "enemies:5",
+		)?.glyph;
+		expect(glyph?.radius).toBe(authored("tank").radius);
+		expect(glyph?.radius).toBeGreaterThan(0);
 	});
 });
 

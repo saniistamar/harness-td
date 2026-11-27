@@ -38,11 +38,13 @@ import { modifierLine } from "./game/grammar";
 import {
 	type GameEventRow,
 	HudSummaryRow,
+	JournalEntryRow,
 	LibraryEntryRow,
 	Message,
 	type RefusalRow as Refusal,
 	RefusalRow,
 	type HudSummaryRow as Summary,
+	WaveSplitRow,
 } from "./message";
 import {
 	PlaceModule,
@@ -58,7 +60,9 @@ import { GameDb } from "./shell/db";
 import { feedSubscriptions } from "./shell/feed";
 import { ARENA, MOTION, SHELL } from "./tokens";
 import { boardView } from "./views/board";
+import { journalView } from "./views/journal";
 import { stageView } from "./views/stage";
+import { treeView } from "./views/tree";
 import { workspaceView } from "./views/workspace";
 
 // MODEL
@@ -123,6 +127,13 @@ export const Model = Schema.Struct({
 	library: Schema.Array(LibraryEntryRow),
 	saveName: Schema.String,
 	examplesPick: Schema.Number,
+	/** The journal and the splits (018 P6.3): appended cursor-incremental —
+	 *  the feed ships rows past the cursors; the journal keeps the cap the
+	 *  module enforces (256 rows), the splits keep the run's whole ladder. */
+	journal: Schema.Array(JournalEntryRow),
+	journalCursor: Schema.Number,
+	splits: Schema.Array(WaveSplitRow),
+	splitCursor: Schema.Number,
 });
 export type Model = typeof Model.Type;
 
@@ -138,6 +149,13 @@ const emptySummary: Summary = {
 	degraded: false,
 	stale: false,
 	restarts: 0,
+	elapsedTicks: 0,
+	runOrdinal: 0,
+	budget: null,
+	slots: null,
+	slotReady: [],
+	ownedTechs: [],
+	energy: { live: 0, reserved: 0, cap: 0 },
 };
 
 // INIT
@@ -162,6 +180,10 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		library: [],
 		saveName: "",
 		examplesPick: 0,
+		journal: [],
+		journalCursor: 0,
+		splits: [],
+		splitCursor: 0,
 	},
 });
 
@@ -346,6 +368,8 @@ const gotGameChange = (
 	model: Model,
 	summary: Summary,
 	events: ReadonlyArray<GameEventRow>,
+	journal: ReadonlyArray<JournalEntryRow> = [],
+	splits: ReadonlyArray<WaveSplitRow> = [],
 ): UpdateReturn => {
 	// Events since the model's cursor: a duplicate feed delivery (the cursor
 	// not yet advanced) carries nothing new, so the grammar is idempotent.
@@ -400,6 +424,26 @@ const gotGameChange = (
 		});
 	}
 
+	// The journal and the splits append cursor-incrementally (P6.3): the
+	// feed ships rows past the cursors; the model appends, dedupes by row
+	// id (a delivery racing the cursor's own write re-offers rows), and
+	// keeps the module's own cap on the journal (the oldest rows are
+	// already gone server-side — the mirror trims to the same window).
+	const freshJournal = Arr.filter(
+		journal,
+		(row) => !Arr.contains(model.journal, row),
+	);
+	const appendedJournal =
+		freshJournal.length > 0
+			? [...model.journal, ...freshJournal].slice(-256)
+			: model.journal;
+	const freshSplits = Arr.filter(
+		splits,
+		(split) => !Arr.contains(model.splits, split),
+	);
+	const appendedSplits =
+		freshSplits.length > 0 ? [...model.splits, ...freshSplits] : model.splits;
+
 	return {
 		model: modifyFields(model, {
 			hud: () => summary,
@@ -411,6 +455,16 @@ const gotGameChange = (
 			cursor: (cursor) => {
 				const last = Arr.last(fresh);
 				return Option.isSome(last) ? last.value.seq : cursor;
+			},
+			journal: () => appendedJournal,
+			journalCursor: () => {
+				const last = Arr.last(journal);
+				return Option.isSome(last) ? last.value.id : model.journalCursor;
+			},
+			splits: () => appendedSplits,
+			splitCursor: () => {
+				const last = Arr.last(splits);
+				return Option.isSome(last) ? last.value.id : model.splitCursor;
 			},
 		}),
 		commands: [
@@ -467,8 +521,8 @@ export const update = (model: Model, message: Message) =>
 			commands: [HoldArrivalArm()],
 		}),
 		ReleasedGameConnection: () => ({ model }),
-		GotGameChange: ({ summary, events }) =>
-			gotGameChange(model, summary, events),
+		GotGameChange: ({ summary, events, journal, splits }) =>
+			gotGameChange(model, summary, events, journal ?? [], splits ?? []),
 		// The heartbeat writes ONLY the plate's current health — never the
 		// arrival arm, whose lifetime is its own.
 		StaleChanged: ({ stale }) => ({
@@ -711,7 +765,18 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 					h.keyed("div")(
 						"spectate",
 						[h.Class("rig board-down:rig-stacked")],
-						[stageView(model, h), boardView(model, h)],
+						[
+							stageView(model, h),
+							boardView(model, h),
+							// The records column (018 P6.3/P6.4): the journal and the
+							// tree, one column so the spectate face reads the run's
+							// memory beside its announcements.
+							h.keyed("div")(
+								"records",
+								[h.Class("records board-down:records-stacked")],
+								[journalView(model, h), treeView(model, h)],
+							),
+						],
 					),
 				],
 	),

@@ -92,6 +92,15 @@ const summary = (overrides: Partial<HudSummaryRow> = {}): HudSummaryRow => ({
 	degraded: false,
 	stale: false,
 	restarts: 0,
+	// The slot marks' two states ride the connected families: slot 1
+	// refills at tick 24, the rest ready or waiting (018 P6.2).
+	elapsedTicks: 900,
+	runOrdinal: 1,
+	budget: 48,
+	slots: 5,
+	slotReady: [0, 24, 0, 36, 0],
+	ownedTechs: ["energy1", "beam"],
+	energy: { live: 10, reserved: 2, cap: 20 },
 	...overrides,
 });
 
@@ -179,6 +188,46 @@ const MODELS: Array<{ name: string; model: typeof base }> = [
 				main: "wave lost — the tower rebuilds against the surge",
 				sub: "restarts: 2",
 			}),
+		},
+	},
+	{
+		name: "the records column dressed: journal rows, splits, slot marks",
+		model: {
+			...base,
+			status: status("Connected", { identity: "abc123def45678" }),
+			hud: summary({
+				wave: 5,
+				runOrdinal: 1,
+				ownedTechs: ["energy1", "mod1", "beam"],
+				energy: { live: 14, reserved: 4, cap: 24 },
+			}),
+			journal: [
+				{
+					id: 1,
+					tick: 900,
+					kind: "wave_clear",
+					text: "wave 4 cleared · tick 900 · swarm-line ×2 · fast ×1",
+				},
+				{
+					id: 2,
+					tick: 960,
+					kind: "load_refused",
+					text: "module 1 load refused · E_ENERGY: program draws 20 over a cap of 18",
+				},
+				{
+					id: 3,
+					tick: 965,
+					kind: "agent",
+					text: "The front arc eats the beam. A grenade branch goes in next load.",
+				},
+			],
+			journalCursor: 3,
+			splits: [
+				{ id: 1, run: 1, wave: 1, clearTick: 780, restarts: 0 },
+				{ id: 2, run: 1, wave: 2, clearTick: 1560, restarts: 1 },
+				{ id: 3, run: 1, wave: 3, clearTick: 2340, restarts: 1 },
+			],
+			splitCursor: 3,
 		},
 	},
 	{
@@ -359,7 +408,8 @@ describe("the safelist guard", () => {
 			"roster-live",
 			"roster-staged",
 			"roster-idle",
-			"tick-hot",
+			"slot-ready",
+			"slot-refilling",
 			"counter-warn",
 			"counter-danger",
 			"plate-hot",
@@ -374,6 +424,12 @@ describe("the safelist guard", () => {
 			"flap-under-glint",
 			"board-promise",
 			"board-down:flap-xl-narrow",
+			// The records column's families (018 P6.3/P6.4).
+			"journal-row",
+			"journal-splits",
+			"tree-node",
+			"voice-agent",
+			"row-danger",
 			// The editor's composed families (the walk must have seen them).
 			"node-header-flow",
 			"node-header-value",

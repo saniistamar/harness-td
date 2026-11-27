@@ -6,14 +6,14 @@
 import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
-import BuyTechReducer from "../buy_tech_reducer";
-import PlaceModuleReducer from "../place_module_reducer";
-import PostJournalReducer from "../post_journal_reducer";
-import PushProgramReducer from "../push_program_reducer";
-import RemoveModuleReducer from "../remove_module_reducer";
-import ReportLoadRefusalReducer from "../report_load_refusal_reducer";
-import ResetWorldReducer from "../reset_world_reducer";
-import SubmitAnswerReducer from "../submit_answer_reducer";
+import BuyTechReducer from "../buy_tech_reducer.ts";
+import PlaceModuleReducer from "../place_module_reducer.ts";
+import PostJournalReducer from "../post_journal_reducer.ts";
+import PushProgramReducer from "../push_program_reducer.ts";
+import RemoveModuleReducer from "../remove_module_reducer.ts";
+import ReportLoadRefusalReducer from "../report_load_refusal_reducer.ts";
+import ResetWorldReducer from "../reset_world_reducer.ts";
+import SubmitAnswerReducer from "../submit_answer_reducer.ts";
 
 export type BuyTechParams = __Infer<typeof BuyTechReducer>;
 export type PlaceModuleParams = __Infer<typeof PlaceModuleReducer>;

@@ -59,8 +59,22 @@ const COMPOSED = [
 	"roster-staged",
 	"roster-idle",
 	"roster-selected",
-	"tick-on",
-	"tick-hot",
+	// 018 P6.2: the slot refill marks compose from the wave row's ready
+	// ticks — ready or refilling.
+	"slot-ready",
+	"slot-refilling",
+	// 018 P6.3: the journal's two voices and the danger row family.
+	"voice-system",
+	"voice-agent",
+	"row-danger",
+	// 018 P6.4: the tree's owned/available/locked states compose from the
+	// owned set.
+	"tree-owned",
+	"tree-available",
+	"tree-locked",
+	// 018 P6.5: the pool meter's segments compose from the allocation.
+	"pool-seg-live",
+	"pool-seg-reserved",
 	"counter-warn",
 	"counter-danger",
 	"plate-hot",
@@ -302,18 +316,38 @@ export default defineConfig({
 				"justify-content": "flex-end",
 			},
 		],
-		["tick-scale", { display: "flex", gap: "2px" }],
 		[
-			"tick",
+			"slot-marks",
 			{
-				height: "3px",
+				display: "flex",
+				gap: `${BOARD.space.xs}px`,
+				alignItems: "center",
 				flex: "1",
-				background: v("surface"),
-				"border-radius": "1px",
+				justifyContent: "flex-end",
+				"min-height": "22px",
 			},
 		],
-		["tick-on", { background: v("amber-dim") }],
-		["tick-hot", { background: v("amber") }],
+		[
+			"slot-mark",
+			{
+				height: "22px",
+				minWidth: "34px",
+				display: "inline-flex",
+				alignItems: "center",
+				justifyContent: "center",
+				fontFamily: RAMP.label.font,
+				fontSize: "8px",
+				letterSpacing: "0.1em",
+				textTransform: "uppercase",
+				borderRadius: "2px",
+				border: `1px solid ${v("ring")}`,
+				color: v("plate-grey"),
+			},
+		],
+		// Ready: a spawn can happen now — the amber signal.
+		["slot-ready", { borderColor: v("amber"), color: v("amber") }],
+		// Refilling: the mark carries the wave-relative second it opens.
+		["slot-refilling", { color: v("plate-grey"), background: v("surface") }],
 		// The roll cell runs hot when the wave's boundary roll is announced.
 		[
 			"roll-hot",
@@ -1122,6 +1156,312 @@ export default defineConfig({
 				"border-bottom": `1px solid ${v("ring")}`,
 			},
 		],
+		// ---- the records column (018 P6.3/P6.4): journal + tree ----
+		[
+			"records",
+			{
+				width: "344px",
+				"flex-shrink": 0,
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.md}px`,
+				padding: "14px",
+				background: v("panel"),
+				"border-left": `1px solid ${v("ring")}`,
+				"overflow-y": "auto",
+				"min-height": "0",
+			},
+		],
+		[
+			"records-stacked",
+			{
+				width: "auto",
+				flex: "1",
+				"min-height": "0",
+				gap: `${BOARD.space.sm}px`,
+				padding: "10px",
+				"border-left": "none",
+				"border-top": `1px solid ${v("ring")}`,
+			},
+		],
+		[
+			"journal",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.sm}px`,
+				// The journal keeps its natural height; the rows cap their own
+				// scroll and the column scrolls past both panels — a flex-1
+				// journal basis-0 collapses to 0 under a tall tree and the
+				// tree paints over it (P6 review fix).
+				flex: "0 0 auto",
+				"min-height": "0",
+			},
+		],
+		["journal-stacked", { flex: "0 0 auto", "min-height": "0" }],
+		[
+			"journal-rows",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				"max-height": "34vh",
+				"overflow-y": "auto",
+				gap: `${BOARD.space.xs}px`,
+			},
+		],
+		[
+			"journal-row",
+			{
+				display: "grid",
+				"grid-template-columns": "38px 84px 1fr",
+				gap: `${BOARD.space.xs}px`,
+				"align-items": "baseline",
+				paddingBottom: `${BOARD.space.xs}px`,
+				borderBottom: `1px solid ${v("ring-faint")}`,
+			},
+		],
+		[
+			"journal-tick",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				color: v("plate-grey"),
+				"font-variant-numeric": "tabular-nums",
+			},
+		],
+		[
+			"journal-kind",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.08em",
+				"text-transform": "uppercase",
+				color: v("ivory"),
+			},
+		],
+		[
+			"journal-text",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+				color: v("ivory"),
+				"min-width": 0,
+				"overflow-wrap": "anywhere",
+			},
+		],
+		// The agent prose voice: body type, quiet (018 D6's two voices).
+		[
+			"journal-prose",
+			{
+				"font-family": RAMP.body.font,
+				"font-size": "12px",
+				color: v("plate-grey"),
+				"min-width": 0,
+				"overflow-wrap": "anywhere",
+			},
+		],
+		["voice-system", { color: v("ivory") }],
+		// The system voice, mono; agent prose rides journal-prose.
+		[
+			"voice-agent",
+			{
+				color: v("plate-grey"),
+			},
+		],
+		// The danger kinds read the error family.
+		[
+			"row-danger",
+			{
+				color: v("danger"),
+			},
+		],
+		[
+			"journal-empty",
+			{
+				color: v("plate-grey"),
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+			},
+		],
+		[
+			"journal-splits",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.xs}px`,
+				"flex-shrink": 0,
+			},
+		],
+		[
+			"journal-head",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": `${RAMP.label.size}px`,
+				"font-weight": RAMP.label.weight,
+				"letter-spacing": "0.14em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"split-row",
+			{
+				display: "flex",
+			},
+		],
+		[
+			"split-line",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+				"font-variant-numeric": "tabular-nums",
+				color: v("ivory"),
+			},
+		],
+		[
+			"tree",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.sm}px`,
+				"flex-shrink": 0,
+			},
+		],
+		["tree-stacked", { "flex-shrink": 0 }],
+		[
+			"tree-branch",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.xs}px`,
+			},
+		],
+		[
+			"tree-node",
+			{
+				display: "grid",
+				"grid-template-columns": "1fr",
+				gap: "1px",
+				padding: `${BOARD.space.xs}px 6px`,
+				"border-radius": `${BOARD.radius.sm}px`,
+				border: `1px solid ${v("ring")}`,
+			},
+		],
+		// Owned filled, available hollow, locked dashed (DESIGN.md states).
+		["tree-owned", { background: v("surface"), borderColor: v("amber-dim") }],
+		["tree-available", { background: "transparent" }],
+		[
+			"tree-locked",
+			{
+				"border-style": "dashed",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"tree-label",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+				color: "inherit",
+			},
+		],
+		[
+			"tree-effect",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "8px",
+				"letter-spacing": "0.06em",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"tree-prereq",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "8px",
+				color: v("ring"),
+				"min-height": "10px",
+			},
+		],
+		// ---- the inspector (018 P6.5): pool + target modes on the bench ----
+		[
+			"inspector",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.xs}px`,
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.md}px`,
+				padding: `${BOARD.space.sm}px`,
+				background: v("surface"),
+				"flex-shrink": 0,
+			},
+		],
+		["inspector-stacked", { "flex-shrink": 0 }],
+		[
+			"inspector-head",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": `${RAMP.label.size}px`,
+				"font-weight": RAMP.label.weight,
+				"letter-spacing": "0.14em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"inspector-empty",
+			{
+				color: v("plate-grey"),
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+			},
+		],
+		[
+			"pool-meter",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.xs}px`,
+			},
+		],
+		[
+			"pool-read",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+				"font-variant-numeric": "tabular-nums",
+				color: v("ivory"),
+			},
+		],
+		[
+			"pool-bar",
+			{
+				display: "flex",
+				gap: "2px",
+			},
+		],
+		[
+			"pool-seg",
+			{
+				flex: "1",
+				height: "8px",
+				background: v("ring-faint"),
+				"border-radius": "1px",
+			},
+		],
+		["pool-seg-live", { background: v("amber") }],
+		["pool-seg-reserved", { background: v("amber-dim") }],
+		[
+			"target-row",
+			{
+				display: "flex",
+				"justify-content": "space-between",
+				gap: `${BOARD.space.sm}px`,
+			},
+		],
+		// The row's two spans compose the cabinet's existing text families
+		// (roster-id, journal-kind) — no rules of their own (018 P6.5).
 		[
 			"mini-frame",
 			{

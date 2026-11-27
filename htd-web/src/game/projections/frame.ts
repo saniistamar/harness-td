@@ -1,10 +1,11 @@
 // The frame projection (008 P5.4): what the arena draws this frame.
-// Rendered positions come from the motion view; glyphs carry the carried
-// encoding (008 D8: archetype as vertex count, the heading nose tick,
-// health as a value the renderer arcs); beams pass through; target lines
-// run from module to selected enemy at RENDERED positions (008 D6). The
-// selection itself is the mirror of world.rs `ModuleReader::select` — the
-// rows decide, the lines merely draw.
+// Rendered positions come from the motion view; glyphs carry the authored
+// shape (018 P6.6: the silhouette reads enemies.json — the authored
+// hitbox path and glyph per archetype, scaled to the row's `r`), the
+// heading nose tick, health as a value the renderer arcs; beams pass
+// through; target lines run from module to selected enemy at RENDERED
+// positions (008 D6). The selection itself is the mirror of world.rs
+// `ModuleReader::select` — the rows decide, the lines merely draw.
 
 import type { Enemy, Module } from "../../module_bindings/types";
 import { GLYPH } from "../../tokens";
@@ -17,22 +18,27 @@ import {
 	readModules,
 	readProjectiles,
 } from "../db/store";
+import { enemyRecord, hitboxRadius } from "../enemies";
 import { enemyKey, moduleKey, projectileKey } from "../schema";
 import { advance, type Position } from "../views/motion";
 
 export interface FrameGlyph {
 	/** The archetype or projectile kind, as the row carries it. */
 	shape: string;
-	/** Vertex count — the archetype encoding (008 D8). */
-	sides: number;
-	/** World units; the row's `r` is authoritative, the token is the floor. */
+	/** The authored glyph name (triangle | fork | hexagon | ring) — 018
+	 *  P6.6 draws the silhouette from data. */
+	glyph: string;
+	/** The authored hitbox path, scaled by the renderer to `radius`. */
+	hitbox: string;
+	/** World units; the row's `r` is authoritative, the authored hull's
+	 *  enclosing radius covers a zero. */
 	radius: number;
 	/** Radians, modules only (the nose tick). */
 	heading: number;
 	/** Enemies only; the renderer arcs it. */
 	hp: number;
-	/** Enemies only — the spawn-time mirror's price (008 fix pass); the row
-	 *  mirrors it, the current hp covers a missing mirror row. */
+	/** Enemies only — the spawn-time mirror's price (the intake hp, 018
+	 *  P6.1); the current hp covers a missing mirror row. */
 	maxHp: number;
 	elite: boolean;
 }
@@ -66,12 +72,49 @@ export interface Frame {
 	targetLines: FrameTargetLine[];
 }
 
-const ENEMY_GLYPHS: Record<string, { r: number; sides: number }> = {
-	chaser: GLYPH.chaser,
-	swarm: GLYPH.swarm,
-	tank: GLYPH.tank,
-	shield: GLYPH.shield,
-};
+function enemyGlyph(e: Enemy, maxHp: number): FrameGlyph {
+	const record = enemyRecord(e.kind);
+	const authored = hitboxRadius(record.hitbox);
+	return {
+		shape: e.kind,
+		glyph: record.glyph,
+		hitbox: record.hitbox,
+		// The row's r is authoritative; the authored hull's own enclosing
+		// radius covers a zero.
+		radius: e.r > 0 ? e.r : authored,
+		heading: 0,
+		hp: e.hp,
+		maxHp,
+		elite: e.elite,
+	};
+}
+
+function projectileGlyph(kind: string): FrameGlyph {
+	return {
+		shape: kind,
+		glyph: "",
+		hitbox: "",
+		// Projectile dot sizes are tokens, not row values.
+		radius: kind === "shell" ? GLYPH.shell : GLYPH.bolt,
+		heading: 0,
+		hp: 0,
+		maxHp: 0,
+		elite: false,
+	};
+}
+
+function moduleGlyph(m: Module): FrameGlyph {
+	return {
+		shape: "module",
+		glyph: "",
+		hitbox: "",
+		radius: GLYPH.moduleHalf,
+		heading: m.heading,
+		hp: 0,
+		maxHp: 0,
+		elite: false,
+	};
+}
 
 /** Mirror of world.rs `ModuleReader::select` — strongest = max hp;
  *  advanced = closest to the tower; nearest = closest to the module; ties
@@ -113,45 +156,6 @@ function betterTarget(
 			return dCand < dBest || (dCand === dBest && tieBreaks);
 		}
 	}
-}
-
-function enemyGlyph(e: Enemy, maxHp: number): FrameGlyph {
-	const token = ENEMY_GLYPHS[e.kind] ?? GLYPH.chaser;
-	return {
-		shape: e.kind,
-		sides: token.sides,
-		// The row's r is authoritative; the archetype token covers a zero.
-		radius: e.r > 0 ? e.r : token.r,
-		heading: 0,
-		hp: e.hp,
-		maxHp,
-		elite: e.elite,
-	};
-}
-
-function projectileGlyph(kind: string): FrameGlyph {
-	return {
-		shape: kind,
-		sides: 0,
-		// Projectile dot sizes are tokens, not row values.
-		radius: kind === "shell" ? GLYPH.shell : GLYPH.bolt,
-		heading: 0,
-		hp: 0,
-		maxHp: 0,
-		elite: false,
-	};
-}
-
-function moduleGlyph(m: Module): FrameGlyph {
-	return {
-		shape: "module",
-		sides: 4,
-		radius: GLYPH.moduleHalf,
-		heading: m.heading,
-		hp: 0,
-		maxHp: 0,
-		elite: false,
-	};
 }
 
 export function renderFrame(db: GameStore, nowMs: FrameMs): Frame {

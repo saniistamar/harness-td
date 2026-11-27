@@ -35,14 +35,17 @@ import { EXAMPLES } from "../../editor/programs";
 import type {
 	Beam,
 	Enemy,
+	JournalRow,
 	Module,
 	Projectile,
+	Run,
+	WaveSplit,
 	WaveState,
 	World,
 } from "../../module_bindings/types";
 import { borrowGameDb } from "../../shell/db";
 import { MOTION, RUST, FX as Tokens } from "../../tokens";
-import { maxHpAtIntake } from "../handlers";
+import { enemyRecord, hitboxRadius } from "../enemies";
 
 /** The seed's deterministic source — the perf field must be reproducible
  *  (the frame sequence compares frames, not weather). */
@@ -72,9 +75,6 @@ const world = (
 	tickNo: BigInt(Math.round(tick)),
 	nextId: BigInt(Tokens.perfEntities + 10),
 	nextModuleId: 5,
-	spawnInterval: 46,
-	enemyHp: RUST.baseEnemyHp * RUST.waveScale ** 8,
-	enemySpeed: 42,
 	lastTickAt: Timestamp.UNIX_EPOCH,
 	pauseSkips: 0n,
 	restarts: 1n,
@@ -82,32 +82,59 @@ const world = (
 	leaks: 96,
 	waveKills: 214,
 	waveBountyPaid: 41.5,
-	ownedTechs: ["energy1", "mod1", "beam", "grenade"],
-	waveTicksLeft: 420,
+	ownedTechs: ["energy1", "mod1", "beam", "grenade", "energyTier"],
 	oracleDegraded: false,
 	runStartTick: 0n,
 	runOrdinal: 1n,
 	...overrides,
 });
 
+const run = (ordinal: bigint, runStartTick: bigint): Run => ({
+	id: ordinal,
+	identity: IDENTITY,
+	runStartTick,
+	restarts: 1n,
+});
+
+const split = (wave: number, clearTick: number): WaveSplit => ({
+	id: BigInt(wave),
+	identity: IDENTITY,
+	run: 1n,
+	wave,
+	clearTick: BigInt(clearTick),
+	restarts: wave >= 5 ? 1n : 0n,
+});
+
+const journal = (
+	id: number,
+	tick: number,
+	kind: string,
+	text: string,
+): JournalRow => ({
+	id: BigInt(id),
+	identity: IDENTITY,
+	tick: BigInt(tick),
+	kind,
+	text,
+});
+
+/** The seeded wave: mid-arrival marks — slot 1 spent (it fires on the
+ *  plan's tick-0 spawn), the rest counting down to their wave-relative
+ *  ready ticks (018 P6.2's marks read from this row). */
 const waveState = (): WaveState => ({
 	identity: IDENTITY,
-	// At the Surge interval's short end: the rim pool's pressure input
-	// reads true instead of pegged (P8.6 retune 13).
-	spawnTimer: 10,
-	waveTimer: 780,
 	modifier: {
 		event: { tag: "Surge" },
-		spawnIntervalMult: 0.55,
-		hpMult: 1.2,
-		speedMult: 1.1,
-		mixShift: [0.1, -0.05, 0],
+		spawnIntervalMult: 1,
+		hpMult: 1,
+		speedMult: 1,
+		mixShift: [0, 0, 0],
 		elites: true,
 	},
 	elitesSpawned: 2,
 	budget: 84,
 	slots: 5,
-	slotReady: [0, 8, 16, 24, 32],
+	slotReady: [0, 24, 12, 28, 36],
 });
 
 const MODULE_SLOTS = 4;
@@ -218,12 +245,62 @@ export const ArenaSeed: ArenaSeed = {
 					// sample. One synchronous run is one burst (the close is a
 					// microtask away), so the second burst queues behind it.
 					handlers.world(world(tick, integrity));
+					handlers.runUpserted(run(1n, 0n));
 					handlers.waveState(waveState());
+					// The run's splits and the journal's two voices (018 P6.3's
+					// preview fixtures): eight cleared waves, a death on wave 5,
+					// and the rows a live run writes.
+					for (let w = 1; w <= 8; w += 1) {
+						handlers.waveSplitInserted(split(w, w * 780));
+					}
+					handlers.journalInserted(
+						journal(
+							1,
+							1_560,
+							"wave_clear",
+							"wave 2 cleared · tick 1560 · swarm-line ×3 · fast ×1",
+						),
+					);
+					handlers.journalInserted(
+						journal(
+							2,
+							2_100,
+							"load_refused",
+							"module 1 load refused · E_ENERGY: program draws 20 over a cap of 18",
+						),
+					);
+					handlers.journalInserted(
+						journal(
+							3,
+							2_105,
+							"agent",
+							"The front arc eats the beam. A grenade branch goes in on the next load.",
+						),
+					);
+					handlers.journalInserted(
+						journal(
+							4,
+							3_900,
+							"tower_death",
+							"tower died · integrity depleted — the wave restarts, the clock keeps running",
+						),
+					);
+					handlers.journalInserted(
+						journal(
+							5,
+							3_901,
+							"wave_restart",
+							"wave 5 re-planned · nonce fresh · slots all ready",
+						),
+					);
 					for (let i = 0; i < MODULE_SLOTS; i += 1) {
 						handlers.moduleUpserted(moduleAt(i + 1, moduleAngles[i] ?? 0, 400));
 					}
 					// The dramas' actors: 201 dies under a beam (the kill's
-					// evidence), 202 dies at the rim contact (the leak).
+					// evidence), 202 dies at the rim contact (the leak). Stats
+					// read the authored record (018 P6.1: no scaled seed hp).
+					const chaser = enemyRecord("chaser");
+					const chaserR = hitboxRadius(chaser.hitbox);
 					const killVictim: Enemy = {
 						id: BigInt(Tokens.perfEntities + 1),
 						identity: IDENTITY,
@@ -232,7 +309,7 @@ export const ArenaSeed: ArenaSeed = {
 						x: 300,
 						y: 40,
 						hp: 3,
-						r: 10,
+						r: chaserR,
 						speed: 42,
 						elite: false,
 					};
@@ -244,21 +321,29 @@ export const ArenaSeed: ArenaSeed = {
 						x: 70,
 						y: -20,
 						hp: 3,
-						r: 10,
+						r: chaserR,
 						speed: 42,
 						elite: false,
 					};
-					const enemies: Enemy[] = [killVictim, leakVictim];
 					/** The closers: uniform on ~ring 340, fast enough that
 					 *  their segments cross the final-approach ring mid-window
 					 *  and leave in-ring frames to read (re-sit round 5). */
 					const closers = new Set<string>();
+					/** The whole field: the dramas' actors first, then the
+					 *  synthetic rows. */
+					const enemies: Enemy[] = [killVictim, leakVictim];
+					/** The rows' pristine twins: the field arrives DAMAGED, so
+					 *  the intake burst upserts each row full first (the mirror
+					 *  prices the spawn-time full health, 018 P6.1), then
+					 *  re-delivers it hurt — damage landed, the price holds. */
+					const pristine: Enemy[] = [];
 					for (let i = 0; i < count; i += 1) {
 						const kind = kindAt(rng());
 						const angle = rng() * Math.PI * 2;
 						const closer = i < 8;
 						const radius = closer ? 335 + rng() * 10 : 160 + rng() * 600;
 						const elite = kind === "shield" ? rng() < 0.3 : rng() < 0.04;
+						const record = enemyRecord(kind);
 						const row: Enemy = {
 							id: BigInt(i + 1),
 							identity: IDENTITY,
@@ -267,26 +352,19 @@ export const ArenaSeed: ArenaSeed = {
 							x: Math.cos(angle) * radius,
 							y: Math.sin(angle) * radius,
 							hp: 0,
-							r:
-								kind === "chaser"
-									? 10
-									: kind === "swarm"
-										? 7
-										: kind === "tank"
-											? 14
-											: 16,
+							r: hitboxRadius(record.hitbox),
 							speed: closer ? 120 : 42,
 							elite,
 						};
 						if (closer) closers.add(row.id.toString());
-						const maxHp = maxHpAtIntake(row, waveState().modifier.hpMult);
 						// A mostly-healthy field with a dying rung: the glance is
 						// hostile against ours, and the health arc's danger band
 						// shows (P8.6 retune 14).
-						row.hp = Math.max(1, maxHp * (0.12 + rng() * 0.7));
+						row.hp = Math.max(1, record.hp * (0.12 + rng() * 0.7));
+						pristine.push({ ...row, hp: record.hp });
 						enemies.push(row);
 					}
-					for (const row of enemies) {
+					for (const row of [...pristine, ...enemies]) {
 						handlers.enemyUpserted(row);
 					}
 					// Projectiles inbound and live beams: tracers and occupancy.
@@ -361,8 +439,15 @@ export const ArenaSeed: ArenaSeed = {
 						handlers.waveState(waveState());
 						const burstSeconds = (travel * MOTION.tickMs) / 1000;
 						for (const enemy of enemies) {
+							// The closers walk in; the field rows HOLD their ring —
+							// an endless inward walk converges the whole field onto
+							// the tower inside a minute and the arena reads empty
+							// (the P6 preview regression). A holding row re-issues
+							// at its own position, so its segment chain — and its
+							// motion on camera — keeps running.
 							const radius = Math.hypot(enemy.x, enemy.y) || 1;
-							const d = enemy.speed * burstSeconds;
+							const walks = closers.has(enemy.id.toString());
+							const d = walks ? enemy.speed * burstSeconds : 0;
 							handlers.enemyUpserted({
 								...enemy,
 								x: enemy.x - (enemy.x / radius) * d,
@@ -376,8 +461,12 @@ export const ArenaSeed: ArenaSeed = {
 						// (retune 11). Every step MUTATES the carried rows
 						// (re-sit retune 1 — a spread over a closure wrote the
 						// identical position every time) and feeds the field
-						// its own speed: each row advances
-						// `speed × cadence` world units per reissue.
+						// its own speed: each CLOSER advances
+						// `speed × cadence` world units per reissue; the field
+						// rows hold their ring (an endless inward walk converged
+						// the whole field onto the tower — the P6 preview
+						// regression) and re-issue at their position so their
+						// segments keep playing.
 						const cadenceSeconds = Tokens.perfReissueMs / 1000;
 						const holdRadius = 55;
 						let simTick = tick + travel;
@@ -387,6 +476,11 @@ export const ArenaSeed: ArenaSeed = {
 							handlers.waveState(waveState());
 							for (const enemy of enemies) {
 								if (enemy === killVictim || enemy === leakVictim) continue;
+								const walks = closers.has(enemy.id.toString());
+								if (!walks) {
+									handlers.enemyUpserted({ ...enemy });
+									continue;
+								}
 								const radius = Math.hypot(enemy.x, enemy.y) || 1;
 								// At the tower the row holds (a stationary
 								// sample, not a pass-through).

@@ -160,13 +160,7 @@ fn snapshot_json() -> serde_json::Value {
         "maxNodes": MAX_NODES,
         "maxProgramBytes": MAX_PROGRAM_BYTES,
         "integrityMax": INTEGRITY_MAX,
-        // 018 P2.5: the fixed-timer constants retired from the module —
-        // these three stay as frozen literals until P6.1 deletes them with
-        // their web readers (the board still reads the old keys until P6).
-        "waveDurationTicks": 1200,
         "tickMs": TICK_MS,
-        "waveScale": 1.3,
-        "baseEnemyHp": 3.0,
         "selectVectors": select_vectors,
         "refusalCodes": REFUSAL_CODES,
     })

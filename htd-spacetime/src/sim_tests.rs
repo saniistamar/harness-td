@@ -773,7 +773,7 @@ fn tick_records_last_tick_at_and_the_gap_guard_recovers_from_a_pause() {
     assert!(w.last_tick_at > init_at, "the timestamp advances with cadence");
     let id = spacetimedb::Identity::ZERO;
     let ws = test.db.wave_states().identity().find(id).unwrap();
-    assert_eq!(ws.wave_timer, 0, "the fixed wave window is retired");
+    assert!(ws.budget > 0, "the wave row carries the live marks");
     let plan = |test: &TestContext| -> WavePlan {
         test.db
             .wave_plans()

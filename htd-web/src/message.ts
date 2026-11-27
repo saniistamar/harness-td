@@ -54,10 +54,35 @@ export const GameEventRow = Schema.Struct({
 });
 export type GameEventRow = typeof GameEventRow.Type;
 
+/** One journal row off the store (018 D6, P6.3): the two voices share the
+ *  table — a system kind (`load_accepted`, `load_refused`, `place`,
+ *  `move`, `remove`, `purchase`, `leak`, `tower_death`, `wave_restart`,
+ *  `wave_clear`) or `agent` prose. No AI voice, no reason row. */
+export const JournalEntryRow = Schema.Struct({
+	id: Schema.Number,
+	tick: Schema.Number,
+	kind: Schema.String,
+	text: Schema.String,
+});
+export type JournalEntryRow = typeof JournalEntryRow.Type;
+
+/** One wave split (018 D5, P6.3): the wave, the tick it cleared on (the
+ *  split), and the run ordinal + restart count as of the clear — the
+ *  wave's own deaths are the difference against the previous split. */
+export const WaveSplitRow = Schema.Struct({
+	id: Schema.Number,
+	run: Schema.Number,
+	wave: Schema.Number,
+	clearTick: Schema.Number,
+	restarts: Schema.Number,
+});
+export type WaveSplitRow = typeof WaveSplitRow.Type;
+
 /** The HUD summary the feed recomputes per transaction — the shell's only
  *  window into the game database (008 D2). The Board's fields ride beside
  *  the P5 shape: the roster's program state, the world's highest wave, and
- *  the W14 income window the feed keeps (008 P7.3). */
+ *  the W14 income window the feed keeps (008 P7.3); 018 P6 extends it with
+ *  the run clock, the wave marks, the owned tree and the energy pool. */
 
 /** The wave's boundary roll, verbatim off the waveStates singleton (the
  *  binding's WaveModifier shape). The roll grammar reads its tag and
@@ -105,6 +130,25 @@ export const HudSummaryRow = Schema.Struct({
 	degraded: Schema.Boolean,
 	stale: Schema.Boolean,
 	restarts: Schema.Number,
+	/** The stopwatch (018 D5/P6.2): ticks since the run row's zero. */
+	elapsedTicks: Schema.Number,
+	/** The live run ordinal (the splits key on it). */
+	runOrdinal: Schema.Number,
+	/** The live wave's budget and slots (the board's readouts) — null
+	 *  until a wave row lands. */
+	budget: Schema.NullOr(Schema.Number),
+	slots: Schema.NullOr(Schema.Number),
+	/** Each slot's next ready tick, wave-relative — when a spawn can
+	 *  happen, never what. */
+	slotReady: Schema.Array(Schema.Number),
+	/** The owned tree ids (018 P3.2). */
+	ownedTechs: Schema.Array(Schema.String),
+	/** The shared energy pool (018 P6.5): allocation vs cap. */
+	energy: Schema.Struct({
+		live: Schema.Number,
+		reserved: Schema.Number,
+		cap: Schema.Number,
+	}),
 });
 export type HudSummaryRow = typeof HudSummaryRow.Type;
 
@@ -122,10 +166,15 @@ export const Message = defineMessageUnion({
 	CannotReach: { reason: Schema.String },
 	ReleasedGameConnection: {},
 
-	// The change feed (P6.2): one message per qualifying transaction.
+	// The change feed (P6.2): one message per qualifying transaction. The
+	// journal and split arrays ride cursor-incremental (P6.3): rows past the
+	// model's cursors, ascending — absent when nothing new (the optional
+	// fields keep the payload light at the 20 Hz cadence).
 	GotGameChange: {
 		summary: HudSummaryRow,
 		events: Schema.Array(GameEventRow),
+		journal: Schema.optional(Schema.Array(JournalEntryRow)),
+		splits: Schema.optional(Schema.Array(WaveSplitRow)),
 	},
 
 	// The stale heartbeat (D7): the stale flag is a time predicate, so it is

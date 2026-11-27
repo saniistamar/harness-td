@@ -1,18 +1,23 @@
 // The Board column (008 P7.3): the cabinet announcing the world. Every
 // semantic state change arrives as a split-flap fold — the wave headline,
-// the mm:ss clock over its tick graticule, the wave's roll, each module's
-// program state. 20 Hz row noise (integrity, resource, kills) renders as
-// plain tabular text and never flips: the fold carries meaning, not motion.
+// the stopwatch over its run clock (018 D5/P6.2), the slot refill marks,
+// the wave's roll, each module's program state. 20 Hz row noise
+// (integrity, resource, kills) renders as plain tabular text and never
+// flips: the fold carries meaning, not motion.
 //
 // Kept from the branch's Board (D8): the W1 threshold system drives the
 // integrity bands, the rolling 30 s income (W14) rides the summary the feed
 // ships, and the honest "—" renders whenever no world has arrived (W7) —
-// the board never invents defaults. The bottom rail carries the status
-// plate (connected, transport-stale, oracle-degraded, cannot-reach — R4/R6
-// extend the plate past the entry's three states) and the play gate, which
-// keeps its `aria-expanded` and opens the workspace. Pure in the model: it
-// reads, it never reaches into the connection, the store, or the arena
-// mount.
+// the board never invents defaults. 018 D8's grant: the stopwatch, the pie
+// mock's slot refill marks (from the wave row's `slot_ready` — when a
+// spawn can happen, never what) and the budget readout; the countdown
+// graticule and its wave timer are gone with the fixed wave window, and
+// no last-AI-reason rail ever prints (018 D6). The bottom rail carries the
+// status plate (connected, transport-stale, oracle-degraded, cannot-reach
+// — R4/R6 extend the plate past the entry's three states) and the play
+// gate, which keeps its `aria-expanded` and opens the workspace. Pure in
+// the model: it reads, it never reaches into the connection, the store, or
+// the arena mount.
 
 import { Array as Arr, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
@@ -35,31 +40,37 @@ const COUNTER_LABELS = [
 	"integrity",
 	"resource",
 	"income/min",
+	"budget",
 	"kills",
 	"highest",
 	"restarts",
 ] as const;
 
-/** The graticule: twelve ticks across the wave's span, the last three
- *  running hot amber (DESIGN.md Components). */
-const TICK_COUNT = 12;
-const TICK_HOT_TAIL = 3;
-
+/** The stopwatch (018 D5/P6.2): mm:ss over the run's elapsed ticks — the
+ *  only time read on the board (R30). The tick counter advances only on
+ *  simulated ticks, so pauses are excluded by construction; no countdown
+ *  ring, no wave timer — the run is endless (018 D4). */
 const clockCells = (hud: HudSummaryRow): Array<string> => {
 	if (!hasWorld(hud)) return [DASH, DASH, DASH, DASH];
-	const ticksLeft = Math.max(0, RUST.waveDurationTicks - hud.tick);
-	const secs = Math.max(0, Math.ceil((ticksLeft * RUST.tickMs) / 1000));
+	const secs = Math.max(0, Math.floor((hud.elapsedTicks * RUST.tickMs) / 1000));
 	const text = `${pad2(Math.floor(secs / 60))}${pad2(secs % 60)}`;
 	return [...text];
 };
 
-const ticksOn = (hud: HudSummaryRow): number => {
-	if (!hasWorld(hud)) return 0;
-	const duration = RUST.waveDurationTicks || 1;
-	const ticksLeft = Math.max(0, duration - hud.tick);
-	const ratio = Math.max(0, Math.min(1, 1 - ticksLeft / duration));
-	return Math.round(ratio * TICK_COUNT);
-};
+/** The slot refill marks (018 P6.2): one mark per slot, from the public
+ *  wave row's `slot_ready` — the wave-relative tick each slot's next spawn
+ *  CAN happen on. The marks say when, never what: a spent slot shows the
+ *  second it refills, a ready slot shows nothing (it can fire now). The
+ *  plan stays hidden until each spawn fires. */
+export const slotMark = (
+	readyTick: number | undefined,
+): { state: "ready" | "refilling"; label: string } =>
+	readyTick === undefined || readyTick <= 0
+		? { state: "ready", label: "ready" }
+		: {
+				state: "refilling",
+				label: `+${Math.ceil((readyTick * RUST.tickMs) / 1000)}s`,
+			};
 
 /** W1: the ONE threshold system — the integrity counter alone takes the
  *  bands, off the mirrored maximum. */
@@ -78,6 +89,7 @@ const counterValues = (hud: HudSummaryRow): Array<string> => {
 		`${Math.round(hud.counters.integrity)}`,
 		`${Math.floor(hud.counters.resource)}`,
 		hud.incomePerMin === null ? DASH : `+${hud.incomePerMin}`,
+		hud.budget === null ? DASH : `${hud.budget}`,
 		`${hud.counters.kills}`,
 		`${hud.highest}`,
 		`${hud.restarts}`,
@@ -211,9 +223,41 @@ const counterRow = (
 		],
 	);
 
+const slotMarks = (
+	h: HtmlBuilder<Message>,
+	hud: HudSummaryRow,
+	world: boolean,
+): Html =>
+	h.div(
+		[
+			h.Class("slot-marks"),
+			h.Attribute("aria-label", "slot refill marks — when a spawn can happen"),
+		],
+		// The marks hide until there is a world — at boot they read as
+		// ornament (008 P7.5, Inigo).
+		world
+			? Arr.makeBy(Math.max(0, hud.slots ?? 0), (i) => {
+					const mark = slotMark(hud.slotReady[i]);
+					return h.i(
+						[
+							h.Class(
+								[
+									"slot-mark",
+									mark.state === "ready" ? "slot-ready" : "slot-refilling",
+								]
+									.filter((part) => part.length > 0)
+									.join(" "),
+							),
+							h.Attribute("aria-label", `slot ${i + 1} ${mark.label}`),
+						],
+						[mark.state === "ready" ? "" : mark.label],
+					);
+				})
+			: [],
+	);
+
 export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const cells = clockCells(model.hud);
-	const on = ticksOn(model.hud);
 	const values = counterValues(model.hud);
 	const roll = rollValue(model.hud);
 	const world = hasWorld(model.hud);
@@ -241,10 +285,12 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 					}),
 				],
 			),
+			// The stopwatch (018 D5/P6.2): the run's elapsed time, the only
+			// clock on the board. The run is endless; no countdown rides it.
 			h.div(
 				[h.Class("board-row")],
 				[
-					h.span([h.Class("board-label")], ["next wave"]),
+					h.span([h.Class("board-label")], ["stopwatch"]),
 					h.div(
 						[h.Class("clock-stack")],
 						[
@@ -252,29 +298,17 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 								[h.Class("clock-cells")],
 								cells.map((digit) => flapCell(h, { value: digit, size: "md" })),
 							),
-							// The graticule hides until there is a world — at
-							// boot it reads as ornament (008 P7.5, Inigo).
-							...(world
-								? [
-										h.div(
-											[h.Class("tick-scale")],
-											Arr.makeBy(TICK_COUNT, (i) =>
-												h.i(
-													[
-														h.Class(
-															i < on
-																? `tick ${i >= TICK_COUNT - TICK_HOT_TAIL ? "tick-hot" : "tick-on"}`
-																: "tick",
-														),
-													],
-													[],
-												),
-											),
-										),
-									]
-								: []),
 						],
 					),
+				],
+			),
+			// The slot refill marks (018 P6.2): when a spawn can happen,
+			// never what. The plan stays hidden until each spawn fires.
+			h.div(
+				[h.Class("board-row")],
+				[
+					h.span([h.Class("board-label")], ["slots"]),
+					slotMarks(h, model.hud, world),
 				],
 			),
 			h.div(

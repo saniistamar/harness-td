@@ -19,9 +19,6 @@ export default __t.row({
   tickNo: __t.u64().name("tick_no"),
   nextId: __t.u64().name("next_id"),
   nextModuleId: __t.u32().name("next_module_id"),
-  spawnInterval: __t.f64().name("spawn_interval"),
-  enemyHp: __t.f64().name("enemy_hp"),
-  enemySpeed: __t.f64().name("enemy_speed"),
   runStartTick: __t.u64().name("run_start_tick"),
   runOrdinal: __t.u64().name("run_ordinal"),
   lastTickAt: __t.timestamp().name("last_tick_at"),
@@ -32,6 +29,5 @@ export default __t.row({
   waveKills: __t.u32().name("wave_kills"),
   waveBountyPaid: __t.f64().name("wave_bounty_paid"),
   ownedTechs: __t.array(__t.string()).name("owned_techs"),
-  waveTicksLeft: __t.u32().name("wave_ticks_left"),
   oracleDegraded: __t.bool().name("oracle_degraded"),
 });

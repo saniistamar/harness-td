@@ -65,12 +65,6 @@ pub fn init(ctx: &ReducerContext) {
             tick_no: 0,
             next_id: 1,
             next_module_id: 1,
-            // Retired curve params (018 P2.5): the wave reads its budget,
-            // slots and cooldown from data/game/waves.json. The columns ride
-            // until P5.4 reshapes the row.
-            spawn_interval: 0.0,
-            enemy_hp: 0.0,
-            enemy_speed: 0.0,
             last_tick_at: ctx.timestamp,
             pause_skips: 0,
             restarts: 0,
@@ -79,7 +73,6 @@ pub fn init(ctx: &ReducerContext) {
             wave_kills: 0,
             wave_bounty_paid: 0.0,
             owned_techs: Content::shared().starting_kit(),
-            wave_ticks_left: 0,
             oracle_degraded: false,
             // The stopwatch starts at issue (018 D5/P5.1): run 1, tick 0.
             run_start_tick: 0,
@@ -104,8 +97,6 @@ pub fn init(ctx: &ReducerContext) {
         let (budget, slots, slot_ready) = wave_marks(1, None);
         ctx.db.wave_states().insert(WaveState {
             identity,
-            spawn_timer: 0.0,
-            wave_timer: 0,
             modifier: none_modifier_row(),
             elites_spawned: 0,
             budget,
@@ -449,9 +440,6 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     w.wave = 1;
     w.highest_wave = 1;
     w.tick_no = 0;
-    w.spawn_interval = 0.0;
-    w.enemy_hp = 0.0;
-    w.enemy_speed = 0.0;
     w.restarts = 0;
     w.pause_skips = 0;
     w.kills = 0;
@@ -461,7 +449,6 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     // The do-over un-buys the tree: the starting kit is owned again
     // (018 P3.2 — purchases persist across clears and deaths, not resets).
     w.owned_techs = Content::shared().starting_kit();
-    w.wave_ticks_left = 0;
     w.last_tick_at = ctx.timestamp;
     // A reset starts a new run (018 D5/P5.1): the stopwatch zeroes and the
     // ordinal increments — the old run's rows stay as history.
@@ -481,13 +468,10 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
         restarts: 0,
     });
 
-    // The wave row's retired fields go back to zero; the boundary rolls go
-    // back to NONE, and the wave marks re-read wave 1 — the new run's waves
-    // plan at their boundaries, and a reset world keeps the chain (002
-    // R19), so nothing replays.
+    // The boundary rolls go back to NONE, and the wave marks re-read
+    // wave 1 — the new run's waves plan at their boundaries, and a reset
+    // world keeps the chain (002 R19), so nothing replays.
     if let Some(mut ws) = ctx.db.wave_states().identity().find(identity) {
-        ws.spawn_timer = 0.0;
-        ws.wave_timer = 0;
         ws.modifier = none_modifier_row();
         ws.elites_spawned = 0;
         ws.budget = budget;
@@ -670,7 +654,6 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     w.leaks = state.leaks_lifetime;
     w.wave_kills = state.wave_kills;
     w.wave_bounty_paid = state.wave_bounty_paid;
-    w.wave_ticks_left = 0; // retired with the fixed wave window (018 P2.5)
     w.last_tick_at = ctx.timestamp;
     // Fallback draws this tick raised it; nothing in the tick path clears
     // it — that is `submit_answer`'s jev branch (006 D4).
@@ -686,13 +669,10 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     secret.seed = next_seed.to_vec();
     ctx.db.rng_secrets().identity().update(secret);
 
-    // The wave row's retired columns ride until the P6 web cutover: the
-    // rig presets are gone, so the row carries its neutral NONE shape. The
-    // live marks (018 P5.4) re-read every tick — budget, slots and each
-    // slot's next ready tick for the board.
+    // The live marks (018 P5.4) re-read every tick — budget, slots and
+    // each slot's next ready tick for the board. The boundary rolls ride
+    // neutral NONE: the rig presets are gone, the planner drives.
     let mut ws = wave_row;
-    ws.spawn_timer = 0.0;
-    ws.wave_timer = 0;
     ws.modifier = none_modifier_row();
     ws.elites_spawned = 0;
     let (budget, slots, slot_ready) = wave_marks(state.wave, state.plan.as_ref());

@@ -26,13 +26,15 @@ import type { Store } from "tinybase/store";
 import type {
 	Beam,
 	Enemy,
+	JournalRow,
 	Module,
 	Projectile,
-	WaveModifier,
+	Run,
+	WaveSplit,
 	WaveState,
 	World,
 } from "../module_bindings/types";
-import { MOTION, RUST } from "../tokens";
+import { MOTION } from "../tokens";
 import type { Clock, FrameMs } from "./db/clock";
 import { systemClock } from "./db/clock";
 import {
@@ -48,15 +50,17 @@ import {
 	putEnemy,
 	putEnemyMeta,
 	putEvent,
+	putJournalRow,
 	putModule,
 	putMotion,
 	putProjectile,
+	putRun,
+	putWaveSplit,
 	putWaveState,
 	putWorld,
 	readEnemy,
 	readModule,
 	readMotion,
-	readWaveState,
 	readWorld,
 	readWorldTick,
 	setEventSeq,
@@ -68,6 +72,13 @@ import { positionAt } from "./views/motion";
 export interface Handlers {
 	world(w: World): void;
 	waveState(ws: WaveState): void;
+	/** The run row (018 D5/P5.2): the stopwatch's zero and the run's live
+	 *  restart count (P6.1 reads the run row). */
+	runUpserted(r: Run): void;
+	/** A wave split (018 D5/P5.2): written once at the clear, never updated. */
+	waveSplitInserted(s: WaveSplit): void;
+	/** A journal row (018 D6/P5.3): written once, the cap drops the oldest. */
+	journalInserted(j: JournalRow): void;
 	moduleUpserted(m: Module): void;
 	moduleDeleted(m: Module): void;
 	enemyUpserted(e: Enemy): void;
@@ -86,6 +97,9 @@ export interface Handlers {
 const ROW_TABLES = [
 	"worlds",
 	"waveStates",
+	"runs",
+	"waveSplits",
+	"journal",
 	"modules",
 	"enemies",
 	"projectiles",
@@ -281,6 +295,36 @@ export function createHandlers(
 			}
 		},
 
+		runUpserted(r: Run): void {
+			begin();
+			try {
+				faults?.runs?.();
+				putRun(db, r);
+			} catch {
+				fail();
+			}
+		},
+
+		waveSplitInserted(s: WaveSplit): void {
+			begin();
+			try {
+				faults?.waveSplits?.();
+				putWaveSplit(db, s);
+			} catch {
+				fail();
+			}
+		},
+
+		journalInserted(j: JournalRow): void {
+			begin();
+			try {
+				faults?.journal?.();
+				putJournalRow(db, j);
+			} catch {
+				fail();
+			}
+		},
+
 		moduleUpserted(m: Module): void {
 			const current = begin();
 			try {
@@ -342,15 +386,11 @@ export function createHandlers(
 					debutEmitted = true;
 				}
 				// The spawn-time mirror rides the first insert's transaction:
-				// the price, wave, and boundary modifier as they stood at
-				// intake, and never rewritten after (006 D2/P3).
+				// the intake hp — the spawn-time full health (018 P6.1) — and
+				// never rewritten after (006 D2/P3). The sim spawns from the
+				// authored record, damage only lowers the row.
 				if (isNew) {
-					const modifier = readWaveState(db)?.modifier ?? NEUTRAL_MODIFIER;
-					putEnemyMeta(db, key, {
-						maxHp: maxHpAtIntake(e, modifier.hpMult),
-						spawnWave: e.spawnWave,
-						spawnModifier: modifier,
-					});
+					putEnemyMeta(db, key, { maxHp: e.hp });
 				}
 				if ((live && !current.applied && isNew) || isShieldDebut) {
 					const spawned = {
@@ -534,40 +574,4 @@ function appendEvent(
 		at: current.stamp,
 		integrityDelta,
 	});
-}
-
-/** The boundary roll as it stands before any waveStates row has landed:
- *  neutral — pre-roll spawns never invent a roll (006 D2). */
-const NEUTRAL_MODIFIER: WaveModifier = {
-	event: { tag: "None" },
-	spawnIntervalMult: 1,
-	hpMult: 1,
-	speedMult: 1,
-	mixShift: [0, 0, 0],
-	elites: false,
-};
-
-/** The archetype HP multipliers, the mirror of world.rs's spawn-pricing
- *  table (W7). The row's `hp` stays authoritative for damage; this prices
- *  the bar the renderer arcs against. */
-const HP_MULT: Record<string, number> = {
-	chaser: 1,
-	swarm: 0.5,
-	tank: 3,
-	shield: 8,
-};
-
-/** The spawn-time max HP (W7, 006 D2/P3): base × waveScale^(spawnWave−1) ×
- *  archetype mult × the intake modifier's hpMult. An elite's own roll is
- *  per-enemy and nowhere derivable, so it prices at the greater of the
- *  formula and the hp the row arrives with. Exported for the perf seed
- *  (008 P8.4), which prices synthetic rows through the same table. */
-export function maxHpAtIntake(e: Enemy, modifierHpMult: number): number {
-	const wave = Math.max(1, e.spawnWave || 1);
-	const base =
-		RUST.baseEnemyHp *
-		RUST.waveScale ** (wave - 1) *
-		(HP_MULT[e.kind] ?? 1) *
-		modifierHpMult;
-	return e.elite ? Math.max(base, e.hp) : base;
 }

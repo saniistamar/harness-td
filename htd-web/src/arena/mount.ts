@@ -104,27 +104,18 @@ const programOf = (m: Module): "live" | "staged" | "idle" =>
 			: "idle";
 
 /** The world reads the painter needs beyond the frame projection: the
- *  tower's integrity, the wave's spawn pressure, the module states. The
- *  pressure is how far the current spawn timer has run — the rim pool
- *  brightens as the next spawn closes (008 P8.1). */
+ *  tower's integrity and the module states. The spawn-pressure read
+ *  retired with the spawn timer (018 P6.1) — the rim pool paints at its
+ *  base alpha, and the wave's timing reads on the board's slot marks. */
 interface WorldState {
 	readonly integrity: number;
-	readonly pressure: number;
 	readonly modules: ReadonlyArray<Module>;
 }
 
 const readWorldState = (db: GameStore): WorldState => {
 	const world = readWorldRow(db);
-	const waveState = readWaveStateRow(db);
-	let pressure = 0;
-	if (world !== null && waveState !== null && world.spawnInterval > 0) {
-		const interval =
-			world.spawnInterval * (waveState.modifier.spawnIntervalMult || 1);
-		pressure = Math.min(1, Math.max(0, waveState.spawnTimer / interval));
-	}
 	return {
 		integrity: world?.integrity ?? RUST.integrityMax,
-		pressure,
 		modules: readModules(db),
 	};
 };
@@ -277,7 +268,6 @@ export const createArenaLoop = (
 					vp,
 					frame: projection,
 					integrity: world.integrity,
-					pressure: world.pressure,
 					bearings,
 					modules: world.modules.map((m) => ({
 						key: moduleKey(m.id),
@@ -334,29 +324,15 @@ export const createArenaLoop = (
 	return { start, stop, frame, resize, click, fx };
 };
 
-// The arena's world reads (the encoded row shapes). The spawn pressure is
-// how much of the current spawn interval has ELAPSED — the server counts
-// the timer down, so the rim pool brightens as the next spawn closes
-// (008 P8.6 retune 7).
+// The arena's world reads (the encoded row shapes).
 
 interface WorldCells {
 	readonly integrity: number;
-	readonly spawnInterval: number;
-}
-
-interface WaveStateCells {
-	readonly spawnTimer: number;
-	readonly modifier: { readonly spawnIntervalMult: number };
 }
 
 const readWorldRow = (db: GameStore): WorldCells | null =>
 	db.store.hasRow("worlds", "world")
 		? (db.store.getRow("worlds", "world") as unknown as WorldCells)
-		: null;
-
-const readWaveStateRow = (db: GameStore): WaveStateCells | null =>
-	db.store.hasRow("waveStates", "waveState")
-		? (db.store.getRow("waveStates", "waveState") as unknown as WaveStateCells)
 		: null;
 
 // ---- the mounts ----

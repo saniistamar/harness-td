@@ -67,6 +67,10 @@ function bindRowCallbacks(conn: DbConnection, handlers: Handlers): void {
 	db.worlds.onUpdate((_ctx, _old, row) => handlers.world(row));
 	db.waveStates.onInsert((_ctx, row) => handlers.waveState(row));
 	db.waveStates.onUpdate((_ctx, _old, row) => handlers.waveState(row));
+	db.runs.onInsert((_ctx, row) => handlers.runUpserted(row));
+	db.runs.onUpdate((_ctx, _old, row) => handlers.runUpserted(row));
+	db.waveSplits.onInsert((_ctx, row) => handlers.waveSplitInserted(row));
+	db.journal.onInsert((_ctx, row) => handlers.journalInserted(row));
 	db.modules.onInsert((_ctx, row) => handlers.moduleUpserted(row));
 	db.modules.onUpdate((_ctx, _old, row) => handlers.moduleUpserted(row));
 	db.modules.onDelete((_ctx, row) => handlers.moduleDeleted(row));
@@ -199,6 +203,9 @@ export const createManagedResources = (handlers: Handlers) =>
 							.subscribe([
 								tables.worlds,
 								tables.waveStates,
+								tables.runs,
+								tables.waveSplits,
+								tables.journal,
 								tables.modules,
 								tables.enemies,
 								tables.projectiles,

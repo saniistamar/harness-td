@@ -7,11 +7,9 @@
 // element's (views/flap.test.ts).
 
 import {
-	all,
 	Command,
 	click,
 	expect,
-	expectAll,
 	expectIgnored,
 	given,
 	keydown,
@@ -357,14 +355,16 @@ describe("the counters", () => {
 			Mount.resolveAll([ArenaMount, Message.CompletedPlacementArm()]),
 			expect(role("img", { name: "wave —" })).toExist(),
 			expect(role("img", { name: "roll —" })).toExist(),
-			// The six counter values read "—": income among them.
-			expectAll(all.text("—")).toHaveCount(6),
+			// The seven counter cells read the dash; the stopwatch's four
+			// cells carry it as the fold's value; the records column's
+			// empty journal and split list join (018 P6.3).
+			expect(selector(".board-counters")).toContainText("—"),
+			expect(selector(".clock-cells htd-flap")).toHaveAttr("value", "—"),
+			expect(selector(".journal-rows")).toContainText("—"),
+			expect(selector(".journal-splits")).toContainText("—"),
 			expect(text("+42")).toBeAbsent(),
-			// The honest dash carries no W1 band (008 P7.5).
 			expect(selector(".counter-danger")).toBeAbsent(),
 			expect(selector(".counter-warn")).toBeAbsent(),
-			// The graticule hides until there is a world (008 P7.5, Inigo).
-			expect(selector(".tick-scale")).toBeAbsent(),
 		);
 	});
 });

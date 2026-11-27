@@ -7,6 +7,7 @@
 // and the one granted addition — the closing band. Everything reads the
 // tokens; nothing here carries a magic number.
 
+import { SMALLEST_HITBOX_RADIUS } from "../game/enemies";
 import type { Frame } from "../game/projections/frame";
 import type { Bearing } from "../game/views/motion";
 import {
@@ -21,6 +22,7 @@ import {
 } from "../tokens";
 import type { Fx } from "./fx/fx";
 import type { Sprites } from "./fx/sprites";
+import { traceHitbox } from "./hitbox";
 import { len, toScreenX, toScreenY, type Viewport } from "./viewport";
 
 /** Floating-point guard only — never a drawn size. */
@@ -44,8 +46,6 @@ export interface PaintInput {
 	readonly vp: Viewport;
 	readonly frame: Frame;
 	readonly integrity: number;
-	/** Spawn pressure, 0..1 — the rim pool brightens with it. */
-	readonly pressure: number;
 	readonly bearings: ReadonlyMap<string, Bearing>;
 	readonly modules: ReadonlyArray<{
 		readonly key: string;
@@ -79,29 +79,14 @@ const screenAngle = (bearing: { dx: number; dy: number }): number =>
 	Math.atan2(-bearing.dy, bearing.dx);
 
 /** The enemy glyph radius under the size floor (008 D8, never-move 9): the
- *  floor scales with the row's radius relative to the smallest archetype,
- *  so a floored tank still out-sizes a floored swarm. */
+ *  floor scales with the row's radius relative to the smallest AUTHORED
+ *  hitbox (018 P6.6 reads the size floor's reference from data), so a
+ *  floored tank still out-sizes a floored swarm. */
 const glyphRadius = (vp: Viewport, rowRadius: number): number =>
-	Math.max(len(vp, rowRadius), Tokens.minGlyphPx * (rowRadius / GLYPH.swarm.r));
-
-const polygonPath = (
-	ctx: CanvasRenderingContext2D,
-	sx: number,
-	sy: number,
-	r: number,
-	sides: number,
-	angle: number,
-): void => {
-	ctx.beginPath();
-	for (let i = 0; i < sides; i += 1) {
-		const a = angle + (i / sides) * Math.PI * 2;
-		const px = sx + Math.cos(a) * r;
-		const py = sy + Math.sin(a) * r;
-		if (i === 0) ctx.moveTo(px, py);
-		else ctx.lineTo(px, py);
-	}
-	ctx.closePath();
-};
+	Math.max(
+		len(vp, rowRadius),
+		Tokens.minGlyphPx * (rowRadius / SMALLEST_HITBOX_RADIUS),
+	);
 
 const roundRectPath = (
 	ctx: CanvasRenderingContext2D,
@@ -225,11 +210,11 @@ const drawRimPool = (
 	ctx: CanvasRenderingContext2D,
 	vp: Viewport,
 	sprites: Sprites,
-	pressure: number,
 ): void => {
-	const alpha =
-		Tokens.light.rimPool.alpha +
-		pressure * Tokens.light.rimPool.alphaPerPressure;
+	// 018 P6.1: the spawn pressure read retired with the spawn timer —
+	// the rim pool paints at its base alpha; the wave's timing reads live
+	// on the board (the slot marks), not in the arena light.
+	const alpha = Tokens.light.rimPool.alpha;
 	if (alpha <= 0.01) return;
 	const r = len(vp, ARENA.radius) * 1.12;
 	ctx.globalCompositeOperation = "lighter";
@@ -390,11 +375,21 @@ const drawEnemy = (
 ): void => {
 	const sx = toScreenX(vp, entity.x);
 	const sy = toScreenY(vp, entity.y);
-	const sides = entity.glyph.sides;
 	const r = glyphRadius(vp, entity.glyph.radius);
 	// The heading nose: along the velocity; at rest it aims at the tower
 	// (the bearing map carries the rest fallback).
 	const angle = bearing !== undefined ? screenAngle(bearing) : 0;
+	// 018 P6.6: the silhouette is the authored hitbox, scaled to the row's
+	// `r` and rotated so its forward (the authored −y — the chaser's apex,
+	// the shield's front arc) follows the motion.
+	const drawBody = (radius: number): void => {
+		traceHitbox(ctx, entity.glyph.hitbox, {
+			sx,
+			sy,
+			radius,
+			angle: angle + Math.PI / 2,
+		});
+	};
 
 	// Health frac first: the body hue and the arc both read it.
 	const maxHp = entity.glyph.maxHp > 0 ? entity.glyph.maxHp : 1;
@@ -405,7 +400,7 @@ const drawEnemy = (
 	// never a blanket red), shifting toward danger only as damage lands.
 	const body = entity.glyph.shape === "shield" ? PALETTE.shield : PALETTE.fg;
 	ctx.fillStyle = damage > 0 ? mixHex(body, PALETTE.danger, damage) : body;
-	polygonPath(ctx, sx, sy, r, sides, angle);
+	drawBody(r);
 	ctx.fill();
 
 	// The shield's double outline, in its own steel — never the tower's
@@ -417,16 +412,16 @@ const drawEnemy = (
 			Tokens.shield.innerMix,
 		);
 		ctx.lineWidth = Tokens.shield.innerPx;
-		polygonPath(ctx, sx, sy, r, sides, angle);
+		drawBody(r);
 		ctx.stroke();
 		ctx.strokeStyle = PALETTE.shield;
 		ctx.lineWidth = Tokens.shield.outerPx;
-		polygonPath(ctx, sx, sy, r + Tokens.shield.gapPx, sides, angle);
+		drawBody(r + Tokens.shield.gapPx);
 		ctx.stroke();
 	} else {
 		ctx.strokeStyle = PALETTE.bg;
 		ctx.lineWidth = Tokens.bodyOutlinePx;
-		polygonPath(ctx, sx, sy, r, sides, angle);
+		drawBody(r);
 		ctx.stroke();
 	}
 
@@ -761,10 +756,11 @@ export const paint = (
 	// Light: the tower's warm pool, the rim pool, the beam pools, then the
 	// pooled flashes — all before any glyph (light never paints over one,
 	// never reduces its contrast). The compact profile drops the light
-	// pools (008 P9) but keeps the leak geometry's spawn-rim pressure
-	// brightening — the rim pool is that keep (008 R15a).
+	// pools (008 P9) but keeps the spawn rim's base pool — the rim pool is
+	// that keep (008 R15a); its pressure brightening retired with the
+	// spawn timer (018 P6.1).
 	if (compact) {
-		drawRimPool(ctx, input.vp, sprites, input.pressure);
+		drawRimPool(ctx, input.vp, sprites);
 	} else {
 		// The tower pool dims for a beat, easing back to full over the token.
 		const dim =
@@ -778,7 +774,7 @@ export const paint = (
 					})()
 				: 1;
 		drawTowerPool(ctx, input.vp, sprites, band, dim, input.now, input.reduced);
-		drawRimPool(ctx, input.vp, sprites, input.pressure);
+		drawRimPool(ctx, input.vp, sprites);
 		drawBeamPools(
 			ctx,
 			input.vp,

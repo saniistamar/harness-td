@@ -8,16 +8,18 @@
 // the seed path itself is proven in db/seed.test.ts.
 
 import { describe, expect, test } from "vitest";
-import { EVENTS, RUST } from "../tokens";
+import { EVENTS } from "../tokens";
 import { frameMs } from "./db/clock";
 import {
 	createGameStore,
 	type GameStore,
-	putEnemy,
 	readEnemies,
 	readEnemyMeta,
 	readEventRows,
+	readJournalRows,
 	readMotion,
+	readRun,
+	readWaveSplitRows,
 	readWorld,
 	readWorldTick,
 } from "./db/store";
@@ -28,9 +30,12 @@ import { enemyKey } from "./schema";
 import {
 	enemy,
 	flush,
+	journalRow,
 	moduleRow,
 	neutralModifier,
+	runRow,
 	scriptedClock,
+	splitRow,
 	waveState,
 	worldRow,
 } from "./testing/rows";
@@ -579,132 +584,101 @@ describe("world bookkeeping", () => {
 	});
 });
 
-// The spawn-time pricing mirror (enemyMeta), porting the three pinned
-// pricing blocks of tests/world-store.test.ts:319-457 — the price the
-// renderer arcs against is fixed at the entity's intake, from its spawn
-// wave and the boundary modifier riding the waveStates row then.
-describe("the spawn-time pricing mirror (enemyMeta)", () => {
-	test("maxHp prices the SPAWN wave (W7), not the render wave", async () => {
+// The spawn-time mirror (enemyMeta), 018 P6.1: the price the renderer arcs
+// against is the intake hp — the sim spawns from the authored record, so
+// the first row arrives full and damage only lowers it. No wave formula
+// predicts a price, no boundary modifier touches it.
+describe("the spawn-time mirror (enemyMeta)", () => {
+	test("maxHp is the intake hp, exactly as the row arrived", async () => {
 		const r = rig();
 		r.h.markApplied();
 		r.setNow(50 * 50);
-		// The render-time wave is 5 — a decoy.
+		// The render-time wave is 5 — a decoy the mirror must not read.
 		r.h.world(worldRow(50, { wave: 5 }));
 		r.h.enemyUpserted(enemy(1, 0, 0, { spawnWave: 1, hp: 3 }));
-		r.h.enemyUpserted(enemy(2, 0, 0, { spawnWave: 2, hp: 4 }));
-		r.h.enemyUpserted(enemy(3, 0, 0, { kind: "tank", spawnWave: 8, hp: 60 }));
-		r.h.enemyUpserted(
-			enemy(4, 0, 0, { kind: "shield", spawnWave: 8, hp: 150 }),
-		);
-		r.h.enemyUpserted(enemy(5, 0, 0, { kind: "swarm", spawnWave: 3, hp: 3 }));
+		r.h.enemyUpserted(enemy(2, 0, 0, { kind: "tank", spawnWave: 8, hp: 9 }));
+		r.h.enemyUpserted(enemy(3, 0, 0, { kind: "shield", spawnWave: 8, hp: 24 }));
+		r.h.enemyUpserted(enemy(4, 0, 0, { kind: "swarm", spawnWave: 3, hp: 1.5 }));
 		await flush();
 		const meta = (id: number) => readEnemyMeta(r.db, enemyKey(BigInt(id)));
-		// chaser, wave 1: 3 × 1.30^0 = 3 — the render wave never enters.
-		expect(meta(1)?.maxHp).toBeCloseTo(3, 6);
-		// chaser, wave 2: 3 × 1.30
-		expect(meta(2)?.maxHp).toBeCloseTo(3 * RUST.waveScale, 6);
-		// tank, wave 8: 3 × 1.30^7 × 3
-		expect(meta(3)?.maxHp).toBeCloseTo(3 * RUST.waveScale ** 7 * 3, 6);
-		// shield, wave 8: 3 × 1.30^7 × 8 — the biggest row on the field
-		expect(meta(4)?.maxHp).toBeCloseTo(3 * RUST.waveScale ** 7 * 8, 6);
-		// swarm, wave 3: 3 × 1.30^2 × 0.5
-		expect(meta(5)?.maxHp).toBeCloseTo(3 * RUST.waveScale ** 2 * 0.5, 6);
-		// The mirror carries the intake wave, and the frame glyph arcs the
-		// price beside the row's own hp.
-		expect(meta(4)?.spawnWave).toBe(8);
+		// Every intake prices its own hp — wave 1, wave 8, wave 3 alike.
+		expect(meta(1)?.maxHp).toBe(3);
+		expect(meta(2)?.maxHp).toBe(9);
+		expect(meta(3)?.maxHp).toBe(24);
+		expect(meta(4)?.maxHp).toBe(1.5);
+		// The frame glyph arcs the price beside the row's own hp.
 		const glyph = renderFrame(r.db, frameMs(50 * 50)).entities.find(
-			(e) => e.key === "enemies:4",
+			(e) => e.key === "enemies:3",
 		)?.glyph;
-		expect(glyph).toMatchObject({
-			hp: 150,
-			maxHp: 3 * RUST.waveScale ** 7 * 8,
-		});
+		expect(glyph).toMatchObject({ hp: 24, maxHp: 24 });
 	});
 
-	test("the boundary modifier at intake rides the spawn price (006 D2)", async () => {
+	test("the mirror is intake-once: a hurt row never re-prices", async () => {
 		const r = rig();
 		r.h.markApplied();
 		r.setNow(5000);
-		// Join mid-wave 2: the surge row riding the waveState prices the
-		// spawn, in the same burst as the insert.
 		r.h.world(worldRow(100, { wave: 2 }));
-		r.h.waveState(
-			waveState({ ...neutralModifier, event: { tag: "Surge" }, hpMult: 1.05 }),
-		);
-		r.h.enemyUpserted(enemy(1, 0, 0, { spawnWave: 2, hp: 5 }));
+		// The row arrives full.
+		r.h.enemyUpserted(enemy(1, 0, 0, { spawnWave: 2, hp: 9 }));
 		await flush();
-		expect(readEnemyMeta(r.db, enemyKey(1n))?.maxHp).toBeCloseTo(
-			3 * RUST.waveScale * 1.05,
-			6,
-		);
-
-		// The wave 3 boundary rolls armored — wave-3 spawns price it.
-		r.h.waveState(
-			waveState({ ...neutralModifier, event: { tag: "Armored" }, hpMult: 1.4 }),
-		);
-		r.h.world(worldRow(101, { wave: 3 }));
-		r.h.enemyUpserted(enemy(2, 0, 0, { kind: "tank", spawnWave: 3, hp: 60 }));
-		await flush();
-		expect(readEnemyMeta(r.db, enemyKey(2n))?.maxHp).toBeCloseTo(
-			3 * RUST.waveScale ** 2 * 3 * 1.4,
-			6,
-		);
-
-		// A straggler first seen after the roll prices the row that rode its
-		// own intake — the mirror keeps no roll history, only the snapshot.
-		r.h.enemyUpserted(enemy(3, 0, 0, { spawnWave: 2, hp: 5 }));
-		await flush();
-		expect(readEnemyMeta(r.db, enemyKey(3n))).toMatchObject({
-			maxHp: 3 * RUST.waveScale * 1.4,
-			spawnWave: 2,
-		});
-		expect(readEnemyMeta(r.db, enemyKey(3n))?.spawnModifier.event).toEqual({
-			tag: "Armored",
-		});
-
-		// The mirror is intake-once: a hurt row re-delivered after the roll
-		// never re-prices the entity.
+		expect(readEnemyMeta(r.db, enemyKey(1n))?.maxHp).toBe(9);
+		// Damage lands (a re-delivered row at lower hp): the price holds.
 		r.h.enemyUpserted(enemy(1, 4, 0, { spawnWave: 2, hp: 4 }));
 		await flush();
-		expect(readEnemyMeta(r.db, enemyKey(1n))?.maxHp).toBeCloseTo(
-			3 * RUST.waveScale * 1.05,
-			6,
-		);
-		expect(readEnemyMeta(r.db, enemyKey(1n))?.spawnModifier.event).toEqual({
-			tag: "Surge",
-		});
+		expect(readEnemyMeta(r.db, enemyKey(1n))?.maxHp).toBe(9);
 	});
 
-	test("an elite prices its spawn-time hp (006 P3)", async () => {
+	test("the mirror carries no wave formula and no roll (018 P6.1)", () => {
+		// The mirror row's shape IS the contract: one cell, the intake hp.
+		// A wave-scaled price here would let the client predict the wave
+		// the data drives.
 		const r = rig();
 		r.h.markApplied();
-		r.setNow(5000);
-		r.h.world(worldRow(100, { wave: 6 }));
-		r.h.waveState(waveState({ ...neutralModifier, elites: true }));
-		// The elite roll is per-enemy and nowhere derivable: the row arrives
-		// full — that IS the max.
-		r.h.enemyUpserted(enemy(1, 10, 10, { hp: 20, elite: true }));
-		await flush();
-		expect(readEnemyMeta(r.db, enemyKey(1n))?.maxHp).toBe(20);
-		// Damage lands (a new row, lower hp): the price holds.
-		r.h.enemyUpserted(enemy(1, 11, 10, { hp: 12, elite: true }));
-		await flush();
-		expect(readEnemyMeta(r.db, enemyKey(1n))?.maxHp).toBe(20);
-
-		// A straggler first seen already damaged: the formula (no invented
-		// elite factor), floored at the hp the row currently shows.
-		r.h.enemyUpserted(enemy(2, 0, 0, { hp: 2, elite: true, spawnWave: 6 }));
-		await flush();
-		expect(readEnemyMeta(r.db, enemyKey(2n))?.maxHp).toBe(
-			Math.max(3 * RUST.waveScale ** 5, 2),
+		r.setNow(0);
+		r.h.world(worldRow(1, { wave: 1 }));
+		r.h.waveState(
+			waveState({ ...neutralModifier, event: { tag: "Surge" }, hpMult: 1.4 }),
 		);
+		r.h.enemyUpserted(enemy(1, 0, 0, { spawnWave: 1, hp: 3 }));
+		return flush().then(() => {
+			expect(readEnemyMeta(r.db, enemyKey(1n))).toEqual({ maxHp: 3 });
+		});
+	});
+});
 
-		// The frame glyph falls back to the current hp when the mirror row is
-		// missing (a store seeded without it).
-		putEnemy(r.db, enemy(9, 0, 0, { hp: 7 }));
-		const glyph = renderFrame(r.db, frameMs(5000)).entities.find(
-			(e) => e.key === "enemies:9",
-		)?.glyph;
-		expect(glyph).toMatchObject({ hp: 7, maxHp: 7 });
+describe("the run row, the splits, and the journal (018 P5/P6.1)", () => {
+	test("the run row lands readable behind its ordinal", async () => {
+		const r = rig();
+		r.h.markApplied();
+		r.setNow(100);
+		r.h.world(worldRow(100, { runOrdinal: 2n, runStartTick: 500n }));
+		r.h.runUpserted(runRow(2, { runStartTick: 500n, restarts: 3n }));
+		await flush();
+		expect(readRun(r.db, 2n)?.runStartTick).toBe(500n);
+		expect(readRun(r.db, 2n)?.restarts).toBe(3n);
+		// A missing ordinal reads null — no invented run.
+		expect(readRun(r.db, 9n)).toBeNull();
+	});
+
+	test("the splits land readable and the journal rows keep write order", async () => {
+		const r = rig();
+		r.h.markApplied();
+		r.setNow(100);
+		r.h.waveSplitInserted(splitRow(1, 780));
+		r.h.waveSplitInserted(splitRow(2, 1560, { restarts: 1n }));
+		r.h.journalInserted(
+			journalRow(10, 100, "wave_clear", "wave 1 cleared · tick 780 · fast ×2"),
+		);
+		r.h.journalInserted(
+			journalRow(11, 120, "agent", "The front arc eats the beam."),
+		);
+		await flush();
+		const splits = readWaveSplitRows(r.db);
+		expect(splits.map((s) => s.wave)).toEqual([1, 2]);
+		expect(Number(splits[1]?.clearTick)).toBe(1560);
+		const journal = readJournalRows(r.db);
+		// Ascending by row id — the write order, the voice order.
+		expect(journal.map((row) => row.kind)).toEqual(["wave_clear", "agent"]);
+		expect(journal[0]?.text).toContain("cleared");
 	});
 });

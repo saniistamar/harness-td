@@ -8,7 +8,13 @@
 
 import { Identity } from "spacetimedb";
 import { describe, expect, test } from "vitest";
-import type { Frame, FrameEntity } from "../game/projections/frame";
+import {
+	ENEMIES,
+	enemyRecord,
+	hitboxRadius,
+	SMALLEST_HITBOX_RADIUS,
+} from "../game/enemies";
+import type { Frame, FrameEntity, FrameGlyph } from "../game/projections/frame";
 import type { Bearing } from "../game/views/motion";
 import type { Module } from "../module_bindings/types";
 import { GLYPH, mixHex, PALETTE, FX as Tokens } from "../tokens";
@@ -24,6 +30,62 @@ import {
 import { makeViewport } from "./viewport";
 
 const IDENTITY = Identity.zero();
+
+/** The authored hull and its enclosing radius — the shape data every
+ *  enemy fixture draws with (018 P6.6: the silhouette IS the record). */
+const recordOf = (shape: string): { hitbox: string; radius: number } => {
+	const record = enemyRecord(shape);
+	return { hitbox: record.hitbox, radius: hitboxRadius(record.hitbox) };
+};
+
+/** A frame glyph: enemies carry the authored hull; projectiles and modules
+ *  carry the token geometry (no hull, no health). */
+const glyphOf = (
+	shape: string,
+	overrides: {
+		radius?: number;
+		heading?: number;
+		hp?: number;
+		maxHp?: number;
+		elite?: boolean;
+	} = {},
+): FrameGlyph => {
+	if (shape === "bolt" || shape === "shell") {
+		return {
+			shape,
+			glyph: "",
+			hitbox: "",
+			radius: shape === "shell" ? GLYPH.shell : GLYPH.bolt,
+			heading: 0,
+			hp: 0,
+			maxHp: 0,
+			elite: false,
+		};
+	}
+	if (shape === "module") {
+		return {
+			shape,
+			glyph: "",
+			hitbox: "",
+			radius: GLYPH.moduleHalf,
+			heading: overrides.heading ?? 0,
+			hp: 0,
+			maxHp: 0,
+			elite: false,
+		};
+	}
+	const record = recordOf(shape);
+	return {
+		shape,
+		glyph: enemyRecord(shape).glyph,
+		hitbox: record.hitbox,
+		radius: overrides.radius ?? record.radius,
+		heading: 0,
+		hp: overrides.hp ?? 100,
+		maxHp: overrides.maxHp ?? 100,
+		elite: overrides.elite ?? false,
+	};
+};
 
 /** A real module row for the composer's reader (the occupancy attribution
  *  reads positions off it). */
@@ -81,7 +143,6 @@ const moduleRows = (
 const enemyEntity = (overrides: {
 	key?: string;
 	shape?: string;
-	sides?: number;
 	radius?: number;
 	hp?: number;
 	maxHp?: number;
@@ -92,15 +153,11 @@ const enemyEntity = (overrides: {
 	kind: "enemy",
 	x: overrides.x ?? 300,
 	y: overrides.y ?? 120,
-	glyph: {
-		shape: overrides.shape ?? "chaser",
-		sides: overrides.sides ?? GLYPH.chaser.sides,
-		radius: overrides.radius ?? GLYPH.chaser.r,
-		heading: 0,
-		hp: overrides.hp ?? 100,
-		maxHp: overrides.maxHp ?? 100,
-		elite: false,
-	},
+	glyph: glyphOf(overrides.shape ?? "chaser", {
+		...(overrides.radius !== undefined ? { radius: overrides.radius } : {}),
+		...(overrides.hp !== undefined ? { hp: overrides.hp } : {}),
+		...(overrides.maxHp !== undefined ? { maxHp: overrides.maxHp } : {}),
+	}),
 });
 
 const frameWith = (...entities: FrameEntity[]): Frame => ({
@@ -137,7 +194,6 @@ const paintFrame = (
 		vp: VP,
 		frame,
 		integrity: options.integrity ?? 100,
-		pressure: 0,
 		bearings: options.bearings ?? new Map(),
 		modules: options.modules ?? [],
 		placing: options.placing ?? false,
@@ -148,18 +204,71 @@ const paintFrame = (
 	return ctx;
 };
 
-/** The lineTo count between the last beginPath and the first fill — the
- *  polygon's vertex count. */
-const polygonSides = (ctx: StubContext): number => {
+/** The draw calls between the last beginPath and the first fill — the
+ *  body path the painter just traced. */
+const bodyPath = (ctx: StubContext): StubCall[] => {
 	const fill = ctx.calls.findIndex((call) => call.op === "fill");
-	let points = 0;
+	const path: StubCall[] = [];
 	for (let i = fill - 1; i >= 0; i -= 1) {
 		const call = ctx.calls[i]!;
-		if (call.op === "lineTo" || call.op === "moveTo") points += 1;
 		if (call.op === "beginPath") break;
+		path.unshift(call);
 	}
-	return points;
+	return path;
 };
+
+describe("the carried glyph encoding — now the authored hull (018 P6.6)", () => {
+	test("each silhouette traces its authored hull: line work, one arc, closed", () => {
+		// The hulls: 3-line chaser, 4-line swarm, 6-line tank; the shield
+		// carries its front arc (the shape grammar the content passes
+		// author). One draw per vertex/edge — the drawn shape IS the data.
+		const lineWork: Record<string, number> = {
+			chaser: 3,
+			swarm: 4,
+			tank: 6,
+		};
+		for (const [shape, edges] of Object.entries(lineWork)) {
+			const ctx = paintFrame(frameWith(enemyEntity({ shape })));
+			const path = bodyPath(ctx);
+			const points = path.filter(
+				(call) => call.op === "moveTo" || call.op === "lineTo",
+			);
+			expect(points, shape).toHaveLength(edges);
+			expect(
+				path.some((call) => call.op === "arc"),
+				`${shape} arc`,
+			).toBe(false);
+			expect(
+				path.some((call) => call.op === "closePath"),
+				shape,
+			).toBe(true);
+		}
+		// The shield: its hull traces the authored arc (the front-arc hull).
+		const shield = paintFrame(frameWith(enemyEntity({ shape: "shield" })));
+		const shieldPath = bodyPath(shield);
+		expect(
+			shieldPath.some((call) => call.op === "arc"),
+			"the shield hull traces its arc",
+		).toBe(true);
+		// And the hull scales to the row: the arc's radius is the authored
+		// arc radius times the screen scale (the enclosing radius maps to
+		// the row's r, so every hull edge shares one scale).
+		const arc = shieldPath.find((call) => call.op === "arc");
+		expect(Number(arc?.args[2])).toBeCloseTo(34 * (len300() / 300), 3);
+	});
+
+	test("the drawn hull rotates with the velocity (the authored forward leads)", () => {
+		// Moving west: the hull's forward (the authored −y, the chaser's
+		// apex) points at the tower — the first path point sits west of the
+		// center. At rest (no bearing) the old 0-angle holds.
+		const moving = paintFrame(frameWith(enemyEntity({ x: 300, y: 0 })), {
+			bearings: new Map([["enemies:1", { dx: -300, dy: 0, speed: 60 }]]),
+		});
+		const path = bodyPath(moving);
+		const first = path[0]?.args as [number, number];
+		expect(first[0]).toBeLessThan(VP.cx + len300());
+	});
+});
 
 describe("the paint order that is law", () => {
 	test("ground, then rings, then light, then glyphs, then marks", () => {
@@ -192,30 +301,14 @@ describe("the paint order that is law", () => {
 				kind: "projectile",
 				x: 100,
 				y: 100,
-				glyph: {
-					shape: "bolt",
-					sides: 0,
-					radius: GLYPH.bolt,
-					heading: 0,
-					hp: 0,
-					maxHp: 0,
-					elite: false,
-				},
+				glyph: glyphOf("bolt"),
 			},
 			{
 				key: "modules:1",
 				kind: "module",
 				x: 400,
 				y: 0,
-				glyph: {
-					shape: "module",
-					sides: 4,
-					radius: GLYPH.moduleHalf,
-					heading: 0,
-					hp: 0,
-					maxHp: 0,
-					elite: false,
-				},
+				glyph: glyphOf("module"),
 			},
 		);
 		const ctx = stubContext();
@@ -223,7 +316,6 @@ describe("the paint order that is law", () => {
 			vp: VP,
 			frame,
 			integrity: 80,
-			pressure: 0.5,
 			bearings: new Map(),
 			modules: [{ key: "modules:1", program: "live", heading: 0 }],
 			placing: false,
@@ -270,25 +362,14 @@ describe("the paint order that is law", () => {
 	});
 });
 
-describe("the carried glyph encoding (008 D8)", () => {
-	test("archetype as vertex count: 3, 4, 6, 8", () => {
-		const cases: Array<[string, number, number]> = [
-			["chaser", GLYPH.chaser.sides, GLYPH.chaser.r],
-			["swarm", GLYPH.swarm.sides, GLYPH.swarm.r],
-			["tank", GLYPH.tank.sides, GLYPH.tank.r],
-			["shield", GLYPH.shield.sides, GLYPH.shield.r],
-		];
-		for (const [shape, sides, radius] of cases) {
-			const ctx = paintFrame(frameWith(enemyEntity({ shape, sides, radius })));
-			expect(polygonSides(ctx), shape).toBe(sides);
-		}
-	});
-
-	test("the size floor keeps the archetype size order at full-arena zoom", () => {
-		// A frame so wide the row radii collapse under the floor.
+describe("the glyph reads (008 D8 carried, 018 P6.6 drawn)", () => {
+	test("the size floor keeps the authored size order at full-arena zoom", () => {
+		// A frame so wide the row radii collapse under the floor. The floor
+		// scales off the SMALLEST authored hull (018 P6.6), so a floored
+		// tank still out-sizes a floored swarm.
 		const tiny = makeViewport(100, 100);
-		const swarm = enemyEntity({ shape: "swarm", sides: 4, radius: 1 });
-		const tank = enemyEntity({ shape: "tank", sides: 6, radius: 2 });
+		const swarm = enemyEntity({ shape: "swarm", radius: 1 });
+		const tank = enemyEntity({ shape: "tank", radius: 2 });
 		const drawRadius = (entity: FrameEntity): number => {
 			const ctx = stubContext();
 			const fx = createFx(
@@ -299,7 +380,6 @@ describe("the carried glyph encoding (008 D8)", () => {
 				vp: tiny,
 				frame: frameWith(entity),
 				integrity: 100,
-				pressure: 0,
 				bearings: new Map(),
 				modules: [],
 				placing: false,
@@ -316,7 +396,7 @@ describe("the carried glyph encoding (008 D8)", () => {
 		};
 		expect(drawRadius(tank)).toBeGreaterThan(drawRadius(swarm));
 		expect(drawRadius(swarm)).toBeGreaterThanOrEqual(
-			Tokens.minGlyphPx * (1 / GLYPH.swarm.r) * 0.5,
+			Tokens.minGlyphPx * (1 / SMALLEST_HITBOX_RADIUS) * 0.5,
 		);
 	});
 
@@ -431,8 +511,6 @@ describe("the carried glyph encoding (008 D8)", () => {
 			frameWith(
 				enemyEntity({
 					shape: "shield",
-					sides: 8,
-					radius: GLYPH.shield.r,
 					hp: 50,
 					maxHp: 100,
 				}),
@@ -449,6 +527,10 @@ describe("the carried glyph encoding (008 D8)", () => {
 		// The tower's ivory-steel never outlines the shield.
 		const outlineStyles = styles.slice(0, 3);
 		expect(outlineStyles).not.toContain(PALETTE.tower);
+		// The double outline traces the hull twice — the outer at the gap
+		// pad, so the shield's arc hull carries both strokes.
+		const outlinePaths = shield.calls.filter((call) => call.op === "arc");
+		expect(outlinePaths.length).toBeGreaterThanOrEqual(2);
 	});
 });
 
@@ -488,15 +570,7 @@ describe("the module plates", () => {
 		kind: "module",
 		x: 400,
 		y: 0,
-		glyph: {
-			shape: "module",
-			sides: 4,
-			radius: GLYPH.moduleHalf,
-			heading: 0,
-			hp: 0,
-			maxHp: 0,
-			elite: false,
-		},
+		glyph: glyphOf("module"),
 	});
 
 	test("idle plates rest at their token alpha; live plates do not", () => {
@@ -594,7 +668,6 @@ describe("reduced motion", () => {
 				vp: VP,
 				frame: frameWith(),
 				integrity: 100,
-				pressure: 0,
 				bearings: new Map(),
 				modules: [],
 				placing: false,
@@ -649,7 +722,6 @@ describe("the vignette", () => {
 			vp: VP,
 			frame: frameWith(),
 			integrity: 100,
-			pressure: 0,
 			bearings: new Map(),
 			modules: [],
 			placing: false,
@@ -662,6 +734,102 @@ describe("the vignette", () => {
 			ctx.calls.filter((call) => call.op === "drawImage").length,
 		).toBeGreaterThan(3);
 	});
+});
+
+// The authored-data paint pin (018 P6.6, the P6 review): every record in
+// data/game/enemies.json traces a REAL, non-empty, on-canvas hull at a
+// realistic viewport — the fixtures above hand-build glyphs, so a record
+// whose path the tracer drops would only fail on camera. Fill area is
+// computed from the traced points (the shoelace of the screen-space path,
+// the arc chord included), so a zero-scale or off-canvas hull is red.
+describe("the authored hulls paint from data", () => {
+	const vp = makeViewport(677, 740);
+	const hulls = ENEMIES.map((record) => ({
+		id: record.id,
+		hitbox: record.hitbox,
+		radius: hitboxRadius(record.hitbox),
+	}));
+	test.each(hulls)(
+		"$id traces a non-empty on-canvas hull with fill area",
+		({ id, hitbox, radius }) => {
+			const entity: FrameEntity = {
+				key: `enemies:1`,
+				kind: "enemy",
+				// Mid-field, where the arena actually draws hostiles.
+				x: 200,
+				y: 120,
+				glyph: {
+					shape: id,
+					glyph: enemyRecord(id).glyph,
+					hitbox,
+					radius,
+					heading: 0,
+					hp: 100,
+					maxHp: 100,
+					elite: false,
+				},
+			};
+			const ctx = stubContext();
+			paint(
+				ctx,
+				createSprites(),
+				createFx(
+					() => [],
+					() => false,
+				),
+				{
+					vp,
+					frame: frameWith(entity),
+					integrity: 100,
+					bearings: new Map([["enemies:1", { dx: -200, dy: -120, speed: 40 }]]),
+					modules: [],
+					placing: false,
+					reduced: false,
+					now: 5000,
+					profile: "stage",
+				},
+			);
+			// The body path: the draw calls between the last beginPath and the
+			// first fill (bodyPath), re-walked as screen points (arc endpoints
+			// included via their bounding angles' endpoints — the args carry the
+			// centre and radius, so the arc contributes its centre±radius).
+			const path = bodyPath(ctx);
+			const points: Array<{ x: number; y: number }> = [];
+			for (const call of path) {
+				if (call.op === "moveTo" || call.op === "lineTo") {
+					points.push({ x: Number(call.args[0]), y: Number(call.args[1]) });
+				} else if (call.op === "arc") {
+					const cx = Number(call.args[0]);
+					const cy = Number(call.args[1]);
+					const r = Number(call.args[2]);
+					points.push({ x: cx - r, y: cy }, { x: cx + r, y: cy });
+				}
+			}
+			// The authored hulls are 3-point triangles, 4-point rects, 6-point
+			// hexagons and the shield's arc hull — every trace clears two points.
+			expect(points.length).toBeGreaterThanOrEqual(3);
+			// On-canvas: every point lands inside the stage's pixel bounds.
+			const width = 677;
+			const height = 740;
+			for (const p of points) {
+				expect(p.x).toBeGreaterThanOrEqual(-1);
+				expect(p.x).toBeLessThanOrEqual(width + 1);
+				expect(p.y).toBeGreaterThanOrEqual(-1);
+				expect(p.y).toBeLessThanOrEqual(height + 1);
+			}
+			// Non-zero fill area: the shoelace over the traced points.
+			let area2 = 0;
+			for (let i = 0; i < points.length; i += 1) {
+				const a = points[i]!;
+				const b = points[(i + 1) % points.length]!;
+				area2 += a.x * b.y - b.x * a.y;
+			}
+			expect(Math.abs(area2) / 2).toBeGreaterThan(4);
+			// And the fill actually fired with the body style.
+			const fill = ctx.calls.find((call) => call.op === "fill");
+			expect(fill).toBeDefined();
+		},
+	);
 });
 
 describe("the compact profile (008 P9)", () => {
@@ -717,7 +885,7 @@ describe("the compact profile (008 P9)", () => {
 		).toBeGreaterThan(3);
 		expect(stage.calls.some((call) => call.op === "lineTo")).toBe(true);
 		expect(stage.calls.at(-1)?.op).toBe("drawImage");
-		// Compact: the one kept pool is the rim's pressure brightening (a
+		// Compact: the one kept pool is the spawn rim's base pool (a
 		// leak-geometry keep); no flashes, no vignette, no kill cross — and
 		// the tower's leak pulse still arcs danger.
 		expect(
@@ -744,30 +912,14 @@ describe("the compact profile (008 P9)", () => {
 					kind: "projectile",
 					x: 300,
 					y: 0,
-					glyph: {
-						shape: "bolt",
-						sides: 0,
-						radius: GLYPH.bolt,
-						heading: 0,
-						hp: 0,
-						maxHp: 0,
-						elite: false,
-					},
+					glyph: glyphOf("bolt"),
 				},
 				{
 					key: "enemies:1",
 					kind: "enemy",
 					x: 200,
 					y: 0,
-					glyph: {
-						shape: "chaser",
-						sides: GLYPH.chaser.sides,
-						radius: GLYPH.chaser.r,
-						heading: 0,
-						hp: 100,
-						maxHp: 100,
-						elite: false,
-					},
+					glyph: glyphOf("chaser"),
 				},
 			);
 			frame.beams.push({

@@ -249,8 +249,6 @@ export type WaveSplit = __Infer<typeof WaveSplit>;
 
 export const WaveState = __t.object("WaveState", {
   identity: __t.identity(),
-  spawnTimer: __t.f64(),
-  waveTimer: __t.u32(),
   get modifier() {
     return WaveModifier;
   },
@@ -270,9 +268,6 @@ export const World = __t.object("World", {
   tickNo: __t.u64(),
   nextId: __t.u64(),
   nextModuleId: __t.u32(),
-  spawnInterval: __t.f64(),
-  enemyHp: __t.f64(),
-  enemySpeed: __t.f64(),
   runStartTick: __t.u64(),
   runOrdinal: __t.u64(),
   lastTickAt: __t.timestamp(),
@@ -283,7 +278,6 @@ export const World = __t.object("World", {
   waveKills: __t.u32(),
   waveBountyPaid: __t.f64(),
   ownedTechs: __t.array(__t.string()),
-  waveTicksLeft: __t.u32(),
   oracleDegraded: __t.bool(),
 });
 export type World = __Infer<typeof World>;

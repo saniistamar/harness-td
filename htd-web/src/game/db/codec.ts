@@ -12,16 +12,22 @@ import type { Row } from "tinybase/store";
 import type {
 	Beam,
 	Enemy,
+	JournalRow,
 	Module,
 	Projectile,
+	Run,
+	WaveSplit,
 	WaveState,
 	World,
 } from "../../module_bindings/types";
 import type {
 	EncodedBeam,
 	EncodedEnemy,
+	EncodedJournalRow,
 	EncodedModule,
 	EncodedProjectile,
+	EncodedRun,
+	EncodedWaveSplit,
 	EncodedWaveState,
 	EncodedWorld,
 } from "../schema";
@@ -67,9 +73,6 @@ export function encodeWorld(w: World): EncodedWorld {
 		tickNo: encodeU64(w.tickNo),
 		nextId: encodeU64(w.nextId),
 		nextModuleId: w.nextModuleId,
-		spawnInterval: w.spawnInterval,
-		enemyHp: w.enemyHp,
-		enemySpeed: w.enemySpeed,
 		lastTickAt: encodeTimestamp(w.lastTickAt),
 		pauseSkips: encodeU64(w.pauseSkips),
 		restarts: encodeU64(w.restarts),
@@ -78,7 +81,6 @@ export function encodeWorld(w: World): EncodedWorld {
 		waveKills: w.waveKills,
 		waveBountyPaid: w.waveBountyPaid,
 		ownedTechs: [...w.ownedTechs],
-		waveTicksLeft: w.waveTicksLeft,
 		oracleDegraded: w.oracleDegraded,
 		runStartTick: encodeU64(w.runStartTick),
 		runOrdinal: encodeU64(w.runOrdinal),
@@ -95,9 +97,6 @@ export function decodeWorld(cells: Cells): World {
 		tickNo: decodeU64(str(cells, "tickNo")),
 		nextId: decodeU64(str(cells, "nextId")),
 		nextModuleId: num(cells, "nextModuleId"),
-		spawnInterval: num(cells, "spawnInterval"),
-		enemyHp: num(cells, "enemyHp"),
-		enemySpeed: num(cells, "enemySpeed"),
 		lastTickAt: decodeTimestamp(num(cells, "lastTickAt")),
 		pauseSkips: decodeU64(str(cells, "pauseSkips")),
 		restarts: decodeU64(str(cells, "restarts")),
@@ -106,10 +105,68 @@ export function decodeWorld(cells: Cells): World {
 		waveKills: num(cells, "waveKills"),
 		waveBountyPaid: num(cells, "waveBountyPaid"),
 		ownedTechs: arr<string>(cells, "ownedTechs"),
-		waveTicksLeft: num(cells, "waveTicksLeft"),
 		oracleDegraded: bool(cells, "oracleDegraded"),
 		runStartTick: decodeU64(str(cells, "runStartTick")),
 		runOrdinal: decodeU64(str(cells, "runOrdinal")),
+	};
+}
+
+// ---- runs / waveSplits / journal (018 P6.1: id from the row id) ----
+
+export function encodeRun(r: Run): EncodedRun {
+	return {
+		identity: encodeIdentity(r.identity),
+		runStartTick: encodeU64(r.runStartTick),
+		restarts: encodeU64(r.restarts),
+	};
+}
+
+export function decodeRun(rowId: string, cells: Cells): Run {
+	return {
+		id: decodeU64(rowId),
+		identity: decodeIdentity(str(cells, "identity")),
+		runStartTick: decodeU64(str(cells, "runStartTick")),
+		restarts: decodeU64(str(cells, "restarts")),
+	};
+}
+
+export function encodeWaveSplit(s: WaveSplit): EncodedWaveSplit {
+	return {
+		identity: encodeIdentity(s.identity),
+		run: encodeU64(s.run),
+		wave: s.wave,
+		clearTick: encodeU64(s.clearTick),
+		restarts: encodeU64(s.restarts),
+	};
+}
+
+export function decodeWaveSplit(rowId: string, cells: Cells): WaveSplit {
+	return {
+		id: decodeU64(rowId),
+		identity: decodeIdentity(str(cells, "identity")),
+		run: decodeU64(str(cells, "run")),
+		wave: num(cells, "wave"),
+		clearTick: decodeU64(str(cells, "clearTick")),
+		restarts: decodeU64(str(cells, "restarts")),
+	};
+}
+
+export function encodeJournalRow(j: JournalRow): EncodedJournalRow {
+	return {
+		identity: encodeIdentity(j.identity),
+		tick: encodeU64(j.tick),
+		kind: j.kind,
+		text: j.text,
+	};
+}
+
+export function decodeJournalRow(rowId: string, cells: Cells): JournalRow {
+	return {
+		id: decodeU64(rowId),
+		identity: decodeIdentity(str(cells, "identity")),
+		tick: decodeU64(str(cells, "tick")),
+		kind: str(cells, "kind"),
+		text: str(cells, "text"),
 	};
 }
 
@@ -118,8 +175,6 @@ export function decodeWorld(cells: Cells): World {
 export function encodeWaveState(ws: WaveState): EncodedWaveState {
 	return {
 		identity: encodeIdentity(ws.identity),
-		spawnTimer: ws.spawnTimer,
-		waveTimer: ws.waveTimer,
 		modifier: ws.modifier,
 		elitesSpawned: ws.elitesSpawned,
 		budget: ws.budget,
@@ -131,8 +186,6 @@ export function encodeWaveState(ws: WaveState): EncodedWaveState {
 export function decodeWaveState(cells: Cells): WaveState {
 	return {
 		identity: decodeIdentity(str(cells, "identity")),
-		spawnTimer: num(cells, "spawnTimer"),
-		waveTimer: num(cells, "waveTimer"),
 		modifier: obj<EncodedWaveState["modifier"]>(cells, "modifier"),
 		elitesSpawned: num(cells, "elitesSpawned"),
 		budget: num(cells, "budget"),

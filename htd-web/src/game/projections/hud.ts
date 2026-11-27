@@ -11,10 +11,13 @@ import type { FrameMs } from "../db/clock";
 import {
 	type GameStore,
 	getLastWorldAtMs,
+	readModules,
+	readRun,
 	readWaveState,
 	readWorld,
 } from "../db/store";
 import { ROSTER_QUERY } from "../schema";
+import { energyPool } from "./energy";
 
 export interface HudRosterEntry {
 	id: number;
@@ -34,6 +37,14 @@ export interface HudCounters {
 	waveKills: number;
 }
 
+/** The shared energy pool as the rows carry it (018 P6.5): the committed
+ *  live draw, the staged reservations on top, the owned cap. */
+export interface HudEnergy {
+	live: number;
+	reserved: number;
+	cap: number;
+}
+
 export interface HudSummary {
 	wave: number;
 	tick: number;
@@ -47,6 +58,22 @@ export interface HudSummary {
 	/** No world row for longer than the stale token (or none ever). */
 	stale: boolean;
 	restarts: number;
+	/** The stopwatch (018 D5/P6.2): ticks since the run row's zero —
+	 *  pauses are excluded by construction (the tick counter only advances
+	 *  on simulated ticks). The run row is the read; the world row's own
+	 *  `runStartTick` covers the boot burst that precedes it. */
+	elapsedTicks: number;
+	runOrdinal: number;
+	/** The live wave's budget and slot marks (018 P5.4): the budget the
+	 *  AI buys against, and each slot's next ready tick, wave-relative —
+	 *  when a spawn can happen, never what. */
+	budget: number | null;
+	slots: number | null;
+	slotReady: number[];
+	/** The owned tree (018 P3.2) — the inspector's and the tree's fill. */
+	ownedTechs: string[];
+	/** The shared energy pool (018 P6.5): allocation vs cap. */
+	energy: HudEnergy;
 }
 
 /** The roster's program state off the encoded cells (the old client's
@@ -61,6 +88,7 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 	const world = readWorld(db);
 	const waveState = readWaveState(db);
 	const lastWorldAtMs = getLastWorldAtMs(db);
+	const modules = readModules(db);
 	const roster: HudRosterEntry[] = db.queries
 		.getResultRowIds(ROSTER_QUERY)
 		// Insertion order is not a contract: the roster reads in id order.
@@ -79,6 +107,12 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 				),
 			};
 		});
+	// The run row is the stopwatch's read (018 D5); the world row carries
+	// the same zero and covers the burst before the run row lands.
+	const runOrdinal = world === null ? 0n : world.runOrdinal;
+	const run = runOrdinal === 0n ? null : readRun(db, runOrdinal);
+	const runStartTick = Number(run?.runStartTick ?? world?.runStartTick ?? 0n);
+	const ownedTechs = world === null ? [] : world.ownedTechs;
 	return {
 		wave: world === null ? 0 : world.wave,
 		tick: world === null ? 0 : Number(world.tickNo),
@@ -94,5 +128,12 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 		degraded: world?.oracleDegraded ?? false,
 		stale: lastWorldAtMs === null || nowMs - lastWorldAtMs > MOTION.staleMs,
 		restarts: world === null ? 0 : Number(world.restarts),
+		elapsedTicks: world === null ? 0 : Number(world.tickNo) - runStartTick,
+		runOrdinal: Number(runOrdinal),
+		budget: waveState === null ? null : waveState.budget,
+		slots: waveState === null ? null : waveState.slots,
+		slotReady: waveState === null ? [] : waveState.slotReady,
+		ownedTechs: [...ownedTechs],
+		energy: energyPool(modules, ownedTechs),
 	};
 }

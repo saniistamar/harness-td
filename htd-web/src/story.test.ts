@@ -49,6 +49,15 @@ function summary(overrides: Partial<HudSummaryRow> = {}): HudSummaryRow {
 		degraded: false,
 		stale: false,
 		restarts: 0,
+		// 018 P6: the run clock, the wave marks, the owned tree, the pool —
+		// the honest zeros (no world, no marks, an empty pool).
+		elapsedTicks: 10,
+		runOrdinal: 1,
+		budget: null,
+		slots: null,
+		slotReady: [],
+		ownedTechs: [],
+		energy: { live: 0, reserved: 0, cap: 0 },
 		...overrides,
 	};
 }

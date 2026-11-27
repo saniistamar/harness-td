@@ -16,8 +16,6 @@ import {
 
 export default __t.row({
   identity: __t.identity().primaryKey(),
-  spawnTimer: __t.f64().name("spawn_timer"),
-  waveTimer: __t.u32().name("wave_timer"),
   get modifier() {
     return WaveModifier;
   },

@@ -15,6 +15,7 @@ import {
 	readWaveState,
 	readWorld,
 } from "../db/store";
+import { enemyRecord } from "../enemies";
 import { since } from "../events";
 import { createHandlers } from "../handlers";
 import { enemyKey } from "../schema";
@@ -67,16 +68,18 @@ describe("the perf seed", () => {
 		expect(store.getRowIds("beams")).toHaveLength(Tokens.perfBeams + 1);
 		expect(store.getRowIds("modules")).toHaveLength(4);
 		// The world is the arrival scenario's state: wave 9, one restart,
-		// the spawn timer inside the Surge interval (the rim pool's pressure
-		// input reads true, retune 13).
+		// the run clock zeroed at issue (018 P5) — no spawn timer, the
+		// pressure read retired with it (018 P6.1).
 		expect(store.getRow("worlds", "world")?.wave).toBe(9);
 		expect(store.getRow("worlds", "world")?.restarts).toBe("1");
+		expect(store.getRow("worlds", "world")?.runOrdinal).toBe("1");
 		const waveState = readWaveState(gameDb);
 		expect(waveState).not.toBeNull();
-		const interval =
-			Number(store.getRow("worlds", "world")?.spawnInterval) *
-			(waveState?.modifier.spawnIntervalMult ?? 1);
-		expect(waveState?.spawnTimer ?? 0).toBeLessThanOrEqual(interval);
+		// The wave row carries the budget and the slot marks — the board's
+		// readouts (018 P6.2).
+		expect(waveState?.budget).toBe(84);
+		expect(waveState?.slots).toBe(5);
+		expect(waveState?.slotReady).toEqual([0, 24, 12, 28, 36]);
 		// Every enemy carries a motion segment with a capture-span (retune
 		// 11) and a spawn-time mirror row.
 		const motions = readMotionRows(gameDb);
@@ -106,8 +109,14 @@ describe("the perf seed", () => {
 		expect(closerRadius).toBeGreaterThan(260);
 		expect(closerRadius).toBeLessThan(300);
 		const firstKey = store.getRowIds("enemies")[0]!;
-		expect(readEnemyMeta(gameDb, enemyKey(BigInt(firstKey)))?.spawnWave).toBe(
-			9,
+		// The mirror prices the spawn-time full health — the authored record
+		// hp (018 P6.1) — and holds when the damaged row re-delivers.
+		const firstRow = store.getRow("enemies", firstKey);
+		expect(readEnemyMeta(gameDb, enemyKey(BigInt(firstKey)))?.maxHp).toBe(
+			enemyRecord(String(firstRow?.kind ?? "chaser")).hp,
+		);
+		expect(Number(firstRow?.hp ?? 0)).toBeLessThanOrEqual(
+			readEnemyMeta(gameDb, enemyKey(BigInt(firstKey)))?.maxHp ?? 0,
 		);
 		// The ring carries the spawns (the arena's FX source); the shield
 		// debut rides among them (the W10 banner's capture fuel).

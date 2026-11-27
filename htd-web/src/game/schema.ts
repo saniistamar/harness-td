@@ -18,6 +18,9 @@ import type { WaveModifier } from "../module_bindings/types";
 export const TABLES = {
 	worlds: "worlds",
 	waveStates: "waveStates",
+	runs: "runs",
+	waveSplits: "waveSplits",
+	journal: "journal",
 	modules: "modules",
 	enemies: "enemies",
 	projectiles: "projectiles",
@@ -46,7 +49,8 @@ export const ROSTER_QUERY = "hudRoster";
 // ---- encoded row shapes (what the codec stores) ----
 
 /** A world row as stored: u64 scalars are decimal strings, the identity is
- *  hex, the timestamp a millisecond number. */
+ *  hex, the timestamp a millisecond number. 018 P6.1 (R50): the retired
+ *  curve/timer columns are gone with their readers. */
 export interface EncodedWorld {
 	identity: string;
 	integrity: number;
@@ -56,9 +60,6 @@ export interface EncodedWorld {
 	tickNo: string;
 	nextId: string;
 	nextModuleId: number;
-	spawnInterval: number;
-	enemyHp: number;
-	enemySpeed: number;
 	lastTickAt: number;
 	pauseSkips: string;
 	restarts: string;
@@ -67,7 +68,6 @@ export interface EncodedWorld {
 	waveKills: number;
 	waveBountyPaid: number;
 	ownedTechs: string[];
-	waveTicksLeft: number;
 	oracleDegraded: boolean;
 	/** The stopwatch's zero and the run ordinal (018 P5): u64 → decimal. */
 	runStartTick: string;
@@ -76,16 +76,41 @@ export interface EncodedWorld {
 
 export interface EncodedWaveState {
 	identity: string;
-	spawnTimer: number;
-	waveTimer: number;
 	/** The boundary roll rides as an object cell, verbatim. */
 	modifier: WaveModifier;
 	elitesSpawned: number;
 	/** The live wave's budget and slots, each slot's next ready tick
-	 *  (018 P5.4). */
+	 *  (018 P5.4) — the board's budget readout and slot refill marks. */
 	budget: number;
 	slots: number;
 	slotReady: number[];
+}
+
+/** A run row (018 D5/P5.2), keyed by decimal ordinal in the row id: the
+ *  stopwatch's zero and the run's live restart count. */
+export interface EncodedRun {
+	identity: string;
+	runStartTick: string;
+	restarts: string;
+}
+
+/** A wave split (018 D5/P5.2), keyed by decimal id: the wave, the tick it
+ *  cleared on, and the run ordinal + restart count as of the clear. */
+export interface EncodedWaveSplit {
+	identity: string;
+	run: string;
+	wave: number;
+	clearTick: string;
+	restarts: string;
+}
+
+/** A journal row (018 D6/P5.3), keyed by decimal id: the tick it landed
+ *  on, a system kind or `agent`, and the text. */
+export interface EncodedJournalRow {
+	identity: string;
+	tick: string;
+	kind: string;
+	text: string;
 }
 
 /** `modules`, keyed by decimal id in the row id (u32 fits a number). */
@@ -197,17 +222,12 @@ export interface EventRow {
 
 /** `enemyMeta` — the spawn-time mirror, keyed with the entity key: what the
  *  enemy's first row showed at intake, written in the same transaction as
- *  that insert and deleted with the entity. */
+ *  that insert and deleted with the entity. 018 P6.1: the max HP IS the
+ *  intake hp — the row arrives full (the sim spawns from the authored
+ *  record), damage only lowers it; no wave formula predicts a price. */
 export interface EnemyMetaRow {
-	/** The max-HP price at intake (W7, 006 D2/P3): the archetype formula
-	 *  under the intake modifier, an elite floored at the hp the row
-	 *  arrived with. */
+	/** The intake hp (the spawn-time full health). */
 	maxHp: number;
-	/** The wave at intake. */
-	spawnWave: number;
-	/** The boundary modifier riding the waveStates row at intake — neutral
-	 *  before any row has landed (006 D2: no invented roll). */
-	spawnModifier: WaveModifier;
 }
 
 /** Entity keys — the motion table and the frame share them. */
@@ -237,15 +257,30 @@ export const TABLES_SCHEMA: TablesSchema = {
 		waveKills: { type: "number" },
 		waveBountyPaid: { type: "number" },
 		ownedTechs: { type: "array" },
-		waveTicksLeft: { type: "number" },
 		oracleDegraded: { type: "boolean" },
 		runStartTick: { type: "string" },
 		runOrdinal: { type: "string" },
 	},
+	[TABLES.runs]: {
+		identity: { type: "string" },
+		runStartTick: { type: "string" },
+		restarts: { type: "string" },
+	},
+	[TABLES.waveSplits]: {
+		identity: { type: "string" },
+		run: { type: "string" },
+		wave: { type: "number" },
+		clearTick: { type: "string" },
+		restarts: { type: "string" },
+	},
+	[TABLES.journal]: {
+		identity: { type: "string" },
+		tick: { type: "string" },
+		kind: { type: "string" },
+		text: { type: "string" },
+	},
 	[TABLES.waveStates]: {
 		identity: { type: "string" },
-		spawnTimer: { type: "number" },
-		waveTimer: { type: "number" },
 		modifier: { type: "object" },
 		elitesSpawned: { type: "number" },
 		budget: { type: "number" },
@@ -335,8 +370,6 @@ export const TABLES_SCHEMA: TablesSchema = {
 	},
 	[TABLES.enemyMeta]: {
 		maxHp: { type: "number" },
-		spawnWave: { type: "number" },
-		spawnModifier: { type: "object" },
 	},
 };
 

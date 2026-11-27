@@ -5,6 +5,12 @@
 // it; the painter reads it. The classification is the R10 line: the arena
 // says what it sees — positions and timing only.
 
+import {
+	enemyRecord,
+	hitboxRadius,
+	hullEdges,
+	LARGEST_HITBOX_RADIUS,
+} from "../../game/enemies";
 import type { Frame, FrameEntity } from "../../game/projections/frame";
 import type { EventRow } from "../../game/schema";
 import { moduleKey } from "../../game/schema";
@@ -138,20 +144,6 @@ const projectileConverging = (
 		if (toward > 0) return true;
 	}
 	return false;
-};
-
-const SidesOf: Record<string, number> = {
-	chaser: GLYPH.chaser.sides,
-	swarm: GLYPH.swarm.sides,
-	tank: GLYPH.tank.sides,
-	shield: GLYPH.shield.sides,
-};
-
-const RadiusOf: Record<string, number> = {
-	chaser: GLYPH.chaser.r,
-	swarm: GLYPH.swarm.r,
-	tank: GLYPH.tank.r,
-	shield: GLYPH.shield.r,
 };
 
 export const createFx = (
@@ -330,8 +322,12 @@ export const createFx = (
 					kills.push({ x: event.x, y: event.y, neutral: !evidence });
 					if (evidence) {
 						const direction = beamAngle ?? Math.atan2(event.y, event.x);
-						const sides = SidesOf[event.enemyKind] ?? GLYPH.chaser.sides;
-						const radius = RadiusOf[event.enemyKind] ?? GLYPH.chaser.r;
+						// The archetype reads its authored record (018 P6.6): the
+						// shatter carries the hull's edge count, the spray scales
+						// with the hull's enclosing radius.
+						const record = enemyRecord(event.enemyKind);
+						const radius = hitboxRadius(record.hitbox);
+						const sides = hullEdges(record.hitbox);
 						lights.add({
 							key: "kill",
 							x: event.x,
@@ -345,8 +341,8 @@ export const createFx = (
 							ttl: Tokens.light.killFlash.ms,
 						});
 						// Death tells you the archetype twice: the ivory spray
-						// scales with the row's r, the shatter carries the vertex
-						// count, both fly along the kill's beam vector.
+						// scales with the row's r, the shatter carries the hull's
+						// edge count, both fly along the kill's beam vector.
 						particles.emit({
 							kind: "spray" as ParticleKind,
 							x: event.x,
@@ -356,7 +352,7 @@ export const createFx = (
 								Tokens.particles.spray.base +
 								Math.round(radius * Tokens.particles.spray.perR),
 							now,
-							speedMult: 0.7 + radius / GLYPH.shield.r,
+							speedMult: 0.7 + radius / LARGEST_HITBOX_RADIUS,
 						});
 						particles.emit({
 							kind: "shard" as ParticleKind,

@@ -5,13 +5,47 @@
 
 import { Identity } from "spacetimedb";
 import { describe, expect, test } from "vitest";
-import type { Frame } from "../../game/projections/frame";
+import { enemyRecord, hitboxRadius, hullEdges } from "../../game/enemies";
+import type { Frame, FrameGlyph } from "../../game/projections/frame";
 import { moduleKey } from "../../game/schema";
 import type { Module } from "../../module_bindings/types";
-import { GLYPH, FX as Tokens } from "../../tokens";
+import { FX as Tokens } from "../../tokens";
 import { createFx, type Fx } from "./fx";
 
 const IDENTITY = Identity.zero();
+
+/** The authored hull's enclosing radius — the kill spray's scale read. */
+const chaserRecord = enemyRecord("chaser");
+const chaserRadius = hitboxRadius(chaserRecord.hitbox);
+const chaserHitbox = chaserRecord.hitbox;
+
+/** A frame glyph off the shape the row carries (018 P6.6: enemies read the
+ *  authored record; projectiles read the token dots). */
+const enemyGlyph = (shape: string): FrameGlyph => {
+	if (shape === "bolt") {
+		return {
+			shape,
+			glyph: "",
+			hitbox: "",
+			radius: 3.5,
+			heading: 0,
+			hp: 0,
+			maxHp: 0,
+			elite: false,
+		};
+	}
+	const record = enemyRecord(shape);
+	return {
+		shape,
+		glyph: record.glyph,
+		hitbox: record.hitbox,
+		radius: hitboxRadius(record.hitbox),
+		heading: 0,
+		hp: 100,
+		maxHp: 100,
+		elite: false,
+	};
+};
 
 const moduleAt = (id: number, x: number, y: number): Module => ({
 	id,
@@ -111,27 +145,20 @@ describe("the classification (R10: positions and timing only)", () => {
 			kind: "projectile",
 			x: 300,
 			y: 0,
-			glyph: {
-				shape: "bolt",
-				sides: 0,
-				radius: GLYPH.bolt,
-				heading: 0,
-				hp: 0,
-				maxHp: 0,
-				elite: false,
-			},
+			glyph: enemyGlyph("bolt"),
 		});
 		const velocities = new Map([["1", { vx: 1, vy: 0 }]]);
 		fx.ingestEvents([goneEvent({ x: 340, y: 0 })], frame, velocities, 1000);
 		const burst = fx.marks.bursts()[0];
 		expect(burst?.neutral).toBe(false);
-		// Death tells you the archetype twice: the spray scales with r and
-		// the shatter carries the vertex count.
+		// Death tells you the archetype twice: the spray scales with the
+		// authored hull's radius and the shatter carries its edge count —
+		// the data the gone event's kind names.
 		expect(fx.lights.live()).toBe(1); // the kill flash
 		expect(fx.particles.alive()).toBe(
 			Tokens.particles.spray.base +
-				Math.round(GLYPH.chaser.r * Tokens.particles.spray.perR) +
-				GLYPH.chaser.sides,
+				Math.round(chaserRadius * Tokens.particles.spray.perR) +
+				hullEdges(chaserHitbox),
 		);
 	});
 
@@ -265,30 +292,14 @@ describe("the compact profile (008 P9)", () => {
 				kind: "projectile",
 				x: 300,
 				y: 0,
-				glyph: {
-					shape: "bolt",
-					sides: 0,
-					radius: GLYPH.bolt,
-					heading: 0,
-					hp: 0,
-					maxHp: 0,
-					elite: false,
-				},
+				glyph: enemyGlyph("bolt"),
 			},
 			{
 				key: "enemies:1",
 				kind: "enemy",
 				x: 200,
 				y: 0,
-				glyph: {
-					shape: "chaser",
-					sides: GLYPH.chaser.sides,
-					radius: GLYPH.chaser.r,
-					heading: 0,
-					hp: 100,
-					maxHp: 100,
-					elite: false,
-				},
+				glyph: enemyGlyph("chaser"),
 			},
 		);
 		return frame;
