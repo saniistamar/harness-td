@@ -1,6 +1,7 @@
 [
 	{
 		"id": "swarm-line",
+		"score": 1,
 		"name": "swarm line",
 		"cost": 6,
 		"profile": ["allSwarm"],
@@ -16,6 +17,7 @@
 	},
 	{
 		"id": "shield-wall",
+		"score": 4,
 		"name": "shield wall",
 		"cost": 22,
 		"profile": ["shieldFront", "tankBack"],
@@ -28,6 +30,7 @@
 	},
 	{
 		"id": "pincer",
+		"score": 3,
 		"name": "pincer",
 		"cost": 18,
 		"profile": ["pincer", "splitArc"],
@@ -42,6 +45,7 @@
 	},
 	{
 		"id": "tank-column",
+		"score": 3,
 		"name": "tank column",
 		"cost": 20,
 		"profile": ["tankColumn"],
@@ -54,6 +58,7 @@
 	},
 	{
 		"id": "elite-escort",
+		"score": 4,
 		"name": "elite escort",
 		"cost": 20,
 		"profile": ["eliteEscort"],
@@ -69,6 +74,7 @@
 	},
 	{
 		"id": "fast",
+		"score": 2,
 		"name": "fast",
 		"cost": 12,
 		"profile": ["fast"],
@@ -84,6 +90,7 @@
 	},
 	{
 		"id": "saturation",
+		"score": 3,
 		"name": "saturation",
 		"cost": 18,
 		"profile": ["saturation"],
@@ -99,6 +106,7 @@
 	},
 	{
 		"id": "mixed",
+		"score": 2,
 		"name": "mixed",
 		"cost": 16,
 		"profile": ["mixed"],

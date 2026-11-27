@@ -22,7 +22,8 @@ pub struct World {
     pub tick_no: u64,
     pub next_id: u64,
     pub next_module_id: u32,
-    /// Wave 1 curve params (live defaults; the master may tune per world).
+    /// Retired curve params (018 P2.5: the wave reads data/game/waves.json);
+    /// the columns ride until P5.4 reshapes the row.
     pub spawn_interval: f64,
     pub enemy_hp: f64,
     pub enemy_speed: f64,
@@ -38,8 +39,8 @@ pub struct World {
     pub kills: u64,
     /// Kills in the current wave; resets when the wave changes (M1).
     pub wave_kills: u32,
-    /// Ticks left in the current wave window; updated per tick (M1) — the
-    /// HUD's wave timer bar.
+    /// Retired with the fixed wave window (018 P2.5); rides until P5.4
+    /// reshapes the row. Always 0.
     pub wave_ticks_left: u32,
     /// Degraded oracle (006 D4): set when any decide timed out to a
     /// fallback draw, cleared when a `jev`-sourced answer lands. The HUD's
@@ -104,14 +105,83 @@ pub struct WaveModifier {
 pub struct WaveState {
     #[primary_key]
     pub identity: Identity,
+    /// The rig's spawn timer (live spawns ride the plan); always 0 live.
     pub spawn_timer: f64,
+    /// Retired with the fixed wave window (018 P2.5); rides until P5.4
+    /// reshapes the row. Always 0.
     pub wave_timer: u32,
-    /// The wave in progress' boundary rolls, written at the boundary tick —
-    /// before the wave's first spawn.
+    /// NONE live — the planner drives the pressure; the rig's pinned
+    /// presets surface here in scorecard worlds only.
     pub modifier: WaveModifier,
-    /// Elites already spawned in the current wave attempt (the elite cap);
-    /// survives enemy deaths so the cap holds across the wave.
+    /// Retired with the live elite rolls (018 D1). Always 0.
     pub elites_spawned: u32,
+}
+
+/// One planned spawn of the wave plan (018 D1): squad, slot, wave-relative
+/// tick and rim bearing. The row-layer mirror of `world::PlannedSpawn` (the
+/// squad rides its catalog id).
+#[derive(Debug, Clone, PartialEq, SpacetimeType)]
+pub struct PlanSpawn {
+    /// Wave-relative tick the squad fires on.
+    pub tick: u32,
+    /// The slot the spawn spends.
+    pub slot: u32,
+    /// The squad's catalog id.
+    pub squad: String,
+    /// Rim bearing in radians.
+    pub bearing: f64,
+}
+
+/// The wave AI's private arrangement (018 D1/P2.3), one row per wave: the
+/// ordered spawns with tick/slot/squad/bearing, the nonce that seeded the
+/// tie-breaks, pair and bearings, the boundary tick the wave-relative plan
+/// ticks count from, and how many of the ordered spawns have fired. PRIVATE:
+/// the plan is hidden until each spawn fires; the reducer hydrates it for
+/// the tick and writes it back on change.
+#[table(accessor = wave_plans, private)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct WavePlan {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    #[index(btree)]
+    pub identity: Identity,
+    /// The wave this row arranges.
+    pub wave: u32,
+    /// The tick the plan was made on (the boundary; a death re-plan moves
+    /// it — the plan's ticks count from here).
+    pub started_at: u64,
+    /// Seeds the tie-breaks, the pair and the bearings.
+    pub nonce: u64,
+    /// The ordered spawns (fire order).
+    pub spawns: Vec<PlanSpawn>,
+    /// How many of the ordered spawns have fired.
+    pub fired: u32,
+}
+
+/// One fired spawn of a wave plan, PUBLIC (018 D1/P2.3): a spawn becomes a
+/// public row the moment the lane fires it — the plan's public trace, in
+/// fire order. A death re-plan retires the dead attempt's rows; the journal
+/// (018 D6, P5) carries the restart history.
+#[table(accessor = wave_spawns, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct WaveSpawn {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    #[index(btree)]
+    pub identity: Identity,
+    pub wave: u32,
+    /// The spawn's index in the plan's fire order.
+    pub index: u32,
+    /// The wave-relative tick it fired on.
+    pub tick: u32,
+    /// The slot the spawn spent.
+    pub slot: u32,
+    /// The squad's catalog id.
+    pub squad: String,
+    /// The rim bearing the squad walked in at (radians).
+    pub bearing: f64,
 }
 
 /// A defense module: position, heading, the active program, the staged hot

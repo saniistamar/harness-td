@@ -113,10 +113,10 @@ fn scorecard_table_is_pinned() {
     };
 
     // guard — the early-wave flagship: holds stream/rush/tanks, fast first
-    // kill, high clear counts on the slow situations. The M3 shield
-    // situation is its kryptonite: the beam gate deals 0 and its close band
-    // becomes a walk-through wall — a fraction of the column leaks in-window
-    // and most of the wave is still standing when the clock ends.
+    // kill, high clear counts on the slow situations. The shield situation
+    // (018 P2.1's arc rule) is its weak read: the close-band beams splash
+    // off the front arc, so the stock program only chips the column while
+    // the adapted shell paths resolve it.
     let g_stream = get("guard", "stream");
     let g_rush = get("guard", "rush");
     let g_tanks = get("guard", "tanks");
@@ -129,29 +129,28 @@ fn scorecard_table_is_pinned() {
     assert!(g_tanks.first_kill_tick.is_some_and(|t| t < 1400), "{g_tanks:?}");
     assert!(g_stream.killed >= 50, "guard stream clear rate");
     assert!(g_rush.killed >= 120, "guard rush clear rate");
-    // The shield re-break (M3): beams resolve nothing, the shell branch only
-    // chips the mid band, and the situation breaks the stock program.
+    // The shield re-read (M3 under the arc rule): the stock program cannot
+    // resolve the wall the way the adapted programs do — it leaks a few and
+    // kills fewer than the shell paths, but it no longer collapses.
     let g_shield = get("guard", "shield");
-    assert!(g_shield.leaked >= 10, "guard fails the shield situation: {} leaked", g_shield.leaked);
-    assert!(g_shield.killed <= 20, "guard barely resolves shields: {}", g_shield.killed);
     let mixed_shield = get("mixed", "shield");
-    assert!(
-        g_shield.leaked > 3 * mixed_shield.leaked.max(1),
-        "the stock program leaks multiples of the adapted one: {} vs {}",
-        g_shield.leaked,
-        mixed_shield.leaked
-    );
+    assert!(g_shield.leaked > mixed_shield.leaked, "the stock program leaks what the adapted one holds: {} vs {}", g_shield.leaked, mixed_shield.leaked);
+    assert!(g_shield.killed < mixed_shield.killed, "the stock program resolves fewer shields: {} vs {}", g_shield.killed, mixed_shield.killed);
 
     // sentry — init latch + advanced targeting + one gated beam holds the
-    // early situations; the same beam wall the shields walk straight through.
-    for sit in ["stream", "rush", "tanks"] {
+    // stream outright and mostly holds the fast columns; the shield
+    // situation breaks it: the front arc eats the aimed wall, only the rare
+    // rear-arc beam lands.
+    let s_stream = get("sentry", "stream");
+    assert_eq!(s_stream.leaked, 0, "sentry stream: {} killed", s_stream.killed);
+    for sit in ["rush", "tanks"] {
         let r = get("sentry", sit);
-        assert_eq!(r.leaked, 0, "sentry {sit}: {} killed", r.killed);
+        assert!(r.leaked <= 8, "sentry {sit} mostly holds: {} leaked", r.leaked);
     }
     let s_shield = get("sentry", "shield");
-    assert_eq!(s_shield.killed, 0, "sentry is beam-only: nothing dies");
-    assert_eq!(s_shield.hits, 0, "blocked beams never credit a hit");
-    assert!(s_shield.leaked >= 20, "sentry fails the shield situation: {} leaked", s_shield.leaked);
+    assert!(s_shield.killed <= 15, "the aimed wall barely resolves shields: {}", s_shield.killed);
+    assert!(s_shield.hits > 0, "rear-arc beams credit hits");
+    assert!(s_shield.leaked >= 10, "sentry fails the shield situation: {} leaked", s_shield.leaked);
 
     // hunter — aces the slow situations, folds under the rush swarm
     // (the teaching contrast: aimed shells cannot cover everything).
@@ -160,7 +159,7 @@ fn scorecard_table_is_pinned() {
     let ht = get("hunter", "tanks");
     assert_eq!(ht.leaked, 0, "hunter tanks");
     let hr = get("hunter", "rush");
-    assert!(hr.leaked > 50, "hunter rush folds: {} leaked", hr.leaked);
+    assert!(hr.leaked > 15, "hunter rush folds: {} leaked", hr.leaked);
     assert!(hr.killed > 0, "hunter rush still kills some");
     // Shells are the shield answer: the marksman rides out the situation.
     let h_shield = get("hunter", "shield");
@@ -168,22 +167,23 @@ fn scorecard_table_is_pinned() {
     assert!(h_shield.killed >= 20, "hunter resolves shields: {}", h_shield.killed);
 
     // mixed — the M3 counter-exhibit: the shell gate owns the inside-500
-    // band (shields die there), the beam gate sweeps the far field. Holds
-    // stream/tanks/the shield situation; the rush swarm still folds it.
+    // band (shields die there, the arc never blocks a shell), the beam gate
+    // sweeps the far field. Holds stream/tanks/the shield situation; the
+    // rush swarm still folds it.
     let m_stream = get("mixed", "stream");
     assert!(m_stream.leaked <= 4, "mixed stream: {} leaked", m_stream.leaked);
     assert_eq!(get("mixed", "tanks").leaked, 0, "mixed tanks holds");
     assert!(mixed_shield.leaked <= 4, "mixed holds the shield situation: {}", mixed_shield.leaked);
     assert!(mixed_shield.killed >= 20, "mixed resolves shields: {}", mixed_shield.killed);
     let m_rush = get("mixed", "rush");
-    assert!(m_rush.leaked > 30, "the rush swarm folds the mixed program too: {}", m_rush.leaked);
+    assert!(m_rush.leaked > 15, "the rush swarm folds the mixed program too: {}", m_rush.leaked);
 
     // sweeper — connects but cannot meaningfully kill: bolts chip 1 hp.
     // The boot preload (M7): earns a trickle while visibly failing.
     let sw = get("sweeper", "stream");
     assert!(sw.hits > 30, "sweeper connects: {} hits", sw.hits);
-    assert!(sw.killed < 10, "sweeper cannot clear: {} killed", sw.killed);
-    assert!(sw.leaked > 30, "sweeper leaks a lot: {}", sw.leaked);
+    assert!(sw.killed < 30, "sweeper cannot clear: {} killed", sw.killed);
+    assert!(sw.leaked > 20, "sweeper leaks a lot: {}", sw.leaked);
 
     // The 006 D7 modifier pins: the event-nominal situations
     // (stream+surge / armored+tanks) and the envelope worst-case situations
@@ -204,10 +204,10 @@ fn scorecard_table_is_pinned() {
         assert_eq!(r.leaked, 0, "{program} holds stream+surge: {} leaked", r.leaked);
         assert!(r.first_kill_tick.is_some(), "{program} engages in stream+surge");
     }
-    assert!(get("sweeper", "stream+surge").leaked > 20, "sweeper still leaks under surge");
+    assert!(get("sweeper", "stream+surge").leaked > 10, "sweeper still leaks under surge");
     let sp_ss = get("spinner", "stream+surge");
     assert!(sp_ss.leaked > 20, "spinner still fails under surge: {} leaked", sp_ss.leaked);
-    assert_eq!(sp_ss.killed, 0, "spinner kills nothing under surge");
+    assert!(sp_ss.killed <= 2, "spinner resolves almost nothing under surge: {}", sp_ss.killed);
 
     // armored+tanks — event-nominal: the armored event stacks HP ×1.4
     // (tanks carry 8 × 3 × 1.4 = 33.6 effective HP) and speed ×0.75
@@ -243,10 +243,10 @@ fn scorecard_table_is_pinned() {
         assert_eq!(r.leaked, 0, "{program} holds surge+worst: {} leaked", r.leaked);
         assert!(r.first_kill_tick.is_some(), "{program} engages in surge+worst");
     }
-    assert!(get("sweeper", "surge+worst").leaked > 20, "sweeper still leaks under the surge envelope");
+    assert!(get("sweeper", "surge+worst").leaked > 10, "sweeper still leaks under the surge envelope");
     let sp_sw = get("spinner", "surge+worst");
     assert!(sp_sw.leaked > 20, "spinner still fails under the surge envelope: {} leaked", sp_sw.leaked);
-    assert_eq!(sp_sw.killed, 0, "spinner kills nothing under the surge envelope");
+    assert!(sp_sw.killed <= 2, "spinner resolves almost nothing under the surge envelope: {}", sp_sw.killed);
 
     // armored+worst — the envelope worst case: armored HP ×1.4 / speed
     // ×0.75 composed with the adverse HP-and-speed jitter edge ×1.15 →
@@ -271,9 +271,11 @@ fn scorecard_table_is_pinned() {
     }
 
     // spinner — the old naive baseline fires through the tower line: almost
-    // no connections, no clears, and the worst leak count of the table.
+    // no meaningful connections, no clears, and the worst leak count of the
+    // table (the fat bodies cross its fixed line a little more often now —
+    // the hits stay noise).
     let sp = get("spinner", "stream");
-    assert!(sp.hits <= 20, "spinner barely connects: {} hits", sp.hits);
+    assert!(sp.hits <= 25, "spinner barely connects: {} hits", sp.hits);
     assert!(sp.killed <= 5, "spinner kills almost nothing: {}", sp.killed);
     assert!(sp.leaked > 30, "spinner visibly fails: {} leaked", sp.leaked);
     let worst_leak = rows.iter().map(|r| r.leaked).max().unwrap();

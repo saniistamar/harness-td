@@ -167,7 +167,17 @@ pub struct Enemy {
     /// Credits granted on kill, before the wave multiplier.
     pub bounty: f64,
     pub tags: Vec<Tag>,
+    /// The shield's blocking front arc in degrees, centered on the facing
+    /// toward the tower. Authored on the shield; absent means 120.
+    pub shield_arc_deg: Option<f64>,
     pub note: String,
+}
+
+impl Enemy {
+    /// The record's front-arc width in degrees (`shieldArcDeg`, default 120).
+    pub fn shield_arc(&self) -> f64 {
+        self.shield_arc_deg.unwrap_or(120.0)
+    }
 }
 
 /// One body of a squad formation: which enemy, where it walks in, and how
@@ -184,13 +194,17 @@ pub struct SquadMember {
 }
 
 /// A squad: the premade formation the wave AI buys. `cost` is the member
-/// point total plus a formation premium.
+/// point total plus a formation premium; `score` is the authored base
+/// selection weight the planner's hidden tag weights multiply.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Squad {
     pub id: String,
     pub name: String,
     pub cost: u32,
+    /// Authored base selection weight (018 D1: the hidden weights map the
+    /// squad's profile tags onto the defense profile and multiply this).
+    pub score: u32,
     pub profile: Vec<ProfileTag>,
     /// What the formation punishes.
     pub read: String,
@@ -241,6 +255,19 @@ pub struct WavePoint {
     pub budget: u32,
     pub slots: u32,
     pub points_per_slot: f64,
+}
+
+/// The wave ladder (018 P2.5): one global slot cooldown `X` plus the anchor
+/// rows. Between anchors budget and slots interpolate linearly; past the
+/// last anchor the budget grows `+12` per wave and slots track it through
+/// the last anchor's `points_per_slot`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Waves {
+    /// The one global slot cooldown `X` (ticks): a spent slot refills this
+    /// many ticks later.
+    pub cooldown_ticks: u32,
+    pub anchors: Vec<WavePoint>,
 }
 
 /// One bracket of the bounty curve: from `from_wave` on (until the next
@@ -312,7 +339,7 @@ pub struct Content {
     pub squads: Vec<Squad>,
     pub weapons: Vec<Weapon>,
     pub tech_tree: Vec<TechNode>,
-    pub waves: Vec<WavePoint>,
+    pub waves: Waves,
     pub economy: Economy,
     pub nodes: Vec<NodeDef>,
     pub scorecard: Scorecard,
@@ -383,6 +410,37 @@ impl Content {
         self.field_options("flow.target", "mode")
     }
 
+    /// The one global slot cooldown `X` in ticks (018 D1).
+    pub fn cooldown_ticks(&self) -> u32 {
+        self.waves.cooldown_ticks
+    }
+
+    /// The wave plan's budget and slot count at `wave` (018 D1/P2.5):
+    /// anchors exactly, linear interpolation between anchors (both values
+    /// round to nearest), and past the last anchor the budget grows +12 per
+    /// wave with slots tracking it through that anchor's points per slot.
+    pub fn wave_params(&self, wave: u32) -> (u32, u32) {
+        let anchors = &self.waves.anchors;
+        let last = anchors.last().expect("data/game: the ladder has anchors");
+        if wave >= last.wave {
+            // Extrapolation (018 D4): P += 12 per wave past the last
+            // anchor; S = round(P / pps_last). Keeps growing forever — the
+            // run is endless.
+            let budget = last.budget + 12 * (wave - last.wave);
+            let slots = (budget as f64 / last.points_per_slot).round() as u32;
+            return (budget, slots.max(1));
+        }
+        let lower = anchors.iter().rev().find(|a| a.wave <= wave).expect("anchored at wave 1");
+        let upper = anchors.iter().find(|a| a.wave >= wave).expect("wave below the ladder");
+        if lower.wave == upper.wave {
+            return (lower.budget, lower.slots);
+        }
+        let t = (wave - lower.wave) as f64 / (upper.wave - lower.wave) as f64;
+        let budget = (lower.budget as f64 + t * (upper.budget - lower.budget) as f64).round() as u32;
+        let slots = (lower.slots as f64 + t * (upper.slots - lower.slots) as f64).round() as u32;
+        (budget, slots.max(1))
+    }
+
     /// The bounty multiplier in force at `wave` (last bracket ≤ wave).
     pub fn bounty_multiplier(&self, wave: u32) -> u32 {
         self.economy
@@ -443,11 +501,20 @@ impl Content {
             assert_eq!(set.len(), names.len(), "data/game: duplicate {what}: {names:?}");
         };
         unique(&self.enemies.iter().map(|e| e.id.clone()).collect::<Vec<_>>(), "enemy id");
+        // The sim's enemy kernel resolves record ids (018 P2.1): the
+        // vocabulary is exactly the four archetypes.
+        for enemy in &self.enemies {
+            assert!(
+                ["chaser", "swarm", "tank", "shield"].contains(&enemy.id.as_str()),
+                "data/game: enemy id {} is not a sim archetype",
+                enemy.id
+            );
+        }
         unique(&self.squads.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), "squad id");
         unique(&self.weapons.iter().map(|w| w.id.clone()).collect::<Vec<_>>(), "weapon id");
         unique(&self.tech_tree.iter().map(|t| t.id.clone()).collect::<Vec<_>>(), "tech id");
         unique(
-            &self.waves.iter().map(|w| w.wave.to_string()).collect::<Vec<_>>(),
+            &self.waves.anchors.iter().map(|w| w.wave.to_string()).collect::<Vec<_>>(),
             "wave anchor",
         );
         unique(&self.nodes.iter().map(|n| n.key.clone()).collect::<Vec<_>>(), "node key");
@@ -587,6 +654,16 @@ impl Content {
                 "data/game: situation {situation} is not a squad id"
             );
         }
+        // Every squad opens with a delay-0 member: the wave ends when its
+        // spawns have fired and the field clears, so an all-delayed squad
+        // would end the wave before it arrived.
+        for squad in &self.squads {
+            assert!(
+                squad.members.iter().any(|m| m.delay == 0.0),
+                "data/game: {} opens with no member",
+                squad.id
+            );
+        }
         for node in &self.tech_tree {
             for prereq in &node.prerequisites {
                 assert!(
@@ -670,10 +747,13 @@ impl Content {
     }
 
     /// The wave ladder: anchored at wave 1, monotonic in budget and points
-    /// per slot, `budget == slots × pointsPerSlot` on every anchor, and the
-    /// feasibility rule `budget ≥ slots × cheapest squad`.
+    /// per slot, `budget == slots × pointsPerSlot` on every anchor, the
+    /// feasibility rule `budget ≥ slots × cheapest squad`, and a positive
+    /// global cooldown.
     fn assert_wave_ladder(&self) {
-        let mut waves = self.waves.clone();
+        let x = self.waves.cooldown_ticks;
+        assert!(x >= 1, "data/game: the slot cooldown must be at least one tick");
+        let mut waves = self.waves.anchors.clone();
         waves.sort_by_key(|w| w.wave);
         assert_eq!(waves[0].wave, 1, "data/game: the ladder anchors at wave 1");
         for pair in waves.windows(2) {
@@ -683,7 +763,7 @@ impl Content {
                 "data/game: points per slot strictly increases"
             );
         }
-        for wave in &self.waves {
+        for wave in &self.waves.anchors {
             let identity = wave.slots as f64 * wave.points_per_slot;
             assert!(
                 (identity - wave.budget as f64).abs() < 1e-6,
@@ -693,6 +773,7 @@ impl Content {
                 wave.slots,
                 wave.points_per_slot
             );
+            assert!(wave.slots >= 2, "data/game: w{} carries at least two slots", wave.wave);
         }
         let cheapest = self
             .squads
@@ -700,7 +781,7 @@ impl Content {
             .map(|s| s.cost)
             .min()
             .expect("data/game: at least one squad");
-        for wave in &self.waves {
+        for wave in &self.waves.anchors {
             assert!(
                 wave.budget >= wave.slots * cheapest,
                 "data/game: w{} budget {} cannot fill {} slots at {cheapest} points",
@@ -712,12 +793,19 @@ impl Content {
         // A squad that is never affordable at any anchor is dead content.
         for squad in &self.squads {
             assert!(
-                self.waves.iter().any(|w| w.budget >= squad.cost),
+                self.waves.anchors.iter().any(|w| w.budget >= squad.cost),
                 "data/game: {} costs {} and is never affordable in the authored act",
                 squad.id,
                 squad.cost
             );
         }
+        // The extrapolation (018 D4) keeps the feasibility rule forever:
+        // S tracks P through the last anchor's points per slot, so it holds
+        // while the cheapest squad stays within that points-per-slot value.
+        assert!(
+            (cheapest as f64) <= self.waves.anchors.last().unwrap().points_per_slot,
+            "data/game: the cheapest squad ({cheapest}) must stay within the last anchor's points per slot for the endless extrapolation to stay feasible"
+        );
     }
 
     /// The bounty brackets cover from wave 1, stay ordered, and track the

@@ -156,6 +156,12 @@
 					"type": "array",
 					"items": { "$ref": "#/$defs/tag" }
 				},
+				"shieldArcDeg": {
+					"type": "number",
+					"exclusiveMinimum": 0,
+					"default": 120,
+					"description": "The shield's blocking front arc in degrees, centered on the facing toward the tower. Authored on the shield; absent means 120."
+				},
 				"note": { "type": "string" }
 			}
 		},
@@ -180,11 +186,15 @@
 		"squad": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["id", "name", "cost", "profile", "read", "members"],
+			"required": ["id", "name", "cost", "score", "profile", "read", "members"],
 			"properties": {
 				"id": { "$ref": "#/$defs/id" },
 				"name": { "type": "string" },
 				"cost": { "$ref": "#/$defs/positiveInt" },
+				"score": {
+					"$ref": "#/$defs/positiveInt",
+					"description": "The authored base selection weight; the planner's hidden tag weights multiply it against the defense profile."
+				},
 				"profile": {
 					"type": "array",
 					"items": { "$ref": "#/$defs/profileTag" }

@@ -49,6 +49,7 @@
 		"leak": 15.0,
 		"bounty": 4.0,
 		"tags": ["shield", "beamResistant"],
-		"note": "the front arc is authored for the renderer; the sim's current rule is flat beam immunity — the arc rule is the first implementation's cutover"
+		"shieldArcDeg": 120,
+		"note": "the front arc is authored for the sim's beam rule and the renderer alike: beams approaching inside the arc splash off, outside it they land"
 	}
 ]

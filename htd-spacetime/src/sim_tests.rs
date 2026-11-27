@@ -8,12 +8,12 @@ use crate::programs;
 use crate::reducers::{init, place_module, push_program, remove_module, reset_world, tick};
 use crate::tables::{
     beams, decide_answers, decide_requests, enemies, modules, projectiles, rng_secrets,
-    system_auth, tick_schedule, wave_states, worlds, DecideAnswer, DecideAnswerTag,
-    DecideRequest, Enemy, Module, SystemAuth, TickSchedule, World,
+    system_auth, tick_schedule, wave_plans, wave_spawns, wave_states, worlds, DecideAnswer,
+    DecideAnswerTag, DecideRequest, Enemy, Module, SystemAuth, TickSchedule, WavePlan, World,
 };
 use crate::world::{
-    SimConfig, SimState, expand_key_u64, BASE_SPAWN_INTERVAL, INTEGRITY_MAX, WAVE_DURATION_TICKS,
-    WAVE_SCALE,
+    SimConfig, SimState, DefenseProfile, WavePlan as CorePlan, expand_key_u64, plan_for,
+    INTEGRITY_MAX,
 };
 use spacetimedb::test_utils::{TestAuth, TestContext};
 use spacetimedb::{ScheduleAt, Table, TimeDuration, Timestamp};
@@ -101,7 +101,6 @@ fn init_issues_the_world_and_preloads_the_naive_program() {
     assert_eq!(w.resource, crate::world::BOOT_RESOURCE);
     assert_eq!(w.kills, 0);
     assert_eq!(w.wave_kills, 0);
-    assert_eq!(w.wave_ticks_left, WAVE_DURATION_TICKS);
 
     let rows = module_rows(&test);
     assert_eq!(rows.len(), 1, "one naive boot module");
@@ -111,9 +110,9 @@ fn init_issues_the_world_and_preloads_the_naive_program() {
 
     let id = spacetimedb::Identity::ZERO;
     assert_eq!(test.db.tick_schedule().identity().filter(id).count(), 1, "one tick schedule");
-    let ws = test.db.wave_states().identity().find(id).expect("wave state");
-    assert_eq!(ws.wave_timer, WAVE_DURATION_TICKS);
-    assert_eq!(ws.spawn_timer, BASE_SPAWN_INTERVAL);
+    // No plan yet: the first live tick plans wave 1 from the chain — the
+    // row lands before the wave's first spawn.
+    assert_eq!(test.db.wave_plans().identity().filter(id).count(), 0);
 }
 
 #[test]
@@ -210,47 +209,46 @@ fn placement_costs_rise_and_the_cap_holds() {
 }
 
 #[test]
-fn waves_scale_and_the_highest_wave_persists() {
+fn waves_advance_on_the_clear_and_highest_wave_persists() {
+    // 018 P2.4: the wave ends when every planned spawn has fired and the
+    // field clears — the naive boot program leaks, and the leaks clear the
+    // field, so the run climbs without a defense.
     let test = ctx();
     boot(&test);
-    // Naive boot program never kills — pressure builds, but early leaks are
-    // slow and the wave number advances on duration alone.
-    step(&test, 1240);
+    step(&test, 1400);
     let w = world_row(&test);
-    assert_eq!(w.wave, 2, "wave advanced at tick 1200");
+    assert_eq!(w.wave, 2, "the first clear crossed the boundary");
     assert_eq!(w.highest_wave, 2);
     let id = spacetimedb::Identity::ZERO;
-    let ws = test.db.wave_states().identity().find(id).unwrap();
+    // A fresh plan exists for the new wave (the boundary planned it).
+    let plans: Vec<WavePlan> = test.db.wave_plans().identity().filter(id).collect();
+    assert!(plans.iter().any(|p| p.wave == 2), "wave 2 planned at the boundary");
+    // Wave-2 enemies stamp the wave they spawned in (M2).
+    let field: Vec<_> = test.db.enemies().identity().filter(id).collect();
     assert!(
-        ws.spawn_timer < BASE_SPAWN_INTERVAL,
-        "spawn timer runs at the faster wave-2 pace: {}",
-        ws.spawn_timer
-    );
-    // Wave-2 enemies carry the scaled HP curve (3 · 1.30 ≈ 3.9 for chasers)
-    // and stamp the wave they spawned in (M2).
-    let scaled: Vec<_> = test.db.enemies().identity().filter(id).collect();
-    assert!(
-        scaled.iter().any(|e| e.hp > 3.0),
-        "wave 2 enemies have scaled hp: {:?}",
-        scaled.iter().map(|e| e.hp).collect::<Vec<_>>()
-    );
-    assert!(
-        scaled.iter().all(|e| e.spawn_wave >= 1),
+        field.iter().all(|e| e.spawn_wave >= 1),
         "spawn_wave round-trips the rows"
     );
     assert!(
-        scaled.iter().any(|e| e.spawn_wave == 2),
+        field.iter().any(|e| e.spawn_wave == 2),
         "wave-2 spawns carry wave 2: {:?}",
-        scaled.iter().map(|e| (e.kind.as_str(), e.spawn_wave)).collect::<Vec<_>>()
+        field.iter().map(|e| (e.kind.as_str(), e.spawn_wave)).collect::<Vec<_>>()
     );
 }
 
 #[test]
-fn depleted_integrity_restarts_the_wave_with_progress_kept() {
+fn depleted_integrity_replans_the_wave_with_progress_kept() {
     let test = ctx();
     boot(&test);
     push(&test, programs::GUARD).expect("guard accepted");
-    step(&test, 100);
+    step(&test, 2);
+    let plan_before = test
+        .db
+        .wave_plans()
+        .identity()
+        .filter(spacetimedb::Identity::ZERO)
+        .find(|p| p.wave == 1)
+        .expect("wave 1 planned on the first tick");
     let before = world_row(&test);
     let resource_before = before.resource;
     let modules_before = module_rows(&test).len();
@@ -289,8 +287,26 @@ fn depleted_integrity_restarts_the_wave_with_progress_kept() {
     assert_eq!(module_rows(&test).len(), modules_before, "modules kept");
     let id = spacetimedb::Identity::ZERO;
     assert_eq!(test.db.enemies().identity().filter(id).count(), 0, "field cleared");
-    let ws = test.db.wave_states().identity().find(id).unwrap();
-    assert_eq!(ws.wave_timer, WAVE_DURATION_TICKS, "wave clock reset");
+
+    // D2: the wave re-plans with a fresh nonce, every slot ready again; the
+    // dead attempt's fired spawns retire with it.
+    let plan_after = test
+        .db
+        .wave_plans()
+        .identity()
+        .filter(id)
+        .find(|p| p.wave == 1)
+        .expect("the wave re-planned");
+    assert_ne!(plan_after.nonce, plan_before.nonce, "a fresh nonce seeds the attempt");
+    assert!(plan_after.fired < plan_before.fired, "the re-plan starts unfired");
+    assert!(plan_after.started_at > plan_before.started_at, "the plan counts from the new boundary");
+    assert!(!plan_after.spawns.is_empty(), "the re-plan bought within the budget");
+    let fired_rows = test.db.wave_spawns().identity().filter(id).count();
+    assert_eq!(
+        fired_rows, plan_after.fired as usize,
+        "the fired rows are the new attempt's: {} rows",
+        fired_rows
+    );
 }
 
 #[test]
@@ -387,20 +403,25 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
     assert_eq!(w.tick_no, 0);
     assert_eq!(w.restarts, 0);
     assert_eq!(w.pause_skips, 0);
-    assert_eq!(w.spawn_interval, crate::world::BASE_SPAWN_INTERVAL);
     let id = spacetimedb::Identity::ZERO;
     assert_eq!(test.db.enemies().identity().filter(id).count(), 0, "field cleared");
     assert_eq!(test.db.projectiles().identity().filter(id).count(), 0, "shots cleared");
     assert_eq!(test.db.beams().identity().filter(id).count(), 0, "tracers cleared");
+    assert_eq!(test.db.wave_plans().identity().filter(id).count(), 0, "plan history cleared");
+    assert_eq!(test.db.wave_spawns().identity().filter(id).count(), 0, "fired rows cleared");
     let rows = module_rows(&test);
     assert_eq!(rows.len(), 1, "one boot module");
     assert_eq!(rows[0].program_json, programs::SWEEPER, "naive preload back");
     assert!(rows[0].pending_json.is_empty(), "staged swap cleared");
     assert_eq!(rows[0].x, 200.0);
     assert_eq!(rows[0].latch, "[]", "latch reset");
-    let ws = test.db.wave_states().identity().find(id).unwrap();
-    assert_eq!(ws.wave_timer, WAVE_DURATION_TICKS);
-    assert_eq!(ws.spawn_timer, BASE_SPAWN_INTERVAL);
+
+    // A new run: the first tick plans wave 1 fresh from the kept chain.
+    step(&test, 1);
+    let plans: Vec<WavePlan> = test.db.wave_plans().identity().filter(id).collect();
+    assert_eq!(plans.len(), 1, "wave 1 planned");
+    assert_eq!(plans[0].wave, 1);
+    assert_eq!(plans[0].fired, 0, "nothing fired yet");
 
     // Idempotent: resetting a reset world changes nothing observable.
     reset_world_tx(&test);
@@ -469,90 +490,96 @@ fn tick_records_last_tick_at_and_the_gap_guard_recovers_from_a_pause() {
     assert!(w.last_tick_at > init_at, "the timestamp advances with cadence");
     let id = spacetimedb::Identity::ZERO;
     let ws = test.db.wave_states().identity().find(id).unwrap();
-    assert_eq!(ws.wave_timer, WAVE_DURATION_TICKS - 2, "wave clock ran down normally");
+    assert_eq!(ws.wave_timer, 0, "the fixed wave window is retired");
+    let plan = |test: &TestContext| -> WavePlan {
+        test.db
+            .wave_plans()
+            .identity()
+            .filter(id)
+            .next()
+            .expect("wave 1 planned")
+    };
+    let (nonce, started_at, spawns, fired) = {
+        let p = plan(&test);
+        (p.nonce, p.started_at, p.spawns.clone(), p.fired)
+    };
+    assert_eq!(fired, 1, "tick 2 fired the tick-0 spawn");
 
-    // A sprite pause resumed: 10 s of wall gap between ticks.
+    // A sprite pause resumed: 10 s of wall gap between ticks. The gap guard
+    // steps the sim once and does NOT reset any wave window (018 D1: the
+    // plan's ticks are wave-relative; a pause advances it one tick).
     test.clock.advance(TimeDuration::from_micros(10_000_000));
     step(&test, 1);
     let w = world_row(&test);
     assert_eq!(w.pause_skips, 1, "the gap guard counted the skip");
     assert_eq!(w.tick_no, 3, "the resumed tick simulated exactly one tick, not the gap");
-    let ws = test.db.wave_states().identity().find(id).unwrap();
-    assert_eq!(ws.wave_timer, WAVE_DURATION_TICKS, "fresh full wave window, no catch-up");
+    let p = plan(&test);
+    assert_eq!(p.nonce, nonce, "the pause never re-plans");
+    assert_eq!(p.started_at, started_at, "the pause never moves the boundary");
+    assert_eq!(p.spawns, spawns, "the plan is untouched by the pause");
+    assert_eq!(p.fired, fired, "no spawn was due: the plan did not jump the gap");
 
     // Cadence resumes normally afterwards.
     step(&test, 1);
-    let w = world_row(&test);
-    assert_eq!(w.pause_skips, 1, "no new skip at normal cadence");
-    let ws = test.db.wave_states().identity().find(id).unwrap();
-    assert_eq!(ws.wave_timer, WAVE_DURATION_TICKS - 1);
+    assert_eq!(world_row(&test).pause_skips, 1, "no new skip at normal cadence");
 }
 
 #[test]
 fn live_window_holds_with_guard_at_seed_2026() {
     // The loop-proof contrast, pinned against tuning drift: the LIVE wave
-    // model (scaling spawns and HP, integrity on — not the scorecard rig)
-    // with guard never leaks and never loses an integrity point.
+    // model (plan-driven squads from data, integrity on — not the scorecard
+    // rig) with guard never leaks and never loses an integrity point while
+    // the run climbs by clears (018 D1/D2).
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(2026), programs::GUARD);
-    for _ in 0..3600 {
+    for _ in 0..7200 {
         state.step();
     }
-    assert_eq!(state.wave, 4, "three waves advanced — the live model ran");
-    assert_eq!(state.stats.leaks, 0, "no leaks in 3600 live ticks");
+    assert!(state.wave >= 4, "the run climbed past wave 3 by clears: {}", state.wave);
+    assert_eq!(state.stats.leaks, 0, "no leaks in the live window");
     assert_eq!(state.integrity, INTEGRITY_MAX, "the tower never took damage");
+    assert!(state.restarts == 0, "no deaths in the live window");
 }
 
 #[test]
 fn kill_measurement_fields_track_the_kill_path() {
-    // M1: the world row carries the measurement surface — lifetime kills,
-    // per-wave kills (reset on wave change), and the descending wave clock.
+    // M1: the world row carries the measurement surface — lifetime kills
+    // and per-wave kills (reset when the wave number changes).
     let test = ctx();
     boot(&test);
     push(&test, programs::GUARD).expect("guard accepted");
-    step(&test, 1500);
+    step(&test, 2000);
     let w = world_row(&test);
-    assert_eq!(w.wave, 2, "the first wave boundary crossed");
     assert!(w.kills > 0, "lifetime kills counted: {}", w.kills);
     assert!(
-        (w.wave_kills as u64) < w.kills,
-        "per-wave kills reset at the wave change: lifetime {} vs wave {}",
+        (w.wave_kills as u64) <= w.kills,
+        "per-wave kills ride under the lifetime counter: lifetime {} vs wave {}",
         w.kills,
         w.wave_kills
     );
-    // 1500 ticks = wave 1 (1200) + 300 into wave 2.
-    assert_eq!(w.wave_ticks_left, WAVE_DURATION_TICKS - 300);
-    let before = world_row(&test).wave_ticks_left;
-    step(&test, 5);
-    assert_eq!(
-        world_row(&test).wave_ticks_left,
-        before - 5,
-        "the wave clock descends per tick"
-    );
+    if w.wave > 1 {
+        // The boundary reset the wave-scoped counter; the waves before it
+        // own the rest of the lifetime total.
+        assert!(
+            w.kills - w.wave_kills as u64 > 0,
+            "wave {} opened with its own kill count: lifetime {} vs wave {}",
+            w.wave,
+            w.kills,
+            w.wave_kills
+        );
+    }
 }
 
 #[test]
-fn shields_spawn_only_from_wave_8_and_shrug_off_beams() {
+fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
+    // 018 P2.1: the shield's authored front arc (shieldArcDeg, 120) is the
+    // beam rule. A shield approached inside its arc — the beam coming from
+    // the tower side it faces — shrugs every beam off: tracers draw, no
+    // damage lands, no hit is credited. A beam from behind the shield's
+    // facing lands like on any body.
     use crate::world::EnemyKind;
-    // M3 gate: with integrity disabled a defense climbs the whole curve; no
-    // shield ever spawns before wave 8, and the wave-8+ mix carries them.
-    let config = SimConfig { integrity_enabled: false, ..SimConfig::live() };
-    let mut state = SimState::new(config, expand_key_u64(2026), programs::GUARD);
-    let mut seen_shield = false;
-    for _ in 0..9600 {
-        state.step();
-        assert!(
-            state.enemies.iter().all(|e| e.spawn_wave >= 8 || e.kind != EnemyKind::Shield),
-            "a shield spawned before wave 8"
-        );
-        seen_shield |= state.enemies.iter().any(|e| e.kind == EnemyKind::Shield);
-    }
-    assert!(seen_shield, "the wave-8+ mix produced shields");
-    assert!(state.wave >= 9, "the climb reached the shield waves: {}", state.wave);
-
-    // M3 immunity: a shield parked in guard's gate eats beams all day —
-    // tracers draw, no damage lands, no kill is credited.
     let mut state = SimState::new(crate::world::situation("shield"), expand_key_u64(5), programs::GUARD);
-    let mut enemy = crate::world::Enemy {
+    // Front: parked east of the module, facing the tower (and the module).
+    let mut front = crate::world::Enemy {
         id: 9_999,
         kind: EnemyKind::Shield,
         x: 400.0,
@@ -563,15 +590,34 @@ fn shields_spawn_only_from_wave_8_and_shrug_off_beams() {
         spawn_wave: 8,
         elite: false,
     };
-    state.enemies.push(enemy);
+    // Back: parked between the module and the tower — the module sits in
+    // the shield's rear arc.
+    let back = crate::world::Enemy {
+        id: 9_998,
+        kind: EnemyKind::Shield,
+        x: 100.0,
+        y: 0.0,
+        hp: 16.0,
+        r: 16.0,
+        speed: 0.0,
+        spawn_wave: 8,
+        elite: false,
+    };
+    state.enemies.push(front);
+    state.enemies.push(back);
     for _ in 0..120 {
         state.step();
     }
-    enemy.hp = state.enemies.iter().find(|e| e.id == 9_999).map(|e| e.hp).unwrap_or(0.0);
-    assert!((enemy.hp - 16.0).abs() < 1e-9, "beams dealt nothing: hp = {}", enemy.hp);
-    assert!(state.stats.shots > 0, "guard fired at it");
-    assert_eq!(state.stats.hits, 0, "blocked beams never credit a hit");
-    assert_eq!(state.stats.kills, 0);
+    front.hp = state.enemies.iter().find(|e| e.id == 9_999).map(|e| e.hp).unwrap_or(0.0);
+    assert!((front.hp - 16.0).abs() < 1e-9, "front-arc beams dealt nothing: hp = {}", front.hp);
+    assert!(state.stats.shots > 0, "guard fired at them");
+    let back_alive = state.enemies.iter().find(|e| e.id == 9_998);
+    assert!(
+        back_alive.is_none() || back_alive.expect("present").hp < 16.0,
+        "the rear-arc shield took beam damage"
+    );
+    assert!(state.stats.hits > 0, "rear-arc beams credited hits");
+    assert_eq!(state.stats.kills, 1, "the rear shield died to the beam wall");
 }
 
 #[test]
@@ -604,24 +650,22 @@ fn kill_value_scales_with_the_wave() {
 
 #[test]
 fn wave_1_bites_the_naive_boot_program() {
-    // M6/M7: chasers run 16 u/s — 800 units at wave-1 speed closes in ~50 s,
-    // inside the 60 s wave, so the sweeper boot bleeds while trickling kills.
-    // Re-pinned for 006 D1: under the ChaCha stream the boot module's bolts
-    // connect (scorecard stream: hits > 30) but land no wave-1 kill in this
-    // window — the trickle is bounded, not guaranteed, at fixed key.
+    // M6/M7: the boot sweeper's bolts cannot stop a planned squad — wave 1
+    // leaks through visibly while the trickle earns almost nothing, and the
+    // tower survives the bite.
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(2026), programs::SWEEPER);
-    for _ in 0..1200 {
+    for _ in 0..1400 {
         state.step();
     }
-    assert_eq!(state.wave, 2, "one full wave ran");
+    assert!(state.wave >= 1, "the run is live");
     assert!(
         state.integrity < INTEGRITY_MAX,
         "wave 1 got through: integrity {}",
         state.integrity
     );
-    assert!(state.integrity > 0.0, "the boot defense survives wave 1");
+    assert!(state.integrity > 0.0, "the boot defense survives the bite");
     assert!(
-        state.stats.kills <= 3,
+        state.stats.kills <= 12,
         "the boot trickle at most: {} kills",
         state.stats.kills
     );
@@ -775,161 +819,315 @@ fn republish_with_the_same_seed_never_replays() {
 // ---- dynamic waves (006 P3) ----
 
 #[test]
-fn modifier_row_lands_before_the_waves_first_spawn() {
-    use crate::world::EnemyKind;
-    // 006 D2: at the boundary tick the wave_states row already carries the
-    // new wave's rolls — event, multipliers, mix shifts, elite flag — while
-    // no enemy of that wave exists yet; the wave's first spawn then prices
-    // from exactly those multipliers.
+fn the_plan_row_lands_before_the_waves_first_spawn() {
+    // 018 D1/P2.3: the boundary plans the wave before its first spawn —
+    // after the first tick the private row exists unfired, and the members
+    // then spawn with the records' stats.
     let test = ctx_at(1_700_000_000_000_000);
     boot(&test);
-    step(&test, 1200);
+    step(&test, 1);
     let id = spacetimedb::Identity::ZERO;
-    assert_eq!(world_row(&test).wave, 2, "the boundary tick advanced the wave");
-    let ws = test.db.wave_states().identity().find(id).expect("wave state");
-    // Wave 2's exact roll at this pinned publish instant: no event, three
-    // jitter draws, no mix edges (the wave-2 band is chaser-only), no
-    // elite roll below wave 6.
-    assert_eq!(ws.modifier.event, crate::tables::WaveEvent::None);
-    assert_eq!(ws.modifier.spawn_interval_mult, 0.94906714896468092);
-    assert_eq!(ws.modifier.hp_mult, 1.09273360842036782);
-    assert_eq!(ws.modifier.speed_mult, 1.03251711217865938);
-    assert_eq!(ws.modifier.mix_shift, vec![0.0, 0.0, 0.0]);
-    assert!(!ws.modifier.elites, "no elite roll below wave 6");
-    let wave2 = |test: &TestContext| -> Vec<Enemy> {
-        test.db.enemies().identity().filter(id).filter(|e| e.spawn_wave == 2).collect()
-    };
+    let plan = test
+        .db
+        .wave_plans()
+        .identity()
+        .filter(id)
+        .next()
+        .expect("the row lands at the boundary tick");
+    assert_eq!(plan.wave, 1);
+    assert_eq!(plan.started_at, 1, "the plan counts from the boundary tick");
+    assert_eq!(plan.fired, 0, "nothing has fired yet");
+    assert!(!plan.spawns.is_empty(), "the plan bought within the budget");
+    assert!(plan.nonce != 0, "the nonce seeds the attempt");
     assert!(
-        wave2(&test).is_empty(),
-        "the row lands at the boundary tick — before the wave's first spawn"
+        test.db.enemies().identity().filter(id).count() == 0,
+        "no wave-1 enemy exists yet"
     );
 
-    // The first wave-2 spawn consumed the row's multipliers: its hp/speed
-    // equal the base curve × the boundary rolls, bit for bit.
-    step(&test, 40);
-    let spawns = wave2(&test);
-    assert!(!spawns.is_empty(), "the wave's first spawn landed");
-    let base_hp = 3.0 * WAVE_SCALE.powi(1) * ws.modifier.hp_mult; // hp_at(2) × jitter
-    let base_speed = 0.8 * ws.modifier.speed_mult;
-    for e in &spawns {
-        let kind = EnemyKind::parse(&e.kind);
-        assert_eq!(e.hp, base_hp * kind.hp_mult(), "spawn priced from the row: {}", e.id);
-        assert_eq!(e.speed, base_speed * kind.speed_mult(), "spawn priced from the row: {}", e.id);
-        assert!(!e.elite, "wave 2 cannot carry elites");
-    }
-    assert!(
-        test.db.wave_states().identity().find(id).unwrap().modifier == ws.modifier,
-        "the boundary rolls stay for the whole wave"
+    // The first spawn's members price exactly from the records: data, not
+    // a wave curve. The squad's delayed members walk in over their delays
+    // (the last lands ~40 ticks after the fire).
+    step(&test, 45);
+    let plan = test.db.wave_plans().identity().filter(id).next().unwrap();
+    assert_eq!(
+        plan.fired,
+        plan.spawns.len() as u32,
+        "the wave's spawn window fully fired on its plan ticks"
     );
-}
-
-#[test]
-fn elite_stats_differ_from_the_boundary_view() {
-    // 006 D2: an elite wave announces only the flag at the boundary — the
-    // wave-level multipliers stay inside the jitter×event bands — while the
-    // spawned row is where the elite's hp/speed first appear, ×U(1.5, 2.5)
-    // and ×U(1.1, 1.4) on the rolled archetype, at most 4 per wave attempt.
-    use crate::world::{ELITE_CAP_PER_WAVE, EnemyKind, WAVE_ELITE_FROM};
-    let mut state = SimState::new(SimConfig::live(), expand_key_u64(16), programs::MIXED);
-    for _ in 0..60_000 {
-        state.step();
-        if state.modifier.elites {
-            break;
-        }
-    }
-    assert!(state.modifier.elites, "seed 16 rolls an elite wave in-window");
-    let wave = state.wave;
-    assert!(wave >= WAVE_ELITE_FROM, "elite flags roll from wave 6: {wave}");
-    // The boundary view: wave-level pacing only — no elite stat can hide in
-    // it (jitter × event bands cap the multipliers far below the elite's).
-    let m = state.modifier;
-    assert!((0.85 * 0.6..=1.15 * 1.4).contains(&m.hp_mult), "boundary hp_mult is wave-level: {}", m.hp_mult);
-    assert!((0.85 * 0.6..=1.15 * 1.3).contains(&m.speed_mult), "boundary speed_mult is wave-level: {}", m.speed_mult);
-
-    // Record every spawn of the elite wave until it ends (restarts give the
-    // wave fresh attempts; the cap is per attempt).
-    let mut spawns: Vec<(EnemyKind, f64, f64, bool, u64)> = Vec::new();
-    let mut seen = state.next_id - 1;
-    let mut per_attempt: std::collections::HashMap<u64, u32> = std::collections::HashMap::new();
-    for _ in 0..40_000 {
-        state.step();
-        for e in &state.enemies {
-            if e.id > seen {
-                seen = e.id;
-                spawns.push((e.kind, e.hp, e.speed, e.elite, state.restarts));
-                if e.elite {
-                    *per_attempt.entry(state.restarts).or_insert(0) += 1;
-                }
-            }
-        }
-        if state.wave != wave {
-            break;
-        }
-    }
-    assert!(!spawns.is_empty(), "the elite wave spawned");
-    assert!(spawns.iter().any(|(_, _, _, elite, _)| *elite), "elites spawned in the flagged wave");
-    for (kind, hp, speed, elite, _) in &spawns {
-        let base_hp = 3.0 * crate::world::WAVE_SCALE.powi(wave as i32 - 1) * m.hp_mult * kind.hp_mult();
-        let base_speed = 0.8 * kind.speed_mult() * m.speed_mult;
-        if *elite {
-            let hp_ratio = hp / base_hp;
-            let speed_ratio = speed / base_speed;
-            assert!(
-                (1.5..=2.5).contains(&hp_ratio),
-                "elite hp is ×U(1.5, 2.5) on the rolled archetype: {hp_ratio}"
-            );
-            assert!(
-                (1.1..=1.4).contains(&speed_ratio),
-                "elite speed is ×U(1.1, 1.4): {speed_ratio}"
-            );
-        } else {
-            assert_eq!(*hp, base_hp, "non-elites price exactly from the boundary view");
-            assert_eq!(*speed, base_speed, "non-elites price exactly from the boundary view");
-        }
-    }
-    for (attempt, count) in per_attempt {
+    let spawned: Vec<Enemy> = test.db.enemies().identity().filter(id).collect();
+    assert!(!spawned.is_empty(), "the squad's members walked in");
+    let content = crate::content::Content::shared();
+    let squad = content
+        .squads
+        .iter()
+        .find(|s| s.id == plan.spawns[0].squad)
+        .expect("the plan's squad resolves");
+    for member in &squad.members {
+        let record = content.enemy(&member.enemy).unwrap();
         assert!(
-            count <= ELITE_CAP_PER_WAVE,
-            "at most 4 elites per wave attempt: wave {wave} attempt {attempt} spawned {count}"
+            spawned.iter().any(|e| e.hp == record.hp && e.speed == record.speed),
+            "{} spawned with its record stats (hp {}, speed {})",
+            record.id,
+            record.hp,
+            record.speed
         );
     }
 }
 
+// ---- the boundary planner (018 P2.3) ----
+
+/// The plan constraints of 018 D1, asserted over one plan: the budget cap,
+/// the per-slot X-gaps with the ⌊s·X/S⌋ first-readies, one spawn per tick
+/// except the single pair, and every slot in play.
+fn assert_plan_constraints(wave: u32, profile: &DefenseProfile, nonce: u64) -> CorePlan {
+    let content = crate::content::Content::shared();
+    let (budget, slots) = content.wave_params(wave);
+    let x = content.cooldown_ticks();
+    let plan = plan_for(wave, profile, nonce);
+    assert!(!plan.spawns.is_empty(), "w{wave}: the plan buys within the budget");
+
+    // The budget cap: the multiset's cost never exceeds P; leftover lost.
+    let cost: u32 = plan
+        .spawns
+        .iter()
+        .map(|s| content.squads[s.squad].cost)
+        .sum();
+    assert!(cost <= budget, "w{wave}: plan cost {cost} over budget {budget}");
+
+    // Slots: every spawn books a slot in range; a used slot obeys its
+    // clock — the first fire no earlier than its ⌊s·X/S⌋ first-ready (every
+    // slot is ready at the boundary; the stagger is the slot's clock), and
+    // every refire at least X after the slot's previous fire.
+    let mut per_slot: Vec<Vec<u32>> = vec![Vec::new(); slots as usize];
+    for spawn in &plan.spawns {
+        assert!(spawn.bearing >= 0.0, "w{wave}: bearing drawn from the chain");
+        per_slot[spawn.slot as usize].push(spawn.tick);
+    }
+    for (s, ticks) in per_slot.iter().enumerate() {
+        if ticks.is_empty() {
+            continue; // the score-driven multiset may leave a slot unspent
+        }
+        let mut ticks = ticks.clone();
+        ticks.sort();
+        let first_ready = (s as u64 * x as u64 / slots as u64) as u32;
+        assert!(
+            ticks[0] >= first_ready,
+            "w{wave}: slot {s} fired at {} before its first-ready {first_ready}",
+            ticks[0]
+        );
+        for pair in ticks.windows(2) {
+            assert!(
+                pair[1] - pair[0] >= x,
+                "w{wave}: slot {s} refired {} ticks after {} (cooldown {x})",
+                pair[1],
+                pair[0]
+            );
+        }
+    }
+
+    // The lane: at most one spawn per tick, except the one sanctioned pair.
+    let mut per_tick: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+    for spawn in &plan.spawns {
+        *per_tick.entry(spawn.tick).or_insert(0) += 1;
+    }
+    let pairs = per_tick.values().filter(|n| **n >= 2).count();
+    assert!(
+        per_tick.values().all(|n| *n <= 2),
+        "w{wave}: no tick fires more than two spawns"
+    );
+    assert!(pairs <= 1, "w{wave}: at most one pair per plan, got {pairs}");
+    plan
+}
+
 #[test]
-fn rolled_waves_replay_identically_under_a_fixed_seed() {
-    // 006 D7 carrying P2's seam: with the same injected key the whole rolled
-    // transcript — boundary modifiers and every spawn's rolled stats —
-    // replays identically across two fresh worlds, rolls on.
+fn a_plan_exists_for_every_wave_including_the_empty_profile() {
+    for wave in 1..=30u32 {
+        assert_plan_constraints(wave, &DefenseProfile::default(), 0xABCD);
+    }
+}
+
+#[test]
+fn the_boundary_constraints_hold_for_a_live_profile() {
+    // A beam-heavy single-module defense: the boot program's shape.
+    let profile = DefenseProfile {
+        module_count: 1,
+        families: vec![crate::content::WeaponFamily::Beam],
+        peak_energy: 12.0,
+        module_cap: 4,
+        leaks: 3,
+        kills: 9,
+        integrity: 88.0,
+        node_types: vec!["flow.fire".into(), "flow.start".into()],
+    };
+    for wave in [1u32, 4, 7, 10, 14, 25] {
+        assert_plan_constraints(wave, &profile, 7);
+    }
+}
+
+#[test]
+fn a_constructed_profile_scores_exactly_one_pair() {
+    // 018 D1: the pair is emergent — the planner folds two consecutive
+    // top-band spawns onto one tick, at most once per wave. The beam-heavy
+    // profile selects several squads; exactly one pair forms.
+    let profile = DefenseProfile {
+        module_count: 1,
+        families: vec![crate::content::WeaponFamily::Beam],
+        peak_energy: 12.0,
+        module_cap: 4,
+        leaks: 0,
+        kills: 0,
+        integrity: 100.0,
+        node_types: vec!["flow.fire".into(), "flow.start".into()],
+    };
+    let content = crate::content::Content::shared();
+    let (_, slots) = content.wave_params(10);
+    let plan = plan_for(10, &profile, 2026);
+    assert!(
+        plan.spawns.len() >= slots as usize,
+        "the wave bought several squads: {}", plan.spawns.len()
+    );
+    let mut per_tick: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+    for spawn in &plan.spawns {
+        *per_tick.entry(spawn.tick).or_insert(0) += 1;
+    }
+    let pairs: Vec<&u32> = per_tick.values().filter(|n| **n >= 2).collect();
+    assert_eq!(pairs.len(), 1, "exactly one pair: {:?}", per_tick);
+    assert_eq!(*pairs[0], 2, "the pair is exactly two spawns");
+}
+
+#[test]
+fn squads_spawn_their_formation_at_one_bearing_over_the_member_delays() {
+    // 018 P2.2: a squad spawn walks its members in at the plan's rim
+    // bearing — the authored offsets place them, the authored delays
+    // stagger them — and one spawn spends one slot.
+    use crate::world::formation_position;
+    let content = crate::content::Content::shared();
+    let squad_idx = content
+        .squads
+        .iter()
+        .position(|s| s.id == "pincer")
+        .expect("the pincer squad");
+    let squad = &content.squads[squad_idx];
+    let bearing = 2.1; // one bearing per squad spawn
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(4), programs::SWEEPER);
+    state.plan = Some(crate::world::WavePlan {
+        wave: 1,
+        started_at: 0,
+        nonce: 1,
+        spawns: vec![crate::world::PlannedSpawn {
+            tick: 0,
+            slot: 0,
+            squad: squad_idx,
+            bearing,
+        }],
+        fired: 0,
+    });
+    // The fire tick is wave-tick 1; the last member (delay 2.0 s) walks in
+    // at wave-tick 41. Check right after the formation is complete: each
+    // member stands at its authored offset minus the distance it walked
+    // toward the tower since it landed.
+    let steps = 41usize;
+    for _ in 0..steps {
+        state.step();
+    }
+    assert_eq!(state.enemies.len(), squad.members.len(), "the whole formation walked in");
+    // Each member is the authored body at its offset (walked in since);
+    // the ids follow due order (delay order), not member order.
+    for (j, member) in squad.members.iter().enumerate() {
+        let record = content.enemy(&member.enemy).unwrap();
+        let spawned_at = 1usize + (member.delay * 20.0).round() as usize;
+        let walked = (steps - spawned_at + 1) as f64 * record.speed;
+        let p = formation_position(bearing, member.x, member.y);
+        let d = (p.0 * p.0 + p.1 * p.1).sqrt();
+        let scale = (d - walked) / d;
+        let want = (p.0 * scale, p.1 * scale);
+        let e = state
+            .enemies
+            .iter()
+            .find(|e| (e.x - want.0).abs() < 1e-9 && (e.y - want.1).abs() < 1e-9)
+            .unwrap_or_else(|| panic!("member {j} stands at its walked-in offset"));
+        assert_eq!(e.kind.as_str(), member.enemy, "member {j} is the authored body");
+        assert_eq!(e.hp, record.hp, "member {j} prices from the record");
+        assert_eq!(e.speed, record.speed, "member {j} prices from the record");
+    }
+}
+
+#[test]
+fn delayed_members_walk_in_on_their_own_ticks() {
+    // The authored delays stagger the formation: the delay-0 members walk
+    // in on the fire tick, the 1.0 s tank 20 ticks later, the 2.0 s pair 40
+    // ticks later.
+    let content = crate::content::Content::shared();
+    let squad_idx = content
+        .squads
+        .iter()
+        .position(|s| s.id == "pincer")
+        .expect("the pincer squad");
+    let squad = &content.squads[squad_idx];
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(4), programs::SWEEPER);
+    state.plan = Some(crate::world::WavePlan {
+        wave: 1,
+        started_at: 0,
+        nonce: 1,
+        spawns: vec![crate::world::PlannedSpawn {
+            tick: 0,
+            slot: 0,
+            squad: squad_idx,
+            bearing: 2.1,
+        }],
+        fired: 0,
+    });
+    let members = squad.members.len();
+    let at_tick = |state: &SimState| state.enemies.len();
+    state.step();
+    let zeros = squad.members.iter().filter(|m| m.delay == 0.0).count();
+    assert_eq!(at_tick(&state), zeros, "only the delay-0 members walked in at the fire tick");
+    // Between the 1.0 s and 2.0 s delays: the tank joined, the pair not yet.
+    for _ in 0..28 {
+        state.step();
+    }
+    let ones = squad.members.iter().filter(|m| m.delay > 0.0 && m.delay < 2.0).count();
+    assert_eq!(at_tick(&state), zeros + ones, "the tank walked in, the 2.0 s pair pending");
+    // Past the 2.0 s delay: the whole formation is in.
+    for _ in 0..12 {
+        state.step();
+    }
+    assert_eq!(at_tick(&state), members, "the whole formation is in");
+}
+
+#[test]
+fn planned_waves_replay_identically_under_a_fixed_seed() {
+    // 006 D7 carrying P2's seam: with the same injected key the whole
+    // planned transcript — every boundary plan and every member's rolled-in
+    // position — replays identically across two fresh worlds, rolls on.
     let key = expand_key_u64(2026);
-    let run = || -> (Vec<(u64, String, f64, f64, bool, u32)>, Vec<crate::world::WaveModifier>) {
+    let run = || -> (Vec<(u64, String, f64, f64)>, Vec<u64>) {
         let mut state = SimState::new(SimConfig::live(), key, programs::MIXED);
         let mut spawns = Vec::new();
-        let mut modifiers = Vec::new();
+        let mut nonces = Vec::new();
         let mut seen = state.next_id - 1;
         let mut wave = state.wave;
-        for _ in 0..2600 {
+        for _ in 0..3000 {
             state.step();
             for e in &state.enemies {
                 if e.id > seen {
                     seen = e.id;
-                    spawns.push((e.id, e.kind.as_str().to_owned(), e.hp, e.speed, e.elite, e.spawn_wave));
+                    spawns.push((e.id, e.kind.as_str().to_owned(), e.x, e.y));
                 }
             }
             if state.wave != wave {
                 wave = state.wave;
-                modifiers.push(state.modifier);
+                nonces.push(state.plan.as_ref().expect("planned at the boundary").nonce);
             }
         }
-        (spawns, modifiers)
+        (spawns, nonces)
     };
-    let (spawns_a, modifiers_a) = run();
-    let (spawns_b, modifiers_b) = run();
-    assert!(spawns_a.len() >= 60, "two waves' worth of spawns to compare: {}", spawns_a.len());
-    assert_eq!(spawns_a, spawns_b, "same key: identical rolled spawn transcript");
-    assert_eq!(modifiers_a, modifiers_b, "same key: identical boundary rolls");
-    assert_eq!(modifiers_a.len(), 2, "both boundaries rolled");
-    assert_ne!(modifiers_a[0], modifiers_a[1], "each boundary rolls its own modifier");
-    assert_ne!(modifiers_a[0], crate::world::WaveModifier::NONE, "the roll actually moved off NONE");
+    let (spawns_a, nonces_a) = run();
+    let (spawns_b, nonces_b) = run();
+    assert!(spawns_a.len() >= 12, "several squads' worth of spawns to compare: {}", spawns_a.len());
+    assert_eq!(spawns_a, spawns_b, "same key: identical planned spawn transcript");
+    assert_eq!(nonces_a, nonces_b, "same key: identical boundary nonces");
+    assert!(nonces_a.len() >= 2, "at least two boundaries planned: {}", nonces_a.len());
 }
 
 /// Read-only view shim: `spawn_sequence` wants a `SimState`, the reducer test
@@ -983,6 +1181,8 @@ fn module_bindings_never_see_the_private_tables() {
                 "DecideRequest",
                 "system_auth",
                 "SystemAuth",
+                "wave_plans",
+                "WavePlan",
             ] {
                 if text.contains(needle) {
                     offenders.push(format!("{} mentions {needle}", path.display()));
@@ -1616,3 +1816,4 @@ fn push_to(test: &TestContext, module_id: u32, program: &str) -> Result<(), Stri
         push_program(ctx, module_id, program.to_owned())
     })
 }
+

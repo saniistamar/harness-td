@@ -1,10 +1,13 @@
-//! The world simulation core: circular arena, tower at center, waves,
-//! chaser/swarm/tank/shield archetypes, projectiles, modules, economy.
+//! The world simulation core: circular arena, tower at center, plan-driven
+//! waves (018 D1: budgeted squads arranged at the boundary from
+//! `data/game`), projectiles, modules, economy. The scorecard rig keeps a
+//! fixed-interval archetype spawner for its pinned situations until P4.7.
 //!
 //! Pure over plain structs — no spacetime types. The tick reducer hydrates a
 //! `SimState` from the table rows, steps one tick, and writes back; the
 //! scorecard harness drives the same `step` headlessly for thousands of ticks.
 
+use crate::content::{Content, ProfileTag, WeaponFamily};
 use crate::geom::{ARENA_RADIUS, TOWER_RADIUS, dist};
 use crate::language::compile::compile;
 use crate::language::interpret::{Runtime, tick_runtime};
@@ -19,49 +22,16 @@ use std::collections::HashMap;
 
 /// Fixed-rate tick: 50 ms (20 Hz).
 pub const TICK_MS: u64 = 50;
-/// Wave 1 baseline pace: one enemy every 40 ticks (2 s).
-pub const BASE_SPAWN_INTERVAL: f64 = 40.0;
-/// Wave 1 baseline chaser HP.
-pub const BASE_ENEMY_HP: f64 = 3.0;
-/// Wave 1 baseline chaser speed (units per tick; 0.8 = 16 u/s — a wave-1
-/// chaser reaches the tower in ~50 s, inside the 60 s wave, so the naive
-/// boot defense visibly bleeds: M6).
-pub const BASE_ENEMY_SPEED: f64 = 0.8;
-/// Spawn rate and HP scale by 1.30 per wave number (M4: the 1.15 curve never
-/// re-breaks a competent defense in-window).
-pub const WAVE_SCALE: f64 = 1.30;
-/// Spawn interval never drops below this many ticks.
-pub const MIN_SPAWN_INTERVAL: f64 = 2.0;
-/// Wave-boundary pacing jitter band (006 D2): interval, HP and speed each
-/// multiply by U(1−W, 1+W) — three draws at the boundary.
-pub const WAVE_JITTER: f64 = 0.15;
-/// Waves fire a named event roughly one wave in three; when one fires the
-/// kind is equal-weight among surge / armored / swarm.
-pub const WAVE_EVENT_P: f64 = 1.0 / 3.0;
-/// Mix::Wave band edges shift by at most this many probability points at
-/// the boundary (clamped to [0, 1], edges kept ordered).
-pub const WAVE_MIX_SHIFT: f64 = 0.1;
-/// Elite waves: the flag can roll from this wave on, ~20% per wave.
-pub const WAVE_ELITE_FROM: u32 = 6;
-pub const WAVE_ELITE_P: f64 = 0.2;
-/// Elite policy — TUNABLE (006 P3): on an elite wave each spawn rolls
-/// ~1-in-12 (`ELITE_SPAWN_P`) to be an elite, capped at
-/// `ELITE_CAP_PER_WAVE` per wave; an elite is the rolled archetype with
-/// HP ×U(1.5, 2.5) and speed ×U(1.1, 1.4). The stats roll at spawn time
-/// from the hidden chain — they are never announced at the boundary.
-pub const ELITE_SPAWN_P: f64 = 1.0 / 12.0;
-pub const ELITE_CAP_PER_WAVE: u32 = 4;
-pub const ELITE_HP_MULT: (f64, f64) = (1.5, 2.5);
-pub const ELITE_SPEED_MULT: (f64, f64) = (1.1, 1.4);
-/// A wave runs this long before advancing (60 s at 20 Hz).
-pub const WAVE_DURATION_TICKS: u32 = 1200;
+/// Ticks per second (the squad member delays are authored in seconds).
+pub const TICKS_PER_SEC: u32 = (1000 / TICK_MS) as u32;
 /// Tower integrity; a depleted tower restarts the wave.
 pub const INTEGRITY_MAX: f64 = 100.0;
 /// Modules per world.
 pub const MODULE_CAP: usize = 4;
 /// A wall gap between ticks longer than this many seconds is a pause (a
-/// sprite pause resumed): the resumed tick resets the wave clock to a full
-/// window instead of playing catch-up, and `world.pause_skips` counts it.
+/// sprite pause resumed): the resumed tick steps the sim once — never
+/// catch-up — and `world.pause_skips` counts it. The plan's wave-relative
+/// ticks advance by the one simulated tick, never by the gap (018 D1).
 pub const PAUSE_GAP_SECS: u64 = 5;
 /// Placement cost: rises with the module count already placed.
 pub fn place_cost(existing: usize) -> f64 {
@@ -72,7 +42,8 @@ pub fn move_cost(wave: u32) -> f64 {
     1.0 + ((wave as f64 - 1.0) / 3.0).floor()
 }
 /// Kill reward (M5): kind base × (1 + ⌊(wave−1)/2⌋) — wave 1–2 pays base,
-/// wave 3–4 pays double, and so on. Camping early waves visibly underpays.
+/// wave 3–4 pays double, and so on. (018 P3 replaces this with the flat
+/// catalog bounty; the value table below stays until then.)
 pub fn kill_value(kind: EnemyKind, wave: u32) -> f64 {
     kind.value() * (1.0 + ((wave.max(1) - 1) / 2) as f64)
 }
@@ -86,6 +57,27 @@ pub const BOOT_MODULE_POS: (f64, f64) = (200.0, 0.0);
 /// per-world salt from the private `rng_secrets` row; the pure core's
 /// fixed-seam default pins one salt so headless digests stay stable.
 pub const HEADLESS_DIGEST_SALT: [u8; 32] = [0; 32];
+
+// ---- the wave plan (018 D1) — hidden scoring knobs (R6: tunable) ----
+
+/// Per-tag hidden weights: how strongly a squad's profile tag reads the
+/// typed defense profile. The profiles are public; these are not.
+const PLAN_TAG_WEIGHTS: &[(ProfileTag, f64)] = &[
+    (ProfileTag::AllSwarm, 0.6),
+    (ProfileTag::ShieldFront, 0.9),
+    (ProfileTag::TankBack, 0.7),
+    (ProfileTag::Pincer, 0.8),
+    (ProfileTag::SplitArc, 0.6),
+    (ProfileTag::EliteEscort, 0.8),
+    (ProfileTag::TankColumn, 0.7),
+    (ProfileTag::Fast, 0.5),
+    (ProfileTag::Saturation, 0.6),
+    (ProfileTag::Mixed, 0.5),
+];
+/// The top-band fraction: squads scoring within this fraction of the best
+/// are tie-broken by the hidden chain, and pair candidates must both sit
+/// in the band.
+const PLAN_SCORE_BAND: f64 = 0.25;
 
 // Projectiles — damage numbers ported from the prototype registry, then
 // retuned for the circular arena by the pinned scorecard (002 D9): the beam
@@ -114,8 +106,9 @@ pub enum EnemyKind {
     Chaser,
     Swarm,
     Tank,
-    /// Wave-8+ elite: high HP and BEAM-immune (M3). Beams splash off it —
-    /// the stock beam-primary defense fails and shells become load-bearing.
+    /// The armored body: its authored front arc blocks beams (018 P2.1) —
+    /// beams approaching inside `shieldArcDeg` splash off, outside it they
+    /// land.
     Shield,
 }
 
@@ -136,44 +129,35 @@ impl EnemyKind {
             _ => EnemyKind::Chaser,
         }
     }
-    /// HP as a ratio of the wave's effective base HP (crate-visible so the
-    /// tests can price expected rows).
+    /// The record behind the kind (the constructor binds every id to a
+    /// record, so the lookup cannot miss).
+    pub(crate) fn record(self) -> &'static crate::content::Enemy {
+        Content::shared()
+            .enemy(self.as_str())
+            .expect("data/game: every sim archetype has a record")
+    }
+    /// HP as a ratio of the chaser record's (crate-visible so the tests can
+    /// price expected rows). The scorecard rig prices its presets through
+    /// it; live worlds spawn the record values directly.
     pub(crate) fn hp_mult(self) -> f64 {
-        match self {
-            EnemyKind::Chaser => 1.0,
-            EnemyKind::Swarm => 0.5,
-            EnemyKind::Tank => 3.0,
-            EnemyKind::Shield => 8.0,
-        }
+        let chaser = EnemyKind::Chaser.record().hp;
+        self.record().hp / chaser
     }
-    /// Speed as a ratio of the world's baseline enemy speed (crate-visible
-    /// so the tests can price expected rows).
+    /// Speed as a ratio of the chaser record's.
     pub(crate) fn speed_mult(self) -> f64 {
-        match self {
-            EnemyKind::Chaser => 1.0,
-            EnemyKind::Swarm => 5.0 / 3.0,
-            EnemyKind::Tank => 2.0 / 3.0,
-            EnemyKind::Shield => 0.5,
-        }
+        let chaser = EnemyKind::Chaser.record().speed;
+        self.record().speed / chaser
     }
+    /// Collision radius: the enclosing circle of the authored hitbox.
     fn radius(self) -> f64 {
-        match self {
-            EnemyKind::Chaser => 10.0,
-            EnemyKind::Swarm => 7.0,
-            EnemyKind::Tank => 14.0,
-            EnemyKind::Shield => 16.0,
-        }
+        hitbox_radius(&self.record().hitbox)
     }
-    /// Damage to the tower on leak.
+    /// Damage to the tower on leak — the record's authored leak.
     fn leak_damage(self) -> f64 {
-        match self {
-            EnemyKind::Chaser => 5.0,
-            EnemyKind::Swarm => 3.0,
-            EnemyKind::Tank => 10.0,
-            EnemyKind::Shield => 15.0,
-        }
+        self.record().leak
     }
-    /// Resource granted on kill, before the wave scaling (M5).
+    /// Resource granted on kill, before the wave scaling (M5). Code until
+    /// 018 P3 pays the catalog bounty instead.
     fn value(self) -> f64 {
         match self {
             EnemyKind::Chaser | EnemyKind::Swarm => 1.0,
@@ -181,10 +165,58 @@ impl EnemyKind {
             EnemyKind::Shield => 2.0,
         }
     }
-    /// M3: beams deal 0 to shields — the forced-adaptation hook.
-    fn beam_immune(self) -> bool {
-        self == EnemyKind::Shield
+}
+
+/// The enclosing-circle radius of an authored hitbox path: the farthest
+/// M/L/A endpoint from the path origin (the shield's arc bulge stays inside
+/// its chord's circle in these hulls, so endpoints price them all).
+pub fn hitbox_radius(path: &str) -> f64 {
+    let mut max = 0.0f64;
+    let mut coords: Vec<f64> = Vec::new();
+    let mut skip = 0usize; // an A command's rx ry rot laf sf before its endpoint
+    let mut token = String::new();
+    for c in path.chars().chain(std::iter::once(' ')) {
+        if c.is_ascii_alphabetic() {
+            token.clear();
+            skip = if c == 'A' { 5 } else { 0 };
+        } else if c.is_whitespace() || c == ',' {
+            if !token.is_empty() {
+                let v: f64 = token.parse().unwrap_or(0.0);
+                token.clear();
+                if skip > 0 {
+                    skip -= 1;
+                } else {
+                    coords.push(v);
+                    if coords.len() == 2 {
+                        max = max.max((coords[0] * coords[0] + coords[1] * coords[1]).sqrt());
+                        coords.clear();
+                    }
+                }
+            }
+        } else {
+            token.push(c);
+        }
     }
+    max
+}
+
+/// A squad member's authored delay in seconds → whole ticks.
+fn member_delay_ticks(delay: f64) -> u32 {
+    (delay * TICKS_PER_SEC as f64).round() as u32
+}
+
+/// A squad member's world position: the formation offset (x lateral, y
+/// depth toward the tower; the formation is authored across x ∈ [55, 245],
+/// centered on 150) placed at the spawn's rim bearing.
+pub(crate) fn formation_position(bearing: f64, mx: f64, my: f64) -> (f64, f64) {
+    let rad = bearing.to_radians();
+    let (c, s) = (rad.cos(), rad.sin());
+    let (fx, fy) = (-c, -s); // forward: toward the tower
+    let (rx, ry) = (s, -c); // right: the formation's lateral axis
+    let (ox, oy) = (mx - 150.0, my);
+    let x = rad.cos() * ARENA_RADIUS + rx * ox + fx * oy;
+    let y = rad.sin() * ARENA_RADIUS + ry * ox + fy * oy;
+    (x, y)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -251,8 +283,10 @@ pub struct ModuleUnit {
     pub rt: Runtime,
 }
 
-/// A named wave event rolled at the boundary (006 D2). Hidden until it
-/// happens, announced on the wave_states row before the wave's first spawn.
+/// A named wave event rolled at the boundary (006 D2). The live boundary
+/// rolls retired with the fixed timer (018 D1); the type survives as the
+/// scorecard rig's pinned preset vocabulary (stream+surge and friends)
+/// until P4.7 re-aims the situations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WaveEvent {
     /// No event this wave.
@@ -265,60 +299,29 @@ pub enum WaveEvent {
     Swarm,
 }
 
-impl WaveEvent {
-    /// The event's multipliers stacked on the pacing jitter (and thus on
-    /// top of WAVE_SCALE, which stays beneath both).
-    fn interval_mult(self) -> f64 {
-        match self {
-            WaveEvent::Surge => 1.6,
-            _ => 1.0,
-        }
-    }
-    fn hp_mult(self) -> f64 {
-        match self {
-            WaveEvent::Armored => 1.4,
-            WaveEvent::Swarm => 0.6,
-            _ => 1.0,
-        }
-    }
-    fn speed_mult(self) -> f64 {
-        match self {
-            WaveEvent::Armored => 0.75,
-            WaveEvent::Swarm => 1.3,
-            _ => 1.0,
-        }
-    }
-}
-
-/// One wave's boundary rolls (006 D2), drawn from the hidden chain in a
-/// fixed order after the module loop restores the field: three pacing
-/// jitters (interval, HP, speed — each ×U(0.85, 1.15)), the event pair
-/// (~1-in-3 fires; equal weight among surge/armored/swarm), one Mix::Wave
-/// band-edge shift per edge the new wave's band uses, and — from wave 6 —
-/// the elite flag. Multipliers stack on WAVE_SCALE; elite stats never
-/// appear here — they roll at spawn (see the ELITE_* policy constants).
-/// The reducer publishes the struct on the wave_states row at the boundary
-/// tick; the scorecard situations pin exact multipliers from it — the two
-/// event-nominal pins and the two envelope worst-case pins.
+/// One wave's boundary modifier (006 D2). The live boundary rolls retired
+/// with the fixed timer (018 D1: the wave is planned at the boundary, not
+/// rolled); the type and its pinned presets survive as the scorecard rig's
+/// situation vocabulary until P4.7 re-aims the matrix. Live worlds carry
+/// NONE for the whole wave.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WaveModifier {
     pub event: WaveEvent,
-    /// Interval, HP and speed multipliers: jitter ×U(0.85, 1.15) × the
-    /// event's multiplier (1.0 where the event leaves a path alone).
+    /// Interval, HP and speed multipliers over the situation's authored
+    /// pacing and stat bases.
     pub spawn_interval_mult: f64,
     pub hp_mult: f64,
     pub speed_mult: f64,
-    /// Mix::Wave band-edge shifts in probability points, one draw per edge
-    /// the wave's band uses (waves 3–4 use [0], 5–7 [0..2], 8+ all three);
-    /// unused entries stay 0.0. Spawn resolves base + shift per edge.
+    /// Legacy mix wobble slots (retired shape; the row carries them until
+    /// P5.4 reshapes the wave row).
     pub mix_shift: [f64; 3],
-    /// The wave carries elites — per-spawn stats roll at spawn time.
+    /// Legacy elite flag (retired with the live rolls).
     pub elites: bool,
 }
 
 impl WaveModifier {
-    /// No rolls yet: boot wave 1, resets, and scorecard situations without
-    /// a preset — every multiplier neutral.
+    /// No rolls: boot, resets, and every live wave — the planner drives
+    /// the pressure now.
     pub const NONE: Self = Self {
         event: WaveEvent::None,
         spawn_interval_mult: 1.0,
@@ -328,8 +331,7 @@ impl WaveModifier {
         elites: false,
     };
     /// The surge event's nominal rolls, pinned exactly for the scorecard:
-    /// interval ×1.6, everything else neutral. Mid-band, not the envelope —
-    /// the live surge spans interval ×[1.36, 1.84] once jitter composes.
+    /// interval ×1.6, everything else neutral.
     pub const SURGE: Self = Self {
         event: WaveEvent::Surge,
         spawn_interval_mult: 1.6,
@@ -339,8 +341,7 @@ impl WaveModifier {
         elites: false,
     };
     /// The armored event's nominal rolls, pinned exactly for the scorecard:
-    /// HP ×1.4, speed ×0.75. Mid-band — the live armored spans HP
-    /// ×[1.19, 1.61] / speed ×[0.6375, 0.8625] once jitter composes.
+    /// HP ×1.4, speed ×0.75.
     pub const ARMORED: Self = Self {
         event: WaveEvent::Armored,
         spawn_interval_mult: 1.0,
@@ -349,9 +350,9 @@ impl WaveModifier {
         mix_shift: [0.0; 3],
         elites: false,
     };
-    /// The surge envelope worst case, pinned exactly for the scorecard: the
-    /// event's interval ×1.6 composed with the adverse interval-jitter edge
-    /// ×0.85 → ×1.36, the fastest rate the live surge can roll.
+    /// The surge envelope worst case, pinned exactly for the scorecard:
+    /// interval ×1.36 (0.85 × 1.6), the fastest rate the rolled surge could
+    /// reach.
     pub const SURGE_WORST: Self = Self {
         event: WaveEvent::Surge,
         spawn_interval_mult: 0.85 * 1.6, // 1.36
@@ -361,9 +362,7 @@ impl WaveModifier {
         elites: false,
     };
     /// The armored envelope worst case, pinned exactly for the scorecard:
-    /// the event's HP ×1.4 / speed ×0.75 composed with the adverse
-    /// HP-and-speed jitter edge ×1.15 → HP ×1.61, speed ×0.8625. Pacing
-    /// stays neutral, like the live armored roll.
+    /// HP ×1.61 (1.15 × 1.4), speed ×0.8625 (1.15 × 0.75), pacing neutral.
     pub const ARMORED_WORST: Self = Self {
         event: WaveEvent::Armored,
         spawn_interval_mult: 1.0,
@@ -374,77 +373,297 @@ impl WaveModifier {
     };
 }
 
-/// The Mix::Wave progression curve's base band edges (M4/M3), ordered
-/// [chaser|swarm, swarm|tank, tank|shield]; a band uses as many as it has.
-/// The boundary shifts each edge by its `mix_shift` draw.
-fn mix_edges_for_band(wave: u32) -> &'static [f64] {
-    if wave <= 2 {
-        &[]
-    } else if wave <= 4 {
-        &[0.6]
-    } else if wave < 8 {
-        &[0.45, 0.8]
-    } else {
-        &[0.4, 0.7, 0.9]
-    }
-}
-
-/// Enemy archetype mix policy. `Wave` is the live progression curve; the
-/// scorecard situations pin a single archetype like the prototype did.
+/// Scorecard-rig archetype mix policy: each situation pins one archetype.
+/// The live progression curve retired with the boundary rolls (018 D1:
+/// composition is the plan's business now).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mix {
-    Wave,
     ChaserOnly,
     SwarmOnly,
     TankOnly,
-    /// The M3 scorecard situation: shield-only spawns — beams deal 0.
+    /// The M3 scorecard situation: shield-only spawns — the front arc
+    /// blocks beams.
     ShieldOnly,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SimConfig {
-    /// Advance the wave number every WAVE_DURATION_TICKS.
+    /// Plan-driven wave progression (live). The scorecard rig disables it:
+    /// its situations pace a fixed archetype stream through the config
+    /// fields below, without boundaries or planning.
     pub waves_enabled: bool,
     /// Depleted integrity restarts the wave (scorecard runs disable this to
     /// keep 3000-tick runs comparable, like the prototype's lives-free sim).
     pub integrity_enabled: bool,
+    /// Rig-only pacing and stat bases (the situation presets); the live
+    /// planner prices bodies from the records instead.
     pub spawn_interval: f64,
     pub enemy_hp: f64,
     pub enemy_speed: f64,
     pub mix: Mix,
-    /// Preset boundary rolls for the wave modifier paths (006 D7): the
-    /// scorecard's nominal and envelope-worst-case situations pin exact
-    /// multipliers; live worlds carry NONE here — their modifier rolls at
-    /// the boundary onto the sim state, hydrated from the wave_states row.
+    /// Preset boundary modifier for the rig's modifier situations (006 D7);
+    /// live worlds carry NONE.
     pub modifier: WaveModifier,
 }
 
 impl SimConfig {
-    /// The live progression defaults.
+    /// The live defaults: the wave is planned at the boundary from the
+    /// records (018 D1); the rig-only fields stay zero.
     pub fn live() -> Self {
         SimConfig {
             waves_enabled: true,
             integrity_enabled: true,
-            spawn_interval: BASE_SPAWN_INTERVAL,
-            enemy_hp: BASE_ENEMY_HP,
-            enemy_speed: BASE_ENEMY_SPEED,
-            mix: Mix::Wave,
+            spawn_interval: 0.0,
+            enemy_hp: 0.0,
+            enemy_speed: 0.0,
+            mix: Mix::ChaserOnly,
             modifier: WaveModifier::NONE,
         }
     }
 
-    pub fn spawn_interval_at(&self, wave: u32) -> f64 {
-        if !self.waves_enabled {
-            return self.spawn_interval;
-        }
-        (self.spawn_interval / WAVE_SCALE.powi(wave as i32 - 1)).max(MIN_SPAWN_INTERVAL)
+    /// The rig's effective spawn interval: the situation's authored pacing
+    /// × its pinned modifier.
+    fn spawn_interval_now(&self) -> f64 {
+        self.spawn_interval * self.modifier.spawn_interval_mult
     }
 
-    pub fn hp_at(&self, wave: u32) -> f64 {
-        if !self.waves_enabled {
-            return self.enemy_hp;
+    /// The rig's effective base HP: the situation's authored base × its
+    /// pinned modifier (the kind's record ratio applies on top at spawn).
+    fn hp_now(&self) -> f64 {
+        self.enemy_hp * self.modifier.hp_mult
+    }
+}
+
+// ---- the wave plan (018 D1: the wave is arranged at the boundary) ----
+
+/// The typed defense profile (014 D8): the wave AI reads the defense's
+/// shape from public state — never a journal or program handle, and never
+/// the aiming policy (016 D9: `target_mode` is not a feature).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DefenseProfile {
+    pub module_count: u32,
+    /// The distinct weapon families wired into any module's
+    /// `flow.fire` / `value.lead`, in catalog order.
+    pub families: Vec<WeaponFamily>,
+    /// The largest single program's energy draw.
+    pub peak_energy: f64,
+    pub module_cap: u32,
+    /// Leaks this run; kills this wave (the recent-read the profile
+    /// carries until P5's journal rows refine it).
+    pub leaks: u32,
+    pub kills: u32,
+    pub integrity: f64,
+    /// The distinct node type keys across every loaded program, sorted.
+    pub node_types: Vec<String>,
+}
+
+/// One planned spawn of the wave: which squad, on which slot, at which
+/// wave-relative tick, and at which rim bearing (018 D1).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PlannedSpawn {
+    /// Wave-relative tick the squad fires on (a pause advances the sim one
+    /// tick, never this — the gap guard stops resetting the wave window).
+    pub tick: u32,
+    /// The slot this spawn spends; the slot refills X ticks later.
+    pub slot: u32,
+    /// Index into the content's squad list.
+    pub squad: usize,
+    /// Rim bearing in radians, drawn from the nonce-seeded chain.
+    pub bearing: f64,
+}
+
+/// One wave's full arrangement, planned when the previous field cleared
+/// (or the wave restarted). Hidden until each spawn fires.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WavePlan {
+    pub wave: u32,
+    /// The tick this plan was made on (the boundary); the plan's
+    /// wave-relative ticks count from it.
+    pub started_at: u64,
+    /// Seeds the tie-breaks, the pair and the bearings; lives in the
+    /// private plan row.
+    pub nonce: u64,
+    pub spawns: Vec<PlannedSpawn>,
+    /// How many of the ordered spawns have fired (a prefix — spawns fire in
+    /// tick order).
+    pub fired: u32,
+}
+
+/// One hidden profile-tag weight: how strongly the tag's feature read
+/// lifts a squad's selection score (018 D1: the profiles are public, the
+/// scoring is not).
+fn tag_multiplier(tag: ProfileTag, profile: &DefenseProfile) -> f64 {
+    let weight = PLAN_TAG_WEIGHTS
+        .iter()
+        .find(|(t, _)| *t == tag)
+        .map(|(_, w)| *w)
+        .unwrap_or(0.0);
+    let beam = profile.families.contains(&WeaponFamily::Beam);
+    let grenade = profile.families.contains(&WeaponFamily::Grenade);
+    let feature = match tag {
+        // punishes single-target fire
+        ProfileTag::AllSwarm => !grenade,
+        // punishes a beam-only program
+        ProfileTag::ShieldFront | ProfileTag::TankBack => beam,
+        // punish one static firing arc
+        ProfileTag::Pincer | ProfileTag::SplitArc => profile.module_count <= 1,
+        // punishes a defense with no burst
+        ProfileTag::EliteEscort => !grenade,
+        // punishes a short-range cone
+        ProfileTag::TankColumn => profile.module_count <= 2,
+        // punishes a slow splash
+        ProfileTag::Fast => grenade,
+        // punishes a mixed defense's split attention
+        ProfileTag::Saturation => profile.module_count >= 2,
+        // punishes a single-family answer
+        ProfileTag::Mixed => profile.families.len() <= 1,
+    };
+    if feature {
+        weight
+    } else {
+        0.0
+    }
+}
+
+/// A squad's selection score at the boundary: the authored base score
+/// lifted by the tag matches against the defense profile.
+fn squad_score(squad: &crate::content::Squad, profile: &DefenseProfile) -> f64 {
+    let lift: f64 = squad.profile.iter().map(|t| tag_multiplier(*t, profile)).sum();
+    squad.score as f64 * (1.0 + lift)
+}
+
+/// Plan one wave (018 D1). Deterministic given the defense profile and the
+/// nonce: the multiset is selected greedily by score within the budget P
+/// (top-band ties break on the nonce-seeded chain), ordered cheapest-first,
+/// then scheduled onto the slots — slot `s` first ready ⌊s·X/S⌋ after the
+/// boundary and every X after a fire, one spawn per tick — with the single
+/// score-paired fold: one spawn delayed onto the next spawn's tick, which
+/// shifts that slot's clock by the delay. Leftover budget is lost.
+pub fn plan_for(wave: u32, profile: &DefenseProfile, nonce: u64) -> WavePlan {
+    let content = Content::shared();
+    let (budget, slots) = content.wave_params(wave);
+    let x = content.cooldown_ticks();
+    let mut rng = ChaCha12Rng::from_seed(expand_key_u64(nonce));
+
+    // 1. Select the multiset: repeatedly take a top-band squad that fits
+    //    the remaining budget, until nothing fits.
+    let squads = &content.squads;
+    let scores: Vec<f64> = squads.iter().map(|s| squad_score(s, profile)).collect();
+    let mut chosen: Vec<usize> = Vec::new();
+    let mut remaining = budget;
+    while remaining >= squads.iter().map(|s| s.cost).min().expect("at least one squad") {
+        let mut candidates: Vec<usize> =
+            (0..squads.len()).filter(|i| squads[*i].cost <= remaining).collect();
+        candidates.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]).then(a.cmp(b)));
+        let top = scores[candidates[0]];
+        let band: Vec<usize> = candidates
+            .iter()
+            .copied()
+            .filter(|i| scores[*i] >= top * (1.0 - PLAN_SCORE_BAND))
+            .collect();
+        let pick = band[(draw01(&mut rng) * band.len() as f64) as usize % band.len()];
+        chosen.push(pick);
+        remaining -= squads[pick].cost;
+    }
+
+    // 2. Cheapest-first fire order (stable within a cost — selection order).
+    chosen.sort_by_key(|i| squads[*i].cost);
+
+    // 3. Schedule onto the slots: the earliest-ready slot takes each spawn;
+    //    slot s first readies ⌊s·X/S⌋ after the boundary and X after every
+    //    fire; collisions bump to the next free tick, so the lane fires at
+    //    most one spawn per tick.
+    let mut slot_next: Vec<u32> = (0..slots)
+        .map(|s| ((s as u64 * x as u64) / slots as u64) as u32)
+        .collect();
+    let mut used: std::collections::BTreeSet<u32> = std::collections::BTreeSet::new();
+    let mut spawns: Vec<PlannedSpawn> = chosen
+        .iter()
+        .map(|&si| {
+            let slot = (0..slots as usize).min_by_key(|s| slot_next[*s]).unwrap() as u32;
+            let mut tick = slot_next[slot as usize];
+            while used.contains(&tick) {
+                tick += 1;
+            }
+            used.insert(tick);
+            slot_next[slot as usize] = tick + x;
+            PlannedSpawn {
+                tick,
+                slot,
+                squad: si,
+                bearing: draw01(&mut rng) * std::f64::consts::TAU,
+            }
+        })
+        .collect();
+
+    // 4. The pair (018 D1): at most one, emergent — two consecutive
+    //    top-band spawns on different slots fold onto one tick. The earlier
+    //    spawn delays onto the next spawn's tick and that slot's clock
+    //    (every later fire on it) shifts by the delay. The refit re-places
+    //    every spawn at its shifted tick, floored by its slot's X-gap and
+    //    bumped off taken ticks, so the constraints survive the fold.
+    let top_score = scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let band_floor = top_score * (1.0 - PLAN_SCORE_BAND);
+    let candidates: Vec<usize> = (0..spawns.len().saturating_sub(1))
+        .filter(|i| {
+            let (a, b) = (spawns[*i], spawns[*i + 1]);
+            a.slot != b.slot && scores[a.squad] >= band_floor && scores[b.squad] >= band_floor
+        })
+        .collect();
+    let picked = candidates
+        .get((draw01(&mut rng) * candidates.len() as f64) as usize)
+        .copied();
+    if let Some(i) = picked {
+        let delay = spawns[i + 1].tick - spawns[i].tick;
+        let slot = spawns[i].slot;
+        let pair_tick = spawns[i + 1].tick;
+        // Desired ticks: the folded pair and the shifted slot clock.
+        let desired: Vec<u32> = spawns
+            .iter()
+            .enumerate()
+            .map(|(j, s)| match j {
+                _ if j == i => s.tick + delay,
+                _ if j > i && s.slot == slot => s.tick + delay,
+                _ => s.tick,
+            })
+            .collect();
+        // Refit in desired order: per-slot X-gap floor, one spawn per tick
+        // (the pair's tick is the one sanctioned exception).
+        spawns.sort_by_key(|s| s.tick);
+        let order: Vec<usize> = {
+            let mut idx: Vec<usize> = (0..spawns.len()).collect();
+            idx.sort_by_key(|&j| desired[j]);
+            idx
+        };
+        let mut slot_ready: Vec<u32> = (0..slots)
+            .map(|s| ((s as u64 * x as u64) / slots as u64) as u32)
+            .collect();
+        let mut resolved: Vec<u32> = vec![0; spawns.len()];
+        let mut taken: std::collections::BTreeSet<u32> = std::collections::BTreeSet::new();
+        for j in order {
+            let s = spawns[j].slot as usize;
+            let mut tick = desired[j].max(slot_ready[s]);
+            let pair_member = j == i || j == i + 1;
+            while taken.contains(&tick) && !(pair_member && tick == pair_tick) {
+                tick += 1;
+            }
+            taken.insert(tick);
+            slot_ready[s] = tick.saturating_add(x);
+            resolved[j] = tick;
         }
-        self.enemy_hp * WAVE_SCALE.powi(wave as i32 - 1)
+        for (j, spawn) in spawns.iter_mut().enumerate() {
+            spawn.tick = resolved[j];
+        }
+        // Fire order = tick order (the pair keeps its plan order).
+        spawns.sort_by_key(|s| s.tick);
+    }
+
+    WavePlan {
+        wave,
+        started_at: 0,
+        nonce,
+        spawns,
+        fired: 0,
     }
 }
 
@@ -598,8 +817,22 @@ pub struct SimState {
     /// `self.rng` there panics instead of silently reading a placeholder
     /// stream.
     pub rng: Option<ChaCha12Rng>,
+    /// The rig's spawn timer (situations pace their archetype stream with
+    /// it). The live planner does not use it — spawns fire on plan ticks.
     pub spawn_timer: f64,
+    /// Retired with the fixed wave window (018 P2.5): the column rides on
+    /// the wave_states row until P5.4 reshapes it; always 0.
     pub wave_timer: u32,
+    /// The current wave's plan (018 D1). `None` until the first live tick
+    /// plans it (the chain must be unparked) — the scorecard rig never
+    /// plans.
+    pub plan: Option<WavePlan>,
+    /// The plan changed this tick (planned, re-planned on death, or
+    /// advanced at the boundary): the reducer upserts the private row.
+    pub plan_dirty: bool,
+    /// Set on a death re-plan: the fired-spawn rows of THIS wave retire
+    /// with the dead attempt.
+    pub plan_retired_wave: Option<u32>,
     pub next_id: u64,
     pub next_module_id: u32,
     /// Wave restarts on depleted integrity this run (R12 observability).
@@ -609,12 +842,11 @@ pub struct SimState {
     /// Kills in the current wave only; resets when the wave number changes
     /// or a wave restarts (M1).
     pub wave_kills: u32,
-    /// The current wave's boundary rolls (006 D2): boot and scoring runs
-    /// start at the config's preset (NONE or a pinned worst case); live
-    /// worlds re-roll at every wave boundary and hydrate from the row.
+    /// Live worlds carry NONE all wave (the planner drives the pressure);
+    /// the rig hydrates its situation's preset.
     pub modifier: WaveModifier,
-    /// Elites already spawned in the current wave attempt (elite cap);
-    /// resets at the boundary and on an integrity restart, like wave_kills.
+    /// Retired with the live elite rolls (018 D1); the column rides until
+    /// P5.4 reshapes the wave row. Always 0.
     pub elites_spawned: u32,
     /// The oracle queue (006 P4c): answers hydrated from unconsumed
     /// `decide_answers` rows ahead of the step (reducer calls arrive
@@ -657,8 +889,11 @@ impl SimState {
             wave: 1,
             highest_wave: 1,
             rng: Some(ChaCha12Rng::from_seed(key)),
-            spawn_timer: config.spawn_interval_at(1),
-            wave_timer: WAVE_DURATION_TICKS,
+            spawn_timer: config.spawn_interval,
+            wave_timer: 0,
+            plan: None,
+            plan_dirty: false,
+            plan_retired_wave: None,
             next_id: 1,
             next_module_id: 1,
             restarts: 0,
@@ -695,64 +930,66 @@ impl SimState {
         self.next_module_id += 1;
     }
 
-    /// The wave's effective spawn interval: the WAVE_SCALE curve × the
-    /// boundary rolls, floored at MIN_SPAWN_INTERVAL.
-    fn spawn_interval_now(&self, wave: u32) -> f64 {
-        (self.config.spawn_interval_at(wave) * self.modifier.spawn_interval_mult)
-            .max(MIN_SPAWN_INTERVAL)
+    /// The typed defense profile the wave AI reads at the boundary (014
+    /// D8): module count, wired weapon families, peak program draw, cap,
+    /// leaks/kills and loaded node types — the defense's shape, never the
+    /// aiming policy.
+    fn defense_profile(&self) -> DefenseProfile {
+        let content = Content::shared();
+        let mut families: Vec<WeaponFamily> = Vec::new();
+        let mut node_types: Vec<String> = Vec::new();
+        let mut peak_energy = 0.0f64;
+        for module in &self.modules {
+            for node in module.rt.program.nodes.values() {
+                if !node_types.iter().any(|k| k == node.key) {
+                    node_types.push(node.key.to_owned());
+                }
+                if node.key == "flow.fire" || node.key == "value.lead" {
+                    if let Some(crate::language::types::FieldValue::Str(w)) =
+                        node.fields.get("projectile")
+                    {
+                        if let Some(weapon) = content.weapons.iter().find(|wp| &wp.id == w) {
+                            if !families.contains(&weapon.family) {
+                                families.push(weapon.family);
+                            }
+                        }
+                    }
+                }
+            }
+            // The active program's source JSON is the shape
+            // `program_energy_draw` prices.
+            if let Ok(program) =
+                serde_json::from_str::<crate::language::types::Program>(&module.rt.program.source)
+            {
+                peak_energy = peak_energy.max(content.program_energy_draw(&program));
+            }
+        }
+        node_types.sort();
+        DefenseProfile {
+            module_count: self.modules.len() as u32,
+            families,
+            peak_energy,
+            module_cap: MODULE_CAP as u32,
+            leaks: self.stats.leaks,
+            kills: self.wave_kills,
+            integrity: self.integrity,
+            node_types,
+        }
     }
 
-    /// The wave's effective base HP: the WAVE_SCALE curve × the boundary
-    /// rolls (the kind's ratio applies on top at spawn).
-    fn hp_now(&self, wave: u32) -> f64 {
-        self.config.hp_at(wave) * self.modifier.hp_mult
-    }
-
-    /// The wave's effective speed for a kind: baseline × kind ratio × the
-    /// boundary rolls.
-    fn speed_now(&self, kind: EnemyKind) -> f64 {
-        self.config.enemy_speed * kind.speed_mult() * self.modifier.speed_mult
-    }
-
-    /// The boundary rolls (006 D2) in fixed draw order: three pacing
-    /// jitters, the event pair, one mix-edge shift per edge the new wave's
-    /// band uses, then — from wave 6 — the elite flag. Runs in step() after
-    /// the module loop restored the chain field, spelled like every chain
-    /// draw: a module-loop draw would panic instead of reading a
-    /// placeholder stream.
-    fn roll_wave_modifier(&mut self, wave: u32) -> WaveModifier {
-        let rng = self
+    /// Plan the current wave from the chain: one nonce draw, then the pure
+    /// planner (018 D1). Chain draws spell the unparked field, so this runs
+    /// outside the module loop only.
+    fn plan_wave(&mut self) -> WavePlan {
+        let nonce = self
             .rng
             .as_mut()
-            .expect("chain drawn while parked — a module-loop draw would read an agent-known stream");
-        let spawn_interval_mult = wave_jitter(rng);
-        let hp_mult = wave_jitter(rng);
-        let speed_mult = wave_jitter(rng);
-        let event = if draw01(rng) < WAVE_EVENT_P {
-            let pick = 3.0 * draw01(rng);
-            if pick < 1.0 {
-                WaveEvent::Surge
-            } else if pick < 2.0 {
-                WaveEvent::Armored
-            } else {
-                WaveEvent::Swarm
-            }
-        } else {
-            WaveEvent::None
-        };
-        let mut mix_shift = [0.0; 3];
-        for slot in mix_shift.iter_mut().take(mix_edges_for_band(wave).len()) {
-            *slot = WAVE_MIX_SHIFT * (2.0 * draw01(rng) - 1.0);
-        }
-        let elites = wave >= WAVE_ELITE_FROM && draw01(rng) < WAVE_ELITE_P;
-        WaveModifier {
-            event,
-            spawn_interval_mult: spawn_interval_mult * event.interval_mult(),
-            hp_mult: hp_mult * event.hp_mult(),
-            speed_mult: speed_mult * event.speed_mult(),
-            mix_shift,
-            elites,
-        }
+            .expect("chain drawn while parked — a module-loop draw would read an agent-known stream")
+            .next_u64();
+        let profile = self.defense_profile();
+        let mut plan = plan_for(self.wave, &profile, nonce);
+        plan.started_at = self.tick_no;
+        plan
     }
 
     /// Advance the world by one 50 ms tick.
@@ -811,11 +1048,53 @@ impl SimState {
         }
         self.rng = Some(rng);
 
-        // 2. Wave spawn.
-        self.spawn_timer -= 1.0;
-        if self.spawn_timer <= 0.0 {
-            self.spawn_timer += self.spawn_interval_now(self.wave);
-            self.spawn_enemy();
+        // 2. Wave spawns. Live worlds fire the boundary plan; the scorecard
+        //    rig paces its archetype stream by the config interval.
+        if self.config.waves_enabled {
+            if self.plan.is_none() {
+                self.plan = Some(self.plan_wave());
+                self.plan_dirty = true;
+            }
+            let wave_tick = {
+                let plan = self.plan.as_mut().expect("just planned");
+                let wave_tick = (self.tick_no - plan.started_at) as u32;
+                // Fire due spawns: the ordered prefix advances while the
+                // wave tick passed the spawn's planned tick (the pair fires
+                // both on its shared tick). Members place below.
+                while plan.fired < plan.spawns.len() as u32
+                    && plan.spawns[plan.fired as usize].tick < wave_tick
+                {
+                    plan.fired += 1;
+                }
+                wave_tick
+            };
+            // Squad members walk in on their own ticks: delay-0 members on
+            // the fire tick, the rest one tick per authored delay — derived
+            // from the fired prefix, no pending state.
+            let pending: Vec<(f64, String, f64, f64)> = {
+                let plan = self.plan.as_ref().expect("just planned");
+                let mut out = Vec::new();
+                for i in 0..plan.fired as usize {
+                    let spawn = plan.spawns[i];
+                    let rel = wave_tick - spawn.tick; // ≥ 1: fired on this tick or earlier
+                    let squad = &Content::shared().squads[spawn.squad];
+                    for member in &squad.members {
+                        if member_delay_ticks(member.delay) + 1 == rel {
+                            out.push((spawn.bearing, member.enemy.clone(), member.x, member.y));
+                        }
+                    }
+                }
+                out
+            };
+            for (bearing, enemy, mx, my) in pending {
+                self.spawn_member(&enemy, bearing, mx, my);
+            }
+        } else {
+            self.spawn_timer -= 1.0;
+            if self.spawn_timer <= 0.0 {
+                self.spawn_timer += self.config.spawn_interval_now();
+                self.spawn_enemy();
+            }
         }
 
         // 3. Enemies walk toward the tower; leaks hit integrity.
@@ -846,109 +1125,78 @@ impl SimState {
         }
         self.beams.retain(|b| b.ttl > 0);
 
-        // 6. Wave progression / restart.
+        // 6. Wave progression / restart — live worlds only. The wave ends
+        //    when every planned spawn has fired and the field clears; a
+        //    depleted tower re-plans the same wave with a fresh nonce
+        //    (018 D1/D2).
         if self.config.waves_enabled {
-            self.wave_timer -= 1;
-            if self.wave_timer == 0 {
+            let plan = self.plan.as_ref().expect("live worlds plan in phase 2");
+            let all_fired = plan.fired == plan.spawns.len() as u32;
+            let death = self.config.integrity_enabled && self.integrity <= 0.0;
+            let clear = all_fired && self.enemies.is_empty();
+            if death {
+                // D2: a death restarts the wave and nothing rolls back —
+                // wallet, placements, programs and tree stay. The field
+                // clears, the re-plan carries a fresh nonce; the clock
+                // keeps running.
+                self.restarts += 1;
+                self.integrity = INTEGRITY_MAX;
+                self.enemies.clear();
+                self.projectiles.clear();
+                self.beams.clear();
+                self.wave_kills = 0; // the wave starts over — its kills do too
+                self.elites_spawned = 0;
+                self.plan_retired_wave = Some(self.wave);
+                self.plan = Some(self.plan_wave());
+                self.plan_dirty = true;
+            } else if clear {
+                // The boundary: the next wave plans now, from the field the
+                // defense actually held.
                 self.wave += 1;
                 self.highest_wave = self.highest_wave.max(self.wave);
-                self.wave_timer = WAVE_DURATION_TICKS;
-                // The boundary rolls (006 D2): the new wave's pacing jitter,
-                // event, mix wobble and elite flag draw from the chain here,
-                // after the module loop restored the field, and publish on
-                // the wave_states row before the wave's first spawn. Elite
-                // stats are not part of this — they roll at spawn time.
-                self.modifier = self.roll_wave_modifier(self.wave);
-                self.elites_spawned = 0;
-                self.spawn_timer = self.spawn_interval_now(self.wave);
                 self.wave_kills = 0; // M1: per-wave measurement resets on change
+                self.plan = Some(self.plan_wave());
+                self.plan_dirty = true;
             }
-        }
-        if self.config.integrity_enabled && self.integrity <= 0.0 {
-            // Wave restart: all progress KEPT (resources, modules, programs,
-            // highest_wave); the wave number stays and the pressure resumes.
-            // The boundary rolls stay — the same wave re-runs with its
-            // announced modifier; only the elite quota starts over.
-            self.restarts += 1;
-            self.integrity = INTEGRITY_MAX;
-            self.enemies.clear();
-            self.projectiles.clear();
-            self.beams.clear();
-            self.spawn_timer = self.spawn_interval_now(self.wave);
-            self.wave_timer = WAVE_DURATION_TICKS;
-            self.wave_kills = 0; // the wave starts over — its kills do too
-            self.elites_spawned = 0;
         }
     }
 
+    /// Spawn one squad member: record stats, hitbox radius, formation
+    /// offset walked in toward the tower at the spawn's rim bearing.
+    fn spawn_member(&mut self, enemy_id: &str, bearing: f64, mx: f64, my: f64) {
+        let record = Content::shared()
+            .enemy(enemy_id)
+            .unwrap_or_else(|| panic!("data/game: squad member {enemy_id} has no record"));
+        let kind = EnemyKind::parse(enemy_id);
+        let (x, y) = formation_position(bearing, mx, my);
+        self.enemies.push(Enemy {
+            id: self.next_id,
+            kind,
+            x,
+            y,
+            hp: record.hp,
+            r: hitbox_radius(&record.hitbox),
+            speed: record.speed,
+            spawn_wave: self.wave,
+            elite: false,
+        });
+        self.next_id += 1;
+    }
+
+    /// The scorecard rig's archetype spawn: the situation's pinned mix, a
+    /// chain-drawn rim angle, record-ratio stats. Live worlds spawn squads
+    /// from the plan instead.
     fn spawn_enemy(&mut self) {
-        // Draw order per spawn: kind roll (Mix::Wave), spawn angle, then —
-        // elite waves only — the elite fire and its two stat draws. All from
-        // the chain, in tick order.
         let wave = self.wave;
         let kind = match self.config.mix {
             Mix::ChaserOnly => EnemyKind::Chaser,
             Mix::SwarmOnly => EnemyKind::Swarm,
             Mix::TankOnly => EnemyKind::Tank,
             Mix::ShieldOnly => EnemyKind::Shield,
-            Mix::Wave => {
-                let r = draw01(self.rng.as_mut().expect("chain drawn while parked — a module-loop draw would read an agent-known stream"));
-                // Band edges: base curve shifted by the boundary's mix
-                // jitter, each clamped to [0, 1] and kept ordered.
-                let mut edge = [0.0f64; 3];
-                let mut prev = 0.0;
-                for (i, base) in mix_edges_for_band(wave).iter().enumerate() {
-                    let e = (base + self.modifier.mix_shift[i]).clamp(0.0, 1.0).max(prev);
-                    edge[i] = e;
-                    prev = e;
-                }
-                if wave <= 2 {
-                    EnemyKind::Chaser
-                } else if wave <= 4 {
-                    if r < edge[0] {
-                        EnemyKind::Chaser
-                    } else {
-                        EnemyKind::Swarm
-                    }
-                } else if wave < 8 {
-                    if r < edge[0] {
-                        EnemyKind::Chaser
-                    } else if r < edge[1] {
-                        EnemyKind::Swarm
-                    } else {
-                        EnemyKind::Tank
-                    }
-                    // M3: shields join from wave 8 — roughly one spawn in ten.
-                } else if r < edge[0] {
-                    EnemyKind::Chaser
-                } else if r < edge[1] {
-                    EnemyKind::Swarm
-                } else if r < edge[2] {
-                    EnemyKind::Tank
-                } else {
-                    EnemyKind::Shield
-                }
-            }
         };
         let angle = draw01(self.rng.as_mut().expect("chain drawn while parked — a module-loop draw would read an agent-known stream")) * std::f64::consts::TAU;
-        let mut hp = self.hp_now(wave) * kind.hp_mult();
-        let mut speed = self.speed_now(kind);
-        // Elite stats roll at spawn (006 D2): the boundary announced only
-        // the wave's elite flag. TUNABLE policy — see the ELITE_* constants.
-        let mut elite = false;
-        if self.modifier.elites
-            && self.elites_spawned < ELITE_CAP_PER_WAVE
-            && draw01(self.rng.as_mut().expect("chain drawn while parked — a module-loop draw would read an agent-known stream")) < ELITE_SPAWN_P
-        {
-            let rng = self
-                .rng
-                .as_mut()
-                .expect("chain drawn while parked — a module-loop draw would read an agent-known stream");
-            elite = true;
-            self.elites_spawned += 1;
-            hp *= ELITE_HP_MULT.0 + (ELITE_HP_MULT.1 - ELITE_HP_MULT.0) * draw01(rng);
-            speed *= ELITE_SPEED_MULT.0 + (ELITE_SPEED_MULT.1 - ELITE_SPEED_MULT.0) * draw01(rng);
-        }
+        let hp = self.config.hp_now() * kind.hp_mult();
+        let speed = self.config.enemy_speed * kind.speed_mult() * self.modifier.speed_mult;
         self.enemies.push(Enemy {
             id: self.next_id,
             kind,
@@ -958,7 +1206,7 @@ impl SimState {
             r: kind.radius(),
             speed,
             spawn_wave: wave,
-            elite,
+            elite: false,
         });
         self.next_id += 1;
     }
@@ -1015,8 +1263,26 @@ impl SimState {
         self.beams.push(Beam { id: self.next_id, x1: x, y1: y, x2: x + dx * end, y2: y + dy * end, ttl: BEAM_FX_TTL });
         self.next_id += 1;
         if let Some(i) = best {
-            // M3: beams splash off shields — the tracer draws, no damage lands.
-            if !self.enemies[i].kind.beam_immune() {
+            // 018 P2.1: the shield's authored front arc blocks beams. The
+            // shield faces the tower (its approach); a beam approaching
+            // inside `shieldArcDeg` splashes off — the tracer draws, no
+            // damage lands, no hit is credited. Outside the arc the beam
+            // lands like on any body.
+            let blocked = self.enemies[i].kind == EnemyKind::Shield
+                && {
+                    let e = &self.enemies[i];
+                    let arc = e.kind.record().shield_arc();
+                    let d = dist(x, y, e.x, e.y).max(1e-9);
+                    // approach: from the shield toward the beam's origin
+                    let (ax, ay) = ((x - e.x) / d, (y - e.y) / d);
+                    // facing: from the shield toward the tower
+                    let m = dist(e.x, e.y, 0.0, 0.0).max(1e-9);
+                    let (fx, fy) = (-e.x / m, -e.y / m);
+                    let cos = (ax * fx + ay * fy).clamp(-1.0, 1.0);
+                    // blocked ⟺ the approach sits within arc/2 of the facing
+                    cos >= (arc * 0.5).to_radians().cos()
+                };
+            if !blocked {
                 self.damage(i, BEAM_DMG);
             }
         }
@@ -1299,12 +1565,6 @@ impl WorldReader for ModuleReader<'_> {
 /// sites. Draw formulas and bands moved unchanged; only the stream differs.
 pub fn draw01(rng: &mut ChaCha12Rng) -> f64 {
     (rng.next_u64() >> 11) as f64 / (1u64 << 53) as f64
-}
-
-/// One pacing-jitter draw: U(1−WAVE_JITTER, 1+WAVE_JITTER) — the boundary
-/// rolls three of these (interval, HP, speed).
-fn wave_jitter(rng: &mut ChaCha12Rng) -> f64 {
-    1.0 - WAVE_JITTER + 2.0 * WAVE_JITTER * draw01(rng)
 }
 
 /// Expand a 64-bit seed into a 32-byte key: the u64 written little-endian

@@ -23,7 +23,8 @@ fn content_parses_with_the_authored_counts() {
     assert_eq!(c.squads.len(), 8);
     assert_eq!(c.weapons.len(), 4);
     assert_eq!(c.tech_tree.len(), 16);
-    assert_eq!(c.waves.len(), 5);
+    assert_eq!(c.waves.anchors.len(), 5);
+    assert_eq!(c.cooldown_ticks(), 40, "the one global slot cooldown X");
     assert_eq!(c.nodes.len(), 34);
     assert_eq!(c.scorecard.situations.len(), 8);
     assert_eq!(c.scorecard.programs.len(), 6);
@@ -44,7 +45,7 @@ fn ids_and_keys_are_unique() {
     unique(&c.squads.iter().map(|s| s.id.clone()).collect::<Vec<_>>());
     unique(&c.weapons.iter().map(|w| w.id.clone()).collect::<Vec<_>>());
     unique(&c.tech_tree.iter().map(|t| t.id.clone()).collect::<Vec<_>>());
-    unique(&c.waves.iter().map(|w| w.wave.to_string()).collect::<Vec<_>>());
+    unique(&c.waves.anchors.iter().map(|w| w.wave.to_string()).collect::<Vec<_>>());
     unique(&c.nodes.iter().map(|n| n.key.clone()).collect::<Vec<_>>());
     for node in &c.nodes {
         unique(&node.pins.iter().map(|p| p.name.clone()).collect::<Vec<_>>());
@@ -226,7 +227,7 @@ fn check_program(c: &Content, program: &Program, implemented: bool) {
 #[test]
 fn wave_anchors_are_monotonic_and_satisfy_the_identity() {
     let c = content();
-    let mut waves = c.waves.clone();
+    let mut waves = c.waves.anchors.clone();
     waves.sort_by_key(|w| w.wave);
     assert_eq!(waves[0].wave, 1, "the ladder anchors at wave 1");
     for pair in waves.windows(2) {
@@ -247,7 +248,7 @@ fn wave_anchors_are_monotonic_and_satisfy_the_identity() {
             wave.points_per_slot
         );
     }
-    let w8 = c.waves.iter().find(|w| w.wave == 8).unwrap();
+    let w8 = waves.iter().find(|w| w.wave == 8).unwrap();
     assert!(
         (w8.points_per_slot - 84.0 / 5.0).abs() < 1e-12,
         "w8 is 84 points over 5 slots"
@@ -258,7 +259,7 @@ fn wave_anchors_are_monotonic_and_satisfy_the_identity() {
 fn every_wave_affords_its_slots_of_the_cheapest_squad() {
     let c = content();
     let cheapest = c.squads.iter().map(|s| s.cost).min().unwrap();
-    for wave in &c.waves {
+    for wave in &c.waves.anchors {
         assert!(
             wave.budget >= wave.slots * cheapest,
             "w{} budget {} cannot fill {} slots at {cheapest} points",
@@ -274,12 +275,110 @@ fn every_squad_is_affordable_at_some_anchor() {
     let c = content();
     for squad in &c.squads {
         assert!(
-            c.waves.iter().any(|w| w.budget >= squad.cost),
+            c.waves.anchors.iter().any(|w| w.budget >= squad.cost),
             "{} costs {} and is never affordable in the authored act",
             squad.id,
             squad.cost
         );
     }
+}
+
+// ---- the wave formula (018 P2.5) ----
+
+#[test]
+fn wave_params_interpolate_between_the_anchors() {
+    let c = content();
+    // Anchors exact.
+    assert_eq!(c.wave_params(1), (12, 2));
+    assert_eq!(c.wave_params(3), (24, 3));
+    assert_eq!(c.wave_params(5), (48, 4));
+    assert_eq!(c.wave_params(8), (84, 5));
+    assert_eq!(c.wave_params(10), (120, 6));
+    // Linear interpolation, both values to the nearest.
+    assert_eq!(c.wave_params(2), (18, 3), "w2 is halfway between w1 and w3");
+    assert_eq!(c.wave_params(4), (36, 4));
+    assert_eq!(c.wave_params(6), (60, 4));
+    assert_eq!(c.wave_params(7), (72, 5));
+    assert_eq!(c.wave_params(9), (102, 6));
+}
+
+#[test]
+fn the_extrapolation_grows_budget_and_tracks_slots_past_the_last_anchor() {
+    let c = content();
+    // 018 D4: past w10 P += 12 per wave; S = round(P / pps10).
+    assert_eq!(c.wave_params(11), (132, 7), "132/20 rounds to 7");
+    assert_eq!(c.wave_params(15), (180, 9));
+    assert_eq!(c.wave_params(20), (240, 12));
+    assert_eq!(c.wave_params(30), (360, 18));
+}
+
+#[test]
+fn every_wave_keeps_slots_and_cadence_in_range() {
+    let c = content();
+    let x = c.cooldown_ticks() as u32;
+    for wave in 1..=60 {
+        let (budget, slots) = c.wave_params(wave);
+        assert!(slots >= 2, "w{wave} carries at least two slots: {slots}");
+        // The base cadence g = max(1, ⌊X/S⌋) never collapses below one
+        // tick — past S = X the wave lengthens instead of double-firing
+        // (018 D4).
+        let g = std::cmp::max(1, x / slots);
+        assert!(g >= 1, "w{wave} cadence {g} collapsed");
+        // The plan's feasibility rule survives the extrapolation.
+        let cheapest = c.squads.iter().map(|s| s.cost).min().unwrap();
+        assert!(
+            budget >= slots * cheapest,
+            "w{wave} budget {budget} cannot fill {slots} slots at {cheapest} points"
+        );
+    }
+}
+
+#[test]
+fn the_shield_record_authors_its_front_arc() {
+    let c = content();
+    assert_eq!(c.enemy("shield").unwrap().shield_arc(), 120.0);
+    // Absent on the unarmored bodies — the default carries them.
+    assert_eq!(c.enemy("chaser").unwrap().shield_arc_deg, None);
+    assert_eq!(c.enemy("chaser").unwrap().shield_arc(), 120.0);
+}
+
+#[test]
+fn squad_scores_are_authored_positive_weights() {
+    let c = content();
+    for squad in &c.squads {
+        assert!(squad.score >= 1, "{} carries an authored score", squad.id);
+    }
+}
+
+#[test]
+fn every_squad_opens_with_a_delay_zero_member() {
+    // The wave ends when its spawns have fired and the field clears; an
+    // all-delayed squad would end the wave before it arrived.
+    let c = content();
+    for squad in &c.squads {
+        assert!(
+            squad.members.iter().any(|m| m.delay == 0.0),
+            "{} opens with no member",
+            squad.id
+        );
+    }
+}
+
+#[test]
+fn hitbox_radii_derive_from_the_authored_paths() {
+    use crate::world::hitbox_radius;
+    let c = content();
+    // The enclosing-circle radii of the authored outlines (farthest vertex
+    // from the path origin) — the sim's collision circles are the records',
+    // not a hand table.
+    let chaser = hitbox_radius(&c.enemy("chaser").unwrap().hitbox);
+    assert!((chaser - 28.0f64.hypot(24.0)).abs() < 1e-9, "chaser radius {chaser}");
+    let tank = hitbox_radius(&c.enemy("tank").unwrap().hitbox);
+    assert!((tank - 32.0f64.hypot(18.0)).abs() < 1e-9, "tank radius {tank}");
+    let swarm = hitbox_radius(&c.enemy("swarm").unwrap().hitbox);
+    assert!((swarm - 22.0f64.hypot(28.0)).abs() < 1e-9, "swarm radius {swarm}");
+    let shield = hitbox_radius(&c.enemy("shield").unwrap().hitbox);
+    assert!((shield - 34.0f64.hypot(24.0)).abs() < 1e-9, "shield radius {shield}");
 }
 
 // ---- energy ----
@@ -447,7 +546,7 @@ fn modeled_credits_through(c: &Content, last_wave: u32) -> f64 {
         .iter()
         .map(|m| c.enemy(&m.enemy).unwrap().bounty)
         .sum();
-    let anchors = &c.waves;
+    let anchors = &c.waves.anchors;
     let at = |wave: u32| -> (f64, f64) {
         // (budget, slots) at `wave` — anchors exactly, midpoints linearly.
         let lower = anchors.iter().rev().find(|a| a.wave <= wave).unwrap();

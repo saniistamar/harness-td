@@ -1,16 +1,19 @@
 //! htd-spacetime — the harness-td game module for SpacetimeDB v2.16.3.
 //!
 //! Language port of the 001 turret-program engine plus the 002 world sim:
-//! circular arena, tower, scaling waves, chaser/swarm/tank archetypes,
-//! movable modules, kill income, wave restart with progress kept.
+//! circular arena, tower, plan-driven waves (018: budgeted squads arranged
+//! at the boundary), chaser/swarm/tank/shield records from `data/game`,
+//! movable modules, kill income, clear-gated wave end, death restart with
+//! progress kept.
 //!
 //! Layout: `language` (registry, compiler/validator, interpreter), `geom`
-//! (arena constants), `world` (the pure sim core), `programs` (the program
-//! library), `tables` (spacetime rows), `reducers` (init/push/place/remove/
-//! tick), `oracle` (the decide queue's system surface: claim, drain,
-//! submit, rotate — 006 D4/D6). Tests live in `#[cfg(test)]` modules so the
-//! table/reducer registrations share the test binary (`test_utils`
-//! in-process datastore).
+//! (arena constants), `world` (the pure sim core), `content` (the
+//! `data/game` home), `programs` (the program library), `tables` (spacetime
+//! rows), `reducers` (init/push/place/remove/reset/tick), `oracle` (the
+//! decide queue's system surface: claim, drain, submit, rotate — 006
+//! D4/D6). Tests live in `#[cfg(test)]` modules so the table/reducer
+//! registrations share the test binary (`test_utils` in-process
+//! datastore).
 
 pub mod content;
 pub mod geom;
