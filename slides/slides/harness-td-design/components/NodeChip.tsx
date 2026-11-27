@@ -8,10 +8,18 @@ type NodeChipProps = {
   x: number;
   y: number;
   cost: string;
+  kind?: 'flow' | 'value';
   selected?: boolean;
 };
 
-export default function NodeChip({ label, x, y, cost, selected = false }: NodeChipProps) {
+export default function NodeChip({
+  label,
+  x,
+  y,
+  cost,
+  kind = 'flow',
+  selected = false,
+}: NodeChipProps) {
   return (
     <div
       style={{
@@ -29,7 +37,7 @@ export default function NodeChip({ label, x, y, cost, selected = false }: NodeCh
       <div
         style={{
           height: 34,
-          background: C.flowHeader,
+          background: kind === 'flow' ? C.flowHeader : C.valueHeader,
           paddingLeft: 12,
           display: 'flex',
           alignItems: 'center',
@@ -46,13 +54,13 @@ export default function NodeChip({ label, x, y, cost, selected = false }: NodeCh
           padding: '0 12px',
           display: 'flex',
           alignItems: 'center',
-          fontSize: 18,
+          fontFamily: '"Spline Sans Mono", ui-monospace, monospace',
+          fontSize: 15,
+          lineHeight: 1.3,
           color: C.muted,
         }}
       >
-        {cost === 'free'
-          ? 'value node · pure'
-          : `next · ${cost} ticks`}
+        {kind === 'value' ? 'pure · no tick' : `next · ${cost} ticks`}
       </div>
     </div>
   );

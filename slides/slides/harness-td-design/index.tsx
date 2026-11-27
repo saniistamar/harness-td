@@ -1,18 +1,20 @@
 import type { Page, SlideMeta } from '@open-slide/core';
-import Appliance from './pages/03-appliance';
 import Cover from './pages/01-cover';
-import Degraded from './pages/12-degraded';
-import Editor from './pages/08-editor';
-import Grammar from './pages/05-grammar';
-import Inventory from './pages/13-inventory';
-import Lifecycle from './pages/09-lifecycle';
-import Open from './pages/14-open';
-import Oracle from './pages/11-oracle';
-import Override from './pages/07-override';
-import Premise from './pages/02-premise';
-import Rows from './pages/06-rows';
-import Spectate from './pages/04-spectate';
-import Waves from './pages/10-waves';
+import Legend from './pages/02-legend';
+import Premise from './pages/03-premise';
+import Arrive from './pages/04-arrive';
+import UnderLoad from './pages/05-under-load';
+import Leak from './pages/06-leak';
+import Gate from './pages/07-gate';
+import Author from './pages/08-author';
+import Push from './pages/09-push';
+import TwoPrograms from './pages/10-two-programs';
+import World from './pages/11-world';
+import Ladder from './pages/12-ladder';
+import Return from './pages/13-return';
+import Honest from './pages/14-honest';
+import Inventory from './pages/15-inventory';
+import Open from './pages/16-open';
 import { design } from './theme';
 
 export { design };
@@ -24,17 +26,19 @@ export const meta: SlideMeta = {
 
 export default [
   Cover,
+  Legend,
   Premise,
-  Appliance,
-  Spectate,
-  Grammar,
-  Rows,
-  Override,
-  Editor,
-  Lifecycle,
-  Waves,
-  Oracle,
-  Degraded,
+  Arrive,
+  UnderLoad,
+  Leak,
+  Gate,
+  Author,
+  Push,
+  TwoPrograms,
+  World,
+  Ladder,
+  Return,
+  Honest,
   Inventory,
   Open,
 ] satisfies Page[];

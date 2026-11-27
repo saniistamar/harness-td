@@ -1,10 +1,14 @@
 import type { CSSProperties } from 'react';
 import type { DesignSystem } from '@open-slide/core';
 
-// The Board's own palette and voice, carried from the design worktree's
-// htd-web/src/tokens.ts and DESIGN.md. The game self-hosts Saira and
-// Spline Sans Mono; a slide cannot add dependencies, so it asks the font
-// host for the same faces and falls back to Arial Narrow / ui-monospace.
+// The Board's own language, carried from htd-web/src/tokens.ts and
+// DESIGN.md. A slide cannot add dependencies, so the font host serves the
+// same three faces the game self-hosts: Saira Condensed for display, Saira
+// for prose, Spline Sans Mono for labels and data.
+export const DISPLAY = '"Saira Condensed", "Arial Narrow", sans-serif';
+export const BODY = '"Saira", system-ui, sans-serif';
+export const MONO = '"Spline Sans Mono", ui-monospace, monospace';
+
 export const design: DesignSystem = {
   palette: {
     bg: '#101318',
@@ -12,15 +16,15 @@ export const design: DesignSystem = {
     accent: '#ffbe5c',
   },
   fonts: {
-    display: '"Saira Condensed", "Arial Narrow", sans-serif',
-    body: '"Spline Sans Mono", ui-monospace, monospace',
+    display: DISPLAY,
+    body: BODY,
   },
-  typeScale: { hero: 170, body: 36 },
+  typeScale: { hero: 150, body: 26 },
   radius: 4,
 };
 
 const FONT_HREF =
-  'https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Spline+Sans+Mono:wght@400;600&display=swap';
+  'https://fonts.googleapis.com/css2?family=Saira:wght@400;600&family=Saira+Condensed:wght@600;700&family=Spline+Sans+Mono:wght@400;600&display=swap';
 const FONT_LINK_ID = 'osd-webfont-harness-td-design';
 if (typeof document !== 'undefined') {
   let link = document.getElementById(FONT_LINK_ID) as HTMLLinkElement | null;
@@ -50,39 +54,47 @@ export const C = {
   valueHeader: '#2b323a',
 } as const;
 
+export const FRAME_W = 1232;
+export const MARGIN_W = 470;
+
 export const base: CSSProperties = {
   width: '100%',
   height: '100%',
   boxSizing: 'border-box',
   position: 'relative',
-  padding: '120px 120px 100px',
+  padding: '74px 92px 90px',
   background: 'var(--osd-bg)',
   color: 'var(--osd-text)',
-  fontFamily: 'var(--osd-font-body)',
+  fontFamily: BODY,
+  display: 'flex',
+  flexDirection: 'column',
 };
 
 export const kickerStyle: CSSProperties = {
-  fontSize: 24,
+  fontFamily: MONO,
+  fontSize: 17,
+  lineHeight: 1.2,
   color: 'var(--osd-accent)',
   letterSpacing: '0.2em',
   textTransform: 'uppercase',
 };
 
 export const headingStyle: CSSProperties = {
-  fontFamily: 'var(--osd-font-display)',
-  fontSize: 76,
+  fontFamily: DISPLAY,
+  fontSize: 64,
   fontWeight: 700,
-  lineHeight: 1.08,
-  letterSpacing: '0.02em',
+  lineHeight: 1.02,
+  letterSpacing: '0.01em',
   margin: 0,
   textTransform: 'lowercase',
 };
 
 export const ledeStyle: CSSProperties = {
-  fontSize: 32,
-  lineHeight: 1.45,
+  fontFamily: BODY,
+  fontSize: 24,
+  lineHeight: 1.4,
   margin: 0,
-  maxWidth: 1580,
+  maxWidth: 1250,
 };
 
 export const plateStyle: CSSProperties = {
@@ -92,8 +104,39 @@ export const plateStyle: CSSProperties = {
 };
 
 export const labelStyle: CSSProperties = {
-  fontSize: 20,
+  fontFamily: MONO,
+  fontSize: 14,
+  lineHeight: 1.4,
   color: C.muted,
   letterSpacing: '0.16em',
   textTransform: 'uppercase',
+};
+
+export const monoStyle: CSSProperties = {
+  fontFamily: MONO,
+  fontSize: 15,
+  lineHeight: 1.5,
+};
+
+export const proseStyle: CSSProperties = {
+  fontFamily: BODY,
+  fontSize: 19,
+  lineHeight: 1.45,
+};
+
+export const citeStyle: CSSProperties = {
+  fontFamily: MONO,
+  fontSize: 12,
+  lineHeight: 1.4,
+  color: C.muted,
+  letterSpacing: '0.02em',
+};
+
+export const tagStyle: CSSProperties = {
+  position: 'absolute',
+  fontFamily: MONO,
+  fontSize: 13,
+  lineHeight: 1.4,
+  color: C.muted,
+  letterSpacing: '0.08em',
 };
