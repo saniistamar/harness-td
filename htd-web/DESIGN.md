@@ -92,24 +92,24 @@ components:
 
 **Creative North Star: "The Night Departures Board"**
 
-harness-td's web face is a station board at night: a matte charcoal cabinet announcing a living world. The arena is the tarmac window — the live game leads from the first viewport — and the board is its announcer. Every semantic state change arrives as a split-flap fold; twenty-hertz simulation noise renders as quiet tabular text and never moves. There is exactly one signal color, amber; everything else is ivory glyph on charcoal plate. The anti-reference is the gray developer console: no chip rows, no pinned tool panels, no default-styled browser chrome. Editing exists but recedes behind a gate — viewing is the product.
+harness-td's web face is a station board at night: a matte charcoal cabinet announcing a living world. The arena is the tarmac window — the live game leads from the first viewport — and the board is its announcer. Every semantic state change arrives as a split-flap fold; twenty-hertz simulation noise renders as quiet tabular text and never moves. There is exactly one signal color, amber; everything else is ivory glyph on charcoal plate. The anti-reference is the gray developer console: no chip rows, no pinned tool panels, no default-styled browser chrome. The browser is read-only; editing and the gate are retired in the design target. Viewing is the product.
 
 **Key characteristics:**
 - Split-flap cells carry all announcements; the fold is the only expressive motion.
 - One amber signal on an ivory-on-charcoal world; sage reserved for program-live.
 - Self-hosted condensed stencil grotesque for announcements; mono for data; workhorse sans for prose.
-- Spectate-first rig: stage + board; play opens a full-window workspace (strip, miniature, graph, shelf) behind the one amber gate.
+- One dial cropped three ways: arena, board legend and inspector zoom; the journal unrolls the same 1200-tick, 12-mark ruler. No play mode, no gate.
 
 ## Colors
 
 A near-black, warm-charcoal world with ivory glyphs and a single amber signal; all values are the canonical hexes in `src/tokens.ts` (`PALETTE`), injected as CSS custom properties by `applyTokens()`.
 
 ### Primary
-- **Amber** (#ffbe5c): the one signal — announcements, armed states, the gate, the under-face a flap reveals mid-fold. Drives `--accent`.
+- **Amber** (#ffbe5c): the one signal — announcements, load results, warn-band integrity, the under-face a flap reveals mid-fold. Drives `--accent`.
 - **Amber Deep** (#d99a3d): the signal's shadow — shells, bool wires, move charges, warn-band integrity. Drives `--warn`.
 
 ### Secondary
-- **Sage Live** (#95bd74): program-live only — roster LIVE cells, editor selection/executing states. Deliberately quiet next to amber. Drives `--ok`.
+- **Sage Live** (#95bd74): program-live only. Roster states use shape, not hue; there is no editor selection. Deliberately quiet next to amber. Drives `--ok`.
 
 ### Neutrals
 - **Cabinet** (#101318): page and editor ground (`--bg`).
@@ -134,9 +134,9 @@ Self-hosted via @fontsource (zero runtime CDN). Three families, one job each.
 
 ## Layout
 
-The rig is a flex row at full viewport height (`100dvh` with a `min-height: 100vh` fallback): stage (`flex: 1`, 14px padding) + fixed 344px board column. The stage frame is the arena window (1px ring border, 6px radius, near-black ground). The board stacks its rows top to bottom: wordmark plate → wave headline → clock + tick graticule → roll → module roster → counters → status → gate. At ≤900px the rig stacks: stage holds 52vh, the board takes the rest, paddings tighten to 10px/8px, flap sizes step down. Play swaps the whole rig for the workspace — the stage arena unmounts and the miniature mounts in its place.
+The rig is a flex row at full viewport height (`100dvh` with a `min-height: 100vh` fallback): stage (`flex: 1`, 14px padding) + fixed 344px board column. The stage frame is the arena window (1px ring border, 6px radius, near-black ground). The board stacks its rows top to bottom: wordmark plate → wave headline → clock + tick graticule → roll → module roster → six counters → status → author rail. At ≤900px the rig stacks: stage holds 52vh, the board takes the rest, paddings tighten to 10px/8px, flap sizes step down. There is no gate and no play-mode swap.
 
-The workspace is a full-window grid on the same cabinet: the strip seats as the full-width top rail with the gate at its right end; the left column holds the arena miniature at the Board's 344px width token (spatial memory — the arena never changes size across the gate) with the arena rail (module select, place at click, place auto, remove module, reset world, placement hint) beneath it; the graph takes the center at maximum area with the status rail on its bottom edge; the right shelf orders palette (flow, then value) → examples → library. At ≤900px it stacks one scrollable column in the same order — strip, miniature (a short fixed band, the rings still read), arena rail, graph (flex 1), status, shelf. The strip itself reflows narrow (the P10.4 finish review): it wraps into three rows — wordmark and the wave/roll cells, then the counters on their own full row (the digits never yield), then the status flexing beside the gate — so the workspace's only exit stays reachable at 390px. The workspace never reflows the board: the board is gone while it is open, and the gate's second seat closes it.
+The inspector replaces the retired workspace: strip, miniature, program graph with a ledger strip, journal panel and status rail. It is read-only. Palette, library, placement and reset controls have no place in the design target. The journal is the same dial unrolled: a 12-mark tick ruler, module facts in mono, agent prose in body type, and a break where a tower death returns the clock to tick 0.
 
 ## Elevation & Depth
 
@@ -151,10 +151,10 @@ Radius 4px on everything plate-like (flap cells, buttons, inputs, status, toast)
 - **Flap cell** (`.flap` with sizes `xl/md/sm/xs`): static top/bottom halves plus a folding leaf; the amber under-face glints at the seam mid-fold; `role="img"` with one `aria-label`; honors reduced motion by rendering directly. Folds only on semantic change (wave, clock digit, roll, roster state, banner letter).
 - **Board rows**: mono microlabels (min-width 72px) left, announcement cells right; the wave row's cell is the cabinet's largest.
 - **Tick graticule**: 12 hairline ticks under the clock — one per 100 of the wave's 1200-tick span; elapsed ticks tint `--accent-dim`, the last three run hot `--accent`.
-- **Roster row**: mono module id left, folding state cell right (min-width 64px); LIVE sage / STAGED amber / IDLE grey.
-- **Counters**: 2-column grid of hairline-underlined label/value rows; tabular numerals; integrity alone takes the warn/danger text bands (the W1 threshold system).
-- **Status + gate**: the status plate and the amber PLAY — manual override gate cluster at the board's bottom rail; the gate opens the workspace and reports `aria-expanded`. The gate is one builder with two seats: the Board renders it in spectate, the workspace's strip renders it while open ("close override").
-- **Workspace**: the full-window editing bench (strip / miniature + arena rail / graph + status rail / shelf) behind the gate. The miniature is the arena's second mount with a compact profile — the glyph contract, the leak geometry, the occupancy pip, and placement keep; particles, trails, light pools, bloom, vignette, kick, and kill marks drop; it never blurs. The banner cascade folds over the miniature (one cascade builder, two stages); the refusal toast anchors at the status rail.
+- **Roster row**: mono module id left, a shape mark right — filled square for LIVE, hollow for STAGED, dash for IDLE. State never rides on hue alone.
+- **Counters**: six hairline-underlined label/value rows — integrity, resource, income/min, kills, highest, restarts. Integrity alone takes the band colour and a bar; highest and restarts are the run's memory.
+- **Author rail and journal**: read-only plates. The rail names the author outside the page and the last load; the journal interleaves module-written action rows with agent-posted prose by tick, never a transcript.
+- **Inspector**: read-only graph, ledger strip (cycle cost, ticks/shot, bytes used, diff vs running) and journal panel. No palette, library, gate or write affordance.
 - **Banner**: per-letter flap cascade over the stage (36ms stagger); past 24 characters it reads as one plain mono plate. Sub-line mono amber.
 - **Refusal toast**: cabinet plate with danger border and mono code badges, `role="alert"`.
 
@@ -166,3 +166,4 @@ Radius 4px on everything plate-like (flap cells, buttons, inputs, status, toast)
 - **Don't** use gradients, glass, icon-glyphs-as-unicode, or card grids; depth is the flap plate's own material.
 - **Don't** ship platform-default chrome: selection, caret, focus rings, and scrollbars are themed (amber selection, amber focus ring, thin scrollbars).
 - **Don't** self-host substitutes: the three faces are Saira Condensed, Saira, Spline Sans Mono — no system display stand-ins.
+- **Don't** imply editing, gating or world control from the browser; those affordances belong to the retired workspace, not to this system.

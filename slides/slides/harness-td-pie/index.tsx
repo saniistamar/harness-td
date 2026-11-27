@@ -4,11 +4,12 @@ import Palette from './pages/02-palette';
 import PieDetail from './pages/03-pie';
 import Symbols from './pages/04-symbols';
 import BoardScreen from './pages/05-board';
-import EditorScreen from './pages/06-editor';
-import States from './pages/07-states';
-import Rules from './pages/08-rules';
-import Limits from './pages/09-limits';
-import Open from './pages/10-open';
+import InspectorScreen from './pages/06-inspector';
+import JournalScreen from './pages/07-journal';
+import States from './pages/08-states';
+import Rules from './pages/09-rules';
+import Limits from './pages/10-limits';
+import Open from './pages/11-open';
 import { design } from './theme';
 
 export { design };
@@ -24,7 +25,8 @@ export default [
   PieDetail,
   Symbols,
   BoardScreen,
-  EditorScreen,
+  InspectorScreen,
+  JournalScreen,
   States,
   Rules,
   Limits,

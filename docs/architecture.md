@@ -255,7 +255,7 @@ Regression tests cover the diamond in debug and release
 
 Waves are the idle-incremental core (`harness-td/002 D8`): numbered
 waves, each stronger, a lost wave restarts with no player progress
-lost, higher waves pay more, and mid-wave editing is expected. The
+lost, higher waves pay more, and mid-wave loads by the external author are expected. The
 persistent rising number is `highest_wave`.
 
 Waves roll from the hidden stream at each boundary
@@ -466,6 +466,8 @@ steps in the root README; they keep the base TypeScript flags under
 (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) gate the
 hand-written code through `tsconfig.json`.
 
+The design target is read-only: the browser shows the board, the inspector and the journal. The incumbent code still carries the editor and play mode described below; those are implementation history, not the target. Agent loads arrive through public reducers. The proposed journal needs module-written action rows and a `post_journal` reducer for prose; neither ships today.
+
 ### The process model
 
 The shell is one foldkit program (`src/entry.ts`, `src/main.ts`). Its
@@ -559,9 +561,9 @@ double outline (`harness-td/008 D8`). The perf gate is the p95 of
 advance+render at 200 seeded entities, budget 8 ms, Chrome-gated with
 Firefox rows printed with their environment (`harness-td/008 R14`).
 
-### The editor process
+### The incumbent editor process
 
-The editor is the workspace behind the Board's gate
+The incumbent editor is the workspace behind the Board's retired gate
 (`harness-td/008 D13`): graph, palette, library, controls, status, a
 compact Board strip, and the live miniature. The mount stream owns the
 draft; the model holds none of it. Validation stays inside the editor

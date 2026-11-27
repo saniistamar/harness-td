@@ -13,7 +13,7 @@ const Programs: Page = () => (
     <Head
       kicker="06 · the program"
       title="flow steps, value facts"
-      lede="Each module interprets a node program every tick. A valid push changes the behavior within one tick."
+      lede="Each module interprets a node program every tick. A valid load changes behavior within one tick; this screen only reads the result."
     />
     <Spread
       frame={
@@ -36,7 +36,7 @@ const Programs: Page = () => (
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
               {[
-                ['1', 'push trims + caps at 64 KiB'],
+                ['1', 'agent load trims + caps at 64 KiB'],
                 ['2', 'compile, stage as pending'],
                 ['3', 'next tick hydrates pending'],
                 ['4', 'frame carries if id + type match'],
@@ -58,7 +58,7 @@ const Programs: Page = () => (
       </Margin>
       <Margin kind="source" cite="reducers.rs:692-735; language/interpret.rs:111-117">
         <Claim kind="settled" />
-        A mismatch restarts the program: the frame, decision register and latch clear. A refused push
+        A mismatch restarts the program: the frame, decision register and latch clear. A refused load
         leaves the old program running; the target mode resets to nearest.
       </Margin>
     </Spread>

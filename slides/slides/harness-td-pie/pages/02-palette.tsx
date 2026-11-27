@@ -5,17 +5,17 @@ import Frame from '../components/Frame';
 import Head from '../components/Head';
 import Margin from '../components/Margin';
 import Spread from '../components/Spread';
-import { C, BODY, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
+import { C, BODY, DISPLAY, MONO, base, design, labelStyle, monoStyle } from '../theme';
 
 const SWATCHES = [
-  ['ground', '#1a1210'],
-  ['panel', '#241a16'],
-  ['surface', '#30231d'],
-  ['glyph', '#f2e4cf'],
-  ['signal', '#e0a24a'],
-  ['muted', '#b49b84'],
-  ['error', '#cf5a55'],
-  ['live', '#9ab27a'],
+  ['ground', design.palette.bg],
+  ['panel', C.panel],
+  ['surface', C.surface],
+  ['glyph', design.palette.text],
+  ['signal', design.palette.accent],
+  ['muted', C.muted],
+  ['refused', C.danger],
+  ['ring', C.ring],
 ] as const;
 
 const Palette: Page = () => (
@@ -23,7 +23,7 @@ const Palette: Page = () => (
     <Head
       kicker="01 · the language"
       title="warm ground, one signal"
-      lede="The temperature changes; the discipline does not. One signal colour, one error colour, one live colour."
+      lede="The temperature changes; the discipline does not. One signal colour, one error colour, and state carried by shape rather than hue."
     />
     <Spread
       frame={
@@ -58,15 +58,22 @@ const Palette: Page = () => (
             </div>
             <div style={{ flex: 1 }} />
             <div style={{ ...monoStyle, fontSize: 13, color: C.muted, borderTop: `1px solid ${C.ring}`, paddingTop: 12 }}>
-              <Claim kind="proposed" />roast ground replaces charcoal; glyphs and roles stay
+              <div>
+                <Claim kind="proposed" />roast ground replaces charcoal; glyphs and roles stay. Every value above reads from theme.ts.
+              </div>
+              <div style={{ marginTop: 5 }}>
+                state is shape, not hue · the incumbent's live colour leaves the roster
+              </div>
             </div>
           </div>
         </Frame>
       }
     >
       <Margin kind="system" cite="DESIGN.md § Colors; § Typography">
-        Amber stays the single signal. Sage means program-live; danger red means integrity bands and
-        refusals. The Board's type roles are unchanged.
+        <Claim kind="settled" />
+        Amber stays the single signal. Danger red means refusals and integrity bands.
+        <Claim kind="proposed" />Roster state moves from hue to shape — filled, hollow, dashed — and
+        the Board's type roles are unchanged.
       </Margin>
       <Margin kind="skin" cite="harness-td-pie · this spread">
         <Claim kind="proposed" />

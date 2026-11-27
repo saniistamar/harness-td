@@ -9,10 +9,29 @@ export type Enemy = {
   hp?: number;
 };
 
+// Roster state is carried by the shape of the module mark, never by hue.
+// live is a filled square, staged is a hollow square, refused is a dashed
+// square, empty is a dash.
+export type ModuleState = 'live' | 'staged' | 'refused' | 'empty';
+
+export type ModuleCell = {
+  state: ModuleState;
+  angle?: number;
+};
+
+// The approach cue is geometric: a dashed radial tick that grows through the
+// last three degrees before contact, plus a flash at the bearing on contact.
+export type Approach = {
+  bearing: number;
+  gap?: number;
+  contact?: boolean;
+};
+
 type PieProps = {
   enemies?: Enemy[];
   integrity?: number;
-  approach?: number;
+  approach?: Approach;
+  modules?: ModuleCell[];
   compact?: boolean;
 };
 
@@ -32,6 +51,8 @@ const localArc = (r: number, span: number) => {
   const b = ((-90 + span) * Math.PI) / 180;
   return `M ${(r * Math.cos(a)).toFixed(1)} ${(r * Math.sin(a)).toFixed(1)} A ${r} ${r} 0 ${span > 180 ? 1 : 0} 1 ${(r * Math.cos(b)).toFixed(1)} ${(r * Math.sin(b)).toFixed(1)}`;
 };
+
+const MODULE_RING = 96;
 
 export function Glyph({ kind, hp = 1 }: { kind: EnemyKind; hp?: number }) {
   const stroke = kind === 'ring' ? C.muted : C.ivory;
@@ -66,19 +87,44 @@ export function Glyph({ kind, hp = 1 }: { kind: EnemyKind; hp?: number }) {
   );
 }
 
+function ModuleSquare({ mark, index }: { mark: ModuleCell; index: number }) {
+  const angle = mark.angle ?? -90 + index * 60;
+  const [x, y] = point(angle, MODULE_RING);
+  if (mark.state === 'empty') {
+    return <path d={`M${(x - 4).toFixed(1)} ${y.toFixed(1)} L${(x + 4).toFixed(1)} ${y.toFixed(1)}`} stroke={C.muted} strokeWidth={2} strokeLinecap="round" />;
+  }
+  return (
+    <rect
+      x={Number((x - 5).toFixed(1))}
+      y={Number((y - 5).toFixed(1))}
+      width={10}
+      height={10}
+      fill={mark.state === 'live' ? C.ivory : 'none'}
+      stroke={mark.state === 'refused' ? C.danger : C.ivory}
+      strokeWidth={1.6}
+      strokeDasharray={mark.state === 'refused' ? '3 3' : undefined}
+    />
+  );
+}
+
 // The arena as a round field: a spawn rim, the inner keepout, a tower drawn
-// as a pie, and the integrity ring. Symbols, never food illustration.
-export default function Pie({ enemies = [], integrity = 100, approach, compact }: PieProps) {
+// as a pie, a module ring and the integrity ring. Symbols, never food
+// illustration; every state on the field is a shape, not a second hue.
+export default function Pie({ enemies = [], integrity = 100, approach, modules = [], compact }: PieProps) {
   const scallops = Array.from({ length: 32 }, (_, i) => point(i * 11.25, i % 2 === 0 ? 47 : 42))
     .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
     .join(' ');
   const fill = Math.max(0, Math.min(100, integrity));
-  const [ax, ay] = approach === undefined ? [0, 0] : point(approach, compact ? 125 : 250);
-  const [bx, by] = approach === undefined ? [0, 0] : point(approach, 72);
+
+  const gap = approach === undefined ? 3 : Math.min(3, Math.max(0, approach.gap ?? 3));
+  const tickLen = 8 + 34 * (1 - gap / 3);
+  const tickFrom = approach === undefined ? [0, 0] : point(approach.bearing, 72);
+  const tickTo = approach === undefined ? [0, 0] : point(approach.bearing, 72 + tickLen);
 
   return (
     <svg viewBox={compact ? '170 170 260 260' : '0 0 600 600'} style={{ width: '100%', height: '100%', display: 'block' }} aria-hidden>
       <circle cx={300} cy={300} r={compact ? 125 : 250} fill="none" stroke={C.ring} strokeWidth={1} strokeDasharray="5 8" />
+      <circle cx={300} cy={300} r={MODULE_RING} fill="none" stroke={C.ringFaint} strokeWidth={1} strokeDasharray="2 8" />
       <circle cx={300} cy={300} r={66} fill="none" stroke={C.ringFaint} strokeWidth={1} strokeDasharray="3 6" />
       <circle cx={300} cy={300} r={62} fill="none" stroke={C.ring} strokeWidth={1} />
       {fill >= 100 ? (
@@ -93,13 +139,30 @@ export default function Pie({ enemies = [], integrity = 100, approach, compact }
         return <path key={`s${i}`} d={`M300 300 L${x.toFixed(1)} ${y.toFixed(1)}`} stroke={C.ring} strokeWidth={1} />;
       })}
       <circle cx={300} cy={300} r={4} fill={C.ring} />
+      {modules.map((mark, i) => (
+        <ModuleSquare key={`m${i}`} mark={mark} index={i} />
+      ))}
       {approach === undefined ? null : (
-        <>
-          <path d={`M${ax.toFixed(1)} ${ay.toFixed(1)} L${bx.toFixed(1)} ${by.toFixed(1)}`} stroke={C.danger} strokeWidth={2} strokeDasharray="7 7" fill="none" />
-          <text x={point(approach, compact ? 105 : 155)[0]} y={point(approach, compact ? 105 : 155)[1]} fill={C.danger} fontFamily={MONO} fontSize={14} textAnchor="middle">
-            −5
-          </text>
-        </>
+        <g>
+          <path
+            d={`M${tickFrom[0].toFixed(1)} ${tickFrom[1].toFixed(1)} L${tickTo[0].toFixed(1)} ${tickTo[1].toFixed(1)}`}
+            stroke={C.danger}
+            strokeWidth={2}
+            strokeDasharray="4 5"
+            strokeLinecap="round"
+            fill="none"
+          />
+          {approach.contact ? (
+            <>
+              <path d={arc(70, approach.bearing - 7, 14)} fill="none" stroke={C.danger} strokeWidth={6} />
+              {[-9, 0, 9].map((offset) => {
+                const [rx1, ry1] = point(approach.bearing + offset, 79);
+                const [rx2, ry2] = point(approach.bearing + offset, 91);
+                return <path key={offset} d={`M${rx1.toFixed(1)} ${ry1.toFixed(1)} L${rx2.toFixed(1)} ${ry2.toFixed(1)}`} stroke={C.danger} strokeWidth={1.5} fill="none" />;
+              })}
+            </>
+          ) : null}
+        </g>
       )}
       {enemies.map((enemy, i) => {
         const [x, y] = point(enemy.angle, enemy.radius ?? 210);
@@ -115,7 +178,7 @@ export default function Pie({ enemies = [], integrity = 100, approach, compact }
             SPAWN RIM
           </text>
           <text x={300} y={584} fill={C.muted} fontFamily={MONO} fontSize={12} textAnchor="middle" letterSpacing={2}>
-            keepout · modules stand here
+            module ring · four squares
           </text>
         </>
       )}

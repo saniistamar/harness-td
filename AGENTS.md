@@ -6,10 +6,10 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 ## What this is
 
 - The game is The Perfect Tower with the tower as a program.
-- The player writes each defense module as a visual node program
-  (flow nodes + value nodes, JSON). The server validates it, the
-  module interprets it every tick, and a valid push hot-swaps it
-  mid-wave. The Lua plan is retired.
+- A modified pi-coding-agent writes each defense module as a visual node
+  program (flow nodes + value nodes, JSON). The player steers that agent
+  outside `htd-web`. The server validates it, the module interprets it every
+  tick, and a valid load hot-swaps it mid-wave. The Lua plan is retired.
 - The play loop: one fly.io sprite boots the whole game from one
   setup script (the appliance). A SpacetimeDB module holds the world,
   a Phoenix frontman serves the SPA and proxies the database API, and
@@ -32,7 +32,7 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 | `prototype/`     | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                     |
 | `htd-spacetime/` | The game module (Rust): node language, world sim, reducers, scorecard.                                                                                                           |
 | `htd-server/`    | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                          |
-| `htd-web/`       | The SPA: renderer, node editor, program library, SDK client.                                                                                                                     |
+| `htd-web/`       | The SPA. Design target: read-only board, inspector and journal; the incumbent code still carries the retired editor.                                                                                  |
 | `scripts/`       | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package.                                                                                          |
 | `docs/`          | `architecture.md`, the design record.                                                                                                                                            |
 | `references/`    | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`. |
@@ -50,6 +50,9 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
   in the docs.
 - For now, work stays in sketches and docs; code and implementation are
   out of scope.
+- The browser design is read-only: board, inspector and journal. `htd-web`
+  offers no editing, gating or world controls; the agent's steering surface
+  is outside this repo's SPA and undecided.
 - `references/` holds read-only pinned upstream source. Never edit
   inside it. Bump a pointer deliberately: the SpacetimeDB pin pairs
   with the `spacetimedb` dependency pins in `htd-web/package.json`,

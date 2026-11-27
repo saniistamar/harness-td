@@ -10,14 +10,14 @@ import { C, DISPLAY, MONO, base, monoStyle } from '../theme';
 const RULES = [
   ['CONTACT', 'the enemy is removed · a fixed number leaves health'],
   ['ZERO', 'health refills to 100 · the wave restarts from tick 0'],
-  ['PUSH', 'a valid program applies at the next tick'],
+  ['LOAD', 'a valid program applies at the next tick'],
   ['ROLL', 'hidden chain · result announced before the first spawn'],
 ] as const;
 
 const Rules: Page = () => (
   <div style={base}>
     <Head
-      kicker="07 · the rules card"
+      kicker="08 · the rules card"
       title="four rules, in the skin"
       lede="Short enough to read from a distance. Every statement here is a rule that ships; the drawing is the only proposal."
     />
@@ -35,6 +35,9 @@ const Rules: Page = () => (
               </div>
             ))}
             <div style={{ flex: 1 }} />
+            <div style={{ ...monoStyle, fontSize: 12, color: C.muted, borderTop: `1px solid ${C.ring}`, paddingTop: 11 }}>
+              <Claim kind="proposed" />the load comes from the steered agent, not from this screen
+            </div>
             <div style={{ ...monoStyle, fontSize: 13, color: C.muted, borderTop: `1px solid ${C.ring}`, paddingTop: 12 }}>
               mechanics in detail: harness-td-game · this deck says only what the screen must show
             </div>
@@ -48,7 +51,7 @@ const Rules: Page = () => (
       </Margin>
       <Margin kind="rule" cite="world.rs:847-877; reducers.rs:692-735; world.rs:255-303">
         <Claim kind="settled" />
-        Contact, retry, push and roll are the four rules a spectator needs. All are stated in full in
+        Contact, retry, load and roll are the four rules a spectator needs. All are stated in full in
         the game sketchbook.
       </Margin>
     </Spread>

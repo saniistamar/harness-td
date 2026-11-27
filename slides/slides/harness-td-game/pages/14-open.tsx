@@ -8,22 +8,23 @@ import Spread from '../components/Spread';
 import { C, DISPLAY, MONO, base, monoStyle, proseStyle } from '../theme';
 
 const QUESTIONS = [
-  'What happens to a world nobody watches? The game freezes on pause; attendance is undecided.',
-  'How is play mode gated? Viewing stays open; the mechanism is undecided.',
-  'Should wave modifiers surface in the client? They exist server-side but are not shown yet.',
+  'Where does the steering surface live? It is outside htd-web and undecided.',
+  'How much of the agent session should the read-only inspector expose?',
+  'Given attended time only, what should the paused plate promise?',
+  'The boundary roll already shows the event tag and multiplier copy. Should numeric multipliers and mix shifts get a readout of their own?',
   'Should the oracle consult be visible to a program as a value, or stay a side effect?',
 ] as const;
 
 const Open: Page = () => (
   <div style={base}>
     <Head
-      kicker="12 · open"
-      title="four questions, no answers"
+      kicker="14 · open"
+      title="five questions, no answers"
       lede="These are real gaps in the decision trail. They stay open here rather than becoming invented rules."
     />
     <Spread
       frame={
-        <Frame tag="MECHANISM 12 — DECISION GAPS">
+        <Frame tag="MECHANISM 14 — DECISION GAPS">
           <div style={{ padding: '22px 26px', height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
             {QUESTIONS.map((q, i) => (
               <div key={q} style={{ display: 'flex', gap: 14, alignItems: 'baseline', padding: '19px 0', borderTop: i === 0 ? undefined : `1px solid ${C.ring}` }}>
@@ -38,20 +39,22 @@ const Open: Page = () => (
                 the sketch is a reading of the source, not a second source
               </div>
               <div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 8 }}>
-                dated 2026-11-27 · source wins on disagreement
+                screens: harness-td-pie · dated 2026-11-27 · source wins
               </div>
             </div>
           </div>
         </Frame>
       }
     >
-      <Margin kind="source" cite="htd-web/PRODUCT.md § Open product decision">
+      <Margin kind="source" cite="harness-td-game · this spread">
         <Claim kind="question" />
-        Attendance and gating are product calls. The game does not decide them; neither does this deck.
+        The pause freeze is settled: the world stops. What the paused plate promises, and how deep
+        the inspector goes, are product calls. The game does not decide them; neither does this deck.
       </Margin>
       <Margin kind="rule" cite="PRODUCT.md § Capabilities; 008 Current state">
         <Claim kind="settled" />
-        Wave modifiers are in the module and the generated bindings. The UI does not surface them yet.
+        The boundary roll already shows the event tag and multiplier copy. The open question is
+        whether numeric multipliers and mix shifts get a readout of their own.
       </Margin>
     </Spread>
     <Footer />

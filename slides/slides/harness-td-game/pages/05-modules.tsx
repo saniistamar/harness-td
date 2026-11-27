@@ -42,7 +42,7 @@ const Modules: Page = () => (
               <div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 12 }}>
                 <div style={labelStyle}>geometry</div>
                 <div style={{ ...monoStyle, fontSize: 14, color: C.muted, marginTop: 8 }}>
-                  arena radius 800 · module placement radius 400 · tower keepout 40 · pad 40
+                  arena radius 800 · module clamp radius 760 · tower keepout 40 · pad 40
                 </div>
               </div>
               <div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 12 }}>
@@ -67,7 +67,7 @@ const Modules: Page = () => (
       </Margin>
       <Margin kind="source" cite="geom.rs:5-45; reducers.rs:218-230">
         <Claim kind="settled" />
-        Keepout and arena clamps are geometric. A refused push leaves the old program running; a
+        Keepout and arena clamps are geometric. A refused load leaves the old program running; a
         removal deletes the row and its derived motion rows.
       </Margin>
     </Spread>

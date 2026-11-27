@@ -13,7 +13,7 @@ const Waves: Page = () => (
     <Head
       kicker="04 · the wave"
       title="sixty seconds on the clock"
-      lede="A wave ends when the timer ends, not when the field clears. HP and spawn interval multiply by 1.30 each wave."
+      lede="A wave ends when the timer ends, not when the field clears. Spawn rate ×1.30 and HP ×1.30 per wave; interval ÷1.30, floor 2 ticks."
     />
     <Spread
       frame={
@@ -30,6 +30,9 @@ const Waves: Page = () => (
                     <span key={i} style={{ flex: 1, height: 26, background: i < 7 ? 'var(--osd-accent)' : i < 10 ? C.amberDim : C.ringFaint }} />
                   ))}
                 </div>
+                <div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 7 }}>
+                  wave step: spawn rate ×1.30 · interval ÷1.30 · floor 2 ticks
+                </div>
               </div>
               <div>
                 <div style={labelStyle}>boundary roll, before the first spawn</div>
@@ -38,7 +41,7 @@ const Waves: Page = () => (
                 </div>
               </div>
               <div>
-                <div style={labelStyle}>modifiers and elites</div>
+                <div style={labelStyle}>modifiers and elites · separate multipliers, on top of the wave step</div>
                 <div style={{ ...monoStyle, fontSize: 14, color: C.muted, marginTop: 8 }}>
                   surge interval ×1.6 · armored HP ×1.4 · swarm speed ×1.3 · elites from wave 6
                 </div>

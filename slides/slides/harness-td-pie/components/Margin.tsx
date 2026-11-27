@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { C, citeStyle, labelStyle, proseStyle } from '../theme';
 
 type MarginProps = {
-  kind: 'system' | 'game';
+  kind: string;
   cite: string;
   children: ReactNode;
 };

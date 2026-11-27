@@ -37,8 +37,9 @@ if (typeof document !== 'undefined') {
 }
 
 // Token names match htd-web's Board roles so the copied layout primitives
-// keep their semantics: ivory is glyph, amberDeep is shadow of the signal,
-// sage stays program-live, danger stays the error family.
+// keep their semantics: ivory is glyph, amberDeep is the darker integrity
+// band, danger stays the error and refusal family. Sage remains a token for
+// program-live rows elsewhere; this deck carries roster state by shape.
 export const C = {
   ivory: '#f2e4cf',
   panel: '#241a16',

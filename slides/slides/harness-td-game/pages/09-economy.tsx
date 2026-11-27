@@ -17,13 +17,13 @@ const PAYOUTS = [
 const Economy: Page = () => (
   <div style={base}>
     <Head
-      kicker="07 · the economy"
+      kicker="09 · the economy"
       title="credits come from kills"
       lede="The wallet pays for placement and moves. Boot starts at 30 credits — enough for two modules."
     />
     <Spread
       frame={
-        <Frame tag="MECHANISM 07 — PAYOUT AND SPEND">
+        <Frame tag="MECHANISM 09 — PAYOUT AND SPEND">
           <div style={{ padding: '24px 26px', height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
             <div style={labelStyle}>payout by wave · value × (1 + floor((wave − 1) / 2))</div>
             <div style={{ display: 'grid', gridTemplateColumns: '1.4fr repeat(5, 1fr)', gap: 8, marginTop: 12 }}>
@@ -50,6 +50,18 @@ const Economy: Page = () => (
               <div style={labelStyle}>income/min on the board</div>
               <div style={{ ...monoStyle, fontSize: 15, color: C.muted, marginTop: 8 }}>
                 rolling 30-second gain only — spending and reset do not make it negative
+              </div>
+            </div>
+            <div style={{ borderTop: `1px solid ${C.ring}`, marginTop: 16, paddingTop: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                <div style={labelStyle}>run readout · six board counters</div>
+                <Claim kind="proposed" />
+              </div>
+              <div style={{ ...monoStyle, fontSize: 14, color: C.ivory, marginTop: 8 }}>
+                integrity · resource · income/min · kills · highest · restarts
+              </div>
+              <div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 6 }}>
+                highest and restarts are the run's memory; the other four are the present reading
               </div>
             </div>
             <div style={{ flex: 1 }} />

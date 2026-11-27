@@ -35,7 +35,7 @@ const Health: Page = () => (
             </div>
             <div style={{ flex: 1 }} />
             <div style={{ ...monoStyle, fontSize: 14, color: C.muted, borderTop: `1px solid ${C.ring}`, paddingTop: 12 }}>
-              at zero: restarts +1 · health back to 100 · field cleared
+              at zero: restarts +1 · health back to 100 · field cleared ·
               the wave restarts from tick 0 · its number stays
             </div>
           </div>

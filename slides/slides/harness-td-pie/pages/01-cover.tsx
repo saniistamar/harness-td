@@ -3,7 +3,7 @@ import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Pie from '../components/Pie';
-import { C, DISPLAY, base, citeStyle, kickerStyle, labelStyle, plateStyle, proseStyle } from '../theme';
+import { C, DISPLAY, base, citeStyle, kickerStyle, labelStyle, monoStyle, plateStyle, proseStyle } from '../theme';
 
 const Cover: Page = () => (
   <div style={base}>
@@ -21,9 +21,13 @@ const Cover: Page = () => (
       the pie holds the line
     </h1>
     <p style={{ ...proseStyle, fontSize: 24, maxWidth: 1080, margin: '18px 0 0' }}>
-      This deck is the skin. The tower is a pie, the enemy symbols are simple shapes, and every
-      screen uses one signal colour. The mechanics live in the game sketchbook.
+      This deck is the skin. The browser only watches; the agent's work is visible in the inspector.
+      The mechanics live in the game sketchbook.
     </p>
+    <div style={{ ...monoStyle, fontSize: 15, color: C.muted, marginTop: 12, maxWidth: 1080 }}>
+      <Claim kind="proposed" />one dial, 1200 ticks, 12 marks — cropped three ways: arena · board legend ·
+      inspector zoom — and unrolled as the journal ruler
+    </div>
     <div style={{ display: 'flex', gap: 34, marginTop: 26, flex: 1, minHeight: 0 }}>
       <div style={{ width: 700, height: '100%' }}>
         <Frame tag="SCREEN 00 — THE ARENA">
@@ -55,11 +59,11 @@ const Cover: Page = () => (
           </div>
         </div>
         <div style={{ ...plateStyle, padding: 18, borderColor: 'var(--osd-accent)' }}>
-          <div style={{ ...labelStyle, color: 'var(--osd-accent)' }}>the promise</div>
+          <div style={labelStyle}>the promise</div>
           <div style={{ fontFamily: DISPLAY, fontSize: 26, fontWeight: 600, lineHeight: 1.2, marginTop: 8 }}>
-            the tower runs the defense as a program — rewrite its modules to survive
+            <Claim kind="proposed" />the player steers the author · the browser watches the defense
           </div>
-          <div style={{ ...citeStyle, marginTop: 10 }}>008 R12 · words unchanged</div>
+          <div style={{ ...citeStyle, marginTop: 10 }}>harness-td-game/07 · this sketch</div>
         </div>
         <div style={{ ...citeStyle, marginTop: 'auto', borderTop: `1px solid ${C.ring}`, paddingTop: 10 }}>
           sources: htd-web/DESIGN.md · htd-web/PRODUCT.md · docs/architecture.md · AGENTS.md

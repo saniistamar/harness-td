@@ -5,12 +5,14 @@ import Enemies from './pages/03-enemies';
 import Waves from './pages/04-waves';
 import Modules from './pages/05-modules';
 import Programs from './pages/06-programs';
-import Economy from './pages/07-economy';
-import Rolls from './pages/08-rolls';
-import Scorecard from './pages/09-scorecard';
-import States from './pages/10-states';
-import Limits from './pages/11-limits';
-import Open from './pages/12-open';
+import Author from './pages/07-author';
+import Journal from './pages/08-journal';
+import Economy from './pages/09-economy';
+import Rolls from './pages/10-rolls';
+import Scorecard from './pages/11-scorecard';
+import States from './pages/12-states';
+import Limits from './pages/13-limits';
+import Open from './pages/14-open';
 import { design } from './theme';
 
 export { design };
@@ -27,6 +29,8 @@ export default [
   Waves,
   Modules,
   Programs,
+  Author,
+  Journal,
   Economy,
   Rolls,
   Scorecard,

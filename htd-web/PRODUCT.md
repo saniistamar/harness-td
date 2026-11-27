@@ -8,32 +8,33 @@ web
 
 ## Users
 
-- **The spectator (primary).** Lands on the web UI to _watch_ the live world:
-  waves rolling, modules holding, programs visibly at work. Judges and
-  onlookers during the fly.io hacksgiving demo, and the player checking in on
-  their world between edits. Watching is the default mode — no login, nothing
-  to click first.
-- **The player-author (secondary).** The same visitor in play mode: writing and
-  tuning each defense module as a visual node program while waves run. Play is
-  a separate mode, eventually locked behind auth; the mechanism is undecided.
+- **The spectator (primary and only web user).** Lands on the web UI to
+  _watch_ the live world: waves rolling, modules holding, programs visibly
+  at work, and the journal explaining why the defense changed. Judges and
+  onlookers during the fly.io hacksgiving demo, and the player checking in
+  on the run between agent turns. Watching needs no login and no control.
+- **The player (outside this UI).** Plays by steering a modified
+  pi-coding-agent. That steering surface is not decided here and is not part
+  of `htd-web`; the browser never offers editing, gating or world controls.
 
 ## Product Purpose
 
 Harness TD is an agentic incremental tower defense: the tower is a program.
-Every defense module runs a player-written visual node program (flow nodes +
+Every defense module runs an agent-written visual node program (flow nodes +
 value nodes, JSON); the server validates it and hot-swaps it mid-wave — a
-valid push changes behavior within one tick. Built as the fly.io hacksgiving
-entry. Success: a visitor watches the world and understands within seconds
-that the defense they see executing _is_ editable code.
+valid load changes behavior within one tick. Built as the fly.io hacksgiving
+entry. Success: a visitor watches the world and the journal and understands
+within seconds that the defense executing was written by an agent the player
+steers.
 
 ## Positioning
 
 The only tower defense where the defense is code running on a server the
-player cannot touch: sprite freedom cannot corrupt the game. Agents write
-programs headlessly through the same public API the SPA uses
-(`scripts/push-program.mjs` is the headless proof); the naive boot program is
-deliberately beatable so the world leaks until someone (human or agent)
-rewrites it.
+player cannot touch: sprite freedom cannot corrupt the game. A modified
+pi-coding-agent writes programs headlessly through the same public API the
+client reads (`scripts/push-program.mjs` is the headless proof); the naive
+boot program is deliberately beatable so the world leaks until an accepted
+load changes it.
 
 ## Operating Context
 
@@ -41,7 +42,8 @@ rewrites it.
   frontman (SPA host + allowlisted `/stdb` proxy), the game module. The world
   runs while the sprite is awake, freezes on pause.
 - Waves run 60 s (1200 ticks at 20 Hz); clients subscribe to all public
-  tables and receive rows at 20 Hz. Mid-wave editing is expected.
+  tables and receive rows at 20 Hz. Mid-wave loads by the external author
+  are expected.
 - Local dev runs the same stack on loopback; the SPA never branches on
   environment (`/stdb/` same-origin shape via vite proxy).
 - Demo situation: a screen visible from a distance, glanced at during
@@ -49,17 +51,19 @@ rewrites it.
 
 ## Capabilities and Constraints
 
-- The SPA's runtime dependency is the SpacetimeDB SDK only; the editor is own
-  DOM + SVG, zero deps; the field is one canvas renderer.
+- The SPA's runtime dependency is the SpacetimeDB SDK only; the target
+  browser is read-only: board, inspector and journal, with no editor, gate
+  or world controls. The field is one canvas renderer.
 - The client mirrors the module's public vocabulary through a generated
   snapshot (`rust_snapshot.json`) and generated bindings; both regenerate from
   the Rust module.
-- Refusal codes (`E_*`) are the validation authority of the server, mirrored
-  client-side for pre-checks; a refused push leaves the old program running.
+- Refusal codes (`E_*`) are the validation authority of the server. A refused
+  load leaves the old program running; the journal records the refusal with
+  its measured reason.
 - Wave modifiers (Surge, Armored, Swarm, elites) exist server-side with
   generated bindings; the UI does not surface them yet.
-- **Open product decision:** the gating mechanism for play mode ("password
-  auth or something") is undecided; viewing stays open.
+- **Open product decision:** the steering surface for the external author
+  is outside this SPA and is undecided; viewing stays open.
 
 ## Brand Commitments
 
@@ -83,11 +87,16 @@ rewrites it.
 
 1. **The world is the show.** The first face of the product is the live
    arena; spectating needs no interaction to reward.
-2. **The program is the protagonist.** Player-written code must be legible in
-   what the defense does — the design dramatizes programs, not chrome.
-3. **Server authority is the story.** The barrier — players can't touch the
-   running game, only propose programs — is the differentiator; show it.
+2. **The program is the protagonist.** Agent-written, player-steered code
+   must be legible in what the defense does — the design dramatizes programs,
+   not chrome.
+3. **Server authority is the story.** The barrier — the browser cannot touch
+   the running game, and only the author may load a program — is the
+   differentiator; show it.
 4. **Fun over console.** A gray developer console that buries the game's
    drama is the failure mode; the game is for fun.
 5. **Live honesty.** Everything shown streams from the real 20 Hz world — no
    canned loops, no fake data.
+6. **The journal is the memory.** Module-measured facts and agent-posted
+   intent share one timeline by tick; a reader can see what changed and what
+   it cost without reading a transcript.

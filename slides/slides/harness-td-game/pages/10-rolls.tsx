@@ -18,13 +18,13 @@ const Box = ({ tag, title, note }: { tag: string; title: string; note: string })
 const Rolls: Page = () => (
   <div style={base}>
     <Head
-      kicker="08 · hidden state"
+      kicker="10 · hidden state"
       title="the roll is hidden, the result is announced"
       lede="A keyed chain advances every tick. Boundary rolls are published before the first spawn; a program cannot read the chain directly."
     />
     <Spread
       frame={
-        <Frame tag="MECHANISM 08 — THE CHAIN AND THE CONSULT">
+        <Frame tag="MECHANISM 10 — THE CHAIN AND THE CONSULT">
           <div style={{ padding: '24px 28px', height: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column' }}>
             <div style={{ display: 'flex', gap: 10, alignItems: 'stretch' }}>
               <Box tag="CHAIN" title="ChaCha12" note="keyed forward chain · advances each tick" />
@@ -51,7 +51,7 @@ const Rolls: Page = () => (
             </div>
             <div style={{ flex: 1 }} />
             <div style={{ ...monoStyle, fontSize: 13, color: C.muted, borderTop: `1px solid ${C.ring}`, paddingTop: 12 }}>
-              any fallback sets oracle_degraded · the board chip and editor badge show it
+              any fallback sets oracle_degraded · the board chip shows it
             </div>
           </div>
         </Frame>
@@ -65,7 +65,7 @@ const Rolls: Page = () => (
       <Margin kind="source" cite="006 D4; docs/architecture.md § oracle; 008 D7">
         <Claim kind="settled" />
         The module makes no external calls. The server alone executes the consult; degradation is
-        world state, visible on the board and in the editor.
+        world state, visible on the board.
       </Margin>
     </Spread>
     <Footer />
