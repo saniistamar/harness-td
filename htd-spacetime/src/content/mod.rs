@@ -526,6 +526,68 @@ impl Content {
 
     // ---- the semantic invariants (018 D7: the constructor owns them) ----
 
+/// The authored outline's grammar: its polygon vertex count and its arc
+/// hulls (radius, from, to per `A` command). Enough absolute SVG for the
+/// hitboxes: `M`/`L` coordinate pairs, one `A` group is
+/// `rx ry rot large-arc sweep x y`, `Z` closes.
+fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
+    let mut vertices = 0usize;
+    let mut arcs: Vec<(f64, (f64, f64), (f64, f64))> = Vec::new();
+    let mut nums: Vec<f64> = Vec::new();
+    let mut cmd = 'M';
+    let mut pen = (0.0f64, 0.0f64);
+    let mut flush = |cmd: char, nums: &mut Vec<f64>, pen: &mut (f64, f64)| {
+        match cmd {
+            'M' | 'L' => {
+                for pair in nums.chunks(2) {
+                    if pair.len() == 2 {
+                        *pen = (pair[0], pair[1]);
+                        vertices += 1;
+                    }
+                }
+            }
+            'A' => {
+                for group in nums.chunks(7) {
+                    if group.len() == 7 {
+                        let to = (group[5], group[6]);
+                        arcs.push((group[0], *pen, to));
+                        *pen = to;
+                    }
+                }
+            }
+            _ => {}
+        }
+        nums.clear();
+    };
+    for token in path.split(|c: char| c.is_ascii_whitespace() || c == ',').filter(|t| !t.is_empty()) {
+        let mut chars = token.chars();
+        let first = chars.next().unwrap_or(' ');
+        if first.is_ascii_alphabetic() {
+            // A command letter — possibly glued to its first coordinate
+            // (`M0`, `L-28` in the authored paths).
+            flush(cmd, &mut nums, &mut pen);
+            cmd = first;
+            let rest: String = chars.collect();
+            if !rest.is_empty() {
+                nums.push(
+                    rest.parse::<f64>().unwrap_or_else(|_| {
+                        panic!("data/game: hitbox path carries a non-numeric token: {path}")
+                    }),
+                );
+            }
+        } else {
+            nums.push(
+                token
+                    .parse::<f64>()
+                    .unwrap_or_else(|_| panic!("data/game: hitbox path carries a non-numeric token: {path}")),
+            );
+        }
+    }
+    flush(cmd, &mut nums, &mut pen);
+    (vertices, arcs)
+}
+
+
     fn assert_invariants(&self) {
         self.assert_unique_ids();
         self.assert_positive_energy();
@@ -534,6 +596,7 @@ impl Content {
         self.assert_wave_ladder();
         self.assert_bounty_yield();
         self.assert_cap_ladders();
+        self.assert_glyph_shapes();
         self.assert_program_draws();
     }
 
@@ -982,6 +1045,78 @@ impl Content {
             module_ladders <= 1,
             "data/game: one repeatable module-cap ladder at most"
         );
+    }
+
+    /// The 008 D8 shape grammar (018 P7.4): the glyph vocabulary is closed
+    /// and the four archetypes cover it one-to-one; every hitbox silhouette
+    /// is authored and distinct; the polygon archetypes keep their 3/4/6
+    /// vertex hulls and carry no arc; the shield's arc hull encodes its
+    /// front arc — level endpoints symmetric about the facing, sweeping at
+    /// least the authored `shieldArcDeg`.
+    fn assert_glyph_shapes(&self) {
+        let order = |g: Glyph| match g {
+            Glyph::Triangle => 0,
+            Glyph::Fork => 1,
+            Glyph::Hexagon => 2,
+            Glyph::Ring => 3,
+        };
+        let mut covered: Vec<(usize, &str)> =
+            self.enemies.iter().map(|e| (order(e.glyph), e.id.as_str())).collect();
+        covered.sort();
+        assert_eq!(
+            covered.iter().map(|(o, _)| *o).collect::<Vec<_>>(),
+            vec![0, 1, 2, 3],
+            "data/game: the four archetypes must cover the closed glyph vocabulary one-to-one: {covered:?}"
+        );
+        for enemy in &self.enemies {
+            for other in &self.enemies {
+                if enemy.id != other.id {
+                    assert_ne!(
+                        enemy.hitbox, other.hitbox,
+                        "data/game: {} and {} share a silhouette",
+                        enemy.id, other.id
+                    );
+                }
+            }
+            let (vertices, arcs) = Self::outline_grammar(&enemy.hitbox);
+            match enemy.glyph {
+                Glyph::Triangle => {
+                    assert_eq!(vertices, 3, "data/game: the chaser hull keeps 3 vertices");
+                    assert!(arcs.is_empty(), "data/game: the chaser hull is a pure polygon");
+                }
+                Glyph::Fork => {
+                    assert_eq!(vertices, 4, "data/game: the swarm hull keeps 4 vertices");
+                    assert!(arcs.is_empty(), "data/game: the swarm hull is a pure polygon");
+                }
+                Glyph::Hexagon => {
+                    assert_eq!(vertices, 6, "data/game: the tank hull keeps 6 vertices");
+                    assert!(arcs.is_empty(), "data/game: the tank hull is a pure polygon");
+                }
+                Glyph::Ring => {
+                    assert_eq!(arcs.len(), 1, "data/game: the shield hull carries exactly one arc");
+                    let (r, from, to) = arcs[0];
+                    assert!(r > 0.0, "data/game: the shield arc carries a radius");
+                    // The hull faces along its authored axis: level endpoints,
+                    // symmetric about x = 0, bulging forward.
+                    assert!(
+                        (from.0 + to.0).abs() < 1e-6 && (from.1 - to.1).abs() < 1e-6,
+                        "data/game: the shield arc endpoints ({from:?}, {to:?}) must sit level and symmetric"
+                    );
+                    // The arc's sweep encodes the front arc: the hull covers
+                    // at least the blocking width the sim reads.
+                    let half_chord = ((to.0 - from.0) * (to.0 - from.0)
+                        + (to.1 - from.1) * (to.1 - from.1))
+                        .sqrt()
+                        / 2.0;
+                    let sweep = 2.0 * (half_chord / r).clamp(0.0, 1.0).asin().to_degrees();
+                    assert!(
+                        sweep >= enemy.shield_arc(),
+                        "data/game: the shield arc sweeps {sweep}°, under the authored front arc {}",
+                        enemy.shield_arc()
+                    );
+                }
+            }
+        }
     }
 
     /// Every reference program's draw fits the boot kit's energy cap (the

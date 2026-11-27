@@ -119,7 +119,7 @@ fn install_flagship(test: &TestContext) {
     .expect("boot module removed");
     test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 200.0, 0.0))
         .expect("fresh module placed");
-    assert_eq!(world_row(test).resource, 390.0, "1000 − 600 ladder − 10 placement");
+    assert_eq!(world_row(test).resource, 850.0, "1000 − 140 ladder − 10 placement");
     push(test, programs::GUARD).expect("guard fits the raised pool");
     step(test, 1);
     assert_eq!(module_rows(test)[0].program_json, programs::GUARD, "flagship active");
@@ -277,7 +277,7 @@ fn buy_tech_purchases_and_debits_the_wallet() {
     fund(&test, 1_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "energy2".to_owned()))
         .expect("energy II is purchasable");
-    assert_eq!(world_row(&test).resource, 820.0, "energy II costs 180");
+    assert_eq!(world_row(&test).resource, 965.0, "energy II costs 35");
     assert!(
         world_row(&test).owned_techs.iter().any(|t| t.as_str() == "energy2"),
         "the purchase rides the world row"

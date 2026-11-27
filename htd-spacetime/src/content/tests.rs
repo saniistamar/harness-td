@@ -79,6 +79,156 @@ fn glyphs_and_tags_round_trip_through_the_enum() {
     }
 }
 
+/// The glyph coverage (018 P7.4): the closed enum is fully covered by the
+/// four archetypes, one body each — every glyph reads exactly one enemy at
+/// board scale, and no two archetypes share a silhouette.
+#[test]
+fn the_four_archetypes_cover_the_glyph_enum() {
+    let c = content();
+    let order = |g: Glyph| match g {
+        Glyph::Triangle => 0,
+        Glyph::Fork => 1,
+        Glyph::Hexagon => 2,
+        Glyph::Ring => 3,
+    };
+    let mut seen: Vec<(usize, &str)> =
+        c.enemies.iter().map(|e| (order(e.glyph), e.id.as_str())).collect();
+    seen.sort();
+    assert_eq!(
+        seen.iter().map(|(o, _)| *o).collect::<Vec<_>>(),
+        vec![0, 1, 2, 3],
+        "the archetypes cover the closed glyph vocabulary one-to-one: {seen:?}"
+    );
+    for enemy in &c.enemies {
+        for other in &c.enemies {
+            if enemy.id != other.id {
+                assert_ne!(
+                    enemy.hitbox, other.hitbox,
+                    "{} and {} share a silhouette",
+                    enemy.id, other.id
+                );
+            }
+        }
+    }
+}
+
+/// The formation read (018 P7.4): every squad profile carries a distinct
+/// formation shape. The shapes compare centroid-relative on a 5-unit grid,
+/// enemy kinds aside — glyph and composition separate what geometry rhymes.
+#[test]
+fn every_squad_profile_carries_a_distinct_formation() {
+    let c = content();
+    let shape = |s: &crate::content::Squad| -> Vec<(i64, i64)> {
+        let n = s.members.len() as f64;
+        let cx = s.members.iter().map(|m| m.x).sum::<f64>() / n;
+        let cy = s.members.iter().map(|m| m.y).sum::<f64>() / n;
+        let mut grid: Vec<(i64, i64)> = s
+            .members
+            .iter()
+            .map(|m| (((m.x - cx) / 5.0).round() as i64, ((m.y - cy) / 5.0).round() as i64))
+            .collect();
+        grid.sort();
+        grid
+    };
+    let shapes: Vec<(&str, Vec<(i64, i64)>)> =
+        c.squads.iter().map(|s| (s.id.as_str(), shape(s))).collect();
+    for (id, shape) in &shapes {
+        for (other_id, other) in &shapes {
+            if id != other_id {
+                assert_ne!(
+                    shape, other,
+                    "{id} and {other_id} author the same formation shape"
+                );
+            }
+        }
+    }
+}
+
+/// The read at the w10 density (018 P7.4/D6): at wave 10 the whole war
+/// coexists on one field — the spawns fire within a cooldown band, walk in
+/// over their delays, and walk out slowly — so no stagger thins the read.
+/// The identification is carried entirely by glyph and shape: the squads
+/// the plan fields at the neutral beat carry pairwise-distinct formations,
+/// each spanning a bounded rim arc (the authored grid keeps a squad's
+/// lateral half-angle under 7°) and completing within 3 s of its slot
+/// firing.
+#[test]
+fn the_formations_read_at_the_w10_density() {
+    let c = content();
+    let candidates: Vec<usize> = (0..c.squads.len()).collect();
+    let plan =
+        crate::world::plan_for(10, &candidates, &crate::world::DefenseProfile::default(), 2026);
+    assert!(plan.spawns.len() >= 2, "w10 fields a real war");
+    // The formation bounds are roster-wide: every authored squad fits a
+    // readable rim arc and completes fast.
+    for squad in &c.squads {
+        let extent = squad.members.iter().map(|m| (m.x - 150.0).abs()).fold(0.0f64, f64::max);
+        let half_angle = extent.atan2(crate::geom::ARENA_RADIUS).to_degrees();
+        assert!(
+            half_angle <= 7.0,
+            "{} spans {half_angle}° of rim arc — past the readable window",
+            squad.id
+        );
+        let window = squad.members.iter().map(|m| m.delay).fold(0.0f64, f64::max);
+        assert!(
+            window <= 3.0,
+            "{} completes in {window}s — past the formation window",
+            squad.id
+        );
+    }
+    // At the beat, the co-present squads separate by shape, and their
+    // formation windows all overlap: the war forms as one density, so the
+    // shapes must do the identifying.
+    let shape = |s: &crate::content::Squad| -> Vec<(i64, i64)> {
+        let n = s.members.len() as f64;
+        let cx = s.members.iter().map(|m| m.x).sum::<f64>() / n;
+        let cy = s.members.iter().map(|m| m.y).sum::<f64>() / n;
+        let mut grid: Vec<(i64, i64)> = s
+            .members
+            .iter()
+            .map(|m| (((m.x - cx) / 5.0).round() as i64, ((m.y - cy) / 5.0).round() as i64))
+            .collect();
+        grid.sort();
+        grid
+    };
+    let present: Vec<&crate::content::Squad> =
+        plan.spawns.iter().map(|s| &c.squads[s.squad]).collect();
+    // At the beat the war coexists: every squad walks in fast (the delays,
+    // ≤ 3 s) and walks out slowly (the rim-to-tower walk at the record
+    // speeds), so the whole roster shares the field for hundreds of ticks —
+    // the read never thins, and the shapes must do the identifying.
+    let mut walk_in_max = 0u32;
+    let mut walk_out_min = f64::INFINITY;
+    for spawn in &plan.spawns {
+        let squad = &c.squads[spawn.squad];
+        let delay = squad.members.iter().map(|m| m.delay).fold(0.0f64, f64::max);
+        walk_in_max = walk_in_max.max(spawn.tick + (delay * crate::world::TICKS_PER_SEC as f64).round() as u32);
+        let slowest = squad
+            .members
+            .iter()
+            .map(|m| c.enemy(&m.enemy).expect("a member enemy").speed)
+            .fold(f64::INFINITY, f64::min);
+        walk_out_min = walk_out_min.min(spawn.tick as f64 + crate::geom::ARENA_RADIUS / slowest);
+    }
+    assert!(
+        (walk_in_max as f64) <= walk_out_min,
+        "w10 thins before it forms: walk-in {walk_in_max} vs walk-out {walk_out_min}"
+    );
+    for (i, squad) in present.iter().enumerate() {
+        for (j, other) in present.iter().enumerate() {
+            if i != j && squad.id != other.id {
+                assert_ne!(
+                    shape(squad),
+                    shape(other),
+                    "{} and {} co-present at w10 with the same formation shape",
+                    squad.id,
+                    other.id
+                );
+            }
+        }
+    }
+}
+
 // ---- references ----
 
 #[test]
@@ -291,14 +441,14 @@ fn wave_params_interpolate_between_the_anchors() {
     // Anchors exact.
     assert_eq!(c.wave_params(1), (12, 2));
     assert_eq!(c.wave_params(3), (24, 3));
-    assert_eq!(c.wave_params(5), (48, 4));
+    assert_eq!(c.wave_params(5), (60, 5));
     assert_eq!(c.wave_params(8), (84, 5));
     assert_eq!(c.wave_params(10), (120, 6));
     // Linear interpolation, both values to the nearest.
     assert_eq!(c.wave_params(2), (18, 3), "w2 is halfway between w1 and w3");
-    assert_eq!(c.wave_params(4), (36, 4));
-    assert_eq!(c.wave_params(6), (60, 4));
-    assert_eq!(c.wave_params(7), (72, 5));
+    assert_eq!(c.wave_params(4), (42, 4));
+    assert_eq!(c.wave_params(6), (68, 5));
+    assert_eq!(c.wave_params(7), (76, 5));
     assert_eq!(c.wave_params(9), (102, 6));
 }
 
@@ -312,12 +462,16 @@ fn the_extrapolation_grows_budget_and_tracks_slots_past_the_last_anchor() {
     assert_eq!(c.wave_params(30), (360, 18));
 }
 
+/// The trickle test (018 P7.1): the slot machinery holds across the whole
+/// endless run. Every wave keeps S ≥ 2 and the base cadence
+/// g = max(1, ⌊X/S⌋) ≥ 1 with the feasibility rule intact, and the
+/// extrapolated plans — through the S = X crossing (S reaches 40 at w66)
+/// and past it — still book per-slot gaps ≥ X with at most one pair.
 #[test]
-fn every_wave_keeps_slots_and_cadence_in_range() {
+fn the_trickle_holds_across_the_extrapolation() {
     let c = content();
     let x = c.cooldown_ticks() as u32;
-    // 018 P3.4: the whole regime — the g-floor and the S = X crossings sit
-    // inside 1..=100 (S passes X = 40 at w16).
+    let cheapest = c.squads.iter().map(|s| s.cost).min().unwrap();
     for wave in 1..=100 {
         let (budget, slots) = c.wave_params(wave);
         assert!(slots >= 2, "w{wave} carries at least two slots: {slots}");
@@ -327,10 +481,55 @@ fn every_wave_keeps_slots_and_cadence_in_range() {
         let g = std::cmp::max(1, x / slots);
         assert!(g >= 1, "w{wave} cadence {g} collapsed");
         // The plan's feasibility rule survives the extrapolation.
-        let cheapest = c.squads.iter().map(|s| s.cost).min().unwrap();
         assert!(
             budget >= slots * cheapest,
             "w{wave} budget {budget} cannot fill {slots} slots at {cheapest} points"
+        );
+    }
+    // The plan-level trickle on the extrapolation: per-slot gaps ≥ X, the
+    // ⌊s·X/S⌋ first-readies, at most one spawn per tick except the single
+    // pair. w66 is the crossing (P 792 over S 40); w67+ run past it.
+    for wave in [31u32, 45, 65, 66, 67, 80, 100] {
+        let (_, slots) = c.wave_params(wave);
+        let candidates: Vec<usize> = (0..c.squads.len()).collect();
+        let plan =
+            crate::world::plan_for(wave, &candidates, &crate::world::DefenseProfile::default(), 0xABCD);
+        assert!(!plan.spawns.is_empty(), "w{wave}: the plan buys within the budget");
+        let mut per_slot: Vec<Vec<u32>> = vec![Vec::new(); slots as usize];
+        let mut per_tick: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+        for spawn in &plan.spawns {
+            per_slot[spawn.slot as usize].push(spawn.tick);
+            *per_tick.entry(spawn.tick).or_insert(0) += 1;
+        }
+        for (s, ticks) in per_slot.iter().enumerate() {
+            if ticks.is_empty() {
+                continue; // the score-driven multiset may leave a slot unspent
+            }
+            let mut ticks = ticks.clone();
+            ticks.sort();
+            let first_ready = (s as u64 * x as u64 / slots as u64) as u32;
+            assert!(
+                ticks[0] >= first_ready,
+                "w{wave}: slot {s} fired at {} before its first-ready {first_ready}",
+                ticks[0]
+            );
+            for pair in ticks.windows(2) {
+                assert!(
+                    pair[1] - pair[0] >= x,
+                    "w{wave}: slot {s} refired {} ticks after {} (cooldown {x})",
+                    pair[1],
+                    pair[0]
+                );
+            }
+        }
+        assert!(
+            per_tick.values().all(|n| *n <= 2),
+            "w{wave}: no tick fires more than two spawns"
+        );
+        assert!(
+            per_tick.values().filter(|n| **n >= 2).count() <= 1,
+            "w{wave}: at most one pair per plan, got {:?}",
+            per_tick
         );
     }
 }
@@ -642,6 +841,83 @@ fn income_by_the_first_tier_wave_covers_the_first_tier_cost() {
         credits >= first_tier as f64,
         "credits earnable by wave 5 ({credits}) must cover the first tier ({first_tier})"
     );
+}
+
+/// The act-1 pacing (018 P7.2): the wave pool is the economy's payout — a
+/// defense that clears the wave earns exactly half its budget (018 D3). By
+/// wave 3 the wallet plus the paid pools covers the tree's cheapest
+/// purchasable node, and by wave 5 it covers the second and third
+/// placements (the boot module stands first) plus the cheapest purchasable
+/// tier-2 node — the opening build the GDD promises.
+#[test]
+fn the_act_one_pool_funds_the_opening_build() {
+    let c = content();
+    let wallet = c.economy.wallet_start as f64;
+    let pool_through = |last: u32| -> f64 { (1..=last).map(|w| c.wave_payout_cap(w)).sum() };
+    let cheapest = c
+        .tech_tree
+        .iter()
+        .filter(|t| t.cost > 0)
+        .map(|t| t.cost)
+        .min()
+        .expect("the tree has purchasable nodes") as f64;
+    assert!(
+        wallet + pool_through(3) >= cheapest,
+        "w3 pays out {} over the wallet: short of the cheapest node {cheapest}",
+        wallet + pool_through(3)
+    );
+    // Two placements past the boot module: the costs ride the economy
+    // record (10 · 2^count), so the pin moves with the data.
+    let placements =
+        crate::world::place_cost_from(&c.economy, 1) + crate::world::place_cost_from(&c.economy, 2);
+    let tier2 = c
+        .tech_tree
+        .iter()
+        .filter(|t| t.cost > 0 && t.tier == 2)
+        .map(|t| t.cost)
+        .min()
+        .expect("the tree has purchasable tier-2 nodes") as f64;
+    let bank = wallet + pool_through(5);
+    assert!(
+        bank >= placements + tier2,
+        "w5 pays out {bank} over the wallet: short of two placements ({placements}) plus a tier-2 node ({tier2})"
+    );
+}
+
+/// The dominance pin (018 P7.2): a one-off cap raise never costs more than
+/// the repeatable ladder tiers that buy the same cap — the ladder is the
+/// rational repeatable buy (018 D3), and a pricier one-off would strand it.
+#[test]
+fn no_one_off_cap_node_costs_more_than_the_ladder_tiers() {
+    let c = content();
+    let ladder_cost = |id: &str, tiers: u32| -> f64 {
+        let node = c
+            .tech_tree
+            .iter()
+            .find(|t| t.id == id)
+            .unwrap_or_else(|| panic!("data/game: the {id} ladder exists"));
+        let growth = node.ladder.as_ref().expect("a ladder record").growth as f64;
+        (0..tiers).map(|t| node.cost as f64 * growth.powi(t as i32)).sum()
+    };
+    for node in &c.tech_tree {
+        if node.ladder.is_some() {
+            continue;
+        }
+        let (ladder_id, tiers, amount) = match &node.effect {
+            // The energy tier buys +2 cap per purchase.
+            Effect::RaiseEnergyCap { amount } => ("energyTier", (amount + 1) / 2, *amount),
+            // The module tier buys +1 cap per purchase.
+            Effect::RaiseModuleCap { amount } => ("moduleTier", *amount, *amount),
+            _ => continue,
+        };
+        let ladder = ladder_cost(ladder_id, tiers);
+        assert!(
+            node.cost as f64 <= ladder,
+            "{} prices its +{amount} cap at {} over the {tiers} {ladder_id} tier(s) that buy the same cap ({ladder})",
+            node.id,
+            node.cost
+        );
+    }
 }
 
 // ---- energy ladder ----

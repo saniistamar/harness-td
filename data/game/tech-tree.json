@@ -13,7 +13,7 @@
 		"label": "energy II",
 		"branch": "energy",
 		"effect": { "kind": "raiseEnergyCap", "amount": 4 },
-		"cost": 180,
+		"cost": 35,
 		"prerequisites": ["energy1"],
 		"tier": 2
 	},
@@ -22,7 +22,7 @@
 		"label": "energy III",
 		"branch": "energy",
 		"effect": { "kind": "raiseEnergyCap", "amount": 6 },
-		"cost": 420,
+		"cost": 105,
 		"prerequisites": ["energy2"],
 		"tier": 3
 	},
@@ -40,7 +40,7 @@
 		"label": "modules II",
 		"branch": "modules",
 		"effect": { "kind": "raiseModuleCap", "amount": 1 },
-		"cost": 360,
+		"cost": 55,
 		"prerequisites": ["mod1"],
 		"tier": 2
 	},
@@ -58,7 +58,7 @@
 		"label": "beam II",
 		"branch": "weapons",
 		"effect": { "kind": "unlockWeapon", "weapon": "beam" },
-		"cost": 260,
+		"cost": 65,
 		"prerequisites": ["beam"],
 		"tier": 2
 	},
@@ -76,7 +76,7 @@
 		"label": "bullet II",
 		"branch": "weapons",
 		"effect": { "kind": "unlockWeapon", "weapon": "bolt" },
-		"cost": 220,
+		"cost": 55,
 		"prerequisites": ["bullet"],
 		"tier": 2
 	},
@@ -94,7 +94,7 @@
 		"label": "wave II",
 		"branch": "weapons",
 		"effect": { "kind": "unlockWeapon", "weapon": "wave" },
-		"cost": 300,
+		"cost": 75,
 		"prerequisites": ["wave"],
 		"tier": 2
 	},
@@ -103,7 +103,7 @@
 		"label": "grenade",
 		"branch": "weapons",
 		"effect": { "kind": "unlockWeapon", "weapon": "shell" },
-		"cost": 200,
+		"cost": 55,
 		"prerequisites": [],
 		"tier": 1
 	},
@@ -112,7 +112,7 @@
 		"label": "grenade II",
 		"branch": "weapons",
 		"effect": { "kind": "unlockWeapon", "weapon": "shell" },
-		"cost": 360,
+		"cost": 90,
 		"prerequisites": ["grenade"],
 		"tier": 2
 	},
@@ -121,7 +121,7 @@
 		"label": "value.if",
 		"branch": "utility",
 		"effect": { "kind": "unlockNode", "node": "value.if" },
-		"cost": 120,
+		"cost": 30,
 		"prerequisites": [],
 		"tier": 1
 	},
