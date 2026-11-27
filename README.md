@@ -131,6 +131,43 @@ Biome covers the TypeScript, JavaScript, JSON, and Markdown in the repo.
 Generated trees stay out: `module_bindings/`, `rust_snapshot.json`,
 `scripts/spacetime.json` (see `biome.json`).
 
+### 6. Windows development
+
+The repo keeps text files in LF form. `.gitattributes` sets `eol=lf`
+for text files and marks image assets as binary. This keeps Biome and
+the Rust snapshot gate stable.
+
+Use a fresh clone when possible. In a clean existing clone, run these
+commands before you build:
+
+```sh
+git config core.autocrlf false
+git rm --cached -r .
+git reset --hard
+```
+
+`mise.toml` pins Erlang 26.2.5.18. The pin matches Elixir 1.19.4, so
+`mise exec -- mix ...` works without another tool selection.
+
+Rust builds need the MSVC linker. Install Visual Studio Build Tools with
+the C++ workload. Load `vcvars64.bat` in the shell before you run
+`cargo` or `mise run spacetime-build`.
+
+The pinned SpacetimeDB reference selects `lld-link`. Use the MSVC linker
+instead:
+
+```sh
+export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=link.exe
+```
+
+The SpacetimeDB build also needs native Windows Perl. Install Strawberry
+Perl before the build. The `rusty_v8` crate creates a directory symlink.
+Enable Windows Developer Mode, or use an elevated shell.
+
+pnpm 12 records build approvals in `pnpm-workspace.yaml`. Keep
+`prototype/pnpm-workspace.yaml` in the repo. It approves the `esbuild`
+build script.
+
 ### Regenerating client bindings
 
 `htd-web/src/module_bindings/` and `scripts/module_bindings/` are

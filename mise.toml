@@ -3,6 +3,7 @@
 node = "24.22.1"
 pnpm = "12.23.0"
 elixir = "1.19.4"
+erlang = "26.2.5.18"
 "npm:@biomejs/biome" = "2.6.9"
 
 # The SpacetimeDB CLI builds from the pinned reference source (references/spacetimedb).
