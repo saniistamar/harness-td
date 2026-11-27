@@ -25,8 +25,8 @@ const Cover: Page = () => (
       The mechanics live in the game sketchbook.
     </p>
     <div style={{ ...monoStyle, fontSize: 15, color: C.muted, marginTop: 12, maxWidth: 1080 }}>
-      <Claim kind="proposed" />one dial, 1200 ticks, 12 marks — cropped three ways: arena · board legend ·
-      inspector zoom — and unrolled as the journal ruler
+      <Claim kind="proposed" />one wave lane, one mark per slot — cropped three ways: arena spawn ring ·
+      board slot track · journal ruler
     </div>
     <div style={{ display: 'flex', gap: 34, marginTop: 26, flex: 1, minHeight: 0 }}>
       <div style={{ width: 700, height: '100%' }}>
@@ -61,9 +61,9 @@ const Cover: Page = () => (
         <div style={{ ...plateStyle, padding: 18, borderColor: 'var(--osd-accent)' }}>
           <div style={labelStyle}>the promise</div>
           <div style={{ fontFamily: DISPLAY, fontSize: 26, fontWeight: 600, lineHeight: 1.2, marginTop: 8 }}>
-            <Claim kind="proposed" />the player steers the author · the browser watches the defense
+            <Claim kind="proposed" />a player steers the agent · the browser watches the defense
           </div>
-          <div style={{ ...citeStyle, marginTop: 10 }}>harness-td-game/07 · this sketch</div>
+          <div style={{ ...citeStyle, marginTop: 10 }}>harness-td/014 D1 · this sketch</div>
         </div>
         <div style={{ ...citeStyle, marginTop: 'auto', borderTop: `1px solid ${C.ring}`, paddingTop: 10 }}>
           sources: htd-web/DESIGN.md · htd-web/PRODUCT.md · docs/architecture.md · AGENTS.md

@@ -5,183 +5,195 @@ import Frame from '../components/Frame';
 import Head from '../components/Head';
 import Margin from '../components/Margin';
 import { ModuleMark } from '../components/Board';
-import Pie from '../components/Pie';
 import Spread from '../components/Spread';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
-function Node({ x, y, kind, title, t }: { x: number; y: number; kind: 'flow' | 'value'; title: string; t: string }) {
-  return (
-    <g>
-      <rect x={x} y={y} width={240} height={86} rx={4} fill={C.surface} stroke={C.ring} />
-      <rect x={x} y={y} width={240} height={24} rx={4} fill={kind === 'flow' ? C.flowHeader : C.valueHeader} />
-      <text x={x + 10} y={y + 17} fill={C.ivory} fontFamily={MONO} fontSize={10} letterSpacing={2}>
-        {kind.toUpperCase()}
-      </text>
-      <text x={x + 228} y={y + 17} textAnchor="end" fill="var(--osd-accent)" fontFamily={MONO} fontSize={11}>
-        t {t}
-      </text>
-      <text x={x + 10} y={y + 56} fill={C.ivory} fontFamily={DISPLAY} fontSize={22} fontWeight={600}>
-        {title}
-      </text>
-      <circle cx={x - 5} cy={y + 43} r={5} fill={C.ground} stroke={C.ivory} strokeWidth={2} />
-      <circle cx={x + 245} cy={y + 43} r={5} fill={C.ground} stroke={C.ivory} strokeWidth={2} />
-      <text x={x - 14} y={y + 47} textAnchor="end" fill={C.muted} fontFamily={MONO} fontSize={9}>in</text>
-      <text x={x + 254} y={y + 47} fill={C.muted} fontFamily={MONO} fontSize={9}>out</text>
-    </g>
-  );
+function Node({ x, y, kind, title, cost }: { x: number; y: number; kind: 'flow' | 'value' | 'weapon'; title: string; cost: string }) {
+	return (
+		<g>
+			<rect x={x} y={y} width={230} height={82} rx={4} fill={C.surface} stroke={C.ring} />
+			<rect x={x} y={y} width={230} height={23} rx={4} fill={kind === 'flow' ? C.flowHeader : kind === 'weapon' ? C.amberDim : C.valueHeader} />
+			<text x={x + 10} y={y + 16} fill={C.ivory} fontFamily={MONO} fontSize={9} letterSpacing={1.6}>
+				{kind.toUpperCase()}
+			</text>
+			<text x={x + 220} y={y + 16} textAnchor="end" fill="var(--osd-accent)" fontFamily={MONO} fontSize={9}>
+				{cost}
+			</text>
+			<text x={x + 10} y={y + 54} fill={C.ivory} fontFamily={DISPLAY} fontSize={21} fontWeight={600}>
+				{title}
+			</text>
+			<circle cx={x - 5} cy={y + 42} r={5} fill={C.ground} stroke={C.ivory} strokeWidth={2} />
+			<circle cx={x + 235} cy={y + 42} r={5} fill={C.ground} stroke={C.ivory} strokeWidth={2} />
+			<text x={x - 14} y={y + 46} textAnchor="end" fill={C.muted} fontFamily={MONO} fontSize={8}>in</text>
+			<text x={x + 245} y={y + 46} fill={C.muted} fontFamily={MONO} fontSize={8}>out</text>
+		</g>
+	);
 }
 
 const LEDGER = [
-  ['cycle cost', '50 ticks'],
-  ['ticks / shot', '50'],
-  ['bytes used', '41,204 / 65,536'],
-  ['diff vs running', 'rotate retyped · +3 nodes'],
+	['energy', '18 / 24'],
+	['ticks / shot', '50'],
+	['bytes used', '41,204 / 65,536'],
+	['diff vs running', 'rotate retyped · +3 nodes'],
+] as const;
+
+const MODULES = [
+	['guard', 'LIVE', 'live', '6e'],
+	['sentry', 'LIVE', 'live', '18e'],
+	['spinner', 'STAGED', 'staged', '12e'],
+	['—', 'EMPTY', 'empty', '—'],
 ] as const;
 
 const TRACE = [
-  { tick: 't0421', wave: 'w01', module: 'sentry', result: 'load refused', note: '78,412 B / 65,536 B · guard still live', danger: true },
-  { tick: 't0437', wave: 'w01', module: 'sentry', result: 'load accepted', note: 'frame restarts · target nearest', danger: false },
-  { tick: 't0918', wave: 'w01', module: '—', result: 'tower death', note: 'restart from tick 0 · wave number kept', danger: true },
+	{ slot: 's01', module: 'sentry', result: 'load refused', note: 'E_ENERGY · 26e / 24e · guard still live', danger: true },
+	{ slot: 's02', module: 'sentry', result: 'load accepted', note: 'energy 18e · weapon input wired', danger: false },
+	{ slot: 's03', module: '—', result: 'purchase · energy II', note: '−180c · cap 24 → 28', danger: false },
+	{ slot: 's05', module: '—', result: 'tower death', note: 'restart at slot 0 · budget kept', danger: true },
 ] as const;
 
 const Inspector: Page = () => (
-  <div style={base}>
-    <Head
-      kicker="05 · the inspector screen"
-      title="read the author, read the world"
-      lede="No editor, no gate, no controls. The board and one inspector show the live world, the program in force, and the agent's journal."
-    />
-    <Spread
-      frame={
-        <Frame tag="SCREEN 02 — THE INSPECTOR">
-          <div style={{ height: '100%', boxSizing: 'border-box', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <div
-              style={{
-                border: `1px solid ${C.ring}`,
-                background: C.surface,
-                padding: '7px 12px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                fontFamily: MONO,
-                fontSize: 11,
-                color: C.muted,
-              }}
-            >
-              <span>world · harness-td</span>
-              <span>w01</span>
-              <span>clock · t 0437 · 00:21</span>
-              <span style={{ color: 'var(--osd-accent)' }}>read-only · 20 Hz</span>
-            </div>
-            <div style={{ display: 'flex', gap: 8, flex: 1, minHeight: 0 }}>
-              <div style={{ width: 190, display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0 }}>
-                <div style={{ flex: 1, border: `1px solid ${C.ring}`, background: C.node, minHeight: 0 }}>
-                  <Pie
-                    compact
-                    integrity={100}
-                    modules={[
-                      { state: 'live', angle: -90 },
-                      { state: 'staged', angle: -30 },
-                      { state: 'empty', angle: 30 },
-                      { state: 'empty', angle: 90 },
-                    ]}
-                    approach={{ bearing: 200, gap: 1.4 }}
-                    enemies={[{ kind: 'fork', angle: 200, radius: 105 }]}
-                  />
-                </div>
-                <div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: 8, ...monoStyle, fontSize: 11, color: C.muted }}>
-                  <div style={labelStyle}>module roster</div>
-                  {([['guard', 'LIVE', 'live'], ['sentry', 'STAGED', 'staged'], ['—', 'IDLE', 'empty']] as const).map(([name, state, mark]) => (
-                    <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 6 }}>
-                      <ModuleMark state={mark} size={9} />
-                      <span style={{ flex: 1 }}>{name}</span>
-                      <span>{state}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ flex: 1, minHeight: 0, border: `1px solid ${C.ring}`, background: C.node }}>
-                  <svg viewBox="0 0 840 400" style={{ width: '100%', height: '100%' }} aria-hidden>
-                    <path d="M275 74 L285 74 M535 74 L545 74" stroke={C.ivory} strokeWidth={2} fill="none" />
-                    <path d="M395 158 L395 250 M655 158 L655 250" stroke={C.ring} strokeWidth={2} strokeDasharray="6 6" fill="none" />
-                    <Node x={30} y={30} kind="flow" title="decide" t="40" />
-                    <Node x={290} y={30} kind="flow" title="rotate +24°" t="6" />
-                    <Node x={550} y={30} kind="flow" title="fire bolt" t="4" />
-                    <Node x={290} y={250} kind="value" title="target" t="—" />
-                    <Node x={550} y={250} kind="value" title="bearing" t="—" />
-                  </svg>
-                </div>
-                <div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '6px 10px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontSize: 8, letterSpacing: '0.12em', color: C.muted }}>
-                    <span>
-                      <Claim kind="proposed" />ledger
-                    </span>
-                    <span>sentry · w01</span>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginTop: 4 }}>
-                    {LEDGER.map(([k, v]) => (
-                      <div key={k} style={{ minWidth: 0 }}>
-                        <div style={{ fontFamily: MONO, fontSize: 8, letterSpacing: '0.06em', color: C.muted }}>{k}</div>
-                        <div style={{ fontFamily: MONO, fontSize: 10, marginTop: 2, color: k === 'bytes used' ? C.ivory : undefined }}>{v}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '8px 12px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', ...monoStyle, fontSize: 11, color: C.muted }}>
-                    <span style={{ color: 'var(--osd-accent)' }}>SELECTED NODE · decide</span>
-                    <span><Claim kind="proposed" />details on select</span>
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, marginTop: 7 }}>
-                    {[['kind', 'flow'], ['cost', '40 ticks'], ['input', 'target'], ['output', 'yes / no']].map(([k, v]) => (
-                      <div key={k}>
-                        <div style={{ fontFamily: MONO, fontSize: 9, color: C.muted, letterSpacing: '0.12em' }}>{k.toUpperCase()}</div>
-                        <div style={{ fontFamily: DISPLAY, fontSize: 17 }}>{v}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <div style={{ border: `1px solid ${C.ring}`, padding: '5px 10px', ...monoStyle, fontSize: 10, color: C.muted }}>
-                  live world · 100-tick marks · read only
-                </div>
-              </div>
-              <div style={{ width: 236, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: 10, flex: 1 }}>
-                  <div style={labelStyle}><Claim kind="proposed" />journal · latest · w01 · by tick</div>
-                  {TRACE.map((entry) => (
-                    <div key={entry.tick} style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 7, marginTop: 7 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontSize: 9, color: C.muted }}>
-                        <span>{entry.tick}</span>
-                        <span>{entry.wave}</span>
-                      </div>
-                      <div style={{ fontFamily: MONO, fontSize: 10.5, marginTop: 2, color: entry.danger ? C.danger : 'var(--osd-accent)' }}>
-                        {entry.result} · {entry.module}
-                      </div>
-                      <div style={{ fontFamily: MONO, fontSize: 9, marginTop: 2, color: C.muted }}>{entry.note}</div>
-                    </div>
-                  ))}
-                </div>
-                <div style={{ border: `1px solid var(--osd-accent)`, background: C.surface, padding: 10, ...monoStyle, fontSize: 11, color: C.muted }}>
-                  <Claim kind="proposed" />steering lives outside this screen
-                </div>
-              </div>
-            </div>
-          </div>
-        </Frame>
-      }
-    >
-      <Margin kind="screen" cite="DESIGN.md § Layout; harness-td-pie · this spread">
-        <Claim kind="proposed" />
-        Strip, miniature, graph, ledger and journal panel replace the workspace. Palette, examples and library
-        have no read-only purpose; the gate is gone.
-      </Margin>
-      <Margin kind="rule" cite="AGENTS.md § What this is; docs/architecture.md § The language">
-        <Claim kind="settled" />Headless authoring is real. <Claim kind="proposed" />The steered pi
-        agent and this inspector are proposals. No write control is drawn.
-      </Margin>
-    </Spread>
-    <Footer />
-  </div>
+	<div style={base}>
+		<Head
+			kicker="05 · the inspector screen"
+			title="the read-only canvas"
+			lede="No editor, no gate, no controls. The canvas renders the program in force; the inspector reads energy, the weapon wiring and the journal."
+		/>
+		<Spread
+			frame={
+				<Frame tag="SCREEN 02 — THE CANVAS">
+					<div style={{ height: '100%', boxSizing: 'border-box', padding: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+						<div
+							style={{
+								border: `1px solid ${C.ring}`,
+								background: C.surface,
+								padding: '6px 12px',
+								display: 'flex',
+								justifyContent: 'space-between',
+								fontFamily: MONO,
+								fontSize: 10,
+								color: C.muted,
+							}}
+						>
+							<span>world · harness-td</span>
+							<span>w05 · 48 points · 2/4 slots</span>
+							<span>energy · 18/24</span>
+							<span style={{ color: 'var(--osd-accent)' }}>read-only · 20 Hz</span>
+						</div>
+						<div style={{ display: 'flex', gap: 8, flex: 1, minHeight: 0 }}>
+							<div style={{ width: 208, display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0 }}>
+								<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: 9 }}>
+									<div style={{ ...labelStyle, fontSize: 10 }}>modules</div>
+									{MODULES.map(([name, state, mark, energy]) => (
+										<div key={name} style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 6, fontFamily: MONO, fontSize: 10, color: C.muted }}>
+											<ModuleMark state={mark} size={9} />
+											<span style={{ flex: 1 }}>{name}</span>
+											<span style={{ color: 'var(--osd-accent)' }}>{energy}</span>
+											<span>{state}</span>
+										</div>
+									))}
+								</div>
+								<div style={{ border: `1px solid ${C.ring}`, background: C.node, padding: 9 }}>
+									<div style={{ ...labelStyle, fontSize: 10 }}>energy · per program</div>
+									<div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 6 }}>
+										<span style={{ fontFamily: DISPLAY, fontSize: 28, fontWeight: 700, color: 'var(--osd-accent)' }}>18</span>
+										<span style={{ fontFamily: MONO, fontSize: 10, color: C.muted }}>cap 24</span>
+									</div>
+									<div style={{ display: 'flex', gap: 3, marginTop: 6 }}>
+										{Array.from({ length: 24 }, (_, i) => (
+											<span key={i} style={{ flex: 1, height: 8, background: i < 18 ? 'var(--osd-accent)' : C.ringFaint }} />
+										))}
+									</div>
+									<div style={{ ...monoStyle, fontSize: 9, color: C.muted, marginTop: 6 }}>five nodes · headroom 6e</div>
+								</div>
+								<div style={{ flex: 1 }} />
+								<div style={{ border: `1px solid var(--osd-accent)`, background: C.surface, padding: 9, ...monoStyle, fontSize: 10, color: C.muted }}>
+									<Claim kind="proposed" />steering lives outside this screen
+								</div>
+							</div>
+							<div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+								<div style={{ flex: 1, minHeight: 0, border: `1px solid ${C.ring}`, background: C.node }}>
+									<svg viewBox="0 0 980 430" style={{ width: '100%', height: '100%' }} aria-hidden>
+										<path d="M265 72 L285 72 M515 72 L535 72" stroke={C.ivory} strokeWidth={2} fill="none" />
+										<path d="M400 150 L400 250 M630 150 L630 250" stroke={C.amberDeep} strokeWidth={2} strokeDasharray="6 6" fill="none" />
+										<path d="M400 330 L400 360 L630 360 L630 330" stroke={C.amberDeep} strokeWidth={2} strokeDasharray="5 5" fill="none" />
+										<Node x={35} y={30} kind="flow" title="decide" cost="40t · 5e" />
+										<Node x={285} y={30} kind="flow" title="rotate" cost="6t · 2e" />
+										<Node x={535} y={30} kind="flow" title="fire" cost="4t · 2e" />
+										<Node x={285} y={250} kind="value" title="value.if" cost="1t · 2e" />
+										<Node x={535} y={250} kind="weapon" title="beam / grenade" cost="6e / 8e" />
+									</svg>
+								</div>
+								<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '6px 10px' }}>
+									<div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontSize: 8, letterSpacing: '0.12em', color: C.muted }}>
+										<span><Claim kind="proposed" />ledger</span>
+										<span>sentry · w05</span>
+									</div>
+									<div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginTop: 4 }}>
+										{LEDGER.map(([k, v]) => (
+											<div key={k} style={{ minWidth: 0 }}>
+												<div style={{ fontFamily: MONO, fontSize: 8, color: C.muted }}>{k}</div>
+												<div style={{ fontFamily: MONO, fontSize: 10, marginTop: 2, color: k === 'energy' ? 'var(--osd-accent)' : C.ivory }}>{v}</div>
+											</div>
+										))}
+									</div>
+								</div>
+								<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '7px 11px' }}>
+									<div style={{ display: 'flex', justifyContent: 'space-between', ...monoStyle, fontSize: 10, color: C.muted }}>
+										<span style={{ color: 'var(--osd-accent)' }}>SELECTED NODE · fire</span>
+										<span><Claim kind="proposed" />details on select</span>
+									</div>
+									<div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 9, marginTop: 6 }}>
+										{[['kind', 'flow'], ['cost', '4t · 2e'], ['input', 'weapon'], ['output', 'shot']].map(([k, v]) => (
+											<div key={k}>
+												<div style={{ fontFamily: MONO, fontSize: 8, color: C.muted, letterSpacing: '0.1em' }}>{k.toUpperCase()}</div>
+												<div style={{ fontFamily: DISPLAY, fontSize: 16 }}>{v}</div>
+											</div>
+										))}
+									</div>
+									<div style={{ ...monoStyle, fontSize: 9, color: 'var(--osd-accent)', marginTop: 5 }}>
+										live frame · fire · weapon grenade · branch: shield seen
+									</div>
+								</div>
+								<div style={{ border: `1px solid ${C.ring}`, padding: '5px 10px', ...monoStyle, fontSize: 9, color: C.muted }}>
+									wave lane · slot marks · read only
+								</div>
+							</div>
+							<div style={{ width: 222, display: 'flex', flexDirection: 'column', gap: 8 }}>
+								<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: 9, flex: 1 }}>
+									<div style={{ ...labelStyle, fontSize: 9 }}><Claim kind="proposed" />journal · latest · w05</div>
+									{TRACE.map((entry) => (
+										<div key={entry.slot} style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 6, marginTop: 6 }}>
+											<div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontSize: 8, color: C.muted }}>
+												<span>{entry.slot}</span>
+												<span>{entry.module}</span>
+											</div>
+											<div style={{ fontFamily: MONO, fontSize: 10, marginTop: 2, color: entry.danger ? C.danger : 'var(--osd-accent)' }}>{entry.result}</div>
+											<div style={{ fontFamily: MONO, fontSize: 8, marginTop: 2, color: C.muted }}>{entry.note}</div>
+										</div>
+									))}
+								</div>
+								<div style={{ border: `1px solid ${C.ring}`, background: C.node, padding: 9, ...monoStyle, fontSize: 9, color: C.muted }}>
+									the canvas is the editor core, mounted read-only. No arena, no write path.
+								</div>
+							</div>
+						</div>
+					</div>
+				</Frame>
+			}
+		>
+			<Margin kind="screen" cite="harness-td-pie · this spread">
+				<Claim kind="proposed" />
+				Strip, module roster, energy meter, canvas, ledger, details and journal replace the workspace.
+				The live arena is the board screen, not this one.
+			</Margin>
+			<Margin kind="rule" cite="harness-td/014 D5; AGENTS.md § What this is">
+				<Claim kind="settled" />Headless authoring is real. <Claim kind="proposed" />The canvas is a
+				read-only mount of the editor core; the weapon input and energy badge are the new parts. No
+				write control is drawn.
+			</Margin>
+		</Spread>
+		<Footer />
+	</div>
 );
 
 export default Inspector;

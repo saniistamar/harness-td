@@ -52,9 +52,16 @@ const Palette: Page = () => (
                 <div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 8 }}>Saira · prose</div>
               </div>
               <div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 10 }}>
-                <div style={{ fontFamily: MONO, fontSize: 16 }}>integrity 100 · resource 30</div>
+                <div style={{ fontFamily: MONO, fontSize: 16 }}>integrity 100 · credits 30 · energy 18/24</div>
                 <div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 8 }}>Spline Sans Mono · data</div>
               </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, auto)', gap: 18, marginTop: 18, alignItems: 'baseline', ...monoStyle, fontSize: 13, color: C.muted }}>
+              <span><span style={{ color: C.ivory }}>■</span> live / owned</span>
+              <span><span style={{ color: C.ivory }}>□</span> staged / available</span>
+              <span><span style={{ color: C.danger }}>▢</span> refused · dashed + danger</span>
+              <span><span style={{ color: C.muted }}>┄</span> locked</span>
+              <span><span style={{ color: C.muted }}>—</span> empty</span>
             </div>
             <div style={{ flex: 1 }} />
             <div style={{ ...monoStyle, fontSize: 13, color: C.muted, borderTop: `1px solid ${C.ring}`, paddingTop: 12 }}>

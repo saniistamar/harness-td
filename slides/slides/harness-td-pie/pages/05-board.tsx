@@ -14,7 +14,7 @@ const BoardScreen: Page = () => (
     <Head
       kicker="04 · the spectate screen"
       title="the board, warmed"
-      lede="The first screen is still a live arena beside a fixed board. The words are the board's words; the palette is the skin. Nothing on it writes to the world."
+      lede="The first screen is a live arena beside a fixed board. The wave lane replaces the timer: budget, slots and the next squad. Nothing on it writes to the world."
     />
     <Spread
       frame={
@@ -34,40 +34,45 @@ const BoardScreen: Page = () => (
               }}
             >
               <span>world · harness-td</span>
-              <span>wave · 01</span>
-              <span>clock · t 0140 · 00:07</span>
+              <span>wave · 05</span>
+              <span>budget · 48 · slots 2/4 · every 5 s</span>
+              <span style={{ color: 'var(--osd-accent)' }}>last load · sentry</span>
               <span style={{ color: 'var(--osd-accent)' }}>read-only</span>
             </div>
             <div style={{ display: 'flex', gap: 14, flex: 1, minHeight: 0 }}>
               <div style={{ flex: 1, minWidth: 0, height: '100%' }}>
                 <Pie
-                  integrity={100}
+                  integrity={82}
                   modules={[{ state: 'live' }, { state: 'staged', angle: -30 }, { state: 'empty', angle: 30 }, { state: 'empty', angle: 90 }]}
                   approach={{ bearing: 158, gap: 0.9 }}
                   enemies={[
-                    { kind: 'fork', angle: 202, radius: 215 },
+                    { kind: 'triangle', angle: 202, radius: 215 },
                     { kind: 'fork', angle: 318, radius: 200 },
-                    { kind: 'triangle', angle: 84, radius: 235 },
+                    { kind: 'ring', angle: 84, radius: 235 },
                   ]}
                 />
               </div>
               <div style={{ width: 348, height: '100%' }}>
                 <Board
-                  wave="01"
-                  clock="00:07"
-                  elapsed={1}
-                  integrity="100"
-                  resource="30"
-                  income="18"
-                  kills="0"
-                  highest="01"
-                  restarts="0"
+                  wave="05"
+                  budget="48"
+                  slots="2/4"
+                  cadence={5}
+                  integrity="82"
+                  credits="76"
+                  income="34"
+                  energy="18/24"
+                  modules="2/4"
+                  kills="41"
+                  highest="05"
+                  restarts="1"
+                  author={{ lastLoad: 'sentry', slot: 's02' }}
                 />
               </div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, borderTop: `1px solid ${C.ring}`, paddingTop: 10 }}>
               <span style={{ ...monoStyle, fontSize: 12, color: C.muted }}>
-                <Claim kind="proposed" />centre drawn as a pie · squares: filled live · hollow staged · dashed refused
+                <Claim kind="proposed" />centre drawn as a pie · squares: filled live · hollow staged · dashed refused · the approach tick is a live enemy, not the next squad
               </span>
               <span style={labelStyle}>read only · one signal colour</span>
             </div>
@@ -77,13 +82,13 @@ const BoardScreen: Page = () => (
     >
       <Margin kind="screen" cite="harness-td-pie · this spread">
         <Claim kind="proposed" />
-        Stage plus fixed board column: world, wave, clock and a read-only strip; then the six counters,
-        the module roster by shape and an author rail. No gate, no controls.
+        Stage plus fixed board column: wave lane, eight counters, the module roster by shape and an
+        author rail. No gate, no controls.
       </Margin>
-      <Margin kind="rule" cite="PRODUCT.md § Users; harness-td-game/03">
+      <Margin kind="rule" cite="PRODUCT.md § Users; harness-td/014 D1">
         <Claim kind="settled" />
-        Spectating needs no interaction. Enemies move from the spawn ring toward the tower; the
-        board reports the live world at 20 Hz.
+        Spectating needs no interaction. Enemies move from the spawn ring toward the tower; the board
+        reports the live world at 20 Hz. The next squad stays hidden until it spawns.
       </Margin>
     </Spread>
     <Footer />

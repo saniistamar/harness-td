@@ -40,7 +40,7 @@ function BigPie({ integrity }: { integrity: number }) {
 const STATES = [
   ['FULL', '100', 'the crust ring is whole · six slice lines'],
   ['AFTER A LEAK', '−5', 'the ring shortens · one wedge marked for the loss'],
-  ['RETRY', '100', 'health refills · wave restarts from tick 0 · number stays'],
+  ['RETRY', '100', 'health refills · wave restarts at slot 0 · number stays'],
 ] as const;
 
 const PieDetail: Page = () => (
@@ -58,7 +58,7 @@ const PieDetail: Page = () => (
               <div key={name} style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: 14, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                 <div style={{ ...monoStyle, fontSize: 11, color: C.muted, letterSpacing: '0.12em' }}>{name}</div>
                 <div style={{ flex: 1, minHeight: 0 }}>
-                  <BigPie integrity={name === 'FULL' || name === 'RETRY' ? 100 : 82} />
+                  <BigPie integrity={name === 'FULL' || name === 'RETRY' ? 100 : 95} />
                 </div>
                 <div style={{ fontFamily: MONO, fontSize: 22, color: 'var(--osd-accent)' }}>{value}</div>
                 <div style={{ ...proseStyle, fontSize: 14, color: C.muted, marginTop: 4 }}>{note}</div>
@@ -70,7 +70,7 @@ const PieDetail: Page = () => (
     >
       <Margin kind="rule" cite="world.rs:862-877">
         <Claim kind="settled" />
-        At zero the field clears, health refills to 100 and the wave restarts from tick 0 with its number unchanged. The drawing shows
+        At zero the field clears, integrity refills to 100 and the wave restarts at slot 0 with its number unchanged. The drawing shows
         a retry; it does not show a repair rule.
       </Margin>
       <Margin kind="skin" cite="harness-td-pie · this spread">

@@ -8,61 +8,75 @@ import { Glyph, type EnemyKind } from '../components/Pie';
 import Spread from '../components/Spread';
 import { C, DISPLAY, MONO, base, monoStyle } from '../theme';
 
-const SYMBOLS: Array<{ kind: EnemyKind; name: string; leak: string; note: string; hp: number }> = [
-  { kind: 'fork', name: 'chaser', leak: '−5', note: 'quick, thin', hp: 0.62 },
-  { kind: 'triangle', name: 'swarm', leak: '−3', note: 'half health, faster', hp: 0.8 },
-  { kind: 'hexagon', name: 'tank', leak: '−10', note: 'triple health, slow', hp: 0.45 },
-  { kind: 'ring', name: 'shield', leak: '−15', note: 'beams bounce off', hp: 1 },
+const SYMBOLS: Array<{
+	kind: EnemyKind;
+	name: string;
+	leak: string;
+	points: string;
+	hitbox: string;
+	note: string;
+	hp: number;
+}> = [
+	{ kind: 'triangle', name: 'chaser', leak: '−5', points: '2 pt', hitbox: 'M0 -19 L18 14 L-18 14 Z', note: 'quick, thin · the first read', hp: 0.62 },
+	{ kind: 'fork', name: 'swarm', leak: '−3', points: '1 pt', hitbox: 'M-15 -19 L15 -19 L15 8 L-15 8 Z', note: 'many cheap bodies · formation threat', hp: 0.8 },
+	{ kind: 'hexagon', name: 'tank', leak: '−10', points: '6 pt', hitbox: 'M0 -22 L19 -11 L19 11 L0 22 L-19 11 L-19 -11 Z', note: 'wide hull · splash catches it', hp: 0.45 },
+	{ kind: 'ring', name: 'shield', leak: '−15', points: '8 pt', hitbox: 'M-21 3 A 21 21 0 0 1 21 3 L21 15 L-21 15 Z', note: 'authored front arc · beams resist', hp: 1 },
 ];
 
 const Panel = ({ s }: { s: (typeof SYMBOLS)[number] }) => (
-  <div style={{ border: `1px solid ${C.ring}`, borderRadius: 'var(--osd-radius)', background: C.surface, padding: 18, display: 'flex', gap: 20, alignItems: 'center' }}>
-    <svg viewBox="-30 -30 60 60" style={{ width: 150, height: 150, flexShrink: 0 }}>
-      <circle cx={0} cy={0} r={25} fill="none" stroke={C.ring} strokeDasharray="3 4" />
-      <Glyph kind={s.kind} hp={s.hp} />
-    </svg>
-    <div style={{ minWidth: 0 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <Claim kind="proposed" />
-        <span style={{ fontFamily: DISPLAY, fontSize: 34, fontWeight: 600 }}>{s.name}</span>
-      </div>
-      <div style={{ fontFamily: MONO, fontSize: 28, color: 'var(--osd-accent)', marginTop: 9 }}>{s.leak}</div>
-      <div style={{ ...monoStyle, fontSize: 14, color: C.muted, marginTop: 7 }}>{s.note}</div>
-    </div>
-  </div>
+	<div style={{ border: `1px solid ${C.ring}`, borderRadius: 'var(--osd-radius)', background: C.surface, padding: 18, display: 'flex', gap: 20, alignItems: 'center' }}>
+		<svg viewBox="-35 -35 70 70" style={{ width: 160, height: 160, flexShrink: 0 }} aria-hidden>
+			<circle cx={0} cy={0} r={28} fill="none" stroke={C.ring} strokeDasharray="3 4" />
+			<Glyph kind={s.kind} hp={s.hp} />
+			<path d={s.hitbox} fill="none" stroke={C.amberDeep} strokeWidth={1.4} strokeDasharray="3 4" />
+			<circle cx={0} cy={0} r={2.5} fill={C.muted} />
+		</svg>
+		<div style={{ minWidth: 0 }}>
+			<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+				<Claim kind="proposed" />
+				<span style={{ fontFamily: DISPLAY, fontSize: 34, fontWeight: 600 }}>{s.name}</span>
+				<span style={{ fontFamily: MONO, fontSize: 13, color: 'var(--osd-accent)', marginLeft: 'auto' }}>{s.points}</span>
+			</div>
+			<div style={{ fontFamily: MONO, fontSize: 28, color: 'var(--osd-accent)', marginTop: 9 }}>{s.leak}</div>
+			<div style={{ ...monoStyle, fontSize: 13, color: C.muted, marginTop: 7 }}>{s.note}</div>
+			<div style={{ ...monoStyle, fontSize: 11, color: C.muted, marginTop: 8, borderTop: `1px solid ${C.ring}`, paddingTop: 6 }}>
+				the dashed outline is the authored hitbox
+			</div>
+		</div>
+	</div>
 );
 
 const Symbols: Page = () => (
-  <div style={base}>
-    <Head
-      kicker="03 · the symbols"
-      title="four enemy symbols"
-      lede="One shape per archetype, plus a short health arc. The symbol is the skin; the numbers stay in the game sketchbook."
-    />
-    <Spread
-      frame={
-        <Frame tag="LANGUAGE 03 — ENEMY GLYPHS">
-          <div style={{ height: '100%', boxSizing: 'border-box', padding: 20, display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', gap: 16 }}>
-            {SYMBOLS.map((s) => (
-              <Panel key={s.kind} s={s} />
-            ))}
-          </div>
-        </Frame>
-      }
-    >
-      <Margin kind="rule" cite="world.rs:168-188; 008 D8">
-        <Claim kind="settled" />
-        Leak damage is fixed per archetype and shields are beam-immune. The incumbent glyph contract
-        reads vertex count, nose tick, health arc and a double outline.
-      </Margin>
-      <Margin kind="skin" cite="harness-td-pie · this spread">
-        <Claim kind="proposed" />
-        Fork, triangle, hexagon and ring are proposed line art. They do not replace the contract;
-        they sit beside it in the margin.
-      </Margin>
-    </Spread>
-    <Footer />
-  </div>
+	<div style={base}>
+		<Head
+			kicker="03 · the symbols"
+			title="four first records"
+			lede="One shape per enemy record, plus its authored hitbox. The symbol is the skin; the hitbox is the rule. New enemies arrive as new records, not new drawings."
+		/>
+		<Spread
+			frame={
+				<Frame tag="LANGUAGE 03 — ENEMY RECORDS">
+					<div style={{ height: '100%', boxSizing: 'border-box', padding: 20, display: 'grid', gridTemplateColumns: '1fr 1fr', gridTemplateRows: '1fr 1fr', gap: 16 }}>
+						{SYMBOLS.map((s) => (
+							<Panel key={s.name} s={s} />
+						))}
+					</div>
+				</Frame>
+			}
+		>
+			<Margin kind="rule" cite="harness-td/014 D2; world.rs:168-188">
+				<Claim kind="proposed" />
+				The enemy is a record: glyph, hitbox, stats, point cost, tags. The sim and the renderer read
+				the same outline. The shield’s front arc is the first tactical hitbox.
+			</Margin>
+			<Margin kind="skin" cite="harness-td-pie · this spread">
+				<Claim kind="proposed" />
+				The shape vocabulary stays: triangle, fork, hexagon, ring. The dashed amber outline is new and
+				marks the authored collision shape.
+			</Margin>
+		</Spread>
+		<Footer />
+	</div>
 );
 
 export default Symbols;

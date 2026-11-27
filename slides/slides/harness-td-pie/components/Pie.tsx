@@ -32,7 +32,6 @@ type PieProps = {
   integrity?: number;
   approach?: Approach;
   modules?: ModuleCell[];
-  compact?: boolean;
 };
 
 const point = (angle: number, r: number): readonly [number, number] => {
@@ -55,7 +54,7 @@ const localArc = (r: number, span: number) => {
 const MODULE_RING = 96;
 
 export function Glyph({ kind, hp = 1 }: { kind: EnemyKind; hp?: number }) {
-  const stroke = kind === 'ring' ? C.muted : C.ivory;
+  const stroke = C.ivory;
   const common = { fill: 'none', stroke, strokeWidth: 2, strokeLinecap: 'round' as const };
   return (
     <g>
@@ -110,11 +109,12 @@ function ModuleSquare({ mark, index }: { mark: ModuleCell; index: number }) {
 // The arena as a round field: a spawn rim, the inner keepout, a tower drawn
 // as a pie, a module ring and the integrity ring. Symbols, never food
 // illustration; every state on the field is a shape, not a second hue.
-export default function Pie({ enemies = [], integrity = 100, approach, modules = [], compact }: PieProps) {
+export default function Pie({ enemies = [], integrity = 100, approach, modules = [] }: PieProps) {
   const scallops = Array.from({ length: 32 }, (_, i) => point(i * 11.25, i % 2 === 0 ? 47 : 42))
     .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`)
     .join(' ');
   const fill = Math.max(0, Math.min(100, integrity));
+  const integrityColor = fill <= 25 ? C.danger : fill <= 50 ? C.amberDeep : 'var(--osd-accent)';
 
   const gap = approach === undefined ? 3 : Math.min(3, Math.max(0, approach.gap ?? 3));
   const tickLen = 8 + 34 * (1 - gap / 3);
@@ -122,15 +122,15 @@ export default function Pie({ enemies = [], integrity = 100, approach, modules =
   const tickTo = approach === undefined ? [0, 0] : point(approach.bearing, 72 + tickLen);
 
   return (
-    <svg viewBox={compact ? '170 170 260 260' : '0 0 600 600'} style={{ width: '100%', height: '100%', display: 'block' }} aria-hidden>
-      <circle cx={300} cy={300} r={compact ? 125 : 250} fill="none" stroke={C.ring} strokeWidth={1} strokeDasharray="5 8" />
+    <svg viewBox="0 0 600 600" style={{ width: '100%', height: '100%', display: 'block' }} aria-hidden>
+      <circle cx={300} cy={300} r={250} fill="none" stroke={C.ring} strokeWidth={1} strokeDasharray="5 8" />
       <circle cx={300} cy={300} r={MODULE_RING} fill="none" stroke={C.ringFaint} strokeWidth={1} strokeDasharray="2 8" />
       <circle cx={300} cy={300} r={66} fill="none" stroke={C.ringFaint} strokeWidth={1} strokeDasharray="3 6" />
       <circle cx={300} cy={300} r={62} fill="none" stroke={C.ring} strokeWidth={1} />
       {fill >= 100 ? (
-        <circle cx={300} cy={300} r={62} fill="none" stroke="var(--osd-accent)" strokeWidth={5} />
+        <circle cx={300} cy={300} r={62} fill="none" stroke={integrityColor} strokeWidth={5} />
       ) : (
-        <path d={arc(62, -90, 3.6 * fill)} fill="none" stroke="var(--osd-accent)" strokeWidth={5} />
+        <path d={arc(62, -90, 3.6 * fill)} fill="none" stroke={integrityColor} strokeWidth={5} />
       )}
       <polygon points={scallops} fill={C.surface} stroke={C.ivory} strokeWidth={2} />
       <circle cx={300} cy={300} r={52} fill="none" stroke={C.ringFaint} strokeWidth={1} strokeDasharray="2 5" />
@@ -172,16 +172,14 @@ export default function Pie({ enemies = [], integrity = 100, approach, modules =
           </g>
         );
       })}
-      {compact ? null : (
-        <>
-          <text x={300} y={30} fill={C.muted} fontFamily={MONO} fontSize={12} textAnchor="middle" letterSpacing={2}>
-            SPAWN RIM
-          </text>
-          <text x={300} y={584} fill={C.muted} fontFamily={MONO} fontSize={12} textAnchor="middle" letterSpacing={2}>
-            module ring · four squares
-          </text>
-        </>
-      )}
+      <>
+        <text x={300} y={30} fill={C.muted} fontFamily={MONO} fontSize={12} textAnchor="middle" letterSpacing={2}>
+          SPAWN RIM
+        </text>
+        <text x={300} y={584} fill={C.muted} fontFamily={MONO} fontSize={12} textAnchor="middle" letterSpacing={2}>
+          module ring · four squares
+        </text>
+      </>
     </svg>
   );
 }
