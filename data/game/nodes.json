@@ -398,7 +398,9 @@
 		"ticks": null,
 		"energy": 1,
 		"unlock": "beam",
-		"pins": [{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }],
+		"pins": [
+			{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }
+		],
 		"fields": []
 	},
 	{
@@ -407,7 +409,9 @@
 		"ticks": null,
 		"energy": 1,
 		"unlock": "bullet",
-		"pins": [{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }],
+		"pins": [
+			{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }
+		],
 		"fields": []
 	},
 	{
@@ -416,7 +420,9 @@
 		"ticks": null,
 		"energy": 1,
 		"unlock": "wave",
-		"pins": [{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }],
+		"pins": [
+			{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }
+		],
 		"fields": []
 	},
 	{
@@ -425,7 +431,9 @@
 		"ticks": null,
 		"energy": 1,
 		"unlock": "grenade",
-		"pins": [{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }],
+		"pins": [
+			{ "name": "out", "kind": "weapon", "dir": "out", "literal": false }
+		],
 		"fields": []
 	},
 	{

@@ -1,727 +1,610 @@
 {
- "$schema": "https://json-schema.org/draft/2020-12/schema",
- "$id": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json",
- "title": "harness-td content definitions",
- "description": "Shared definitions for the data/game collections. The schema is the shape authority: on a disagreement the schema wins and the type is fixed. The constructor (htd-spacetime/src/content) owns the cross-file arithmetic the schema cannot express.",
- "$defs": {
-  "glyph": {
-   "enum": [
-    "triangle",
-    "fork",
-    "hexagon",
-    "ring"
-   ]
-  },
-  "tag": {
-   "enum": [
-    "fast",
-    "single",
-    "thin",
-    "slow",
-    "heavy",
-    "shield",
-    "beamResistant"
-   ]
-  },
-  "profileTag": {
-   "enum": [
-    "allSwarm",
-    "shieldFront",
-    "tankBack",
-    "pincer",
-    "splitArc",
-    "eliteEscort",
-    "tankColumn",
-    "fast",
-    "saturation",
-    "mixed"
-   ]
-  },
-  "weaponFamily": {
-   "enum": [
-    "beam",
-    "bullet",
-    "wave",
-    "grenade"
-   ]
-  },
-  "weaponShape": {
-   "enum": [
-    "hitscan",
-    "projectile",
-    "cone",
-    "splash"
-   ]
-  },
-  "leadBehavior": {
-   "enum": [
-    "direct",
-    "speed",
-    "none"
-   ]
-  },
-  "branch": {
-   "enum": [
-    "energy",
-    "modules",
-    "weapons",
-    "utility"
-   ]
-  },
-  "group": {
-   "enum": [
-    "flow",
-    "value"
-   ]
-  },
-  "pinKind": {
-   "enum": [
-    "exec",
-    "number",
-    "bool",
-    "weapon",
-    "any"
-   ],
-   "description": "What a pin carries: an exec edge, a number, a bool, a weapon descriptor, or `any` — value.if's polymorphic pins, resolved to one shared value type (number, bool or weapon) at compile."
-  },
-  "dir": {
-   "enum": [
-    "in",
-    "out"
-   ]
-  },
-  "fieldKind": {
-   "enum": [
-    "number",
-    "bool",
-    "enum",
-    "str",
-    "strList"
-   ]
-  },
-  "id": {
-   "type": "string",
-   "minLength": 1
-  },
-  "uint": {
-   "type": "integer",
-   "minimum": 0
-  },
-  "positiveInt": {
-   "type": "integer",
-   "minimum": 1
-  },
-  "positiveNumber": {
-   "type": "number",
-   "exclusiveMinimum": 0
-  },
-  "nonNegativeNumber": {
-   "type": "number",
-   "minimum": 0
-  },
-  "pinDef": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "name",
-    "kind",
-    "dir",
-    "literal"
-   ],
-   "properties": {
-    "name": {
-     "$ref": "#/$defs/id"
-    },
-    "kind": {
-     "$ref": "#/$defs/pinKind"
-    },
-    "dir": {
-     "$ref": "#/$defs/dir"
-    },
-    "literal": {
-     "type": "boolean"
-    }
-   }
-  },
-  "fieldDef": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "key",
-    "kind",
-    "options"
-   ],
-   "properties": {
-    "key": {
-     "$ref": "#/$defs/id"
-    },
-    "kind": {
-     "$ref": "#/$defs/fieldKind"
-    },
-    "options": {
-     "type": "array",
-     "items": {
-      "type": "string"
-     }
-    }
-   }
-  },
-  "nodeDef": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "key",
-    "group",
-    "ticks",
-    "energy",
-    "pins",
-    "fields"
-   ],
-   "properties": {
-    "key": {
-     "$ref": "#/$defs/id"
-    },
-    "group": {
-     "$ref": "#/$defs/group"
-    },
-    "ticks": {
-     "type": [
-      "integer",
-      "null"
-     ],
-     "minimum": 0
-    },
-    "energy": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "pins": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/pinDef"
-     }
-    },
-    "fields": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/fieldDef"
-     }
-    },
-    "unlock": {
-     "$ref": "#/$defs/id"
-    }
-   }
-  },
-  "enemy": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "id",
-    "name",
-    "glyph",
-    "hitbox",
-    "points",
-    "hp",
-    "speed",
-    "leak",
-    "bounty",
-    "tags",
-    "note"
-   ],
-   "properties": {
-    "id": {
-     "$ref": "#/$defs/id"
-    },
-    "name": {
-     "type": "string"
-    },
-    "glyph": {
-     "$ref": "#/$defs/glyph"
-    },
-    "hitbox": {
-     "type": "string",
-     "description": "The authored SVG path — the sim tests it, the renderer draws it."
-    },
-    "points": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "hp": {
-     "$ref": "#/$defs/positiveNumber"
-    },
-    "speed": {
-     "$ref": "#/$defs/positiveNumber"
-    },
-    "leak": {
-     "$ref": "#/$defs/nonNegativeNumber"
-    },
-    "bounty": {
-     "$ref": "#/$defs/nonNegativeNumber"
-    },
-    "tags": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/tag"
-     }
-    },
-    "shieldArcDeg": {
-     "type": "number",
-     "exclusiveMinimum": 0,
-     "default": 120,
-     "description": "The shield's blocking front arc in degrees, centered on the facing toward the tower. Authored on the shield; absent means 120."
-    },
-    "note": {
-     "type": "string"
-    }
-   }
-  },
-  "squadMember": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "enemy",
-    "x",
-    "y",
-    "delay"
-   ],
-   "properties": {
-    "enemy": {
-     "$ref": "#/$defs/id",
-     "description": "An enemy id."
-    },
-    "x": {
-     "type": "number"
-    },
-    "y": {
-     "type": "number"
-    },
-    "delay": {
-     "type": "number",
-     "minimum": 0,
-     "description": "Spawn delay in seconds after the slot opens."
-    }
-   }
-  },
-  "squad": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "id",
-    "name",
-    "cost",
-    "score",
-    "profile",
-    "read",
-    "members"
-   ],
-   "properties": {
-    "id": {
-     "$ref": "#/$defs/id"
-    },
-    "name": {
-     "type": "string"
-    },
-    "cost": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "score": {
-     "$ref": "#/$defs/positiveInt",
-     "description": "The authored base selection weight; the planner's hidden tag weights multiply it against the defense profile."
-    },
-    "profile": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/profileTag"
-     }
-    },
-    "read": {
-     "type": "string",
-     "description": "What the formation punishes."
-    },
-    "members": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/squadMember"
-     }
-    }
-   }
-  },
-  "weapon": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "id",
-    "family",
-    "name",
-    "shape",
-    "energy",
-    "leadBehavior",
-    "leadFactor",
-    "unlock",
-    "note"
-   ],
-   "properties": {
-    "id": {
-     "$ref": "#/$defs/id",
-     "description": "The projectile key flow.fire / value.lead wire."
-    },
-    "family": {
-     "$ref": "#/$defs/weaponFamily"
-    },
-    "name": {
-     "type": "string"
-    },
-    "shape": {
-     "$ref": "#/$defs/weaponShape"
-    },
-    "energy": {
-     "$ref": "#/$defs/positiveInt",
-     "description": "The weapon's draw on the module's energy budget (wired or not)."
-    },
-    "leadBehavior": {
-     "$ref": "#/$defs/leadBehavior"
-    },
-    "leadFactor": {
-     "$ref": "#/$defs/nonNegativeNumber"
-    },
-    "unlock": {
-     "$ref": "#/$defs/id",
-     "description": "The tech node that unlocks the family."
-    },
-    "note": {
-     "type": "string"
-    }
-   },
-   "description": "One weapon of the four families; the descriptor `weapon.<family>` nodes output and `flow.fire` / `value.lead` consume."
-  },
-  "effect": {
-   "oneOf": [
-    {
-     "type": "object",
-     "additionalProperties": false,
-     "required": [
-      "kind",
-      "amount"
-     ],
-     "properties": {
-      "kind": {
-       "const": "raiseEnergyCap"
-      },
-      "amount": {
-       "$ref": "#/$defs/uint"
-      }
-     }
-    },
-    {
-     "type": "object",
-     "additionalProperties": false,
-     "required": [
-      "kind",
-      "amount"
-     ],
-     "properties": {
-      "kind": {
-       "const": "raiseModuleCap"
-      },
-      "amount": {
-       "$ref": "#/$defs/uint"
-      }
-     }
-    },
-    {
-     "type": "object",
-     "additionalProperties": false,
-     "required": [
-      "kind",
-      "weapon"
-     ],
-     "properties": {
-      "kind": {
-       "const": "unlockWeapon"
-      },
-      "weapon": {
-       "$ref": "#/$defs/id"
-      }
-     }
-    },
-    {
-     "type": "object",
-     "additionalProperties": false,
-     "required": [
-      "kind",
-      "node"
-     ],
-     "properties": {
-      "kind": {
-       "const": "unlockNode"
-      },
-      "node": {
-       "$ref": "#/$defs/id"
-      }
-     }
-    }
-   ]
-  },
-  "techNode": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "id",
-    "label",
-    "branch",
-    "effect",
-    "cost",
-    "prerequisites",
-    "tier"
-   ],
-   "properties": {
-    "id": {
-     "$ref": "#/$defs/id"
-    },
-    "label": {
-     "type": "string"
-    },
-    "branch": {
-     "$ref": "#/$defs/branch"
-    },
-    "effect": {
-     "$ref": "#/$defs/effect"
-    },
-    "cost": {
-     "$ref": "#/$defs/uint",
-     "description": "Credits; 0 marks the starting kit (authored owned, unpurchasable)."
-    },
-    "prerequisites": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/id"
-     }
-    },
-    "tier": {
-     "$ref": "#/$defs/uint"
-    },
-    "ladder": {
-     "oneOf": [
-      {
-       "type": "object",
-       "additionalProperties": false,
-       "required": [
-        "growth"
-       ],
-       "properties": {
-        "growth": {
-         "$ref": "#/$defs/positiveInt"
-        }
-       }
-      },
-      {
-       "type": "object",
-       "additionalProperties": false,
-       "required": [
-        "growth",
-        "bound"
-       ],
-       "properties": {
-        "growth": {
-         "$ref": "#/$defs/positiveInt"
-        },
-        "bound": {
-         "$ref": "#/$defs/positiveInt"
-        }
-       }
-      }
-     ],
-     "description": "Repeatable cap ladder (018 P3.3): the node buys again and again; tier t costs cost × growth^(t−1) and applies the effect again. Bound caps the tiers purchasable; absent means unbounded."
-    }
-   }
-  },
-  "wavePoint": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "wave",
-    "budget",
-    "slots",
-    "pointsPerSlot"
-   ],
-   "properties": {
-    "wave": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "budget": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "slots": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "pointsPerSlot": {
-     "type": "number",
-     "minimum": 0,
-     "description": "Derived display value; must satisfy budget == slots × pointsPerSlot."
-    }
-   }
-  },
-  "economy": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "walletStart",
-    "placementBase",
-    "placementExponent",
-    "moveBase",
-    "moveDivisor",
-    "moveCostNote",
-    "payoutRule",
-    "waveBuyRule"
-   ],
-   "properties": {
-    "walletStart": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "placementBase": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "placementExponent": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "moveBase": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "moveDivisor": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "moveCostNote": {
-     "type": "string",
-     "description": "The move-cost rule, as the GDD writes it."
-    },
-    "payoutRule": {
-     "type": "string",
-     "description": "The kill payout rule, as the GDD writes it."
-    },
-    "waveBuyRule": {
-     "type": "string",
-     "description": "The wave AI's spending rule, as the GDD writes it."
-    }
-   }
-  },
-  "node": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "id",
-    "typeKey",
-    "x",
-    "y"
-   ],
-   "properties": {
-    "id": {
-     "$ref": "#/$defs/id"
-    },
-    "typeKey": {
-     "$ref": "#/$defs/id"
-    },
-    "x": {
-     "type": "number"
-    },
-    "y": {
-     "type": "number"
-    },
-    "fields": {
-     "type": "object",
-     "description": "Literal field values; keys are pin or field keys, values are JSON literals."
-    }
-   }
-  },
-  "edge": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "from",
-    "to",
-    "fromPort",
-    "toPort"
-   ],
-   "properties": {
-    "from": {
-     "$ref": "#/$defs/id"
-    },
-    "to": {
-     "$ref": "#/$defs/id"
-    },
-    "fromPort": {
-     "$ref": "#/$defs/id"
-    },
-    "toPort": {
-     "$ref": "#/$defs/id"
-    }
-   }
-  },
-  "program": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "version",
-    "nodes",
-    "edges"
-   ],
-   "properties": {
-    "version": {
-     "$ref": "#/$defs/positiveInt"
-    },
-    "nodes": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/node"
-     }
-    },
-    "edges": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/edge"
-     }
-    }
-   }
-  },
-  "refProgram": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "name",
-    "implemented",
-    "program"
-   ],
-   "properties": {
-    "name": {
-     "$ref": "#/$defs/id"
-    },
-    "implemented": {
-     "type": "boolean",
-     "description": "False for a design fixture the 002/006 runtime cannot load yet."
-    },
-    "program": {
-     "$ref": "#/$defs/program"
-    }
-   }
-  },
-  "scorecard": {
-   "type": "object",
-   "additionalProperties": false,
-   "required": [
-    "situations",
-    "programs"
-   ],
-   "properties": {
-    "situations": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/id"
-     }
-    },
-    "programs": {
-     "type": "array",
-     "items": {
-      "$ref": "#/$defs/refProgram"
-     }
-    }
-   }
-  }
- }
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json",
+	"title": "harness-td content definitions",
+	"description": "Shared definitions for the data/game collections. The schema is the shape authority: on a disagreement the schema wins and the type is fixed. The constructor (htd-spacetime/src/content) owns the cross-file arithmetic the schema cannot express.",
+	"$defs": {
+		"glyph": {
+			"enum": ["triangle", "fork", "hexagon", "ring"]
+		},
+		"tag": {
+			"enum": [
+				"fast",
+				"single",
+				"thin",
+				"slow",
+				"heavy",
+				"shield",
+				"beamResistant"
+			]
+		},
+		"profileTag": {
+			"enum": [
+				"allSwarm",
+				"shieldFront",
+				"tankBack",
+				"pincer",
+				"splitArc",
+				"eliteEscort",
+				"tankColumn",
+				"fast",
+				"saturation",
+				"mixed"
+			]
+		},
+		"weaponFamily": {
+			"enum": ["beam", "bullet", "wave", "grenade"]
+		},
+		"weaponShape": {
+			"enum": ["hitscan", "projectile", "cone", "splash"]
+		},
+		"leadBehavior": {
+			"enum": ["direct", "speed", "none"]
+		},
+		"branch": {
+			"enum": ["energy", "modules", "weapons", "utility"]
+		},
+		"group": {
+			"enum": ["flow", "value"]
+		},
+		"pinKind": {
+			"enum": ["exec", "number", "bool", "weapon", "any"],
+			"description": "What a pin carries: an exec edge, a number, a bool, a weapon descriptor, or `any` — value.if's polymorphic pins, resolved to one shared value type (number, bool or weapon) at compile."
+		},
+		"dir": {
+			"enum": ["in", "out"]
+		},
+		"fieldKind": {
+			"enum": ["number", "bool", "enum", "str", "strList"]
+		},
+		"id": {
+			"type": "string",
+			"minLength": 1
+		},
+		"uint": {
+			"type": "integer",
+			"minimum": 0
+		},
+		"positiveInt": {
+			"type": "integer",
+			"minimum": 1
+		},
+		"positiveNumber": {
+			"type": "number",
+			"exclusiveMinimum": 0
+		},
+		"nonNegativeNumber": {
+			"type": "number",
+			"minimum": 0
+		},
+		"pinDef": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "kind", "dir", "literal"],
+			"properties": {
+				"name": {
+					"$ref": "#/$defs/id"
+				},
+				"kind": {
+					"$ref": "#/$defs/pinKind"
+				},
+				"dir": {
+					"$ref": "#/$defs/dir"
+				},
+				"literal": {
+					"type": "boolean"
+				}
+			}
+		},
+		"fieldDef": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["key", "kind", "options"],
+			"properties": {
+				"key": {
+					"$ref": "#/$defs/id"
+				},
+				"kind": {
+					"$ref": "#/$defs/fieldKind"
+				},
+				"options": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				}
+			}
+		},
+		"nodeDef": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["key", "group", "ticks", "energy", "pins", "fields"],
+			"properties": {
+				"key": {
+					"$ref": "#/$defs/id"
+				},
+				"group": {
+					"$ref": "#/$defs/group"
+				},
+				"ticks": {
+					"type": ["integer", "null"],
+					"minimum": 0
+				},
+				"energy": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"pins": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/pinDef"
+					}
+				},
+				"fields": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/fieldDef"
+					}
+				},
+				"unlock": {
+					"$ref": "#/$defs/id"
+				}
+			}
+		},
+		"enemy": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"id",
+				"name",
+				"glyph",
+				"hitbox",
+				"points",
+				"hp",
+				"speed",
+				"leak",
+				"bounty",
+				"tags",
+				"note"
+			],
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/id"
+				},
+				"name": {
+					"type": "string"
+				},
+				"glyph": {
+					"$ref": "#/$defs/glyph"
+				},
+				"hitbox": {
+					"type": "string",
+					"description": "The authored SVG path — the sim tests it, the renderer draws it."
+				},
+				"points": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"hp": {
+					"$ref": "#/$defs/positiveNumber"
+				},
+				"speed": {
+					"$ref": "#/$defs/positiveNumber"
+				},
+				"leak": {
+					"$ref": "#/$defs/nonNegativeNumber"
+				},
+				"bounty": {
+					"$ref": "#/$defs/nonNegativeNumber"
+				},
+				"tags": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/tag"
+					}
+				},
+				"shieldArcDeg": {
+					"type": "number",
+					"exclusiveMinimum": 0,
+					"default": 120,
+					"description": "The shield's blocking front arc in degrees, centered on the facing toward the tower. Authored on the shield; absent means 120."
+				},
+				"note": {
+					"type": "string"
+				}
+			}
+		},
+		"squadMember": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["enemy", "x", "y", "delay"],
+			"properties": {
+				"enemy": {
+					"$ref": "#/$defs/id",
+					"description": "An enemy id."
+				},
+				"x": {
+					"type": "number"
+				},
+				"y": {
+					"type": "number"
+				},
+				"delay": {
+					"type": "number",
+					"minimum": 0,
+					"description": "Spawn delay in seconds after the slot opens."
+				}
+			}
+		},
+		"squad": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "name", "cost", "score", "profile", "read", "members"],
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/id"
+				},
+				"name": {
+					"type": "string"
+				},
+				"cost": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"score": {
+					"$ref": "#/$defs/positiveInt",
+					"description": "The authored base selection weight; the planner's hidden tag weights multiply it against the defense profile."
+				},
+				"profile": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/profileTag"
+					}
+				},
+				"read": {
+					"type": "string",
+					"description": "What the formation punishes."
+				},
+				"members": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/squadMember"
+					}
+				}
+			}
+		},
+		"weapon": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"id",
+				"family",
+				"name",
+				"shape",
+				"energy",
+				"leadBehavior",
+				"leadFactor",
+				"unlock",
+				"note"
+			],
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/id",
+					"description": "The projectile key flow.fire / value.lead wire."
+				},
+				"family": {
+					"$ref": "#/$defs/weaponFamily"
+				},
+				"name": {
+					"type": "string"
+				},
+				"shape": {
+					"$ref": "#/$defs/weaponShape"
+				},
+				"energy": {
+					"$ref": "#/$defs/positiveInt",
+					"description": "The weapon's draw on the module's energy budget (wired or not)."
+				},
+				"leadBehavior": {
+					"$ref": "#/$defs/leadBehavior"
+				},
+				"leadFactor": {
+					"$ref": "#/$defs/nonNegativeNumber"
+				},
+				"unlock": {
+					"$ref": "#/$defs/id",
+					"description": "The tech node that unlocks the family."
+				},
+				"note": {
+					"type": "string"
+				}
+			},
+			"description": "One weapon of the four families; the descriptor `weapon.<family>` nodes output and `flow.fire` / `value.lead` consume."
+		},
+		"effect": {
+			"oneOf": [
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["kind", "amount"],
+					"properties": {
+						"kind": {
+							"const": "raiseEnergyCap"
+						},
+						"amount": {
+							"$ref": "#/$defs/uint"
+						}
+					}
+				},
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["kind", "amount"],
+					"properties": {
+						"kind": {
+							"const": "raiseModuleCap"
+						},
+						"amount": {
+							"$ref": "#/$defs/uint"
+						}
+					}
+				},
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["kind", "weapon"],
+					"properties": {
+						"kind": {
+							"const": "unlockWeapon"
+						},
+						"weapon": {
+							"$ref": "#/$defs/id"
+						}
+					}
+				},
+				{
+					"type": "object",
+					"additionalProperties": false,
+					"required": ["kind", "node"],
+					"properties": {
+						"kind": {
+							"const": "unlockNode"
+						},
+						"node": {
+							"$ref": "#/$defs/id"
+						}
+					}
+				}
+			]
+		},
+		"techNode": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"id",
+				"label",
+				"branch",
+				"effect",
+				"cost",
+				"prerequisites",
+				"tier"
+			],
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/id"
+				},
+				"label": {
+					"type": "string"
+				},
+				"branch": {
+					"$ref": "#/$defs/branch"
+				},
+				"effect": {
+					"$ref": "#/$defs/effect"
+				},
+				"cost": {
+					"$ref": "#/$defs/uint",
+					"description": "Credits; 0 marks the starting kit (authored owned, unpurchasable)."
+				},
+				"prerequisites": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/id"
+					}
+				},
+				"tier": {
+					"$ref": "#/$defs/uint"
+				},
+				"ladder": {
+					"oneOf": [
+						{
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["growth"],
+							"properties": {
+								"growth": {
+									"$ref": "#/$defs/positiveInt"
+								}
+							}
+						},
+						{
+							"type": "object",
+							"additionalProperties": false,
+							"required": ["growth", "bound"],
+							"properties": {
+								"growth": {
+									"$ref": "#/$defs/positiveInt"
+								},
+								"bound": {
+									"$ref": "#/$defs/positiveInt"
+								}
+							}
+						}
+					],
+					"description": "Repeatable cap ladder (018 P3.3): the node buys again and again; tier t costs cost × growth^(t−1) and applies the effect again. Bound caps the tiers purchasable; absent means unbounded."
+				}
+			}
+		},
+		"wavePoint": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["wave", "budget", "slots", "pointsPerSlot"],
+			"properties": {
+				"wave": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"budget": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"slots": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"pointsPerSlot": {
+					"type": "number",
+					"minimum": 0,
+					"description": "Derived display value; must satisfy budget == slots × pointsPerSlot."
+				}
+			}
+		},
+		"economy": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"walletStart",
+				"placementBase",
+				"placementExponent",
+				"moveBase",
+				"moveDivisor",
+				"moveCostNote",
+				"payoutRule",
+				"waveBuyRule"
+			],
+			"properties": {
+				"walletStart": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"placementBase": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"placementExponent": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"moveBase": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"moveDivisor": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"moveCostNote": {
+					"type": "string",
+					"description": "The move-cost rule, as the GDD writes it."
+				},
+				"payoutRule": {
+					"type": "string",
+					"description": "The kill payout rule, as the GDD writes it."
+				},
+				"waveBuyRule": {
+					"type": "string",
+					"description": "The wave AI's spending rule, as the GDD writes it."
+				}
+			}
+		},
+		"node": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["id", "typeKey", "x", "y"],
+			"properties": {
+				"id": {
+					"$ref": "#/$defs/id"
+				},
+				"typeKey": {
+					"$ref": "#/$defs/id"
+				},
+				"x": {
+					"type": "number"
+				},
+				"y": {
+					"type": "number"
+				},
+				"fields": {
+					"type": "object",
+					"description": "Literal field values; keys are pin or field keys, values are JSON literals."
+				}
+			}
+		},
+		"edge": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["from", "to", "fromPort", "toPort"],
+			"properties": {
+				"from": {
+					"$ref": "#/$defs/id"
+				},
+				"to": {
+					"$ref": "#/$defs/id"
+				},
+				"fromPort": {
+					"$ref": "#/$defs/id"
+				},
+				"toPort": {
+					"$ref": "#/$defs/id"
+				}
+			}
+		},
+		"program": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["version", "nodes", "edges"],
+			"properties": {
+				"version": {
+					"$ref": "#/$defs/positiveInt"
+				},
+				"nodes": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/node"
+					}
+				},
+				"edges": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/edge"
+					}
+				}
+			}
+		},
+		"refProgram": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["name", "implemented", "program"],
+			"properties": {
+				"name": {
+					"$ref": "#/$defs/id"
+				},
+				"implemented": {
+					"type": "boolean",
+					"description": "False for a design fixture the 002/006 runtime cannot load yet."
+				},
+				"program": {
+					"$ref": "#/$defs/program"
+				}
+			}
+		},
+		"scorecard": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["situations", "programs"],
+			"properties": {
+				"situations": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/id"
+					}
+				},
+				"programs": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/refProgram"
+					}
+				}
+			}
+		}
+	}
 }

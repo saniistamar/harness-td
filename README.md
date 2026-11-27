@@ -16,24 +16,31 @@ Incremental here means the run-scoped tree and the wave ladder, not idle
 accrual. The world freezes when unwatched; returning resumes the same
 lane. The run horizon is an open decision.
 
-The 014 ruleset — data enemies with authored hitboxes, premade squads,
-point-budget waves, the wave AI, one global energy pool, the tech tree,
-weapon nodes, the one wallet and the two development showcases — is the
-design target. Energy is a complexity cap: it limits the total node draw
-across all loaded programs, paid at load, not per execution. The code
-still runs the 002/006 ruleset;
-`docs/architecture.md` § Design status is the boundary.
+The 014/015/016 ruleset runs in its 018 form
+(`journals/harness-td/018-the-run-the-clock-and-the-data-home.md`): the
+collections live in `data/game/` and the hand-written JSON Schema under
+`data/schema/` is the shape authority. Enemies carry authored hitboxes;
+squads are premade and the wave AI plans each wave at the boundary over
+slot cooldowns — the plan stays hidden until each spawn fires. The run
+is endless: bounty is flat (points / 2, capped by the wave's pool), the
+tree is repriced with repeatable cap tiers, and the only clock is the
+stopwatch over the run — `reset_world` starts a new run. The journal
+keeps two voices, system rows and agent prose; the reason row and the
+AI voice are retired. Energy is a complexity cap: it limits the total
+node draw across all loaded programs, paid at load, not per execution.
 
 ## Layout
 
 | Path                         | Holds                                                                                                                       |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `data/game/`                 | The nine authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest).            |
+| `data/schema/`               | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                              |
 | `prototype/`                 | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                |
 | `htd-spacetime/`             | The game module (Rust): node language, world sim, reducers, scorecard.                                                      |
 | `htd-server/`                | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                     |
 | `htd-web/`                   | The SPA: the foldkit shell, the game database, the arena and its FX, the read-only inspector/canvas, journal and tech tree. |
 | `htd-web/editor-playground/` | Incumbent development bench for the editor core; no server, world, or product controls.                                     |
-| `htd-web/showcases/`         | Target: development-only arena and canvas showcases; not built.                                                             |
+| `htd-web/showcases/`         | Development-only arena and canvas showcases over the shared libs; never product routes.                                     |
 | `scripts/`                   | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client).                                                     |
 | `docs/`                      | `architecture.md`, the design record.                                                                                       |
 | `AGENTS.md`                  | Project intent and repo facts.                                                                                              |
@@ -102,10 +109,12 @@ mise exec -- pnpm run build:editor # typecheck + bundle to dist-editor/
 
 The editor playground is the incumbent bench, not a second product
 surface: it mounts the real editor core without the shell, game database,
-or server. The 014 target replaces it with `htd-web/showcases/arena` (a
-scripted battle) and `htd-web/showcases/canvas` (a read-only program
-gallery); both import the shared arena and editor libs. The product
-inspector mounts the canvas read-only. Neither showcase is built yet.
+or server. The two development showcases live in `htd-web/showcases/`:
+`arena` (a scripted battle that forces the arena lib) and `canvas` (a
+read-only program gallery that forces the editor lib and never mounts an
+arena). Run them with `pnpm run dev:showcases` and build with
+`pnpm run build:showcases` from `htd-web`; they never enter the product
+navigation. The product inspector mounts the canvas read-only.
 
 The client talks to `<origin>/stdb/` only. In dev, vite proxies that to
 the frontman, so the browser never needs a second origin. The strict
@@ -280,7 +289,8 @@ the missing database, republishes, and claims the persisted token again.
 ## The program API
 
 The module exposes a small reducer surface: `push_program`,
-`place_module`, `remove_module`, `reset_world`
+`report_load_refusal`, `place_module`, `remove_module`, `buy_tech`,
+`post_journal`, `reset_world`
 (`htd-spacetime/src/reducers.rs`). A program is JSON per the language spec
 in `prototype/README.md`. The oracle adds three procedures
 (`claim_system`, `pending_jobs`, `rotate_seed`) and one reducer
@@ -347,7 +357,9 @@ The answer rows are public and carry `source` and the answering `model`.
 The request rows and the question state stay private.
 
 `docs/architecture.md` records the design: the appliance shape, the
-hidden stream, the language model, the 014 wave model, the player API,
+hidden stream, the language model, the wave model, the economy, the
+journal, the player API,
 the oracle queue, the sandbox boundary, the client, the showcases and
-the open debts. The 014 ruleset is the design target; the code still
-runs the 002/006 ruleset.
+the open debts. The code runs the model; where they differ, the doc
+records it (see `docs/architecture.md` § Design status and § The
+debts).
