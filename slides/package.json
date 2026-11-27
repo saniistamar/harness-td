@@ -7,10 +7,9 @@
     "./decks/*": "./slides/*/index.tsx"
   },
   "scripts": {
-    "dev": "open-slide dev",
+    "dev": "open-slide dev --no-skills-check",
     "build": "open-slide build",
-    "preview": "open-slide preview",
-    "sync:skills": "open-slide sync:skills"
+    "preview": "open-slide preview --port 5173"
   },
   "dependencies": {
     "@open-slide/core": "2.3.1",
