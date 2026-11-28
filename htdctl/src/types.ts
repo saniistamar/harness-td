@@ -40,6 +40,8 @@ export interface WorldView {
 	readonly moduleCap: number;
 	readonly nextPlace: number;
 	readonly kills: number;
+	readonly waveKills: number;
+	readonly bountyLeft: number;
 	readonly leaks: number;
 	readonly restarts: number;
 	readonly approach: number | null;
@@ -55,6 +57,7 @@ export interface ModuleView {
 	readonly staged: boolean;
 	readonly draw: number;
 	readonly label: string | null;
+	readonly node: string;
 }
 
 export interface MindView {
@@ -66,8 +69,32 @@ export interface MindView {
 	}>;
 }
 
+export interface SplitView {
+	readonly wave: number;
+	readonly clearTick: number;
+	readonly restarts: number;
+}
+
+export interface ModifierView {
+	readonly event: string;
+	readonly hpMult: number;
+	readonly speedMult: number;
+	readonly spawnMult: number;
+	readonly elites: boolean;
+}
+
+export interface ModuleProgram {
+	readonly id: number;
+	readonly live: boolean;
+	readonly staged: boolean;
+	readonly program: string;
+	readonly pending: string;
+}
+
 export interface StateData {
 	readonly world: WorldView | null;
+	readonly splits: ReadonlyArray<SplitView>;
+	readonly modifier: ModifierView | null;
 	readonly epochs: ReadonlyArray<Epoch>;
 	readonly sinceLastRead: Counters | null;
 	readonly mind: MindView | null;
@@ -108,7 +135,10 @@ export interface BoardData {
 		readonly x: number;
 		readonly y: number;
 	}>;
-	readonly spawns: ReadonlyArray<{ readonly tick: number; readonly bearing: number }>;
+	readonly spawns: ReadonlyArray<{
+		readonly tick: number;
+		readonly bearing: number;
+	}>;
 	readonly wave: number;
 	readonly integrity: number;
 	readonly resource: number;

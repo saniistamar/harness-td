@@ -103,14 +103,15 @@ the world leaks until an accepted load changes it.
   branch, a journal panel and an empty state. The live branch reads
   the execution-state row; each module's draw reads the module rows,
   and the meter reads allocation.
-- The journal has two voices: the ten system rows (load accepted or
-  refused, place, move, remove, purchase, leak, tower death, wave
-  restart, wave clear with the split) and agent prose through a
-  `post_journal` reducer. No AI voice, no spawn row, no reason row;
-  the wave-clear row carries the squad composition, and the split
-  table beneath the rows is the stopwatch's per-wave memory. The full
-  feed is the journal screen; the records column carries the latest
-  rows.
+- The journal spectates the player: PLAYER rows (load accepted or
+  refused with the program's label, place, remove, purchase, reset,
+  the posted prose) and WORLD rows (leak, tower death with its restart
+  count, wave clear with the split). No move row, no AI voice, no spawn
+  row, no reason row; the wave-clear row carries the squad composition,
+  the reset row divides the runs, and the split table beneath the rows
+  is the stopwatch's per-wave memory. A refused load is a row state,
+  and the old program stays live. The full feed is the journal screen;
+  the records summary inside the board column carries the latest rows.
 - The tech tree is read-only: owned filled, available hollow, locked
   dashed; the ladder tiers render as their tier rule. The full DAG is
   the tech tree screen; the records column carries the owned branch

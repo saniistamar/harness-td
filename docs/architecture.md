@@ -221,12 +221,15 @@ lane.
 
 ## The journal
 
-- The journal must keep two voices on one slot-ordered feed: the ten
-  system kinds — load accepted, load refused, place, move, remove,
-  purchase, leak, tower death, wave clear with the split — and agent
-  prose through a posting reducer.
+- The journal must keep two voices on one arrival-ordered feed: the
+  player's acts — load accepted, load refused, place, remove, purchase,
+  reset, and the posted prose — and the world's answers — leak, tower
+  death (folded with its restart count), wave clear with the split.
+  Movement writes no row: positions live on the module rows. The load
+  outcome and the reset boundary never fold.
 - Rows must aggregate per kind per tick: a leak row must carry the
-  count and the damage. No spawn row, no AI voice and no reason row
+  count and the damage. Load outcomes and resets are the exceptions
+  (a caller reads its own row; each reset is its own run boundary). No spawn row, no AI voice and no reason row
   may exist. What spawned is the fired-spawn trace; why a squad is
   there reads at game speed through glyph and formation.
 - The wave-clear row must carry the wave's squad composition and the
@@ -266,7 +269,11 @@ lane.
   the catalogs; the tech tree states; the journal feed; the scorecard
   harness.
 - Actions must cover: load a program, place or remove a module, buy a
-  tree node, post journal prose, reset the world.
+  tree node, post journal prose, reset the world. The door (`htdctl`)
+  is the only player client: ten verbs, a stamp on every output, and a
+  daemon that holds the one socket and tapes the journal past the
+  module's ring. The seat (`pie`) is a composed pi distro over the same
+  door; a harness without a shell plays through its own.
 - Errors must be data: `E_*` codes and measured values.
 - The public door is single-tenant today: any identity may act. That
   is a design risk (see PRODUCT.md § Design risks), not an

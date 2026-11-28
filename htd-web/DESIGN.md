@@ -289,14 +289,15 @@ and the amber-deep band at 50.
   the tree branch summary (the owned set's shape: filled owned, hollow
   available, dashed locked at thumbnail scale). Each names its full
   screen and opens it; Escape returns to the board.
-- **Journal screen**: two voices — SYSTEM (mono, the ten kinds) and
-  AGENT (body, the posted prose). Rows interleave by tick on the
-  run-relative clock; the wave-clear row carries the split and the
-  squad composition, and the split table beneath the rows is the run's
-  per-wave memory. No AI voice, no spawn row, no reason row: what
-  arrived reads at board scale through glyph and formation, and what
-  the modules accepted or refused is the load rows' mono text. Refused
-  is a row state, not a voice.
+- **Journal screen**: two voices — PLAYER (ivory) and WORLD (muted).
+  Rows interleave in arrival order on the run-relative clock; the
+  wave-clear row carries the split and the squad composition, the reset
+  row divides the runs, and the split table beneath the rows is the
+  run's per-wave memory. No move row, no AI voice, no spawn row, no
+  reason row: what arrived reads at board scale through glyph and
+  formation, and what the modules accepted or refused is the load rows'
+  mono text. Refused is a row state (a danger mark plus the consequence
+  line), not a voice.
 - **Tech tree screen**: read-only DAG with filled owned, hollow
   available, dashed locked nodes. A selected-node panel names cost,
   effect and prerequisites; the agent buys, the browser reads.

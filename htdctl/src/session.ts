@@ -28,8 +28,6 @@ const ALL_TABLES = [
 	tables.journal,
 	tables.modules,
 	tables.enemies,
-	tables.projectiles,
-	tables.beams,
 	tables.catalogEconomy,
 	tables.catalogEnemies,
 	tables.catalogManifest,
@@ -86,6 +84,10 @@ export class SessionCache {
 	lastWorldAt = 0;
 	lastTickChangeAt = 0;
 	reconnects = 0;
+	/** When the last rebuild connected (ms); the stamp's tone is recent. */
+	reconnectedAt = 0;
+	/** The journal listener binds once per cache, across rebuilds. */
+	journalBound = false;
 
 	/** Journal row observers (the daemon's tape and live watch streams). */
 	readonly journalListeners = new Set<
@@ -96,8 +98,9 @@ export class SessionCache {
 
 	private lastTick: bigint | undefined = undefined;
 
-	markReconnected(): void {
+	markReconnected(now: number): void {
 		this.reconnects += 1;
+		this.reconnectedAt = now;
 	}
 
 	touchWorld(now: number): void {
@@ -119,7 +122,7 @@ export class SessionCache {
 	}
 
 	latestRow(kind: string): JournalRow | undefined {
-		let best: JournalRow | undefined = undefined;
+		let best: JournalRow | undefined;
 		for (const row of this.journal.values()) {
 			if (row.kind !== kind) continue;
 			if (best === undefined || row.id > best.id) best = row;
@@ -273,7 +276,12 @@ export class Session {
 	readonly ended: Promise<string>;
 	private readonly endedResolve: (reason: string) => void;
 
-	constructor(origin: Origin, cache: SessionCache, conn: DbConnection, identity: string) {
+	constructor(
+		origin: Origin,
+		cache: SessionCache,
+		conn: DbConnection,
+		identity: string,
+	) {
 		this.origin = origin;
 		this.cache = cache;
 		this.conn = conn;
@@ -307,14 +315,22 @@ export function openSession(
 ): Effect.Effect<Session, Error> {
 	return Effect.callback<Session, Error>((resume) => {
 		let settled = false;
-		let session: Session | undefined = undefined;
+		let session: Session | undefined;
 		const conn = DbConnection.builder()
 			.withUri(origin.url)
 			.withDatabaseName(origin.db)
 			.withAutomaticReconnect()
 			.onConnect((connection, identity) => {
-				session = new Session(origin, cache, connection, identity.toHexString());
-				conn.subscriptionBuilder().onApplied(() => session?.markApplied()).subscribe(ALL_TABLES);
+				session = new Session(
+					origin,
+					cache,
+					connection,
+					identity.toHexString(),
+				);
+				conn
+					.subscriptionBuilder()
+					.onApplied(() => session?.markApplied())
+					.subscribe(ALL_TABLES);
 				if (settled) return;
 				settled = true;
 				resume(Effect.succeed(session));
@@ -329,7 +345,7 @@ export function openSession(
 				);
 			})
 			.onAutomaticReconnect(() => {
-				cache.markReconnected();
+				cache.markReconnected(Date.now());
 			})
 			.onDisconnect((_connection, error, nextAttempt) => {
 				if (nextAttempt !== undefined) return;

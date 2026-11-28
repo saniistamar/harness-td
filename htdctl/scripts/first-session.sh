@@ -5,7 +5,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
-out=${FIRST_SESSION_OUT:-"$root/../.agents/work/harness-td-agent/proof/first-session"}
+out=${FIRST_SESSION_OUT:-"$root/../../../.agents/work/harness-td-agent/proof/first-session"}
 mkdir -p "$out"
 
 url=${HTD_URL:-http://127.0.0.1:8080/stdb/}
@@ -26,7 +26,13 @@ grep -q 'world reset · run' "$out/reset.txt" || fail "reset did not land"
 cat "$out/reset.txt"
 
 echo "== state --board"
-htdctl state --board > "$out/state-board.txt"
+# The world row lands a message after the reset's row: give the read a
+# moment to see the boot state.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	htdctl state --board > "$out/state-board.txt"
+	grep -q '^wave 1 · run' "$out/state-board.txt" && break
+	sleep 0.3
+done
 grep -q '^wave 1 · run' "$out/state-board.txt" || fail "the world did not boot at wave 1"
 cat "$out/state-board.txt"
 

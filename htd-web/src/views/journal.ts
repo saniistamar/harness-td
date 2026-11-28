@@ -68,11 +68,17 @@ export const journalRow = (
 		],
 		[
 			h.span([h.Class("journal-tick")], [elapsedText(row.tick, runStartTick)]),
-			h.span([h.Class("journal-kind")], [voice === "world" ? "WORLD" : "PLAYER"]),
+			h.span(
+				[h.Class("journal-kind")],
+				[voice === "world" ? "WORLD" : "PLAYER"],
+			),
 			h.span(
 				[h.Class(row.kind === "agent" ? "journal-prose" : "journal-text")],
 				[row.text],
 			),
+			...(row.kind === "load_refused"
+				? [h.span([h.Class("journal-consequence")], ["old program still live"])]
+				: []),
 		],
 	);
 };
@@ -149,7 +155,32 @@ export const journalRowsView = (
 		],
 		rows.length === 0
 			? [h.span([h.Class("journal-empty")], [world ? "no rows yet" : DASH])]
-			: rows.map((row) => journalRow(h, row, runStartTick)),
+			: rows.flatMap((row) => {
+					const line = journalRow(h, row, runStartTick);
+					if (row.kind === "wave_clear") {
+						return [
+							h.div(
+								[h.Class("journal-divider")],
+								[row.text.split(" · ")[0] ?? "wave"],
+							),
+							line,
+						];
+					}
+					if (row.kind === "reset") {
+						return [
+							h.div(
+								[h.Class("journal-divider journal-divider-run")],
+								[
+									row.text.includes("run ")
+										? `run ${row.text.split("run ")[1]?.split(" ")[0] ?? ""}`
+										: "new run",
+								],
+							),
+							line,
+						];
+					}
+					return [line];
+				}),
 	);
 };
 

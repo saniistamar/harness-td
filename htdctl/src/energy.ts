@@ -132,9 +132,7 @@ export function energyPool(
 
 /** Placement cost: base × exponent^(modules placed). */
 export function placeCost(existing: number): number {
-	return (
-		economyJson.placementBase * economyJson.placementExponent ** existing
-	);
+	return economyJson.placementBase * economyJson.placementExponent ** existing;
 }
 
 /** The live module cap: the base plus every owned raise. */

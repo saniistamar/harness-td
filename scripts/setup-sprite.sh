@@ -83,9 +83,13 @@ ARCH=$(uname -m)
 mkdir -p "$ROOT"
 printf '%s\n' "$ARCH" > "$ROOT/arch"
 [[ "$ARCH" == "x86_64" ]] || die "arch $ARCH is not x86_64 — release artifacts are linux-x64 (rebuild required, Ruling)"
-for tool in curl python3 tar sha256sum bash; do
+for tool in curl python3 tar sha256sum bash node npm; do
   command -v "$tool" >/dev/null || die "base image missing $tool"
 done
+node_major=$(node -p 'process.versions.node.split(".")[0]')
+node_minor=$(node -p 'process.versions.node.split(".")[1]')
+[[ "$node_major" -gt 22 || ( "$node_major" -eq 22 && "$node_minor" -ge 19 ) ]] \
+  || die "node $(node -v) is older than 22.19 — the door and the seat run on type-stripped TS"
 mkdir -p "$PAYLOAD" "$BIN" "$LOGS" "$HOME_OF_SPACETIME"
 log "arch=$ARCH prereqs ok"
 
@@ -463,6 +467,68 @@ fi
 # Daemon stdout ALSO lands in the brief's recorded log path via the
 # service's own log (sprite-env streams it); mirror a pointer for ops.
 printf 'htd-server stdout: /.sprite/logs/services/%s.log\nspacetime stdout: %s/spacetime.log\n' "$SERVICE_NAME" "$LOGS" > "$LOGS/README"
+
+# ---- step 8.5: the door and the seat (024 P5.2) ----------------------------
+PIE_DIR="$ROOT/pie"
+HTDCTL_DIR="$ROOT/htdctl"
+PI_PREFIX="$ROOT/npm"
+
+pie_hash=$(sha256sum "$PAYLOAD/pie-dist.tar.gz" | cut -d' ' -f1)
+if [[ "$(cat "$ROOT/pie-hash" 2>/dev/null)" == "$pie_hash" && -d "$PIE_DIR" ]]; then
+  log "pie current — untouched"
+else
+  rm -rf "$PIE_DIR"
+  tar xzf "$PAYLOAD/pie-dist.tar.gz" -C "$ROOT"
+  printf '%s\n' "$pie_hash" > "$ROOT/pie-hash"
+  log "pie installed"
+fi
+
+data_hash=$(sha256sum "$PAYLOAD/data-dist.tar.gz" | cut -d' ' -f1)
+if [[ "$(cat "$ROOT/data-hash" 2>/dev/null)" == "$data_hash" && -d "$ROOT/data" ]]; then
+  log "authored data current — untouched"
+else
+  rm -rf "$ROOT/data"
+  tar xzf "$PAYLOAD/data-dist.tar.gz" -C "$ROOT"
+  printf '%s\n' "$data_hash" > "$ROOT/data-hash"
+  log "authored data installed"
+fi
+
+htdctl_hash=$(sha256sum "$PAYLOAD/htdctl-dist.tar.gz" | cut -d' ' -f1)
+if [[ "$(cat "$ROOT/htdctl-hash" 2>/dev/null)" == "$htdctl_hash" && -x "$HTDCTL_DIR/dist/cli.js" ]]; then
+  log "htdctl current — untouched"
+else
+  rm -rf "$HTDCTL_DIR"
+  mkdir -p "$HTDCTL_DIR"
+  tar xzf "$PAYLOAD/htdctl-dist.tar.gz" -C "$HTDCTL_DIR"
+  (cd "$HTDCTL_DIR" && npm install --omit=dev --ignore-scripts --no-audit --no-fund >/dev/null)
+  printf '%s\n' "$htdctl_hash" > "$ROOT/htdctl-hash"
+  log "htdctl installed"
+fi
+
+if [[ -x "$PI_PREFIX/bin/pi" ]]; then
+  log "pi $(cat "$ROOT/pi-version" 2>/dev/null || echo present) — untouched"
+else
+  npm install -g --prefix "$PI_PREFIX" --ignore-scripts --no-audit --no-fund \
+    @earendil-works/pi-coding-agent@1.6.1 >/dev/null || die "pi install failed"
+  printf '1.6.1\n' > "$ROOT/pi-version"
+  log "pi 1.6.1 installed under $PI_PREFIX"
+fi
+
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/sh\nexec node %s/htdctl/dist/cli.js "$@"\n' "$ROOT" > "$HOME/.local/bin/htdctl"
+printf '#!/bin/sh\nexport PATH="%s/npm/bin:$PATH"\nexec %s/pie/launch "$@"\n' "$ROOT" "$ROOT" > "$HOME/.local/bin/pie"
+chmod +x "$HOME/.local/bin/htdctl" "$HOME/.local/bin/pie"
+log "shims written to $HOME/.local/bin"
+
+# The four CLIs read their own skill dirs; link the seat's two skills in.
+for cli in .claude .cursor .codex .gemini; do
+  if [[ -d "$HOME/$cli" ]]; then
+    mkdir -p "$HOME/$cli/skills"
+    ln -sfn "$PIE_DIR/skills/htdctl" "$HOME/$cli/skills/htdctl"
+    ln -sfn "$PIE_DIR/skills/program" "$HOME/$cli/skills/program"
+  fi
+done
+log "seat ready: pie where, pie -p '...'"
 
 # ---- step 9: health --------------------------------------------------------
 for _ in $(seq 1 60); do

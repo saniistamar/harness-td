@@ -7,13 +7,14 @@ import Footer from '../components/Footer';
 import { C, DISPLAY, MONO, base, labelStyle, plateStyle, proseStyle } from '../theme';
 
 const TREE: Array<{ path: string; note: string; indent: number }> = [
-	{ path: 'pie-agent/', note: '', indent: 0 },
-	{ path: 'SYSTEM.md', note: "the seat's voice", indent: 1 },
-	{ path: 'settings.json', note: 'tools · unrestricted', indent: 1 },
+	{ path: 'pie/', note: '', indent: 0 },
+	{ path: 'APPEND_SYSTEM.md', note: "the seat's voice", indent: 1 },
+	{ path: 'settings.json', note: '{} · your dials', indent: 1 },
 	{ path: 'skills/', note: '', indent: 1 },
-	{ path: 'program.md', note: 'the node language', indent: 2 },
-	{ path: 'htdctl.md', note: 'the door and its verbs', indent: 2 },
-	{ path: 'launch', note: 'the launcher', indent: 1 },
+	{ path: 'htdctl/SKILL.md', note: 'the door · the stamp · the channel', indent: 2 },
+	{ path: 'program/SKILL.md', note: 'the node language · the pool', indent: 2 },
+	{ path: 'launch', note: 'the seat: ~/.pie · ~/pie', indent: 1 },
+	{ path: 'VERSION', note: 'the seed update compares', indent: 1 },
 ];
 
 const CodeCard = ({ label, lines }: { label: string; lines: Array<[string, string?]> }) => (
@@ -74,7 +75,7 @@ const Harness: Page = () => (
 									a skill · a prompt · a view · a script. The agent's play changes with the seat.
 								</div>
 							</div>
-							<div style={{ marginTop: 'auto', fontFamily: MONO, fontSize: 10.5, color: C.muted }}>□ proposed · the minimal set</div>
+							<div style={{ marginTop: 'auto', fontFamily: MONO, fontSize: 10.5, color: C.muted }}>built · 024</div>
 						</div>
 						<div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
 							<CodeCard
@@ -97,7 +98,7 @@ const Harness: Page = () => (
 							/>
 							<div style={{ ...plateStyle, padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
 								<span style={{ fontFamily: MONO, fontSize: 11, color: C.muted }}>launch</span>
-								<span style={{ fontFamily: MONO, fontSize: 12.5, color: C.ivory }}>PI_CODING_AGENT_DIR=./pie-agent pi</span>
+								<span style={{ fontFamily: MONO, fontSize: 12.5, color: C.ivory }}>PI_CODING_AGENT_DIR=~/.pie pi</span>
 							</div>
 							<div style={{ ...plateStyle, padding: '12px 16px' }}>
 								<div style={{ ...labelStyle, fontSize: 10 }}>the player workspace</div>
@@ -118,11 +119,11 @@ const Harness: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind='□ proposed · the minimal set'>
+			<Margin kind='built · the minimal set'>
 				A voice, two skills, a launcher and a player workspace. No preset builds, no scoring, no playbook the
 				agent must follow. The minimal set exists to be replaced.
 			</Margin>
-			<Margin kind='□ proposed · the second game'>
+			<Margin kind='built · the second game'>
 				The human edits the seat while the agent plays. That authorship is the point: the harness is the one
 				part of the game the player writes in a language of their own.
 			</Margin>

@@ -25,7 +25,7 @@ maps the authorities.
 | `htd-web/`           | The SPA: the foldkit shell, the game database, the arena and its FX, the read-only board screen (board + records column), and the inspector, journal and tech tree screens.                     |
 | `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only program gallery that never mounts an arena). Never product routes. |
 | `htdctl/`            | The player's door: the CLI and its daemon over the public `/stdb` API; the generated client bindings live here.                                                                                 |
-| `pie/`               | The player's distro: a composed pi seat with two skills, a workspace, and a launcher.                                                                                                         |
+| `pie/`               | The player's distro: a composed pi seat with two skills, a workspace, and a launcher.                                                                                                           |
 | `scripts/`           | `setup-sprite.sh` (deploy), `build-payload.sh`, and the `spacetime.json` generate config.                                                                                                       |
 | `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                     |
 | `AGENTS.md`          | The authority map and repo facts.                                                                                                                                                               |
@@ -329,18 +329,18 @@ The default origin is `http://127.0.0.1:8080/stdb/`; set `HTD_URL` (or
 pass `--url`) for another device. A local dev stack is the two terminals
 in § Run above.
 
-| Verb | What it does |
-|---|---|
-| `state [--board]` | Counters, energy, roster, tree, the last journal rows, the epoch scorelines since your loads, and what changed since your last read. `--board` adds the text arena. |
-| `catalog [<name> [<id>]]` | The authored data: `manifest`, `enemies`, `squads`, `weapons`, `nodes`, `tech`, `waves`, `economy`, `scorecard`. One id prints the record as JSON. |
-| `journal [<n>] [--since <tick>]` | The journal window, oldest first, tagged `you` or `world`. The daemon's tape reaches past the module's 256-row ring. |
-| `load <module> <file>` | Stage a program. The file's basename is the label the journal carries. |
-| `place <x> <y>` | Place an empty module (the rising cost is printed on refusal). |
-| `remove <module>` | Remove a module. |
-| `buy <node>` | Buy a tech-tree node. |
-| `post <text>` | Say why, in your voice: the human spectates through the journal. |
-| `reset confirm` | Restore the boot state. The bare `reset` refuses. |
-| `watch [--for <dur>] [--until <kind>]` | Follow the journal live. `--for 90s` bounds it; `--until leak` exits on the first match. |
+| Verb                                   | What it does                                                                                                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `state [--board]`                      | Counters, energy, roster, tree, the last journal rows, the epoch scorelines since your loads, and what changed since your last read. `--board` adds the text arena. |
+| `catalog [<name> [<id>]]`              | The authored data: `manifest`, `enemies`, `squads`, `weapons`, `nodes`, `tech`, `waves`, `economy`, `scorecard`. One id prints the record as JSON.                  |
+| `journal [<n>] [--since <tick>]`       | The journal window, oldest first, tagged `you` or `world`. The daemon's tape reaches past the module's 256-row ring.                                                |
+| `load <module> <file>`                 | Stage a program. The file's basename is the label the journal carries.                                                                                              |
+| `place <x> <y>`                        | Place an empty module (the rising cost is printed on refusal).                                                                                                      |
+| `remove <module>`                      | Remove a module.                                                                                                                                                    |
+| `buy <node>`                           | Buy a tech-tree node.                                                                                                                                               |
+| `post <text>`                          | Say why, in your voice: the human spectates through the journal.                                                                                                    |
+| `reset confirm`                        | Restore the boot state. The bare `reset` refuses.                                                                                                                   |
+| `watch [--for <dur>] [--until <kind>]` | Follow the journal live. `--for 90s` bounds it; `--until leak` exits on the first match.                                                                            |
 
 Every output ends with the stamp: `tick <N> · <mm:ss> · <age> ago`, plus
 a tone word when the daemon knows more — `paused` (the tick stopped on a
@@ -376,6 +376,38 @@ Proofs: `htdctl/scripts/proof.sh` runs every verb and asserts the exit
 codes and the stamp; `htdctl/scripts/first-session.sh` boots a fresh
 world and plays the first act. Both take `--url`, and both write their
 transcripts under `.agents/work/harness-td-agent/proof/`.
+
+## The seat
+
+`pie` is the player's harness: pi with one voice, two skills, and a
+launcher.
+
+```sh
+npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.6.1
+pie            # the seat
+pie where      # distro, seat, workspace, url, htdctl, pi
+pie update     # move the distro's unedited seed files forward
+```
+
+The distro is `pie/` in this repo. On first launch it composes a seat at
+`~/.pie` (`PIE_HOME`): copies `APPEND_SYSTEM.md`, `settings.json`,
+`skills/`, `launch`, and writes `SEED` and `SEED_VERSION`. Provider
+credentials are pi's: the seat links `auth.json` and `models.json` from
+`~/.pi/agent/` when they exist and never copies them. The player's
+workspace is `~/pie` (`PIE_WORKSPACE`); the launcher keeps the caller's
+cwd unless it lies inside this repo, so the repo's `AGENTS.md` never
+enters the player's context.
+
+`pie` never overwrites a seat file on launch. `pie update` copies a
+distro file into the seat only while the seat's copy still equals the
+recorded seed (`SEED`); an edited file stays. A version drift prints a
+one-line notice, never a rewrite.
+
+The seat runs pi with `PI_CODING_AGENT_DIR=~/.pie`, finds `htdctl` from
+`HTDCTL`, PATH, or the sibling `htdctl/dist/cli.js` (and writes the
+seat's `bin/htdctl` shim so the skills' bare `htdctl` resolves), and
+exports `HTD_URL`. Any harness with a shell plays the same game; `pie` is
+the batteries-included path, not a requirement.
 
 ## Oracle nodes
 

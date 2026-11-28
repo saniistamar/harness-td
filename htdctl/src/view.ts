@@ -3,7 +3,7 @@
 // invented. The stamp is the daemon's, computed at the read.
 
 import { energyPool, moduleCapOf, placeCost } from "./energy.js";
-import { IncomeTracker } from "./income.js";
+import type { IncomeTracker } from "./income.js";
 import type { CatalogName, SessionCache } from "./session.js";
 import { clockText, stampOf } from "./stamp.js";
 import type {
@@ -13,7 +13,10 @@ import type {
 	Epoch,
 	JournalRowData,
 	MindView,
+	ModifierView,
+	ModuleProgram,
 	ModuleView,
+	SplitView,
 	StateData,
 	WorldView,
 } from "./types.js";
@@ -39,7 +42,7 @@ export function countersOf(cache: SessionCache): Counters | null {
 
 /** The module's program label from its latest load row, if any. */
 function labelOf(cache: SessionCache, moduleId: number): string | null {
-	let best: { id: bigint; text: string; kind: string } | undefined = undefined;
+	let best: { id: bigint; text: string; kind: string } | undefined;
 	for (const row of cache.journal.values()) {
 		if (row.kind !== "load_accepted" && row.kind !== "load_refused") continue;
 		if (!row.text.startsWith(`module ${moduleId} · `)) continue;
@@ -61,7 +64,10 @@ export function stateData(
 	const w = cache.world;
 	const modules = [...cache.modules.values()].sort((a, b) => a.id - b.id);
 	const pool = energyPool(
-		modules.map((m) => ({ programJson: m.programJson, pendingJson: m.pendingJson })),
+		modules.map((m) => ({
+			programJson: m.programJson,
+			pendingJson: m.pendingJson,
+		})),
 		w?.ownedTechs ?? [],
 	);
 	const moduleViews: Array<ModuleView> = modules.map((m, i) => ({
@@ -72,6 +78,7 @@ export function stateData(
 		staged: m.pendingJson.length > 0,
 		draw: pool.draws[i]?.live ?? 0,
 		label: labelOf(cache, m.id),
+		node: m.currentNode,
 	}));
 
 	const nearest =
@@ -100,6 +107,11 @@ export function stateData(
 			moduleCap: moduleCapOf(w.ownedTechs),
 			nextPlace: placeCost(modules.length),
 			kills: num(w.kills),
+			waveKills: w.waveKills,
+			bountyLeft:
+				cache.waveState === null
+					? 0
+					: Math.max(0, cache.waveState.budget / 2 - w.waveBountyPaid),
 			leaks: w.leaks,
 			restarts: num(w.restarts),
 			approach: nearest === null ? null : Math.round(nearest),
@@ -114,7 +126,12 @@ export function stateData(
 			: {
 					degraded: w.oracleDegraded,
 					answers: [...cache.answers.values()]
-						.sort((a, b) => Number(b.createdAt.microsSinceUnixEpoch - a.createdAt.microsSinceUnixEpoch))
+						.sort((a, b) =>
+							Number(
+								b.createdAt.microsSinceUnixEpoch -
+									a.createdAt.microsSinceUnixEpoch,
+							),
+						)
 						.slice(0, 3)
 						.map((a) => ({
 							source: a.source,
@@ -128,8 +145,31 @@ export function stateData(
 
 	const tail = cache.journalRows().slice(-3).map(toRowData);
 
+	const run = w === null ? 0 : num(w.runOrdinal);
+	const splits: Array<SplitView> = [...cache.splits.values()]
+		.filter((split) => num(split.run) === run)
+		.sort((a, b) => a.wave - b.wave)
+		.map((split) => ({
+			wave: split.wave,
+			clearTick: num(split.clearTick),
+			restarts: num(split.restarts),
+		}));
+
+	const modifier: ModifierView | null =
+		cache.waveState === null
+			? null
+			: {
+					event: cache.waveState.modifier.event.tag,
+					hpMult: cache.waveState.modifier.hpMult,
+					speedMult: cache.waveState.modifier.speedMult,
+					spawnMult: cache.waveState.modifier.spawnIntervalMult,
+					elites: cache.waveState.modifier.elites,
+				};
+
 	return {
 		world,
+		splits,
+		modifier,
 		epochs: memory.epochs.slice(-2),
 		sinceLastRead: memory.lastRead,
 		mind,
@@ -146,7 +186,11 @@ export function stateData(
 			now,
 			lastWorldAt: cache.lastWorldAt,
 			lastTickChangeAt: cache.lastTickChangeAt,
-			reconnected: cache.reconnects > 0,
+			tickAgeMs:
+				w === null
+					? -1
+					: now - Number(w.lastTickAt.microsSinceUnixEpoch / 1000n),
+			reconnected: now - cache.reconnectedAt < 5000,
 		}),
 	};
 }
@@ -174,14 +218,29 @@ export function catalogData(
 	const all = [...rows.entries()]
 		.map(([key, json]) => ({ id: key, json }))
 		.sort((a, b) => a.id.localeCompare(b.id));
-	const filtered =
-		id === undefined ? all : all.filter((row) => row.id === id);
+	const filtered = id === undefined ? all : all.filter((row) => row.id === id);
 	return {
 		name,
 		count: all.length,
 		single: id !== undefined && filtered.length === 1,
 		rows: filtered,
 	};
+}
+
+/** The live and staged programs, per module. The only read of a program
+ *  the door offers; a harness taking over a world needs it (024 R3). */
+export function programsData(
+	cache: SessionCache,
+): ReadonlyArray<ModuleProgram> {
+	return [...cache.modules.values()]
+		.sort((a, b) => a.id - b.id)
+		.map((m) => ({
+			id: m.id,
+			live: m.programJson.length > 0,
+			staged: m.pendingJson.length > 0,
+			program: m.programJson,
+			pending: m.pendingJson,
+		}));
 }
 
 export function boardData(cache: SessionCache): BoardData {
@@ -210,4 +269,3 @@ export function boardData(cache: SessionCache): BoardData {
 		resource: w?.resource ?? 0,
 	};
 }
-

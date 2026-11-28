@@ -1,7 +1,13 @@
-import { describe, expect, test } from "vitest";
-import { programDraw as doorDraw, energyCapOf as doorCap } from "../src/energy.js";
-import { programDraw as webDraw, energyCapOf as webCap } from "../../htd-web/src/game/projections/energy.ts";
 import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import {
+	energyCapOf as webCap,
+	programDraw as webDraw,
+} from "../../htd-web/src/game/projections/energy.ts";
+import {
+	energyCapOf as doorCap,
+	programDraw as doorDraw,
+} from "../src/energy.js";
 
 const fixture = (name: string): string =>
 	readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");

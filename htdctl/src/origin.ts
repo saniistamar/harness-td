@@ -30,10 +30,11 @@ export function resolveOrigin(
 	};
 }
 
-/** The state file's name: one daemon per origin. */
+/** The state file's name: one daemon per origin and database. */
 export function originKey(origin: Origin): string {
 	let hash = 0xcbf29ce484222325n;
-	for (const byte of new TextEncoder().encode(origin.url)) {
+	const canonical = `${origin.url.replace("//localhost", "//127.0.0.1")}|${origin.db}`;
+	for (const byte of new TextEncoder().encode(canonical)) {
 		hash = ((hash ^ BigInt(byte)) * 0x100000001b3n) & 0xffffffffffffffffn;
 	}
 	return hash.toString(16).padStart(16, "0");

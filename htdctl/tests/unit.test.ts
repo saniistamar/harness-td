@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { energyCapOf, programDraw } from "../src/energy.js";
-import { clockText, ageText, stampOf, stampLine } from "../src/stamp.js";
-import { parseRefusals, refusalCode } from "../src/refusals.js";
 import { normalizeOrigin, originKey, resolveOrigin } from "../src/origin.js";
+import { parseRefusals, refusalCode } from "../src/refusals.js";
+import { ageText, clockText, stampLine, stampOf } from "../src/stamp.js";
 
 describe("the origin", () => {
 	test("normalizes the trailing slash and defaults the door", () => {
@@ -47,19 +47,22 @@ describe("the stamp", () => {
 			now: 10_000,
 			lastWorldAt: 9_500,
 			lastTickChangeAt: 9_500,
+			tickAgeMs: 400,
 			reconnected: false,
 		};
 		expect(stampOf(base).tone).toBeNull();
-		expect(stampOf({ ...base, lastTickChangeAt: 8_000 }).tone).toBe("paused");
+		expect(stampOf({ ...base, tickAgeMs: 2_000 }).tone).toBe("paused");
 		expect(stampOf({ ...base, lastWorldAt: 8_000 }).tone).toBe("stale");
-		expect(stampOf({ ...base, lastWorldAt: 0 }).tone).toBe("slept");
+		expect(stampOf({ ...base, now: 20_000, lastWorldAt: 1 }).tone).toBe(
+			"slept",
+		);
 		expect(
-			stampOf({ ...base, lastWorldAt: 0, reconnected: true }).tone,
+			stampOf({ ...base, now: 20_000, lastWorldAt: 1, reconnected: true }).tone,
 		).toBe("reconnected");
 		expect(stampLine(stampOf(base))).toBe("tick 10 · 00:00 · 0.5s ago");
-		expect(
-			stampLine(stampOf({ ...base, lastWorldAt: 8_000 })),
-		).toBe("tick 10 · 00:00 · 2s ago · stale");
+		expect(stampLine(stampOf({ ...base, lastWorldAt: 8_000 }))).toBe(
+			"tick 10 · 00:00 · 2s ago · stale",
+		);
 	});
 });
 

@@ -40,8 +40,8 @@ import { MOTION, SHELL } from "./tokens";
 import { boardView } from "./views/board";
 import { inspectorScreenView } from "./views/inspector-screen";
 import { journalScreenView } from "./views/journal-screen";
-import { recordsView } from "./views/records";
 import { stageView } from "./views/stage";
+import { stampRow } from "./views/stamp";
 import { treeScreenView } from "./views/tree-screen";
 
 // MODEL
@@ -395,7 +395,13 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 					h.keyed("div")(
 						"spectate",
 						[h.Class("rig board-down:rig-stacked board-down:rig-flow")],
-						[stageView(model, h), boardView(model, h), recordsView(model, h)],
+						[
+							h.div(
+								[h.Class("stage-column")],
+								[stageView(model, h), stampRow(model, h)],
+							),
+							boardView(model, h),
+						],
 					),
 				]
 			: model.screen === "inspector"

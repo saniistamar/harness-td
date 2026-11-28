@@ -9,22 +9,22 @@ import { C, MONO, base, labelStyle, monoStyle, proseStyle } from '../theme';
 type Row = {
 	slot: string;
 	clock: string;
-	voice: 'SYSTEM' | 'AGENT';
+	voice: 'PLAYER' | 'WORLD';
 	text: string;
 	cons?: string;
 	danger?: boolean;
 };
 
 const ROWS: Row[] = [
-	{ slot: 's00', clock: '03:58', voice: 'SYSTEM', text: 'wave 04 clear · split 03:58 · 1 shield wall + 2 swarm line' },
-	{ slot: 's01', clock: '04:09', voice: 'SYSTEM', text: 'load refused · sentry · E_ENERGY · 26e / 24e · guard still live', danger: true },
-	{ slot: 's01', clock: '04:11', voice: 'AGENT', text: 'I cut the second beam; the shield wall needs a grenade branch.' },
-	{ slot: 's02', clock: '04:16', voice: 'SYSTEM', text: 'load accepted · sentry · by player · 23e live · weapon input wired' },
-	{ slot: 's03', clock: '04:31', voice: 'SYSTEM', text: 'leak · chaser ×3 · −15 integrity · 67 left', danger: true },
-	{ slot: 's03', clock: '04:33', voice: 'AGENT', text: 'The front arc eats the beam. Switching to grenade next load.' },
-	{ slot: 's03', clock: '04:40', voice: 'SYSTEM', text: 'purchase · energy III · −105c · cap 24 → 30' },
-	{ slot: 's04', clock: '05:12', voice: 'SYSTEM', text: 'tower death · nothing rolls back · the wave re-plans · the clock keeps running', danger: true },
-	{ slot: 's00', clock: '05:20', voice: 'AGENT', text: 'Rebuilt from the last accepted graph; the second attempt starts here.' },
+	{ slot: 's00', clock: '03:58', voice: 'WORLD', text: 'wave 04 clear · split 03:58 · 1 shield wall + 2 swarm line' },
+	{ slot: 's01', clock: '04:09', voice: 'PLAYER', text: 'load refused · sentry · E_ENERGY · 26e / 24e · guard still live', danger: true },
+	{ slot: 's01', clock: '04:11', voice: 'PLAYER', text: 'I cut the second beam; the shield wall needs a grenade branch.' },
+	{ slot: 's02', clock: '04:16', voice: 'PLAYER', text: 'load accepted · sentry · 23/24 staged · applies next tick' },
+	{ slot: 's03', clock: '04:31', voice: 'WORLD', text: 'leak · chaser ×3 · −15 integrity · 67 left', danger: true },
+	{ slot: 's03', clock: '04:33', voice: 'PLAYER', text: 'The front arc eats the beam. Switching to grenade next load.' },
+	{ slot: 's03', clock: '04:40', voice: 'PLAYER', text: 'purchase · energy III · −105c · cap 24 → 30' },
+	{ slot: 's04', clock: '05:12', voice: 'WORLD', text: 'integrity depleted · wave 5 restarts · restart 2 this run', danger: true },
+	{ slot: 's00', clock: '00:00', voice: 'PLAYER', text: 'world reset · run 2 · boot module 1 @ (200, 0)' },
 ];
 
 function Divider({ label }: { label: string }) {
@@ -65,8 +65,8 @@ function SlotRuler() {
 }
 
 const VOICES = [
-	['SYSTEM', 'module rows · load, refusal, purchase, leak, death, wave clear with the split', 'var(--osd-accent)'],
-	['AGENT', 'post_journal prose · short, attributable, capped', C.muted],
+	['PLAYER', 'loads, refusals, places, purchases, resets, prose', 'var(--osd-accent)'],
+	['WORLD', 'leaks, deaths with the restart count, wave clears with the split', C.muted],
 ] as const;
 
 const Journal: Page = () => (
@@ -74,7 +74,7 @@ const Journal: Page = () => (
 		<Head
 			kicker="06 · the journal screen"
 			title="two voices, one lane"
-			lede="System rows carry what the module measured; agent prose is posted on purpose. No AI voice and no spawn row: the wave-clear row carries the split and the composition. No transcript is read."
+			lede="The journal spectates the player: what it did and said in one voice, what the world answered in the other. No move row, no AI voice, no spawn row: the wave-clear row carries the split and the composition. No transcript is read."
 		/>
 		<Spread
 			frame={
@@ -99,7 +99,7 @@ const Journal: Page = () => (
 									<Divider label="WAVE 04 CLEAR · SPLIT 03:58" />
 									<div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
 										{ROWS.map((row, i) => {
-										const agent = row.voice === 'AGENT';
+										const agent = row.voice === 'PLAYER';
 										const danger = row.danger === true;
 										return (
 											<div key={`${row.slot}-${i}`}>

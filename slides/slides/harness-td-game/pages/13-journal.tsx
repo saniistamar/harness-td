@@ -7,25 +7,25 @@ import Spread from '../components/Spread';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle, proseStyle } from '../theme';
 
 const SOURCES = [
-	{ tag: 'SYSTEM', title: 'the module', note: 'load · place · move · remove · purchase · leak · death · restart · wave clear with the split' },
-	{ tag: 'AGENT', title: 'post_journal', note: 'short prose · attributable · capped' },
+	{ tag: 'PLAYER', title: 'the player', note: 'load · place · remove · purchase · reset · prose' },
+	{ tag: 'WORLD', title: 'the world', note: 'leak · death with the restart count · wave clear with the split' },
 ] as const;
 
-type Entry = { tick: string; kind: 'SYSTEM' | 'AGENT'; text: string; note?: string; danger?: boolean };
+type Entry = { tick: string; kind: 'PLAYER' | 'WORLD'; text: string; note?: string; danger?: boolean };
 
 const ROWS: Entry[] = [
-	{ tick: 's01', kind: 'SYSTEM', text: 'load refused · sentry · E_ENERGY · 26e / 24e · guard still live', danger: true },
-	{ tick: 's01', kind: 'AGENT', text: 'I cut the second beam; the shield wall needs a grenade branch.' },
-	{ tick: 's02', kind: 'SYSTEM', text: 'load accepted · sentry · by player · frame restarts · weapon input wired' },
-	{ tick: 's03', kind: 'SYSTEM', text: 'leak · chaser ×3 · −15 integrity · 67 left', danger: true },
-	{ tick: 's03', kind: 'AGENT', text: 'The front arc eats the beam. Switching to grenade next load.' },
-	{ tick: 's03', kind: 'SYSTEM', text: 'purchase · energy III · −105c · cap 24 → 30' },
-	{ tick: 's04', kind: 'SYSTEM', text: 'wave clear · split 03:12 · 2 shield wall + 1 swarm line' },
-	{ tick: 's05', kind: 'SYSTEM', text: 'tower death · nothing rolls back · the wave re-plans · the clock keeps running', danger: true },
+	{ tick: 's01', kind: 'PLAYER', text: 'load refused · sentry · E_ENERGY · 26e / 24e · guard still live', danger: true },
+	{ tick: 's01', kind: 'PLAYER', text: 'I cut the second beam; the shield wall needs a grenade branch.' },
+	{ tick: 's02', kind: 'PLAYER', text: 'load accepted · sentry · 23/24 staged · applies next tick' },
+	{ tick: 's03', kind: 'WORLD', text: 'leak · chaser ×3 · −15 integrity · 67 left', danger: true },
+	{ tick: 's03', kind: 'PLAYER', text: 'The front arc eats the beam. Switching to grenade next load.' },
+	{ tick: 's03', kind: 'PLAYER', text: 'purchase · energy III · −105c · cap 24 → 30' },
+	{ tick: 's04', kind: 'WORLD', text: 'wave clear · split 03:12 · 2 shield wall + 1 swarm line' },
+	{ tick: 's05', kind: 'WORLD', text: 'integrity depleted · wave 5 restarts · restart 2 this run', danger: true },
 ];
 
 function Row({ entry }: { entry: Entry }) {
-	const system = entry.kind === 'SYSTEM';
+	const system = entry.kind === 'PLAYER';
 	return (
 		<div
 			style={{

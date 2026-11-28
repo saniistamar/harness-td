@@ -25,44 +25,39 @@ export const RUST = {
 } as const;
 
 export const PALETTE = {
-	// The Board world (008 P7.1, the branch's D8 record): matte cabinet
-	// charcoal chrome around a near-black arena stage, ivory flap glyphs, one
-	// amber signal. The KEYS are load-bearing — the arena renderer and the
-	// UnoCSS theme read them unchanged; only the values carry the world.
-	bg: "#101318",
-	/** The arena ground: near-black tarmac under faint warm rings. */
-	field: "#0b0d10",
-	ring: "#2b2f36",
-	ringFaint: "#191d22",
-	/** Ivory — flap glyphs and the exec grammar. */
-	fg: "#e9e3d3",
-	/** Warm plate grey; stays ≥ 4.5:1 on panel and surface (DESIGN.md). */
-	muted: "#9d9681",
-	/** The one signal: amber — announcements, armed states, the under-face. */
-	accent: "#ffbe5c",
-	accentDim: "#8a5f26",
-	danger: "#e2584a",
-	/** Program-live sage: the roster's LIVE cells and the editor's selected
-	 *  wire state. Deliberately quiet next to the amber signal. */
-	ok: "#95bd74",
-	/** Deeper amber: shells, bool wires, move charges — the accent's shadow. */
-	warn: "#d99a3d",
-	/** Tower body: light ivory-steel. */
-	tower: "#d3cec0",
-	/** The shield archetype's steel — unmistakably darker than the tower's
-	 *  ivory-steel (the one archetype that resists beams must not read as a
-	 *  second tower at 1×). */
-	shield: "#6b7076",
-	/** Cabinet chrome surfaces. */
-	panel: "#151a20",
-	surface: "#1e242b",
-	nodeBg: "#12161b",
-	/** Node headers: amber-olive for flow (programs run the world), slate
-	 *  for value (pure functions). */
-	flowHeader: "#453a20",
-	valueHeader: "#2b323a",
+	// The pie deck's warm world (024 D7): the watch wears the design system's
+	// temperature and faces. The KEYS are load-bearing — the arena renderer,
+	// the UnoCSS theme, and the shell read them unchanged; only the values
+	// carry the world. The mapping is pinned value-by-value against
+	// slides/slides/harness-td-pie/tokens.ts by tests/tokens.test.ts.
+	/** The page ground (the deck's palette.bg). */
+	bg: "#1a1210",
+	/** The arena ground (the deck's C.ground). */
+	field: "#140e0c",
+	ring: "#45342b",
+	ringFaint: "#2c211c",
+	/** Ivory — glyphs and the exec grammar (C.ivory). */
+	fg: "#f2e4cf",
+	muted: "#b49b84",
+	/** The one signal: the deck's palette.accent. */
+	accent: "#e0a24a",
+	accentDim: "#7d5228",
+	danger: "#e06a62",
+	/** Program-live sage (C.sage). */
+	ok: "#a8c288",
+	/** Deeper amber: shells, bool wires, the integrity band (C.amberDeep). */
+	warn: "#c37f32",
+	/** Tower body: the deck draws the tower in ivory (C.ivory). */
+	tower: "#f2e4cf",
+	/** The shield archetype reads muted, never a second tower. */
+	shield: "#b49b84",
+	panel: "#241a16",
+	surface: "#30231d",
+	nodeBg: "#1d1512",
+	flowHeader: "#4a3120",
+	valueHeader: "#33302f",
 	/** Exec wires and pins carry the plain ivory. */
-	wireExec: "#e9e3d3",
+	wireExec: "#f2e4cf",
 } as const;
 
 export const ARENA = {

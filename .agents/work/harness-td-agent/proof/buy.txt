@@ -1,2 +1,0 @@
-refused · E_OWNED · E_OWNED: energy1 is already owned
-tick 1079 · 00:53 · 0.0s ago

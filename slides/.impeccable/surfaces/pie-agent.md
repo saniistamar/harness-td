@@ -53,6 +53,11 @@ exists and none is claimed.
 
 ## Unresolved decisions
 
-- The daemon's IPC and idle exit.
-- The distro's provider credentials under its own agent directory.
-- The seated-human convention for a second human.
+- ~~The daemon's IPC and idle exit.~~ Resolved by harness-td/024 D9:
+  loopback HTTP on an ephemeral port, bearer token, a state file under
+  `XDG_STATE_HOME`, spawn-on-demand under a per-origin lock, a 15-minute
+  idle exit, and `watch` holding it open.
+- ~~The distro's provider credentials under its own agent directory.~~
+  Resolved by harness-td/024 D4: the seat links `auth.json` and
+  `models.json` from `~/.pi/agent/`; it never copies them.
+- The seated-human convention for a second human (still open).

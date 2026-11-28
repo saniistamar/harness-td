@@ -1,14 +1,29 @@
 #!/usr/bin/env node
-// htdctl — the player's door (024 D1). Ten verbs, one output contract: every
+// htdctl — the player's door (024 D1). Ten verbs plus the daemon, one
+// output contract: every
 // output ends with the stamp; exit 0 done, 1 refused or unmet, 2 usage or
 // transport, 3 daemon lost.
 
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
-import { callJson, DoorError, stopDaemon, watchStream, readState } from "./client.js";
+import {
+	callJson,
+	DoorError,
+	readState,
+	stopDaemon,
+	watchStream,
+} from "./client.js";
 import { statePaths } from "./memory.js";
+import { stampLine } from "./stamp.js";
 import { resolveOrigin } from "./origin.js";
-import { journalLine, renderBoard, renderCatalog, renderJournal, renderState } from "./render.js";
+import {
+	journalLine,
+	renderBoard,
+	renderCatalog,
+	renderJournal,
+	renderPrograms,
+	renderState,
+} from "./render.js";
 import type {
 	BoardData,
 	CatalogData,
@@ -24,7 +39,9 @@ const HELP = `htdctl — play harness-td through its public /stdb door.
 Usage: htdctl <verb> [args] [--url <base>] [--db <name>]
 
 Verbs:
-  state [--board]           counters, roster, tree, last rows (and the arena)
+  state [--board] [--programs]
+                            counters, roster, tree, splits, modifier, last
+                            rows (and the arena, or the module programs)
   catalog [<name> [<id>]]   the authored catalogs: manifest, enemies, squads,
                             weapons, nodes, tech, waves, economy, scorecard
   journal [<n>] [--since <tick>]
@@ -57,7 +74,12 @@ function parse(argv: ReadonlyArray<string>): Parsed {
 	for (let i = 1; i < argv.length; i += 1) {
 		const token = argv[i];
 		if (token === undefined) continue;
-		if (token === "--board" || token === "--help" || token === "--version") {
+		if (
+			token === "--board" ||
+			token === "--programs" ||
+			token === "--help" ||
+			token === "--version"
+		) {
 			flags.set(token, true);
 			continue;
 		}
@@ -96,7 +118,11 @@ const print = (text: string): void => {
 	process.stdout.write(`${text}\n`);
 };
 
-const requireArgs = (args: ReadonlyArray<string>, count: number, usage: string): void => {
+const requireArgs = (
+	args: ReadonlyArray<string>,
+	count: number,
+	usage: string,
+): void => {
 	if (args.length < count) {
 		throw new DoorError(`usage: ${usage}`, 2);
 	}
@@ -111,7 +137,11 @@ const parseNumber = (text: string | undefined, usage: string): number => {
 
 async function main(argv: ReadonlyArray<string>): Promise<number> {
 	const parsed = parse(argv);
-	if (argv.length === 0 || parsed.flags.has("--help") || parsed.verb === "help") {
+	if (
+		argv.length === 0 ||
+		parsed.flags.has("--help") ||
+		parsed.verb === "help"
+	) {
 		print(HELP);
 		return 0;
 	}
@@ -129,6 +159,20 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 
 	switch (parsed.verb) {
 		case "state": {
+			if (parsed.flags.has("--programs")) {
+				const response = await call<{
+					programs: ReadonlyArray<{
+						id: number;
+						live: boolean;
+						staged: boolean;
+						program: string;
+						pending: string;
+					}>;
+					stamp: string;
+				}>("/programs");
+				print(renderPrograms(response.programs, response.stamp));
+				return 0;
+			}
 			const data = await call<StateData>("/state");
 			print(renderState(data));
 			if (parsed.flags.has("--board")) {
@@ -161,14 +205,20 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 		}
 		case "load": {
 			requireArgs(parsed.args, 2, "htdctl load <module> <file>");
-			const moduleId = parseNumber(parsed.args[0], "htdctl load <module> <file>");
+			const moduleId = parseNumber(
+				parsed.args[0],
+				"htdctl load <module> <file>",
+			);
 			const file = parsed.args[1] ?? "";
 			const programJson = readFileSync(file, "utf8");
-			const response = await call<{ load: LoadResult; stamp: string }>("/load", {
-				module: moduleId,
-				program: programJson,
-				label: basename(file),
-			});
+			const response = await call<{ load: LoadResult; stamp: string }>(
+				"/load",
+				{
+					module: moduleId,
+					program: programJson,
+					label: basename(file),
+				},
+			);
 			const row = response.load.row;
 			print(
 				`${response.load.ok ? "accepted" : "refused"} · ${row === null ? `module ${moduleId}` : row.text}`,
@@ -180,32 +230,44 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 			requireArgs(parsed.args, 2, "htdctl place <x> <y>");
 			const x = parseNumber(parsed.args[0], "htdctl place <x> <y>");
 			const y = parseNumber(parsed.args[1], "htdctl place <x> <y>");
-			const response = await call<{ write: WriteResult; stamp: string }>("/place", {
-				x,
-				y,
-			});
+			const response = await call<{ write: WriteResult; stamp: string }>(
+				"/place",
+				{
+					x,
+					y,
+				},
+			);
 			return reportWrite(response.write, response.stamp);
 		}
 		case "remove": {
 			requireArgs(parsed.args, 1, "htdctl remove <module>");
 			const moduleId = parseNumber(parsed.args[0], "htdctl remove <module>");
-			const response = await call<{ write: WriteResult; stamp: string }>("/remove", {
-				module: moduleId,
-			});
+			const response = await call<{ write: WriteResult; stamp: string }>(
+				"/remove",
+				{
+					module: moduleId,
+				},
+			);
 			return reportWrite(response.write, response.stamp);
 		}
 		case "buy": {
 			requireArgs(parsed.args, 1, "htdctl buy <node>");
-			const response = await call<{ write: WriteResult; stamp: string }>("/buy", {
-				node: parsed.args[0],
-			});
+			const response = await call<{ write: WriteResult; stamp: string }>(
+				"/buy",
+				{
+					node: parsed.args[0],
+				},
+			);
 			return reportWrite(response.write, response.stamp);
 		}
 		case "post": {
 			requireArgs(parsed.args, 1, "htdctl post <text>");
-			const response = await call<{ write: WriteResult; stamp: string }>("/post", {
-				text: parsed.args.join(" "),
-			});
+			const response = await call<{ write: WriteResult; stamp: string }>(
+				"/post",
+				{
+					text: parsed.args.join(" "),
+				},
+			);
 			return reportWrite(response.write, response.stamp);
 		}
 		case "reset": {
@@ -215,7 +277,10 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 					2,
 				);
 			}
-			const response = await call<{ write: WriteResult; stamp: string }>("/reset", {});
+			const response = await call<{ write: WriteResult; stamp: string }>(
+				"/reset",
+				{},
+			);
 			return reportWrite(response.write, response.stamp);
 		}
 		case "watch": {
@@ -225,19 +290,30 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 			if (forText !== undefined && duration === null) {
 				throw new DoorError(`not a duration: ${forText}`, 2);
 			}
-			const info = await call<{ journal: JournalData & { cursor?: number }; stamp: string }>(
-				"/journal",
-				{ n: 0 },
-			);
+			const info = await call<{
+				journal: JournalData & { cursor?: number };
+				stamp: string;
+			}>("/journal", { n: 0 });
 			const startTick = info.journal.runStartTick;
-			let timer: NodeJS.Timeout | undefined = undefined;
+			let timer: NodeJS.Timeout | undefined;
 			let closing = false;
 			const finish = (code: number): void => {
 				if (closing) return;
 				closing = true;
 				clearTimeout(timer);
 				stream.close();
-				process.exit(code);
+				// The watch's last read carries the stamp like every other
+				// verb: the tick and age the agent resumes from.
+				void (async () => {
+					try {
+						const data = await call<StateData>("/state");
+						print(stampLine(data.stamp));
+					} catch {
+						// The stream is gone; the exit code carries it.
+					}
+					// Drain stdout: process.exit would drop the rows in flight.
+					process.stdout.write("", () => process.exit(code));
+				})();
 			};
 			const stream = await watchStream(
 				{ origin, paths, since: info.journal.cursor ?? 0 },
@@ -258,7 +334,12 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 				},
 			);
 			if (duration !== null) {
-				timer = setTimeout(() => finish(until === undefined ? 0 : 1), duration);
+				timer = setTimeout(() => {
+						if (until !== undefined) {
+							print(`--until ${until} not seen in ${forText ?? ""}`);
+						}
+						finish(until === undefined ? 0 : 1);
+					}, duration);
 			}
 			const stop = (): void => finish(0);
 			process.on("SIGINT", stop);
@@ -287,7 +368,9 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 						} · ${health.rebuilds} rebuilds`,
 					);
 				} catch (error) {
-					print(`dead · ${error instanceof Error ? error.message : String(error)}`);
+					print(
+						`dead · ${error instanceof Error ? error.message : String(error)}`,
+					);
 				}
 				return 0;
 			}
@@ -308,7 +391,9 @@ function reportWrite(write: WriteResult, stamp: string): number {
 	if (write.ok) {
 		print(write.row === null ? "ok" : `ok · ${write.row.text}`);
 	} else {
-		print(`refused · ${write.code ?? "E_REFUSED"} · ${write.message ?? ""}`.trim());
+		print(
+			`refused · ${write.code ?? "E_REFUSED"} · ${write.message ?? ""}`.trim(),
+		);
 	}
 	print(stamp);
 	return write.ok ? 0 : 1;
@@ -321,7 +406,9 @@ main(process.argv.slice(2)).then(
 			process.stderr.write(`${error.message}\n`);
 			process.exit(error.exitCode);
 		}
-		process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+		process.stderr.write(
+			`${error instanceof Error ? error.message : String(error)}\n`,
+		);
 		process.exit(2);
 	},
 );

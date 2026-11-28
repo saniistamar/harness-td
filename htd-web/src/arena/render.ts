@@ -22,7 +22,6 @@ import {
 } from "../tokens";
 import type { Fx } from "./fx/fx";
 import type { Sprites } from "./fx/sprites";
-import { traceHitbox } from "./hitbox";
 import { len, toScreenX, toScreenY, type Viewport } from "./viewport";
 
 /** Floating-point guard only — never a drawn size. */
@@ -368,6 +367,64 @@ const drawTracers = (
 	}
 };
 
+/** The four archetype faces (024 D7): chaser triangle, swarm fork, tank
+ *  hexagon, shield ring. State is a shape; the face carries no second hue. */
+const drawEnemyFace = (
+	ctx: CanvasRenderingContext2D,
+	shape: string,
+	sx: number,
+	sy: number,
+	r: number,
+	angle: number,
+): void => {
+	const cos = Math.cos(angle);
+	const sin = Math.sin(angle);
+	const px = -sin;
+	const py = cos;
+	const at = (forward: number, side: number): [number, number] => [
+		sx + cos * forward + px * side,
+		sy + sin * forward + py * side,
+	];
+	ctx.beginPath();
+	switch (shape) {
+		case "swarm": {
+			const stem = at(-r * 0.7, 0);
+			const tipLeft = at(r * 0.9, -r * 0.75);
+			const tipRight = at(r * 0.9, r * 0.75);
+			ctx.moveTo(stem[0], stem[1]);
+			ctx.lineTo(sx, sy);
+			ctx.lineTo(tipLeft[0], tipLeft[1]);
+			ctx.moveTo(sx, sy);
+			ctx.lineTo(tipRight[0], tipRight[1]);
+			break;
+		}
+		case "tank": {
+			for (let i = 0; i < 6; i += 1) {
+				const a = (i / 6) * Math.PI * 2;
+				const x = sx + Math.cos(a) * r * 0.95;
+				const y = sy + Math.sin(a) * r * 0.95;
+				if (i === 0) ctx.moveTo(x, y);
+				else ctx.lineTo(x, y);
+			}
+			ctx.closePath();
+			break;
+		}
+		case "shield": {
+			ctx.arc(sx, sy, r * 0.9, 0, Math.PI * 2);
+			break;
+		}
+		default: {
+			const apex = at(r, 0);
+			const left = at(-r * 0.8, -r * 0.85);
+			const right = at(-r * 0.8, r * 0.85);
+			ctx.moveTo(apex[0], apex[1]);
+			ctx.lineTo(left[0], left[1]);
+			ctx.lineTo(right[0], right[1]);
+			ctx.closePath();
+		}
+	}
+};
+
 const drawEnemy = (
 	ctx: CanvasRenderingContext2D,
 	vp: Viewport,
@@ -380,49 +437,29 @@ const drawEnemy = (
 	// The heading nose: along the velocity; at rest it aims at the tower
 	// (the bearing map carries the rest fallback).
 	const angle = bearing !== undefined ? screenAngle(bearing) : 0;
-	// 019 P6.6: the silhouette is the authored hitbox, scaled to the row's
-	// `r` and rotated so its forward (the authored −y — the chaser's apex,
-	// the shield's front arc) follows the motion.
-	const drawBody = (radius: number): void => {
-		traceHitbox(ctx, entity.glyph.hitbox, {
-			sx,
-			sy,
-			radius,
-			angle: angle + Math.PI / 2,
-		});
-	};
+	const shape = entity.glyph.shape;
 
-	// Health frac first: the body hue and the arc both read it.
-	const maxHp = entity.glyph.maxHp > 0 ? entity.glyph.maxHp : 1;
-	const frac = Math.max(0, Math.min(1, entity.glyph.hp / maxHp));
-	const damage = 1 - frac;
-
-	// The body: the archetype's own fill at full HP (neutral-hostile —
-	// never a blanket red), shifting toward danger only as damage lands.
-	const body = entity.glyph.shape === "shield" ? PALETTE.shield : PALETTE.fg;
-	ctx.fillStyle = damage > 0 ? mixHex(body, PALETTE.danger, damage) : body;
-	drawBody(r);
-	ctx.fill();
-
-	// The shield's double outline, in its own steel — never the tower's
-	// ivory-steel.
-	if (entity.glyph.shape === "shield") {
-		ctx.strokeStyle = mixHex(
-			PALETTE.shield,
-			PALETTE.fg,
-			Tokens.shield.innerMix,
-		);
-		ctx.lineWidth = Tokens.shield.innerPx;
-		drawBody(r);
-		ctx.stroke();
+	// The body: one shape per archetype, one hue per role. Damage never
+	// recolors the face (024 D7: state is a shape, never a second hue).
+	if (shape === "shield") {
 		ctx.strokeStyle = PALETTE.shield;
-		ctx.lineWidth = Tokens.shield.outerPx;
-		drawBody(r + Tokens.shield.gapPx);
+		ctx.lineWidth = Tokens.shield.innerPx;
+		drawEnemyFace(ctx, shape, sx, sy, r, angle);
+		ctx.stroke();
+		drawEnemyFace(ctx, shape, sx, sy, r + Tokens.shield.gapPx, angle);
+		ctx.stroke();
+	} else if (shape === "swarm") {
+		ctx.strokeStyle = PALETTE.fg;
+		ctx.lineWidth = 2.5;
+		drawEnemyFace(ctx, shape, sx, sy, r, angle);
 		ctx.stroke();
 	} else {
+		ctx.fillStyle = PALETTE.fg;
+		drawEnemyFace(ctx, shape, sx, sy, r, angle);
+		ctx.fill();
 		ctx.strokeStyle = PALETTE.bg;
 		ctx.lineWidth = Tokens.bodyOutlinePx;
-		drawBody(r);
+		drawEnemyFace(ctx, shape, sx, sy, r, angle);
 		ctx.stroke();
 	}
 
@@ -467,13 +504,11 @@ const drawEnemy = (
 	);
 	ctx.stroke();
 
-	// The health arc: full (or barely scratched) HP draws nothing — no
-	// halo; warn at or below half gone; danger in the W1 danger band. The
-	// arc's LENGTH carries the amount, its hue the urgency (008 P8.6
-	// retune 6).
-	if (frac <= Tokens.health.warnFrac) {
-		ctx.strokeStyle =
-			frac <= Tokens.health.dangerFrac ? PALETTE.danger : PALETTE.warn;
+	// The health arc: one accent arc, drawn only when damaged (024 D7).
+	const maxHp = entity.glyph.maxHp > 0 ? entity.glyph.maxHp : 1;
+	const frac = Math.max(0, Math.min(1, entity.glyph.hp / maxHp));
+	if (frac < 1) {
+		ctx.strokeStyle = PALETTE.accent;
 		ctx.lineWidth = Tokens.health.widthPx;
 		ctx.beginPath();
 		ctx.arc(
@@ -623,6 +658,43 @@ const drawTower = (
 	ctx.arc(vp.cx, vp.cy, r, 0, Math.PI * 2);
 	ctx.fill();
 	ctx.stroke();
+
+	// The crust (024 D7): the pie deck's scalloped edge and slice lines,
+	// baked into the tower's own pool. Symbols, never food illustration:
+	// every state on the field is a shape.
+	const crustOuter = r * (47 / 62);
+	const crustInner = r * (42 / 62);
+	ctx.beginPath();
+	for (let i = 0; i < 32; i += 1) {
+		const a = (i / 32) * Math.PI * 2 - Math.PI / 2;
+		const radius = i % 2 === 0 ? crustOuter : crustInner;
+		const x = vp.cx + Math.cos(a) * radius;
+		const y = vp.cy + Math.sin(a) * radius;
+		if (i === 0) ctx.moveTo(x, y);
+		else ctx.lineTo(x, y);
+	}
+	ctx.closePath();
+	ctx.fillStyle = PALETTE.surface;
+	ctx.fill();
+	ctx.strokeStyle = PALETTE.fg;
+	ctx.lineWidth = 2;
+	ctx.stroke();
+	ctx.strokeStyle = PALETTE.ring;
+	ctx.lineWidth = 1;
+	for (let i = 0; i < 6; i += 1) {
+		const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+		ctx.beginPath();
+		ctx.moveTo(vp.cx, vp.cy);
+		ctx.lineTo(
+			vp.cx + Math.cos(a) * r * (44 / 62),
+			vp.cy + Math.sin(a) * r * (44 / 62),
+		);
+		ctx.stroke();
+	}
+	ctx.beginPath();
+	ctx.arc(vp.cx, vp.cy, Math.max(2, r * (4 / 62)), 0, Math.PI * 2);
+	ctx.fillStyle = PALETTE.ring;
+	ctx.fill();
 
 	// The integrity arc: the anchor's own ring depletes as the tower takes
 	// hits, banded by the ONE threshold system (calm tower-steel, warn

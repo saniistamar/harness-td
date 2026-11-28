@@ -5,27 +5,39 @@
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import {
+	createServer,
+	type IncomingMessage,
+	type ServerResponse,
+} from "node:http";
 import type { AddressInfo } from "node:net";
 import { Effect } from "effect";
 import { IncomeTracker } from "./income.js";
 import {
+	type DaemonState,
 	ensureDir,
 	Memory,
-	type DaemonState,
 	type StatePaths,
 } from "./memory.js";
 import type { Origin } from "./origin.js";
 import { refusalCode } from "./refusals.js";
-import { openSession, Session, type CatalogName, type SessionCache } from "./session.js";
-import { stampOf, stampLine } from "./stamp.js";
-import type {
-	JournalRowData,
-	LoadResult,
-	WriteResult,
-} from "./types.js";
-import { boardData, catalogData, stateData, countersOf, toRowData } from "./view.js";
-import { CATALOG_NAMES } from "./session.js";
+import {
+	CATALOG_NAMES,
+	type CatalogName,
+	openSession,
+	type Session,
+	type SessionCache,
+} from "./session.js";
+import { stampLine, stampOf } from "./stamp.js";
+import type { JournalRowData, LoadResult, WriteResult } from "./types.js";
+import {
+	boardData,
+	catalogData,
+	countersOf,
+	programsData,
+	stateData,
+	toRowData,
+} from "./view.js";
 
 const IDLE_MS = 15 * 60_000;
 const CALL_TIMEOUT_MS = 15_000;
@@ -96,7 +108,10 @@ interface Runtime {
 	ready: boolean;
 }
 
-export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void> {
+export async function runDaemon(
+	origin: Origin,
+	paths: StatePaths,
+): Promise<void> {
 	ensureDir(paths.dir);
 	const token = randomBytes(32).toString("hex");
 	const memory = new Memory(paths.tapeFile);
@@ -111,25 +126,35 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 
 	const attach = (session: Session): void => {
 		const cache = session.cache;
-		// Rows observed before the listener attached land on the tape once.
+		// Rows observed before the listener attached land on the tape once,
+		// and they count as already seen: a replay never fabricates an epoch
+		// from live counters.
+		const seen = new Set(memory.tapeRows().map((r) => r.id));
 		if (cacheHolder.cache !== cache) {
 			cacheHolder.cache = cache;
-			const taped = new Set(memory.tapeRows().map((r) => r.id));
 			for (const row of cache.journal.values()) {
-				if (!taped.has(Number(row.id))) memory.noteRow(toRowData(row));
+				if (!seen.has(Number(row.id))) memory.noteRow(toRowData(row));
+				seen.add(Number(row.id));
 			}
 			cache.worldListeners.add((world, now) => {
 				income.sample(world.resource, now);
 			});
 		}
-		cache.journalListeners.add((row, fresh) => {
+		if (cache.journalBound) return;
+		cache.journalBound = true;
+		cache.journalListeners.add((row) => {
 			const data = toRowData(row);
-			if (fresh) memory.noteRow(data);
-			if (fresh && row.kind === "load_accepted") {
+			const first = !seen.has(data.id);
+			seen.add(data.id);
+			memory.noteRow(data);
+			if (first && row.kind === "load_accepted") {
 				const counters = countersOf(cache);
 				if (counters !== null) memory.noteLoad(data.tick, counters);
 			}
-			if (fresh && row.kind === "reset") memory.resetRun();
+			if (first && row.kind === "reset") {
+				memory.resetRun();
+				income.reset();
+			}
 			for (const stream of [...streams]) {
 				if (row.id <= stream.since) continue;
 				if (stream.res.destroyed || stream.res.writableEnded) {
@@ -145,19 +170,29 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 		});
 	};
 
-	const start = async (): Promise<void> => {
-		const session = await Effect.runPromise(openSession(origin));
-		runtime.session = session;
-		runtime.ready = session.cache.applied;
-		attach(session);
-		void session.applied.then(() => {
-			runtime.ready = true;
-		});
-		void session.ended.then((reason) => {
-			log(paths.logFile, `connection ended: ${reason}`);
+	const connect = async (): Promise<void> => {
+		let backoff = 1000;
+		for (;;) {
 			if (stopping) return;
-			void rebuild();
-		});
+			try {
+				const session = await Effect.runPromise(openSession(origin));
+				runtime.session = session;
+				attach(session);
+				void session.applied.then(() => {
+					runtime.ready = true;
+				});
+				void session.ended.then((reason) => {
+					log(paths.logFile, `connection ended: ${reason}`);
+					if (!stopping) void rebuild();
+				});
+				return;
+			} catch (error) {
+				runtime.rebuilds += 1;
+				log(paths.logFile, `connect failed: ${String(error)}`);
+				await sleep(backoff);
+				backoff = Math.min(backoff * 2, REBUILD_MAX_MS);
+			}
+		}
 	};
 
 	const rebuild = async (): Promise<void> => {
@@ -172,12 +207,10 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 			log(paths.logFile, `rebuild ${runtime.rebuilds} in ${backoff}ms`);
 			await sleep(backoff);
 			try {
-				const session = await Effect.runPromise(
-					openSession(origin, cache),
-				);
+				const session = await Effect.runPromise(openSession(origin, cache));
 				runtime.session = session;
 				attach(session);
-				session.cache.markReconnected();
+				session.cache.markReconnected(Date.now());
 				void session.ended.then((reason) => {
 					log(paths.logFile, `connection ended: ${reason}`);
 					if (!stopping) void rebuild();
@@ -206,7 +239,11 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 	const whenReady = async (): Promise<Session> => {
 		const session = await whenSession();
 		if (!session.cache.applied) {
-			await Promise.race([session.applied, sleep(10_000)]);
+			const applied = await Promise.race([
+				session.applied.then(() => true),
+				sleep(10_000).then(() => false),
+			]);
+			if (!applied) throw new Error("the world's rows have not arrived yet");
 		}
 		return session;
 	};
@@ -251,16 +288,23 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 			),
 		]);
 
-	const call = async (fn: (session: Session) => Promise<void>): Promise<WriteResult> => {
+	const call = async (
+		kind: string,
+		fn: (session: Session) => Promise<void>,
+	): Promise<WriteResult> => {
 		const session = await whenReady();
-		const cursor = latestId(session);
+		let cursor = latestId(session);
 		try {
-			await enqueue(() => withTimeout(fn(session), CALL_TIMEOUT_MS));
+			await enqueue(async () => {
+				cursor = latestId(session);
+				await withTimeout(fn(session), CALL_TIMEOUT_MS);
+			});
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			return { ok: false, code: refusalCode(message), message, row: null };
 		}
-		const row = await waitRow(session, cursor, () => true, 2000);
+		// The ack is the verb's own row, after the call's cursor.
+		const row = await waitRow(session, cursor, (r) => r.kind === kind, 2000);
 		return { ok: true, code: null, message: null, row };
 	};
 
@@ -290,7 +334,11 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 				now: Date.now(),
 				lastWorldAt: session.cache.lastWorldAt,
 				lastTickChangeAt: session.cache.lastTickChangeAt,
-				reconnected: session.cache.reconnects > 0,
+				tickAgeMs:
+					w === null
+						? -1
+						: Date.now() - Number(w.lastTickAt.microsSinceUnixEpoch / 1000n),
+				reconnected: Date.now() - session.cache.reconnectedAt < 5000,
 			}),
 		);
 	};
@@ -307,7 +355,10 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 		const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
 		const route = url.pathname;
 
-		if ((req.method === "GET" || req.method === "POST") && route === "/health") {
+		if (
+			(req.method === "GET" || req.method === "POST") &&
+			route === "/health"
+		) {
 			json(res, 200, {
 				ok: runtime.ready,
 				origin: origin.url,
@@ -348,12 +399,24 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 		switch (route) {
 			case "/state": {
 				const before = memory.lastRead;
-				const data = stateData(session.cache, {
-					epochs: memory.epochs,
-					lastRead: before,
-				}, income, Date.now());
+				const data = stateData(
+					session.cache,
+					{
+						epochs: memory.epochs,
+						lastRead: before,
+					},
+					income,
+					Date.now(),
+				);
 				memory.noteRead(countersOf(session.cache));
 				json(res, 200, data);
+				return;
+			}
+			case "/programs": {
+				json(res, 200, {
+					programs: programsData(session.cache),
+					stamp: stamp(session),
+				});
 				return;
 			}
 			case "/board": {
@@ -376,20 +439,30 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 				return;
 			}
 			case "/journal": {
-				const sinceTick = asNumber(body.since);
+				const sinceTick =
+					asNumber(body.since) ??
+					(typeof body.since === "string" ? Number(body.since) : undefined);
 				const count = asNumber(body.n) ?? 40;
 				const cacheRows = [...session.cache.journal.values()].map(toRowData);
 				const merged = new Map<number, JournalRowData>();
 				for (const row of memory.tapeRows()) merged.set(row.id, row);
 				for (const row of cacheRows) merged.set(row.id, row);
 				let rows = [...merged.values()].sort((a, b) => a.id - b.id);
+				// The tick restarts at zero on a reset; `--since` is a
+				// current-run cursor, so rows before the last reset boundary
+				// never answer it.
+				const boundary = rows
+					.filter((row) => row.kind === "reset")
+					.reduce((max, row) => Math.max(max, row.id), 0);
 				if (sinceTick !== undefined) {
-					rows = rows.filter((row) => row.tick > sinceTick);
+					rows = rows.filter(
+						(row) => row.id > boundary && row.tick > sinceTick,
+					);
 				}
 				const tape = rows.some(
 					(row) => !cacheRows.some((c) => c.id === row.id),
 				);
-				const trimmed = rows.slice(-Math.max(0, count));
+				const trimmed = count <= 0 ? [] : rows.slice(-count);
 				const w = session.cache.world;
 				const cursor = rows.reduce((max, row) => Math.max(max, row.id), 0);
 				json(res, 200, {
@@ -455,7 +528,7 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 					json(res, 400, { error: "place needs x and y" });
 					return;
 				}
-				const result = await call((s) =>
+				const result = await call("place", (s) =>
 					s.conn.reducers.placeModule({ x, y }),
 				);
 				json(res, 200, { write: result, stamp: stamp(session) });
@@ -467,7 +540,7 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 					json(res, 400, { error: "remove needs module" });
 					return;
 				}
-				const result = await call((s) =>
+				const result = await call("remove", (s) =>
 					s.conn.reducers.removeModule({ moduleId }),
 				);
 				json(res, 200, { write: result, stamp: stamp(session) });
@@ -479,7 +552,9 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 					json(res, 400, { error: "buy needs node" });
 					return;
 				}
-				const result = await call((s) => s.conn.reducers.buyTech({ nodeId: node }));
+				const result = await call("purchase", (s) =>
+					s.conn.reducers.buyTech({ nodeId: node }),
+				);
 				json(res, 200, { write: result, stamp: stamp(session) });
 				return;
 			}
@@ -489,12 +564,26 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 					json(res, 400, { error: "post needs text" });
 					return;
 				}
-				const result = await call((s) => s.conn.reducers.postJournal({ text }));
+				const result = await call("agent", (s) =>
+					s.conn.reducers.postJournal({ text }),
+				);
 				json(res, 200, { write: result, stamp: stamp(session) });
 				return;
 			}
 			case "/reset": {
-				const result = await call((s) => s.conn.reducers.resetWorld({}));
+				const result = await call("reset", (s) =>
+					s.conn.reducers.resetWorld({}),
+				);
+				// The world row lands a message after the reset's own row;
+				// do not answer until the cache reads the boot state.
+				const deadline = Date.now() + 2000;
+				while (
+					Date.now() < deadline &&
+					session.cache.world !== null &&
+					session.cache.world.tickNo !== 0n
+				) {
+					await sleep(20);
+				}
 				json(res, 200, { write: result, stamp: stamp(session) });
 				return;
 			}
@@ -503,7 +592,7 @@ export async function runDaemon(origin: Origin, paths: StatePaths): Promise<void
 		}
 	};
 
-	await start();
+	void connect();
 
 	let port = 0;
 	const server = createServer((req, res) => {

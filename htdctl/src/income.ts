@@ -15,6 +15,11 @@ export class IncomeTracker {
 	private readonly samples: Array<Sample> = [];
 	private lastSampledAt: number | undefined = undefined;
 
+	reset(): void {
+		this.samples.length = 0;
+		this.lastSampledAt = undefined;
+	}
+
 	sample(resource: number, now: number): void {
 		if (
 			this.lastSampledAt === undefined ||

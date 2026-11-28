@@ -6,7 +6,13 @@
 		{ "id": "v2", "type": "value.add" }
 	],
 	"edges": [
-		{ "from": { "node": "v1", "pin": "out" }, "to": { "node": "v2", "pin": "a" } },
-		{ "from": { "node": "v2", "pin": "out" }, "to": { "node": "v1", "pin": "a" } }
+		{
+			"from": { "node": "v1", "pin": "out" },
+			"to": { "node": "v2", "pin": "a" }
+		},
+		{
+			"from": { "node": "v2", "pin": "out" },
+			"to": { "node": "v1", "pin": "a" }
+		}
 	]
 }

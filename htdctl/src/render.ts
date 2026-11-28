@@ -58,10 +58,35 @@ export function renderState(data: StateData): string {
 		].join(" · "),
 	);
 	lines.push(
-		[`kills ${w.kills}`, `leaks ${w.leaks}`, `restarts ${w.restarts}`].join(
-			" · ",
-		),
+		[
+			`kills ${w.kills}`,
+			`wave kills ${w.waveKills}`,
+			`pool left ${Math.round(w.bountyLeft)}`,
+			`leaks ${w.leaks}`,
+			`restarts ${w.restarts}`,
+		].join(" · "),
 	);
+	if (data.modifier !== null) {
+		lines.push(
+			[
+				`event ${data.modifier.event}`,
+				`hp ×${data.modifier.hpMult}`,
+				`speed ×${data.modifier.speedMult}`,
+				`spawn ×${data.modifier.spawnMult}`,
+				...(data.modifier.elites ? ["elites"] : []),
+			].join(" · "),
+		);
+	}
+	if (data.splits.length > 0) {
+		lines.push(
+			`splits ${data.splits
+				.map(
+					(split) =>
+						`w${split.wave} ${clockText(split.clearTick, w.runStartTick)} +${split.restarts}`,
+				)
+				.join(" · ")}`,
+		);
+	}
 
 	let previous = {
 		wave: 1,
@@ -119,7 +144,7 @@ export function renderState(data: StateData): string {
 		lines.push(
 			`  ${m.id} ${mark} (${Math.round(m.x)}, ${Math.round(m.y)}) · ${state} · ${m.draw}e · ${
 				m.label ?? "—"
-			}`,
+			}${(m.node ?? "").length > 0 ? ` · node ${m.node}` : ""}`,
 		);
 	}
 
@@ -149,7 +174,8 @@ export function renderJournal(data: JournalData, stamp: string): string {
 	if (data.rows.length === 0) {
 		lines.push("no rows yet");
 	} else {
-		for (const row of data.rows) lines.push(journalLine(row, data.runStartTick));
+		for (const row of data.rows)
+			lines.push(journalLine(row, data.runStartTick));
 	}
 	lines.push(stamp);
 	return lines.join("\n");
@@ -160,12 +186,13 @@ interface RowRecord {
 	readonly label?: unknown;
 	readonly name?: unknown;
 	readonly family?: unknown;
+	readonly key?: unknown;
 }
 
 function rowLabel(json: string, id: string): string {
 	try {
 		const record = JSON.parse(json) as RowRecord;
-		for (const key of ["label", "name", "family"] as const) {
+		for (const key of ["label", "name", "family", "key"] as const) {
 			const value = record[key];
 			if (typeof value === "string" && value.length > 0) return value;
 		}
@@ -175,15 +202,81 @@ function rowLabel(json: string, id: string): string {
 	return id;
 }
 
+export function renderPrograms(
+	modules: ReadonlyArray<{
+		readonly id: number;
+		readonly live: boolean;
+		readonly staged: boolean;
+		readonly program: string;
+		readonly pending: string;
+	}>,
+	stamp: string,
+): string {
+	const lines: Array<string> = [];
+	for (const module of modules) {
+		lines.push(
+			`module ${module.id} · ${module.live ? "live" : "idle"}${
+				module.staged ? " · staged" : ""
+			}`,
+		);
+		if (module.live) {
+			try {
+				lines.push(JSON.stringify(JSON.parse(module.program), null, 2));
+			} catch {
+				lines.push(module.program);
+			}
+		}
+		if (module.staged) {
+			lines.push("staged:");
+			try {
+				lines.push(JSON.stringify(JSON.parse(module.pending), null, 2));
+			} catch {
+				lines.push(module.pending);
+			}
+		}
+	}
+	if (modules.length === 0) lines.push("no modules");
+	lines.push(stamp);
+	return lines.join("\n");
+}
+
 export function renderCatalog(data: CatalogData): string {
 	const lines: Array<string> = [];
 	if (data.single) {
-		lines.push(JSON.stringify(JSON.parse(data.rows[0]?.json ?? "null"), null, 2));
+		lines.push(
+			JSON.stringify(JSON.parse(data.rows[0]?.json ?? "null"), null, 2),
+		);
 		return lines.join("\n");
 	}
-	lines.push(`${data.name} · ${data.count} ${data.count === 1 ? "record" : "records"}`);
+	lines.push(
+		`${data.name} · ${data.count} ${data.count === 1 ? "record" : "records"}`,
+	);
 	for (const row of data.rows) {
-		lines.push(`  ${row.id} · ${rowLabel(row.json, row.id)}`);
+		// The pricing fields ride the list line: a node's energy and its
+		// ticks are what a program budget turns on.
+		let extra = "";
+		try {
+			const record = JSON.parse(row.json) as {
+				energy?: unknown;
+				ticks?: unknown;
+				cost?: unknown;
+				fields?: unknown;
+			};
+			if (typeof record.energy === "number") extra += ` · ${record.energy}e`;
+			if (typeof record.ticks === "number") extra += ` · ${record.ticks}t`;
+			if (typeof record.cost === "number") extra += ` · ${record.cost}c`;
+			if (
+				typeof record.fields === "object" &&
+				record.fields !== null &&
+				!Array.isArray(record.fields)
+			) {
+				const names = Object.keys(record.fields);
+				if (names.length > 0) extra += ` · ${names.join("/")}`;
+			}
+		} catch {
+			// A row the client cannot parse prints its id alone.
+		}
+		lines.push(`  ${row.id} · ${rowLabel(row.json, row.id)}${extra}`);
 	}
 	return lines.join("\n");
 }
@@ -205,7 +298,12 @@ const ENEMY_MARK: Record<string, string> = {
 	shield: "O",
 };
 
-const at = (grid: Array<Array<string>>, c: number, r: number, mark: string): void => {
+const at = (
+	grid: Array<Array<string>>,
+	c: number,
+	r: number,
+	mark: string,
+): void => {
 	if (r < 0 || r >= ROWS || c < 0 || c >= COLS) return;
 	const line = grid[r];
 	if (line === undefined) return;
@@ -264,8 +362,8 @@ export function renderBoard(data: BoardData): string {
 	}
 	const body = grid.map((line) => line.join("").replace(/\s+$/, ""));
 	body.push(
-		`legend ◉ tower · ■ live · □ staged · ▲ chaser · Y swarm · ⬡ tank · O shield · wave ${data.wave} · integrity ${pct(data.integrity)}`,
+		"legend ◉ tower · ■ live · □ staged · ▲ chaser · Y swarm",
+		`       ⬡ tank · O shield · wave ${data.wave} · integrity ${pct(data.integrity)}`,
 	);
 	return body.join("\n");
 }
-

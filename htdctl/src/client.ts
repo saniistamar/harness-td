@@ -2,12 +2,20 @@
 // under a per-origin lock so two callers never spawn two. The state file is
 // the handshake; the token gates every route.
 
-import { closeSync, existsSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import {
+	closeSync,
+	existsSync,
+	openSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { request } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn } from "node:child_process";
-import { ensureDir, type DaemonState, type StatePaths } from "./memory.js";
+import { type DaemonState, ensureDir, type StatePaths } from "./memory.js";
 import type { Origin } from "./origin.js";
 
 export class DoorError extends Error {
@@ -59,23 +67,49 @@ function spawnDaemon(origin: Origin, paths: StatePaths): void {
 const sleep = (ms: number): Promise<void> =>
 	new Promise((resolve) => setTimeout(resolve, ms));
 
-async function withLock<T>(paths: StatePaths, fn: () => Promise<T>): Promise<T> {
+/** A spawner that was killed mid-spawn leaves the lock; a dead pid or a
+ *  lock older than a minute is stale and removed. */
+function clearStaleLock(paths: StatePaths): void {
+	try {
+		const pid = Number(readFileSync(paths.lockFile, "utf8"));
+		process.kill(pid, 0);
+	} catch (error) {
+		const missing = (error as NodeJS.ErrnoException).code === "ESRCH";
+		const malformed = (error as NodeJS.ErrnoException).code === "ENOENT";
+		if (missing || malformed) {
+			rmSync(paths.lockFile, { force: true });
+			return;
+		}
+	}
+	try {
+		const age = Date.now() - statSync(paths.lockFile).mtimeMs;
+		if (age > 60_000) rmSync(paths.lockFile, { force: true });
+	} catch {
+		// The lock vanished; the next open wins.
+	}
+}
+
+async function withLock<T>(
+	paths: StatePaths,
+	fn: () => Promise<T>,
+): Promise<T> {
 	ensureDir(paths.dir);
 	const deadline = Date.now() + 10_000;
 	for (;;) {
-	 try {
-		const fd = openSync(paths.lockFile, "wx", 0o600);
-		writeFileSync(fd, String(process.pid));
-		closeSync(fd);
 		try {
-			return await fn();
-		} finally {
-			rmSync(paths.lockFile, { force: true });
+			const fd = openSync(paths.lockFile, "wx", 0o600);
+			writeFileSync(fd, String(process.pid));
+			closeSync(fd);
+			try {
+				return await fn();
+			} finally {
+				rmSync(paths.lockFile, { force: true });
+			}
+		} catch (error) {
+			clearStaleLock(paths);
+			if (Date.now() >= deadline) throw error;
+			await sleep(50);
 		}
-	 } catch (error) {
-		if (Date.now() >= deadline) throw error;
-		await sleep(50);
-	 }
 	}
 }
 
@@ -96,10 +130,7 @@ export async function ensureDaemon(
 			if (state !== null) return state;
 			await sleep(50);
 		}
-		throw new DoorError(
-			`the daemon did not come up; see ${paths.logFile}`,
-			2,
-		);
+		throw new DoorError(`the daemon did not come up; see ${paths.logFile}`, 2);
 	});
 }
 
@@ -165,7 +196,11 @@ export async function callJson<T>(options: CallOptions): Promise<T> {
 
 /** The live watch stream: NDJSON rows, in arrival order. */
 export async function watchStream(
-	options: { readonly origin: Origin; readonly paths: StatePaths; readonly since: number },
+	options: {
+		readonly origin: Origin;
+		readonly paths: StatePaths;
+		readonly since: number;
+	},
 	onRow: (line: string) => void,
 	onEnd: (error?: Error) => void,
 ): Promise<{ close: () => void }> {

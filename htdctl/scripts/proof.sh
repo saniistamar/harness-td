@@ -5,7 +5,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
-out=${PROOF_OUT:-"$root/../.agents/work/harness-td-agent/proof"}
+out=${PROOF_OUT:-"$root/../../../.agents/work/harness-td-agent/proof"}
 mkdir -p "$out"
 
 url=${HTD_URL:-http://127.0.0.1:8080/stdb/}

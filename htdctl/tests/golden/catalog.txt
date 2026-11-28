@@ -1,4 +1,4 @@
 nodes · 3 records
-  flow.start · start
-  flow.rotate · rotate
-  flow.fire · flow.fire
+  flow.start · start · 0e
+  flow.rotate · rotate · 1e
+  flow.fire · flow.fire · 2e

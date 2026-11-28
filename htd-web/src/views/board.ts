@@ -25,6 +25,7 @@ import type { Model } from "../main";
 import { type HudSummaryRow, Message } from "../message";
 import { MOTION, RUST, WARNING } from "../tokens";
 import { flapCell } from "./flap";
+import { recordsView } from "./records";
 
 /** W7: wave 0 is the projection's no-world answer — the board renders "—"
  *  until a world row lands. */
@@ -298,6 +299,7 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 			h.Attribute("aria-label", "world announcements"),
 		],
 		[
+			h.div([h.Class("records-in-board")], [recordsView(model, h)]),
 			h.div([h.Class("board-plate")], ["harness-td"]),
 			h.div(
 				[h.Class("board-promise")],

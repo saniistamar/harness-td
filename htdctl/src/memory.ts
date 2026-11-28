@@ -5,7 +5,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { originKey, type Origin } from "./origin.js";
+import { type Origin, originKey } from "./origin.js";
 import type { Counters, Epoch, JournalRowData } from "./types.js";
 
 export interface StatePaths {

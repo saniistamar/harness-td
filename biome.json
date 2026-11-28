@@ -14,7 +14,8 @@
 			"!htd-web/DESIGN.md",
 			"!**/module_bindings",
 			"!**/rust_snapshot.json",
-			"!**/spacetime.json"
+			"!**/spacetime.json",
+			"!pie/skills"
 		]
 	},
 	"formatter": {

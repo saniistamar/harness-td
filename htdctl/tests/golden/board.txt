@@ -26,4 +26,5 @@
                          ···                         ···
                             ·· ··               ·· ··
                                  · ··· ·+· ··· ·
-legend ◉ tower · ■ live · □ staged · ▲ chaser · Y swarm · ⬡ tank · O shield · wave 3 · integrity 88%
+legend ◉ tower · ■ live · □ staged · ▲ chaser · Y swarm
+       ⬡ tank · O shield · wave 3 · integrity 88%

@@ -2,9 +2,9 @@
 // read's age. `tick` is the world row's counter; the clock is
 // `(tick − run_start_tick) × 50 ms`; the age is the time since the cache
 // last received a `worlds` row. The tone word reports what the daemon knows:
-// `paused` when the tick has not advanced on a fresh read, `stale` past 1 s,
-// `slept` past 10 s, `reconnected` when the daemon rebuilt its connection
-// since the previous call.
+// `paused` when the server's own `last_tick_at` is over a second old (a
+// frozen world is not a frozen wire), `stale` past 1 s, `slept` past 10 s,
+// `reconnected` when the daemon rebuilt its connection in the last 5 s.
 
 export const TICK_MS = 50;
 
@@ -19,6 +19,8 @@ export interface StampInput {
 	readonly lastWorldAt: number;
 	/** When the tick counter last changed, ms. */
 	readonly lastTickChangeAt: number;
+	/** The server's `last_tick_at` age, ms (-1 when unknown). */
+	readonly tickAgeMs: number;
 	readonly reconnected: boolean;
 }
 
@@ -54,12 +56,11 @@ export function ageText(ageMs: number): string {
 export function stampOf(input: StampInput): Stamp {
 	const ageMs =
 		input.lastWorldAt === 0 ? -1 : Math.max(0, input.now - input.lastWorldAt);
-	const sinceTick = input.now - input.lastTickChangeAt;
 	let tone: Tone | null = null;
 	if (input.reconnected) tone = "reconnected";
 	else if (ageMs >= 10_000) tone = "slept";
+	else if (input.tickAgeMs >= 1000) tone = "paused";
 	else if (ageMs >= 1000) tone = "stale";
-	else if (sinceTick >= 1000) tone = "paused";
 	return {
 		tick: input.tick,
 		clock: clockText(input.tick, input.runStartTick),

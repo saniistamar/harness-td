@@ -69,6 +69,14 @@ const COMPOSED = [
 	// ticks — ready or refilling.
 	"slot-ready",
 	"slot-refilling",
+	// 024 D7: the rig's stage column and its stamp row.
+	"stage-column",
+	"stamp-row",
+	"records-in-board",
+	// 024 D13: the journal's dividers and the refusal consequence mark.
+	"journal-divider",
+	"journal-divider-run",
+	"journal-consequence",
 	// 024 D13: the journal's two voices (player, world) and the danger row
 	// family.
 	"voice-player",
@@ -275,6 +283,30 @@ export default defineConfig({
 		],
 		["rig-stacked", { "flex-direction": "column" }],
 		["stage", { flex: "1", "min-width": "0", padding: "14px" }],
+		[
+			"stage-column",
+			{
+				flex: "1",
+				"min-width": "0",
+				display: "flex",
+				"flex-direction": "column",
+			},
+		],
+		[
+			"stamp-row",
+			{
+				"flex-shrink": "0",
+				display: "flex",
+				gap: "10px",
+				"align-items": "baseline",
+				padding: "6px 16px 10px",
+				"border-top": `1px solid ${v("ringFaint")}`,
+				"font-family": RAMP.data.font,
+				"font-size": "10.5px",
+				"letter-spacing": "0.12em",
+				color: v("plate-grey"),
+			},
+		],
 		["stage-held", { flex: "none", height: "52vh", padding: "10px" }],
 		[
 			"stage-frame",
@@ -1144,6 +1176,18 @@ export default defineConfig({
 		],
 		// ---- the records column (019 P6.3/P6.4): journal + tree ----
 		[
+			"records-in-board",
+			{
+				width: "auto",
+				"flex-shrink": "1",
+				padding: "0",
+				background: "transparent",
+				"border-left": "none",
+				overflow: "visible",
+				"min-height": "0",
+			},
+		],
+		[
 			"records",
 			{
 				width: "344px",
@@ -1247,6 +1291,29 @@ export default defineConfig({
 			},
 		],
 		["voice-player", { color: v("ivory") }],
+		[
+			"journal-divider",
+			{
+				"border-top": `1px solid ${v("ring")}`,
+				"margin-top": "6px",
+				"padding-top": "5px",
+				"font-family": RAMP.data.font,
+				"font-size": "10px",
+				"letter-spacing": "0.14em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+			},
+		],
+		["journal-divider-run", { color: v("accent") }],
+		[
+			"journal-consequence",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "10px",
+				color: v("plate-grey"),
+				"white-space": "nowrap",
+			},
+		],
 		// The world's voice reads muted; the player's prose rides journal-prose.
 		[
 			"voice-world",

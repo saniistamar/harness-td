@@ -9,7 +9,6 @@
 import { Identity } from "spacetimedb";
 import { describe, expect, test } from "vitest";
 import {
-	ENEMIES,
 	enemyRecord,
 	hitboxRadius,
 	SMALLEST_HITBOX_RADIUS,
@@ -205,63 +204,64 @@ const paintFrame = (
 	return ctx;
 };
 
-/** The draw calls between the last beginPath and the first fill — the
- *  body path the painter just traced. */
+/** The body path: the beginPath group whose style is the enemy face's own
+ *  (the chaser/tank fill with ivory, the swarm strokes ivory, the shield
+ *  strokes its steel). Every other path in the frame carries another
+ *  style. */
 const bodyPath = (ctx: StubContext): StubCall[] => {
-	const fill = ctx.calls.findIndex((call) => call.op === "fill");
-	const path: StubCall[] = [];
-	for (let i = fill - 1; i >= 0; i -= 1) {
+	for (let i = 0; i < ctx.calls.length; i += 1) {
 		const call = ctx.calls[i]!;
-		if (call.op === "beginPath") break;
-		path.unshift(call);
+		if (call.op !== "beginPath") continue;
+		const state = call.state;
+		const face =
+			state.fillStyle === PALETTE.fg ||
+			state.strokeStyle === PALETTE.fg ||
+			state.strokeStyle === PALETTE.shield;
+		if (!face) continue;
+		const path: StubCall[] = [];
+		for (let j = i + 1; j < ctx.calls.length; j += 1) {
+			const next = ctx.calls[j]!;
+			if (next.op === "fill" || next.op === "stroke") break;
+			path.push(next);
+		}
+		if (path.length > 0) return path;
 	}
-	return path;
+	return [];
 };
 
-describe("the carried glyph encoding — now the authored hull (019 P6.6)", () => {
-	test("each silhouette traces its authored hull: line work, one arc, closed", () => {
-		// The hulls: 3-line chaser, 4-line swarm, 6-line tank; the shield
-		// carries its front arc (the shape grammar the content passes
-		// author). One draw per vertex/edge — the drawn shape IS the data.
-		const lineWork: Record<string, number> = {
-			chaser: 3,
-			swarm: 4,
-			tank: 6,
-		};
-		for (const [shape, edges] of Object.entries(lineWork)) {
-			const ctx = paintFrame(frameWith(enemyEntity({ shape })));
-			const path = bodyPath(ctx);
-			const points = path.filter(
+describe("the archetype faces (024 D7)", () => {
+	test("each archetype draws its face: triangle, fork, hexagon, ring", () => {
+		// The face is the archetype's contract, not the authored hull: the
+		// chaser is a triangle, the swarm a fork, the tank a hexagon, the
+		// shield a ring. State is a shape; never a second hue.
+		const pointsOf = (ctx: StubContext): number =>
+			bodyPath(ctx).filter(
 				(call) => call.op === "moveTo" || call.op === "lineTo",
-			);
-			expect(points, shape).toHaveLength(edges);
-			expect(
-				path.some((call) => call.op === "arc"),
-				`${shape} arc`,
-			).toBe(false);
-			expect(
-				path.some((call) => call.op === "closePath"),
-				shape,
-			).toBe(true);
-		}
-		// The shield: its hull traces the authored arc (the front-arc hull).
+			).length;
+		const chaser = paintFrame(frameWith(enemyEntity({ shape: "chaser" })));
+		expect(pointsOf(chaser)).toBe(3);
+		expect(bodyPath(chaser).some((call) => call.op === "closePath")).toBe(true);
+
+		const tank = paintFrame(frameWith(enemyEntity({ shape: "tank" })));
+		expect(pointsOf(tank)).toBe(6);
+		expect(bodyPath(tank).some((call) => call.op === "closePath")).toBe(true);
+
+		const swarm = paintFrame(frameWith(enemyEntity({ shape: "swarm" })));
+		expect(pointsOf(swarm)).toBe(5);
+		expect(bodyPath(swarm).some((call) => call.op === "closePath")).toBe(false);
+
 		const shield = paintFrame(frameWith(enemyEntity({ shape: "shield" })));
-		const shieldPath = bodyPath(shield);
 		expect(
-			shieldPath.some((call) => call.op === "arc"),
-			"the shield hull traces its arc",
+			bodyPath(shield).some(
+				(call) => call.op === "arc" && Number(call.args[2]) > 0,
+			),
 		).toBe(true);
-		// And the hull scales to the row: the arc's radius is the authored
-		// arc radius times the screen scale (the enclosing radius maps to
-		// the row's r, so every hull edge shares one scale).
-		const arc = shieldPath.find((call) => call.op === "arc");
-		expect(Number(arc?.args[2])).toBeCloseTo(34 * (len300() / 300), 3);
 	});
 
-	test("the drawn hull rotates with the velocity (the authored forward leads)", () => {
-		// Moving west: the hull's forward (the authored −y, the chaser's
-		// apex) points at the tower — the first path point sits west of the
-		// center. At rest (no bearing) the old 0-angle holds.
+	test("the drawn face rotates with the velocity", () => {
+		// Moving west: the chaser's apex leads the motion — the first path
+		// point sits west of the center. At rest (no bearing) the old
+		// 0-angle holds.
 		const moving = paintFrame(frameWith(enemyEntity({ x: 300, y: 0 })), {
 			bearings: new Map([["enemies:1", { dx: -300, dy: 0, speed: 60 }]]),
 		});
@@ -469,13 +469,10 @@ describe("the glyph reads (008 D8 carried, 019 P6.6 drawn)", () => {
 		expect(noseLength(toward)).toBeGreaterThan(noseLength(away));
 	});
 
-	test("the health arc: no halo above half gone, warn at or below, danger low", () => {
-		// Every fixture draws the same hostile: the arc finder reads its
-		// rendered center.
+	test("the health arc: one accent arc, drawn only when damaged", () => {
 		const at = (hp: number): FrameEntity =>
 			enemyEntity({ x: 300, y: 0, hp, maxHp: 100 });
 		const center = { x: VP.cx + 300 * VP.scale, y: VP.cy };
-		// The health arc: centered on the enemy, at the health stroke width.
 		const healthArc = (ctx: StubContext): StubCall | undefined =>
 			ctx.calls
 				.filter(
@@ -486,30 +483,27 @@ describe("the glyph reads (008 D8 carried, 019 P6.6 drawn)", () => {
 						call.args[1] === center.y,
 				)
 				.at(-1);
-		// Full HP and scratched-but-above-half draw nothing — no halo
-		// (retune 6: the warn band regained its threshold).
-		const fresh = paintFrame(frameWith(at(100)));
-		expect(healthArc(fresh)).toBeUndefined();
-		const scratched = paintFrame(frameWith(at(70)));
-		expect(healthArc(scratched)).toBeUndefined();
-		// At half gone the arc arrives warn; deep in the W1 danger band it
-		// turns danger.
-		const half = paintFrame(frameWith(at(50)));
-		expect(healthArc(half)?.state.strokeStyle).toBe(PALETTE.warn);
-		const low = paintFrame(frameWith(at(15)));
-		expect(healthArc(low)?.state.strokeStyle).toBe(PALETTE.danger);
+		// Full HP draws nothing — no halo.
+		expect(healthArc(paintFrame(frameWith(at(100))))).toBeUndefined();
+		// Any damage draws the one accent arc; its length is the health.
+		expect(healthArc(paintFrame(frameWith(at(70))))?.state.strokeStyle).toBe(
+			PALETTE.accent,
+		);
+		expect(healthArc(paintFrame(frameWith(at(15))))?.state.strokeStyle).toBe(
+			PALETTE.accent,
+		);
 	});
 
-	test("the body shifts toward danger as damage lands", () => {
+	test("the body keeps its own hue as damage lands", () => {
 		const fresh = paintFrame(frameWith(enemyEntity({ hp: 100, maxHp: 100 })));
 		const hurt = paintFrame(frameWith(enemyEntity({ hp: 40, maxHp: 100 })));
 		const fillStyle = (ctx: StubContext): unknown =>
 			ctx.calls.find((call) => call.op === "fill")?.state.fillStyle;
 		expect(fillStyle(fresh)).toBe(PALETTE.fg);
-		expect(fillStyle(hurt)).toBe(mixHex(PALETTE.fg, PALETTE.danger, 0.6));
+		expect(fillStyle(hurt)).toBe(PALETTE.fg);
 	});
 
-	test("the shield reads a double outline in its own steel", () => {
+	test("the shield reads a double ring in its own steel", () => {
 		const shield = paintFrame(
 			frameWith(
 				enemyEntity({
@@ -521,19 +515,11 @@ describe("the glyph reads (008 D8 carried, 019 P6.6 drawn)", () => {
 		);
 		const strokes = shield.calls.filter((call) => call.op === "stroke");
 		const styles = strokes.map((call) => String(call.state.strokeStyle));
-		// Inner tinted outline + outer steel + the nose tick (+ the health
-		// arc and the tower arc share the stroke op, colored differently).
-		expect(styles).toContain(
-			mixHex(PALETTE.shield, PALETTE.fg, Tokens.shield.innerMix),
-		);
-		expect(styles).toContain(PALETTE.shield);
-		// The tower's ivory-steel never outlines the shield.
-		const outlineStyles = styles.slice(0, 3);
-		expect(outlineStyles).not.toContain(PALETTE.tower);
-		// The double outline traces the hull twice — the outer at the gap
-		// pad, so the shield's arc hull carries both strokes.
-		const outlinePaths = shield.calls.filter((call) => call.op === "arc");
-		expect(outlinePaths.length).toBeGreaterThanOrEqual(2);
+		// Two rings in the shield's muted steel, never the tower's ivory.
+		expect(styles.filter((style) => style === PALETTE.shield).length).toBe(2);
+		// The double outline traces the ring twice — the outer at the gap.
+		const arcs = shield.calls.filter((call) => call.op === "arc");
+		expect(arcs.length).toBeGreaterThanOrEqual(2);
 	});
 });
 
@@ -757,27 +743,27 @@ describe("the vignette", () => {
 // whose path the tracer drops would only fail on camera. Fill area is
 // computed from the traced points (the shoelace of the screen-space path,
 // the arc chord included), so a zero-scale or off-canvas hull is red.
-describe("the authored hulls paint from data", () => {
+describe("the archetype faces paint", () => {
 	const vp = makeViewport(677, 740);
-	const hulls = ENEMIES.map((record) => ({
-		id: record.id,
-		hitbox: record.hitbox,
-		radius: hitboxRadius(record.hitbox),
-	}));
-	test.each(hulls)(
-		"$id traces a non-empty on-canvas hull with fill area",
-		({ id, hitbox, radius }) => {
+	const faces = [
+		{ id: "chaser", fill: true },
+		{ id: "swarm", fill: false },
+		{ id: "tank", fill: true },
+		{ id: "shield", fill: false },
+	];
+	test.each(faces)(
+		"$id traces on-canvas and keeps its body mark",
+		({ id, fill }) => {
 			const entity: FrameEntity = {
-				key: `enemies:1`,
+				key: "enemies:1",
 				kind: "enemy",
-				// Mid-field, where the arena actually draws hostiles.
 				x: 200,
 				y: 120,
 				glyph: {
 					shape: id,
 					glyph: enemyRecord(id).glyph,
-					hitbox,
-					radius,
+					hitbox: enemyRecord(id).hitbox,
+					radius: hitboxRadius(enemyRecord(id).hitbox),
 					heading: 0,
 					hp: 100,
 					maxHp: 100,
@@ -804,10 +790,6 @@ describe("the authored hulls paint from data", () => {
 					profile: "stage",
 				},
 			);
-			// The body path: the draw calls between the last beginPath and the
-			// first fill (bodyPath), re-walked as screen points (arc endpoints
-			// included via their bounding angles' endpoints — the args carry the
-			// centre and radius, so the arc contributes its centre±radius).
 			const path = bodyPath(ctx);
 			const points: Array<{ x: number; y: number }> = [];
 			for (const call of path) {
@@ -820,29 +802,25 @@ describe("the authored hulls paint from data", () => {
 					points.push({ x: cx - r, y: cy }, { x: cx + r, y: cy });
 				}
 			}
-			// The authored hulls are 3-point triangles, 4-point rects, 6-point
-			// hexagons and the shield's arc hull — every trace clears two points.
-			expect(points.length).toBeGreaterThanOrEqual(3);
-			// On-canvas: every point lands inside the stage's pixel bounds.
-			const width = 677;
-			const height = 740;
+			expect(points.length).toBeGreaterThanOrEqual(2);
 			for (const p of points) {
 				expect(p.x).toBeGreaterThanOrEqual(-1);
-				expect(p.x).toBeLessThanOrEqual(width + 1);
+				expect(p.x).toBeLessThanOrEqual(677 + 1);
 				expect(p.y).toBeGreaterThanOrEqual(-1);
-				expect(p.y).toBeLessThanOrEqual(height + 1);
+				expect(p.y).toBeLessThanOrEqual(740 + 1);
 			}
-			// Non-zero fill area: the shoelace over the traced points.
-			let area2 = 0;
-			for (let i = 0; i < points.length; i += 1) {
-				const a = points[i]!;
-				const b = points[(i + 1) % points.length]!;
-				area2 += a.x * b.y - b.x * a.y;
+			if (fill) {
+				expect(ctx.calls.some((call) => call.op === "fill")).toBe(true);
+			} else {
+				expect(
+					ctx.calls.some(
+						(call) =>
+							call.op === "stroke" &&
+							(call.state.strokeStyle === PALETTE.fg ||
+								call.state.strokeStyle === PALETTE.shield),
+					),
+				).toBe(true);
 			}
-			expect(Math.abs(area2) / 2).toBeGreaterThan(4);
-			// And the fill actually fired with the body style.
-			const fill = ctx.calls.find((call) => call.op === "fill");
-			expect(fill).toBeDefined();
 		},
 	);
 });
@@ -906,7 +884,11 @@ describe("the compact profile (008 P9)", () => {
 		expect(
 			compact.calls.filter((call) => call.op === "drawImage"),
 		).toHaveLength(1);
-		expect(compact.calls.some((call) => call.op === "lineTo")).toBe(false);
+		// The tower's crust is the one lineTo family the compact profile keeps
+		// (the face is the tower, not a dropped layer).
+		expect(compact.calls.filter((call) => call.op === "lineTo").length).toBe(
+			31 + 6,
+		);
 		expect(compact.calls.at(-1)?.op).not.toBe("drawImage");
 		expect(
 			compact.calls.some(
