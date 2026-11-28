@@ -229,9 +229,7 @@ export function catalogData(
 
 /** The live and staged programs, per tower. The only read of a program
  *  the door offers; a harness taking over a world needs it (024 R3). */
-export function programsData(
-	cache: SessionCache,
-): ReadonlyArray<TowerProgram> {
+export function programsData(cache: SessionCache): ReadonlyArray<TowerProgram> {
 	return [...cache.towers.values()]
 		.sort((a, b) => a.id - b.id)
 		.map((m) => ({

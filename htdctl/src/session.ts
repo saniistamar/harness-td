@@ -90,9 +90,7 @@ export class SessionCache {
 	feedBound = false;
 
 	/** Feed row observers (the daemon's tape and live watch streams). */
-	readonly feedListeners = new Set<
-		(row: FeedRow, fresh: boolean) => void
-	>();
+	readonly feedListeners = new Set<(row: FeedRow, fresh: boolean) => void>();
 	/** World row observers (the daemon's income window). */
 	readonly worldListeners = new Set<(row: World, now: number) => void>();
 

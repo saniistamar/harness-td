@@ -30,9 +30,9 @@ describe("the door's text contract", () => {
 	});
 
 	test("feed", () => {
-		expect(
-			`${renderFeed(feedFixture, "tick 2680 · 02:14 · 0.4s ago")}\n`,
-		).toBe(golden("feed.txt"));
+		expect(`${renderFeed(feedFixture, "tick 2680 · 02:14 · 0.4s ago")}\n`).toBe(
+			golden("feed.txt"),
+		);
 	});
 
 	test("board", () => {
@@ -42,10 +42,9 @@ describe("the door's text contract", () => {
 	test("the stamp is the last line of every read", () => {
 		const state = renderState(stateFixture).split("\n");
 		expect(state[state.length - 1]).toBe("tick 2680 · 02:14 · 0.4s ago");
-		const feed = renderFeed(
-			feedFixture,
-			"tick 2680 · 02:14 · 0.4s ago",
-		).split("\n");
+		const feed = renderFeed(feedFixture, "tick 2680 · 02:14 · 0.4s ago").split(
+			"\n",
+		);
 		expect(feed[feed.length - 1]).toBe("tick 2680 · 02:14 · 0.4s ago");
 	});
 });

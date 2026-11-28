@@ -174,8 +174,7 @@ export function renderFeed(data: FeedData, stamp: string): string {
 	if (data.rows.length === 0) {
 		lines.push("no rows yet");
 	} else {
-		for (const row of data.rows)
-			lines.push(feedLine(row, data.runStartTick));
+		for (const row of data.rows) lines.push(feedLine(row, data.runStartTick));
 	}
 	lines.push(stamp);
 	return lines.join("\n");

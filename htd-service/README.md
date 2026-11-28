@@ -40,11 +40,11 @@ Set `PHX_SERVER=true` to start the web server inside a release.
 Run from this directory. The project pins the toolchain in
 `projects/harness-td/mise.toml`.
 
-| Command                    | Effect                                                                                         |
-| -------------------------- | ---------------------------------------------------------------------------------------------- |
-| `mix setup`                | Fetch dependencies.                                                                            |
-| `mix phx.server`           | Dev server on `:4000`.                                                                         |
-| `mix test`                 | Test suite. Exits 0 only when all green.                                                       |
+| Command                    | Effect                                                                                          |
+| -------------------------- | ----------------------------------------------------------------------------------------------- |
+| `mix setup`                | Fetch dependencies.                                                                             |
+| `mix phx.server`           | Dev server on `:4000`.                                                                          |
+| `mix test`                 | Test suite. Exits 0 only when all green.                                                        |
 | `MIX_ENV=prod mix release` | Builds the release tarball `htd_service-<version>.tar`. The appliance setup script installs it. |
 
 ## Routes

@@ -193,22 +193,16 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 			return response.catalog.rows.length === 0 ? 1 : 0;
 		}
 		case "feed": {
-			const response = await call<{ feed: FeedData; stamp: string }>(
-				"/feed",
-				{
-					n: parsed.args[0] === undefined ? undefined : Number(parsed.args[0]),
-					since: flagText(parsed.flags, "--since"),
-				},
-			);
+			const response = await call<{ feed: FeedData; stamp: string }>("/feed", {
+				n: parsed.args[0] === undefined ? undefined : Number(parsed.args[0]),
+				since: flagText(parsed.flags, "--since"),
+			});
 			print(renderFeed(response.feed, response.stamp));
 			return 0;
 		}
 		case "load": {
 			requireArgs(parsed.args, 2, "htdctl load <tower> <file>");
-			const towerId = parseNumber(
-				parsed.args[0],
-				"htdctl load <tower> <file>",
-			);
+			const towerId = parseNumber(parsed.args[0], "htdctl load <tower> <file>");
 			const file = parsed.args[1] ?? "";
 			const programJson = readFileSync(file, "utf8");
 			const response = await call<{ load: LoadResult; stamp: string }>(
