@@ -15,7 +15,7 @@ import { Effect, Queue, Schema, Stream } from "effect";
 import { Subscription } from "foldkit";
 import type { Clock } from "../game/db/clock";
 import type { GameStore } from "../game/db/store";
-import { readJournalRows, readWaveSplitRows } from "../game/db/store";
+import { readFeedRows, readWaveSplitRows } from "../game/db/store";
 import { since } from "../game/events";
 import { hudSummary } from "../game/projections/hud";
 import type { Model } from "../main";
@@ -27,12 +27,12 @@ export interface ChangeListener {
 	/** The total listener: register it with addDidFinishTransactionListener,
 	 *  deregister by the returned id. */
 	readonly listener: () => void;
-	/** Feed failures caught and counted (R9) — the close never sees them. */
-	readonly failedFeeds: () => number;
+	/** Change failures caught and counted (R9) — the close never sees them. */
+	readonly failedChanges: () => number;
 }
 
 /** W14: the rolling per-minute resource inflow over the window (gains only —
- *  spending and resets are not negative income). The feed owns the samples:
+ *  spending and resets are not negative income). The listener owns the samples:
  *  it is created once and registered once, so the ring outlives no scope and
  *  advances only on transactions. Null until the window holds two samples —
  *  the honest "—" renders instead. */
@@ -63,17 +63,17 @@ const incomeWindow = () => {
 
 /** The R9 listener, factored out of the stream so tests drive a plain
  *  store: register it, run bursts through the handlers, read the offers.
- *  The journal and split cursors ride the model like the event cursor
+ *  The feed and split cursors ride the model like the event cursor
  *  (P6.3) — the default 0s ship the whole table once at boot. */
 export function createChangeListener(
 	db: GameStore,
 	clock: Clock,
 	readCursor: () => number,
 	offer: (message: ShellMessage) => void,
-	readJournalCursor: () => number = () => 0,
+	readFeedCursor: () => number = () => 0,
 	readSplitCursor: () => number = () => 0,
 ): ChangeListener {
-	let failedFeeds = 0;
+	let failedChanges = 0;
 	const income = incomeWindow();
 	return {
 		listener: () => {
@@ -85,27 +85,27 @@ export function createChangeListener(
 				if (!cellsTouched && !valuesTouched) return;
 				const events = since(db, readCursor());
 				const summary = hudSummary(db, clock.now());
-				// The Board's W14 counter rides the summary the feed ships.
+				// The Board's W14 counter rides the summary the change ships.
 				const summaryWithIncome = {
 					...summary,
 					incomePerMin: income(summary.counters.resource, clock.now()),
 				};
-				// The journal's and splits' cursor-incremental ride (P6.3):
+				// The feed's and splits' cursor-incremental ride (P6.3):
 				// rows past the model's cursors, ascending — absent when the
 				// cursors already cover the tables (the 20 Hz world ticks
 				// must not re-ship 256 rows a second).
 				// A same-tick fold updates the row in place; its id stays below
 				// the cursor. Re-ship the current tick's rows so the model can
 				// merge the folded text by id (the model dedupes by id).
-				const journalRows = readJournalRows(db);
-				const latestTick = journalRows.reduce(
+				const feedRows = readFeedRows(db);
+				const latestTick = feedRows.reduce(
 					(max, row) => Math.max(max, Number(row.tick)),
 					-1,
 				);
-				const freshJournal = journalRows
+				const freshFeed = feedRows
 					.filter(
 						(row) =>
-							row.id > readJournalCursor() || Number(row.tick) === latestTick,
+							row.id > readFeedCursor() || Number(row.tick) === latestTick,
 					)
 					.map((row) => ({
 						id: Number(row.id),
@@ -126,34 +126,34 @@ export function createChangeListener(
 					Message.GotGameChange({
 						summary: summaryWithIncome,
 						events,
-						...(freshJournal.length > 0 ? { journal: freshJournal } : {}),
+						...(freshFeed.length > 0 ? { feed: freshFeed } : {}),
 						...(freshSplits.length > 0 ? { splits: freshSplits } : {}),
 					}),
 				);
 			} catch {
-				failedFeeds += 1;
+				failedChanges += 1;
 			}
 		},
-		failedFeeds: () => failedFeeds,
+		failedChanges: () => failedChanges,
 	};
 }
 
-/** The feed as a foldkit subscription. The cursor rides the dependencies
+/** The changes as a foldkit subscription. The cursor rides the dependencies
  *  under a keep-alive equivalence — the stream registers the listener once
  *  at boot and reads the latest cursor per transaction through
  *  `readDependencies`, so cursor updates never restart the hook. */
-export const feedSubscriptions = Subscription.make<Model, Message, GameDb>()(
+export const changeSubscriptions = Subscription.make<Model, Message, GameDb>()(
 	(entry) => ({
 		gameChanges: entry(
 			{
 				cursor: Schema.Number,
-				journalCursor: Schema.Number,
+				feedCursor: Schema.Number,
 				splitCursor: Schema.Number,
 			},
 			{
 				modelToDependencies: (model) => ({
 					cursor: model.cursor,
-					journalCursor: model.journalCursor,
+					feedCursor: model.feedCursor,
 					splitCursor: model.splitCursor,
 				}),
 				// The cursors ride readDependencies: the listener registers
@@ -167,18 +167,18 @@ export const feedSubscriptions = Subscription.make<Model, Message, GameDb>()(
 							return Stream.callback<ShellMessage>((queue) =>
 								Effect.acquireRelease(
 									Effect.sync(() => {
-										const feed = createChangeListener(
+										const changes = createChangeListener(
 											gameDb.db,
 											gameDb.clock,
 											() => readDependencies().cursor,
 											(message) => {
 												Queue.offerUnsafe(queue, message);
 											},
-											() => readDependencies().journalCursor,
+											() => readDependencies().feedCursor,
 											() => readDependencies().splitCursor,
 										);
 										const id = gameDb.db.store.addDidFinishTransactionListener(
-											feed.listener,
+											changes.listener,
 										);
 										return id;
 									}),

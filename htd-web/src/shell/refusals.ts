@@ -1,4 +1,4 @@
-// The refusal surface (W4, P6.4): server refusal strings are
+// The refusal surface (W4, P6.4): service refusal strings are
 // `CODE: text (node id)` joined by `; ` (htd-spacetime's CompileError
 // Display + reducer Err(String)). The parser distinguishes shaped
 // `CODE: …` validation refusals from transport failures — validation
@@ -52,7 +52,7 @@ export function refusalToIssue(r: Refusal): Issue {
 	};
 }
 
-/** The full E_* vocabulary shipped by the module — pinned against the
+/** The full E_* vocabulary shipped by the sim — pinned against the
  * Rust-emitted rust_snapshot.json (W6) by tests; codes unknown to the
  * snapshot still render (raw), this list only pins what the tests name. */
 export const KNOWN_CODES: Record<string, true> = {
@@ -72,10 +72,10 @@ export const KNOWN_CODES: Record<string, true> = {
 	E_CYCLE: true,
 	E_DIV_ZERO: true,
 	E_EVAL_BUDGET: true,
-	E_NO_MODULE: true,
+	E_NO_TOWER: true,
 	E_NO_WORLD: true,
-	E_MODULE_CAP: true,
-	E_TOWER: true,
+	E_TOWER_CAP: true,
+	E_CORE: true,
 	E_POOR: true,
 	// 019 P4.5 — the global energy pool (the load path's allocation refusal).
 	E_ENERGY: true,
@@ -96,7 +96,7 @@ export const KNOWN_CODES: Record<string, true> = {
 	E_BAD_MATERIAL: true,
 };
 
-/** One display line per refusal: badge code + server text (+ node id when
+/** One display line per refusal: badge code + service text (+ node id when
  *  present). Transport failures have no badge — raw text only. */
 export function formatRefusal(refusal: Refusal): string {
 	if (!refusal.validation) return refusal.text;

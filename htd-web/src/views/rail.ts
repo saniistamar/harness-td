@@ -1,33 +1,33 @@
 // The run ladder rail (the 2026-11-28 composition revision). Four bands:
-// vitals own the wave and the caps, the module chips are a hover target,
-// the chat journal is the run's story, and the scoreline holds the rising
+// vitals own the wave and the caps, the tower chips are a hover target,
+// the chat feed is the run's story, and the scoreline holds the rising
 // numbers plus the tree ladder door. Only the chat scrolls.
 
 import { Array as Arr, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
-import { moduleCapOf } from "../game/projections/energy";
+import { towerCapOf } from "../game/projections/energy";
 import type { Model } from "../main";
 import { type HudSummaryRow, Message } from "../message";
 import { RUST, WARNING } from "../tokens";
 import { DASH, hasWorld, rollValue } from "./board";
 import { flapCell } from "./flap";
-import { tickerView } from "./journal";
+import { tickerView } from "./feed";
 import { nodeState, TREE } from "./tree";
 
 type Entry = HudSummaryRow["roster"][number];
 
-/** The last load attempt's program label, read from the journal the board
+/** The last load attempt's program label, read from the feed the board
  *  already holds. The roster names a state, never the program. */
 const programLabel = (model: Model, id: number): string => {
-	for (let i = model.journal.length - 1; i >= 0; i -= 1) {
-		const row = model.journal[i];
+	for (let i = model.feed.length - 1; i >= 0; i -= 1) {
+		const row = model.feed[i];
 		if (
 			row === undefined ||
 			(row.kind !== "load_accepted" && row.kind !== "load_refused")
 		) {
 			continue;
 		}
-		const match = /^module (\d+) · ([^ ·]+)/.exec(row.text);
+		const match = /^tower (\d+) · ([^ ·]+)/.exec(row.text);
 		if (match?.[1] === String(id)) return match[2] ?? DASH;
 	}
 	return DASH;
@@ -69,11 +69,11 @@ const vitalsView = (model: Model, h: HtmlBuilder<Message>): Html => {
 					h.div(
 						[h.Class("rail-cap")],
 						[
-							h.span([h.Class("rail-label")], ["modules"]),
+							h.span([h.Class("rail-label")], ["towers"]),
 							h.span(
 								[h.Class("rail-cap-value")],
 								[
-									`${model.hud.roster.length}/${moduleCapOf(model.hud.ownedTechs)}`,
+									`${model.hud.roster.length}/${towerCapOf(model.hud.ownedTechs)}`,
 								],
 							),
 						],
@@ -84,69 +84,69 @@ const vitalsView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	);
 };
 
-const moduleChip = (h: HtmlBuilder<Message>, entry: Entry): Html =>
+const towerChip = (h: HtmlBuilder<Message>, entry: Entry): Html =>
 	h.button(
 		[
-			h.Class("rail-module-chip"),
-			h.Attribute("aria-label", `module ${entry.id} — detail on click`),
-			h.OnMouseEnter(Message.PreviewModule({ id: entry.id })),
+			h.Class("rail-tower-chip"),
+			h.Attribute("aria-label", `tower ${entry.id} — detail on click`),
+			h.OnMouseEnter(Message.PreviewTower({ id: entry.id })),
 			h.OnMouseLeave(Message.ClearPreview()),
-			h.OnFocus(Message.PreviewModule({ id: entry.id })),
+			h.OnFocus(Message.PreviewTower({ id: entry.id })),
 			h.OnBlur(Message.ClearPreview()),
-			h.OnClick(Message.SelectedModule({ id: entry.id })),
+			h.OnClick(Message.SelectedTower({ id: entry.id })),
 		],
 		[String(entry.id).padStart(2, "0")],
 	);
 
 /** Hover and keyboard focus open a transient detail card; the panel itself
  *  shows no program state at rest. Click still opens the full inspector. */
-const modulePeek = (model: Model, h: HtmlBuilder<Message>): Html => {
-	const id = Option.getOrUndefined(model.previewModule);
-	const entry = Arr.findFirst(model.hud.roster, (module) => module.id === id);
+const towerPeek = (model: Model, h: HtmlBuilder<Message>): Html => {
+	const id = Option.getOrUndefined(model.previewTower);
+	const entry = Arr.findFirst(model.hud.roster, (tower) => tower.id === id);
 	if (Option.isNone(entry)) return h.div([], []);
-	const module = entry.value;
+	const tower = entry.value;
 	const parts = [
-		module.currentNode,
-		module.frameWeapon,
-		module.frameMode,
+		tower.currentNode,
+		tower.frameWeapon,
+		tower.frameMode,
 	].filter((part) => part.length > 0);
 	return h.div(
-		[h.Class("module-peek"), h.Role("status")],
+		[h.Class("tower-peek"), h.Role("status")],
 		[
 			h.span(
-				[h.Class("module-peek-head")],
-				[`module ${String(module.id).padStart(2, "0")} · ${module.draw}e`],
+				[h.Class("tower-peek-head")],
+				[`tower ${String(tower.id).padStart(2, "0")} · ${tower.draw}e`],
 			),
-			h.span([h.Class("module-peek-label")], [programLabel(model, module.id)]),
+			h.span([h.Class("tower-peek-label")], [programLabel(model, tower.id)]),
 			h.span(
-				[h.Class("module-peek-line")],
+				[h.Class("tower-peek-line")],
 				[parts.length === 0 ? "no live frame yet" : parts.join(" → ")],
 			),
-			module.refused
+			tower.refused
 				? h.span(
-						[h.Class("module-peek-refused")],
+						[h.Class("tower-peek-refused")],
 						["refused · old program still live"],
 					)
-				: h.span([h.Class("module-peek-foot")], ["click to inspect"]),
+				: h.span([h.Class("tower-peek-foot")], ["click to inspect"]),
 		],
 	);
 };
 
-const moduleLane = (model: Model, h: HtmlBuilder<Message>): Html =>
+const towerLane = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.section(
 		[
-			h.Class("rail-modules board-down:rail-modules"),
-			h.Attribute("aria-label", "modules — hover for detail, click to inspect"),
+			h.Class("rail-towers board-down:rail-towers"),
+			h.Attribute("aria-label", "towers — hover for detail, click to inspect"),
 		],
 		[
-			h.div([h.Class("rail-head")], ["modules"]),
+			h.div([h.Class("rail-head")], ["towers"]),
 			h.div(
-				[h.Class("rail-module-chips")],
+				[h.Class("rail-tower-chips")],
 				model.hud.roster.length === 0
 					? [h.span([h.Class("rail-empty")], [DASH])]
-					: model.hud.roster.map((entry) => moduleChip(h, entry)),
+					: model.hud.roster.map((entry) => towerChip(h, entry)),
 			),
-			...(Option.isSome(model.previewModule) ? [modulePeek(model, h)] : []),
+			...(Option.isSome(model.previewTower) ? [towerPeek(model, h)] : []),
 		],
 	);
 
@@ -185,7 +185,7 @@ const ladderLine = (model: Model, h: HtmlBuilder<Message>): Html => {
 
 const scorelineView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const world = hasWorld(model.hud);
-	const pct = (model.hud.counters.integrity / RUST.integrityMax) * 100;
+	const pct = (model.hud.counters.health / RUST.healthMax) * 100;
 	const band =
 		world && pct <= WARNING.danger
 			? "counter-danger"
@@ -200,8 +200,8 @@ const scorelineView = (model: Model, h: HtmlBuilder<Message>): Html => {
 				[
 					scoreCell(
 						h,
-						"integrity",
-						world ? String(Math.round(model.hud.counters.integrity)) : DASH,
+						"health",
+						world ? String(Math.round(model.hud.counters.health)) : DASH,
 						band,
 					),
 					scoreCell(
@@ -245,19 +245,19 @@ export const railView = (model: Model, h: HtmlBuilder<Message>): Html =>
 		],
 		[
 			vitalsView(model, h),
-			moduleLane(model, h),
+			towerLane(model, h),
 			h.section(
 				[
 					h.Class("rail-ticker-section"),
-					h.Attribute("aria-label", "run journal"),
+					h.Attribute("aria-label", "run feed"),
 				],
 				[
 					h.button(
 						[
 							h.Class("rail-head rail-head-button"),
-							h.OnClick(Message.Navigated({ screen: "journal" })),
+							h.OnClick(Message.Navigated({ screen: "feed" })),
 						],
-						["journal · latest ↗"],
+						["feed · latest ↗"],
 					),
 					tickerView(model, h),
 				],

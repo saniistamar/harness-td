@@ -1,7 +1,7 @@
 // The motion cases of D6 (008 P5.3, P5.6), driven through the handlers so
 // the segments are the real records the bursts write: first appearance,
-// continuity across a mid-lerp arrival, server cadence stretch, the hold
-// and its recovery, modules, the reset — plus rest-on-stale and the
+// continuity across a mid-lerp arrival, service cadence stretch, the hold
+// and its recovery, towers, the reset — plus rest-on-stale and the
 // clock-free jitter case carried from the pre-cutover world-store suite
 // (tests/world-store.test.ts, deleted at the P10.1 switch).
 
@@ -14,7 +14,7 @@ import type { MotionRow } from "../schema";
 import {
 	enemy,
 	flush,
-	moduleRow,
+	towerRow,
 	scriptedClock,
 	worldRow,
 } from "../testing/rows";
@@ -168,13 +168,13 @@ describe("continuity across a mid-lerp arrival", () => {
 	});
 });
 
-describe("server cadence stretch", () => {
+describe("service cadence stretch", () => {
 	test("a 3-tick gap plays at its real speed, not 1 tick", async () => {
 		const r = rig();
 		await appeared(r, 5000);
 		// Tick 101 lands early (mid-... at rest), tick 104 lands mid-flight
 		// of a steady segment: steady applies make hold=false, so the
-		// duration is the raw server span, 150ms.
+		// duration is the raw service span, 150ms.
 		await burst(r, 5040, 101, () => {
 			r.h.enemyUpserted(enemy(1, 110, 0));
 		}); // hold=true (apply > appearance end), [5040, 5090]
@@ -211,7 +211,7 @@ describe("server cadence stretch", () => {
 			sample0: 103,
 			sample1: 105,
 		});
-		// Move two lands at tick 108: its duration is the true server span,
+		// Move two lands at tick 108: its duration is the true service span,
 		// 3 ticks — not 5 (a frozen chain would stretch the move by the idle
 		// span and play it at 1/k speed).
 		await burst(r, 5150, 108, () => {
@@ -222,7 +222,7 @@ describe("server cadence stretch", () => {
 		expect((rec?.endMs ?? 0) - (rec?.startMs ?? 0)).toBe(3 * TICK);
 	});
 
-	test("a steady stream never shortens: the span is the server's", async () => {
+	test("a steady stream never shortens: the span is the service's", async () => {
 		const r = rig();
 		await appeared(r, 5000);
 		await burst(r, 5040, 101, () => {
@@ -283,26 +283,26 @@ describe("the hold and its recovery", () => {
 	});
 });
 
-describe("modules", () => {
-	test("modules take the same path: rest, hold, lerp", async () => {
+describe("towers", () => {
+	test("towers take the same path: rest, hold, lerp", async () => {
 		const r = rig();
 		await burst(r, 0, 100, () => {
-			r.h.moduleUpserted(moduleRow(1, 200, 0));
+			r.h.towerUpserted(towerRow(1, 200, 0));
 		});
 		r.h.markApplied();
-		expect(advance(r.db, frameMs(1000)).get("modules:1")).toEqual({
+		expect(advance(r.db, frameMs(1000)).get("towers:1")).toEqual({
 			x: 200,
 			y: 0,
 		});
 
 		// A move tick lands in rows; the view follows the row.
 		await burst(r, 1010, 101, () => {
-			r.h.moduleUpserted(moduleRow(1, 190, 5));
+			r.h.towerUpserted(towerRow(1, 190, 5));
 		});
-		const rec = readMotion(r.db, "modules:1");
+		const rec = readMotion(r.db, "towers:1");
 		expect(rec).toMatchObject({ hold: true, startMs: 1010, endMs: 1060 });
 		r.setNow(1035);
-		expect(advance(r.db, frameMs(1035)).get("modules:1")).toEqual({
+		expect(advance(r.db, frameMs(1035)).get("towers:1")).toEqual({
 			x: 195,
 			y: 2.5,
 		});
@@ -601,7 +601,7 @@ describe("bearingAt", () => {
 		expect(tail.dx).toBeGreaterThan(0);
 	});
 
-	test("at rest the bearing aims at the tower from the rendered position", async () => {
+	test("at rest the bearing aims at the core from the rendered position", async () => {
 		const r = rig();
 		await burst(r, 1000, 100, () => {
 			r.h.enemyUpserted(enemy(1, 120, -40));
@@ -612,7 +612,7 @@ describe("bearingAt", () => {
 		});
 		const row = readMotion(r.db, "enemies:1")!;
 		const bearing = bearingAt(row, frameMs(1100));
-		// The tower sits at (0, 0): the bearing points at it.
+		// The core sits at (0, 0): the bearing points at it.
 		expect(bearing.dx).toBeCloseTo(-120, 6);
 		expect(bearing.dy).toBeCloseTo(40, 6);
 	});

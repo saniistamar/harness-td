@@ -12,8 +12,8 @@ import type { Row } from "tinybase/store";
 import type {
 	Beam,
 	Enemy,
-	JournalRow,
-	Module,
+	FeedRow,
+	Tower,
 	Projectile,
 	Run,
 	WaveSplit,
@@ -23,8 +23,8 @@ import type {
 import type {
 	EncodedBeam,
 	EncodedEnemy,
-	EncodedJournalRow,
-	EncodedModule,
+	EncodedFeedRow,
+	EncodedTower,
 	EncodedProjectile,
 	EncodedRun,
 	EncodedWaveSplit,
@@ -66,13 +66,13 @@ const arr = <T>(cells: Cells, key: string): T[] => cells[key] as T[];
 export function encodeWorld(w: World): EncodedWorld {
 	return {
 		identity: encodeIdentity(w.identity),
-		integrity: w.integrity,
+		health: w.health,
 		resource: w.resource,
 		wave: w.wave,
 		highestWave: w.highestWave,
 		tickNo: encodeU64(w.tickNo),
 		nextId: encodeU64(w.nextId),
-		nextModuleId: w.nextModuleId,
+		nextTowerId: w.nextTowerId,
 		lastTickAt: encodeTimestamp(w.lastTickAt),
 		pauseSkips: encodeU64(w.pauseSkips),
 		restarts: encodeU64(w.restarts),
@@ -90,13 +90,13 @@ export function encodeWorld(w: World): EncodedWorld {
 export function decodeWorld(cells: Cells): World {
 	return {
 		identity: decodeIdentity(str(cells, "identity")),
-		integrity: num(cells, "integrity"),
+		health: num(cells, "health"),
 		resource: num(cells, "resource"),
 		wave: num(cells, "wave"),
 		highestWave: num(cells, "highestWave"),
 		tickNo: decodeU64(str(cells, "tickNo")),
 		nextId: decodeU64(str(cells, "nextId")),
-		nextModuleId: num(cells, "nextModuleId"),
+		nextTowerId: num(cells, "nextTowerId"),
 		lastTickAt: decodeTimestamp(num(cells, "lastTickAt")),
 		pauseSkips: decodeU64(str(cells, "pauseSkips")),
 		restarts: decodeU64(str(cells, "restarts")),
@@ -111,7 +111,7 @@ export function decodeWorld(cells: Cells): World {
 	};
 }
 
-// ---- runs / waveSplits / journal (019 P6.1: id from the row id) ----
+// ---- runs / waveSplits / feed (019 P6.1: id from the row id) ----
 
 export function encodeRun(r: Run): EncodedRun {
 	return {
@@ -151,7 +151,7 @@ export function decodeWaveSplit(rowId: string, cells: Cells): WaveSplit {
 	};
 }
 
-export function encodeJournalRow(j: JournalRow): EncodedJournalRow {
+export function encodeFeedRow(j: FeedRow): EncodedFeedRow {
 	return {
 		identity: encodeIdentity(j.identity),
 		tick: encodeU64(j.tick),
@@ -160,7 +160,7 @@ export function encodeJournalRow(j: JournalRow): EncodedJournalRow {
 	};
 }
 
-export function decodeJournalRow(rowId: string, cells: Cells): JournalRow {
+export function decodeFeedRow(rowId: string, cells: Cells): FeedRow {
 	return {
 		id: decodeU64(rowId),
 		identity: decodeIdentity(str(cells, "identity")),
@@ -194,9 +194,9 @@ export function decodeWaveState(cells: Cells): WaveState {
 	};
 }
 
-// ---- modules (id from the row id) ----
+// ---- towers (id from the row id) ----
 
-export function encodeModule(m: Module): EncodedModule {
+export function encodeTower(m: Tower): EncodedTower {
 	return {
 		identity: encodeIdentity(m.identity),
 		x: m.x,
@@ -224,7 +224,7 @@ export function encodeModule(m: Module): EncodedModule {
 	};
 }
 
-export function decodeModule(rowId: string, cells: Cells): Module {
+export function decodeTower(rowId: string, cells: Cells): Tower {
 	return {
 		id: Number(rowId),
 		identity: decodeIdentity(str(cells, "identity")),

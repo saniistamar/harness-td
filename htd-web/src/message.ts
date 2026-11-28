@@ -10,7 +10,7 @@ import { defineMessageUnion } from "foldkit/message";
 
 /** One event off the ring: the feed ships the events since the model's
  *  cursor with every qualifying transaction. `enemyKind` carries the
- *  actor's archetype — the enemy's record id, empty for a module. */
+ *  actor's archetype — the enemy's record id, empty for a tower. */
 export const GameEventRow = Schema.Struct({
 	seq: Schema.Number,
 	kind: Schema.String,
@@ -20,19 +20,19 @@ export const GameEventRow = Schema.Struct({
 	y: Schema.Number,
 	tick: Schema.Number,
 	at: Schema.Number,
-	integrityDelta: Schema.Number,
+	healthDelta: Schema.Number,
 });
 export type GameEventRow = typeof GameEventRow.Type;
 
-/** One journal row off the store: the two voices share the table — a
+/** One feed row off the store: the two voices share the table — a
  *  system kind or `agent` prose. No AI voice, no reason row. */
-export const JournalEntryRow = Schema.Struct({
+export const FeedEntryRow = Schema.Struct({
 	id: Schema.Number,
 	tick: Schema.Number,
 	kind: Schema.String,
 	text: Schema.String,
 });
-export type JournalEntryRow = typeof JournalEntryRow.Type;
+export type FeedEntryRow = typeof FeedEntryRow.Type;
 
 /** One wave split: the wave, the tick it cleared on, and the run ordinal +
  *  restart count as of the clear. */
@@ -58,9 +58,9 @@ export const HudModifierRow = Schema.Struct({
 });
 export type HudModifierRow = typeof HudModifierRow.Type;
 
-/** One roster entry: the module's id and place, its program state, and the
+/** One roster entry: the tower's id and place, its program state, and the
  *  reading fields the board, roster, inspector and ledger draw. The values
- *  are projections of the module row — no program text rides the model. */
+ *  are projections of the tower row — no program text rides the model. */
 const HudRosterEntryRow = Schema.Struct({
 	id: Schema.Number,
 	x: Schema.Number,
@@ -91,7 +91,7 @@ export const HudSummaryRow = Schema.Struct({
 	modifier: Schema.NullOr(HudModifierRow),
 	roster: Schema.Array(HudRosterEntryRow),
 	counters: Schema.Struct({
-		integrity: Schema.Number,
+		health: Schema.Number,
 		resource: Schema.Number,
 		kills: Schema.Number,
 		waveKills: Schema.Number,
@@ -115,12 +115,12 @@ export const HudSummaryRow = Schema.Struct({
 });
 export type HudSummaryRow = typeof HudSummaryRow.Type;
 
-/** The reading screens: the board, the module inspector, the full journal,
+/** The reading screens: the board, the tower inspector, the full feed,
  *  the full tech tree. */
 export const Screen = Schema.Literals([
 	"board",
 	"inspector",
-	"journal",
+	"feed",
 	"tree",
 ]);
 export type Screen = typeof Screen.Type;
@@ -141,7 +141,7 @@ export const Message = defineMessageUnion({
 	GotGameChange: {
 		summary: HudSummaryRow,
 		events: Schema.Array(GameEventRow),
-		journal: Schema.optional(Schema.Array(JournalEntryRow)),
+		feed: Schema.optional(Schema.Array(FeedEntryRow)),
 		splits: Schema.optional(Schema.Array(WaveSplitRow)),
 	},
 
@@ -159,11 +159,11 @@ export const Message = defineMessageUnion({
 
 	// The reader.
 	Navigated: { screen: Screen },
-	SelectedModule: { id: Schema.Number },
+	SelectedTower: { id: Schema.Number },
 	SelectedTreeNode: { id: Schema.String },
-	// The rail's program preview: hover/focus names the module whose program
+	// The rail's program preview: hover/focus names the tower whose program
 	// the strip shows; the selection still owns the click-through door.
-	PreviewModule: { id: Schema.Number },
+	PreviewTower: { id: Schema.Number },
 	ClearPreview: {},
 	// The arena's upward channel keeps its read-only click; nothing is
 	// armed, so the shell ignores it.

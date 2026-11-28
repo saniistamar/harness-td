@@ -42,7 +42,7 @@ export const stripView = (
 				[
 					navButton("board", "board", model, h),
 					navButton("inspector", "inspector", model, h),
-					navButton("journal", "journal", model, h),
+					navButton("feed", "feed", model, h),
 					navButton("tree", "tree", model, h),
 				],
 			),

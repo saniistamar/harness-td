@@ -1,6 +1,6 @@
 // The node catalogue. data/game/nodes.json is the authority for the
 // authored catalog (019 D7); this table carries the 002/006 runtime shape
-// the module compiles, and rust_snapshot.json keeps only the module's code
+// the sim compiles, and rust_snapshot.json keeps only the sim's code
 // constants. registry.test.ts pins this table against the catalog and
 // names the 014 additions.
 
@@ -65,7 +65,7 @@ const weaponOut: PinDef = {
 	kind: "weapon",
 	dir: "out",
 };
-/** value.if's polymorphic pins — the server resolves the shared type. */
+/** value.if's polymorphic pins — the service resolves the shared type. */
 const anyIn = (name: string, label = name): PinDef => ({
 	name,
 	label,
@@ -348,7 +348,7 @@ export const NODE_TYPES: NodeType[] = [
 	},
 	// One-of-N: 2–4 configured options; the exec outs are named by the
 	// options themselves and the editor renders them from the node's
-	// configured options (pinsFor), mirroring the module's synthesized outs.
+	// configured options (pinsFor), mirroring the sim's synthesized outs.
 	{
 		key: DECIDE_CHOICE,
 		group: "flow",
@@ -361,7 +361,7 @@ export const NODE_TYPES: NodeType[] = [
 		],
 	},
 	// Scale question: min/max config fields; the answer reads later through
-	// value.decision (last-writer-wins per module). One exec out.
+	// value.decision (last-writer-wins per sim). One exec out.
 	{
 		key: DECIDE_SCORE,
 		group: "flow",
@@ -374,7 +374,7 @@ export const NODE_TYPES: NodeType[] = [
 			{ key: "max", label: "max", kind: "number", default: 10 },
 		],
 	},
-	// The last decision the module received (jev, fallback, or timeout).
+	// The last decision the sim received (jev, fallback, or timeout).
 	{
 		key: DECISION,
 		group: "value",
@@ -397,7 +397,7 @@ export function isDecide(key: string): boolean {
 /** The exec outs of a decide.choice node are named by its configured options
  *  and synthesized at compile (compile.rs resolves static pins first, then
  *  the options). This mirror feeds the palette, the wire editor, and the
- *  validator's pin lookup — nothing wires a pin the module would refuse. */
+ *  validator's pin lookup — nothing wires a pin the sim would refuse. */
 export function pinsFor(
 	def: NodeType,
 	fields?: Record<string, FieldValue>,

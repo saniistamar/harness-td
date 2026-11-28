@@ -19,12 +19,12 @@ export const SplitRow = Schema.Struct({
 });
 export type SplitRow = typeof SplitRow.Type;
 
-export const JournalLine = Schema.Struct({
+export const FeedLine = Schema.Struct({
 	tick: Schema.Number,
 	kind: Schema.String,
 	text: Schema.String,
 });
-export type JournalLine = typeof JournalLine.Type;
+export type FeedLine = typeof FeedLine.Type;
 
 export const SlotMarkRow = Schema.Struct({
 	state: Schema.Literals(["ready", "refilling"]),
@@ -40,13 +40,13 @@ export const Message = defineMessageUnion({
 		beats: Schema.Array(BeatRow),
 		wave: Schema.Number,
 		budget: Schema.Number,
-		integrity: Schema.Number,
+		health: Schema.Number,
 		elapsedTicks: Schema.Number,
 		stopwatch: Schema.String,
 		hostiles: Schema.Number,
 		slots: Schema.Array(SlotMarkRow),
 		splits: Schema.Array(SplitRow),
-		journal: Schema.Array(JournalLine),
+		feed: Schema.Array(FeedLine),
 	},
 	// The arena mount's reports (the lib's upward contract).
 	ClickedRing: { angle: Schema.Number },

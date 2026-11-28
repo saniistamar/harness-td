@@ -1,12 +1,12 @@
 // The inspector's read-only canvas mount. It owns no draft and no write
-// path: it reads the selected module's row from the shared game database,
+// path: it reads the selected tower's row from the shared game database,
 // renders the program with the editor core's grammar, marks the executing
 // node, and re-renders only when the program, the live node or the host
 // width changes. A defect is reported once as a dead process.
 
 import { Effect, Queue, Schema, Stream } from "effect";
 import { defineStream } from "foldkit/mount";
-import { readModules } from "../game/db/store";
+import { readTowers } from "../game/db/store";
 import { Message } from "../message";
 import { borrowGameDb } from "../shell/db";
 import { MOTION } from "../tokens";
@@ -15,9 +15,9 @@ import { renderCanvas } from "./render";
 const REFRESH_MS = MOTION.highlightMs;
 
 export const InspectorCanvasMount = defineStream("inspector-canvas", {
-	args: { moduleId: Schema.NullOr(Schema.Number) },
+	args: { towerId: Schema.NullOr(Schema.Number) },
 	messages: [Message.ProcessDied],
-	execute: ({ element, moduleId }) =>
+	execute: ({ element, towerId }) =>
 		Stream.callback((queue) =>
 			Effect.acquireRelease(
 				Effect.sync(() => {
@@ -39,16 +39,16 @@ export const InspectorCanvasMount = defineStream("inspector-canvas", {
 					const draw = (): void => {
 						try {
 							if (died) return;
-							if (moduleId === null) {
+							if (towerId === null) {
 								element.textContent = "";
 								const empty = document.createElement("div");
 								empty.className = "canvas-empty";
-								empty.textContent = "no module selected";
+								empty.textContent = "no tower selected";
 								element.append(empty);
 								return;
 							}
 							const { db } = borrowGameDb();
-							const row = readModules(db).find((m) => m.id === moduleId);
+							const row = readTowers(db).find((m) => m.id === towerId);
 							const program = row?.programJson ?? "";
 							const node = row?.currentNode ?? "";
 							const width = element.clientWidth;

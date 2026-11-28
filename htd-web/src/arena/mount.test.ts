@@ -164,7 +164,7 @@ describe("the arena loop", () => {
 		handlers.world(worldRow(100));
 		await flush();
 		r.setClock(3000);
-		handlers.world(worldRow(100, { integrity: 90 }));
+		handlers.world(worldRow(100, { health: 90 }));
 		handlers.enemyUpserted(enemy(1, 400, 0));
 		handlers.enemyDeleted(enemy(1, 400, 0));
 		await flush();
@@ -228,7 +228,7 @@ describe("the arena loop", () => {
 		r.requests.at(-1)?.(0);
 		const angle = r.loop.click(1000, 300);
 		expect(angle).not.toBeNull();
-		// The click sits above the tower's right: a positive, sub-π angle.
+		// The click sits above the core's right: a positive, sub-π angle.
 		expect(angle ?? 0).toBeGreaterThan(0);
 		expect(angle ?? 0).toBeLessThan(Math.PI);
 		// Cleared: quiet again.

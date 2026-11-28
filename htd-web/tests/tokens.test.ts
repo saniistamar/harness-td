@@ -19,7 +19,7 @@ describe("the watch's palette", () => {
 			danger: C.danger,
 			ok: C.sage,
 			warn: C.amberDeep,
-			tower: C.ivory,
+			core: C.ivory,
 			shield: C.ivory,
 			panel: C.panel,
 			surface: C.surface,

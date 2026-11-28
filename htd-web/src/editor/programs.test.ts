@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { clearProgram, EXAMPLES } from "./programs";
 
-/** Extract the r#"..."# program constants from the module source so the
+/** Extract the r#"..."# program constants from the sim source so the
  * editor's example ports are pinned byte-equal (after JSON parse) to what
- * the server ships.
+ * the service ships.
  *
  * Read is cwd-anchored: the vitest split moves this suite into the `app`
  * happy-dom project, where import.meta.url is an http URL — unusable for

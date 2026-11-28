@@ -10,7 +10,7 @@ import { Identity, Timestamp } from "spacetimedb";
 import { describe, expect, test } from "vitest";
 import {
 	enemy,
-	moduleRow,
+	towerRow,
 	neutralModifier,
 	projectile,
 	waveState,
@@ -20,7 +20,7 @@ import {
 	cellsOf,
 	decodeBeam,
 	decodeEnemy,
-	decodeModule,
+	decodeTower,
 	decodeProjectile,
 	decodeTimestamp,
 	decodeU64,
@@ -29,7 +29,7 @@ import {
 	encodeBeam,
 	encodeEnemy,
 	encodeIdentity,
-	encodeModule,
+	encodeTower,
 	encodeProjectile,
 	encodeTimestamp,
 	encodeU64,
@@ -102,15 +102,15 @@ describe("rows in both directions", () => {
 		).toEqual(p);
 	});
 
-	test("a module row round-trips with all its program fields", () => {
-		const m = moduleRow(3, 200, 0, {
+	test("a tower row round-trips with all its program fields", () => {
+		const m = towerRow(3, 200, 0, {
 			programJson: '{"version":2,"nodes":[]}',
 			frameKey: "flow.fire",
 			frameTicks: 4,
 			restarting: true,
 		});
 		expect(
-			decodeModule(m.id.toString(), cellsOf({ ...encodeModule(m) })),
+			decodeTower(m.id.toString(), cellsOf({ ...encodeTower(m) })),
 		).toEqual(m);
 	});
 

@@ -43,7 +43,7 @@ function summary(overrides: Partial<HudSummaryRow> = {}): HudSummaryRow {
 		tick: 10,
 		modifier: null,
 		roster: [],
-		counters: { integrity: 100, resource: 30, kills: 0, waveKills: 0 },
+		counters: { health: 100, resource: 30, kills: 0, waveKills: 0 },
 		highest: 1,
 		incomePerMin: null,
 		degraded: false,
@@ -64,7 +64,7 @@ const bannerMain = (next: typeof initial): string =>
 	next.banner._tag === "Some" ? next.banner.value.main : "";
 
 const selectedId = (next: typeof initial): number | null =>
-	next.selectedModule._tag === "Some" ? next.selectedModule.value : null;
+	next.selectedTower._tag === "Some" ? next.selectedTower.value : null;
 
 describe("the connection status", () => {
 	test("Connected lands the identity", () => {
@@ -120,7 +120,7 @@ describe("the connection status", () => {
 });
 
 describe("the change feed", () => {
-	test("lands the summary and selects the lowest live module", () => {
+	test("lands the summary and selects the lowest live tower", () => {
 		story(
 			update,
 			given(initial),
@@ -137,12 +137,12 @@ describe("the change feed", () => {
 		);
 	});
 
-	test("appends journal rows and splits past the cursor", () => {
+	test("appends feed rows and splits past the cursor", () => {
 		const row = {
 			id: 3,
 			tick: 12,
 			kind: "leak",
-			text: "1 leaked · −5 integrity",
+			text: "1 leaked · −5 health",
 		};
 		const split = {
 			id: 4,
@@ -158,14 +158,14 @@ describe("the change feed", () => {
 				Message.GotGameChange({
 					summary: summary(),
 					events: [],
-					journal: [row],
+					feed: [row],
 					splits: [split],
 				}),
 			),
 			model((next) => {
-				expect(next.journal).toEqual([row]);
+				expect(next.feed).toEqual([row]);
 				expect(next.splits).toEqual([split]);
-				expect(next.journalCursor).toBe(3);
+				expect(next.feedCursor).toBe(3);
 				expect(next.splitCursor).toBe(4);
 			}),
 		);
@@ -176,21 +176,21 @@ describe("the change feed", () => {
 			id: 3,
 			tick: 12,
 			kind: "leak",
-			text: "1 leaked · −3 integrity",
+			text: "1 leaked · −3 health",
 		};
 		story(
 			update,
-			given({ ...initial, journal: [row], journalCursor: 3 }),
+			given({ ...initial, feed: [row], feedCursor: 3 }),
 			message(
 				Message.GotGameChange({
 					summary: summary(),
 					events: [],
-					journal: [{ ...row, text: "2 leaked · −6 integrity" }],
+					feed: [{ ...row, text: "2 leaked · −6 health" }],
 				}),
 			),
 			model((next) => {
-				expect(next.journal).toHaveLength(1);
-				expect(next.journal[0]?.text).toBe("2 leaked · −6 integrity");
+				expect(next.feed).toHaveLength(1);
+				expect(next.feed[0]?.text).toBe("2 leaked · −6 health");
 			}),
 		);
 	});
@@ -226,13 +226,13 @@ describe("the change feed", () => {
 				}),
 			),
 			model((next) => {
-				expect(bannerMain(next)).toBe("wave lost — the tower rebuilds");
+				expect(bannerMain(next)).toBe("wave lost — the core rebuilds");
 				expect(next.lossFlash).toBe(true);
 			}),
 			Command.resolve(
 				HoldBanner,
 				Message.CompletedBannerHold({
-					main: "wave lost — the tower rebuilds",
+					main: "wave lost — the core rebuilds",
 					sub: "restarts: 2",
 				}),
 			),
@@ -250,7 +250,7 @@ describe("the change feed", () => {
 			y: 0,
 			tick: 10,
 			at: 500,
-			integrityDelta: 0,
+			healthDelta: 0,
 		};
 		story(
 			update,
@@ -280,20 +280,20 @@ describe("the reading navigation", () => {
 	test("Navigated opens a screen and keeps the board selection", () => {
 		story(
 			update,
-			given({ ...initial, selectedModule: Option.some(2) }),
-			message(Message.Navigated({ screen: "journal" })),
+			given({ ...initial, selectedTower: Option.some(2) }),
+			message(Message.Navigated({ screen: "feed" })),
 			model((next) => {
-				expect(next.screen).toBe("journal");
+				expect(next.screen).toBe("feed");
 				expect(selectedId(next)).toBe(2);
 			}),
 		);
 	});
 
-	test("SelectedModule opens the inspector", () => {
+	test("SelectedTower opens the inspector", () => {
 		story(
 			update,
 			given(initial),
-			message(Message.SelectedModule({ id: 3 })),
+			message(Message.SelectedTower({ id: 3 })),
 			model((next) => {
 				expect(next.screen).toBe("inspector");
 				expect(selectedId(next)).toBe(3);
@@ -301,12 +301,12 @@ describe("the reading navigation", () => {
 		);
 	});
 
-	test("a removed selection adopts the lowest live module", () => {
+	test("a removed selection adopts the lowest live tower", () => {
 		story(
 			update,
 			given({
 				...initial,
-				selectedModule: Option.some(2),
+				selectedTower: Option.some(2),
 				hud: summary({ roster: [rosterEntry(1), rosterEntry(2)] }),
 			}),
 			message(
@@ -326,7 +326,7 @@ describe("the reading navigation", () => {
 			update,
 			given({
 				...initial,
-				selectedModule: Option.some(2),
+				selectedTower: Option.some(2),
 				hud: summary({ roster: [rosterEntry(1), rosterEntry(2)] }),
 			}),
 			message(
@@ -346,7 +346,7 @@ describe("the reading navigation", () => {
 			update,
 			given({
 				...initial,
-				selectedModule: Option.some(2),
+				selectedTower: Option.some(2),
 				hud: summary({ roster: [rosterEntry(2)] }),
 			}),
 			message(
@@ -361,7 +361,7 @@ describe("the reading navigation", () => {
 		);
 	});
 
-	test("the inspector adopts the lowest module when none is held", () => {
+	test("the inspector adopts the lowest tower when none is held", () => {
 		story(
 			update,
 			given({

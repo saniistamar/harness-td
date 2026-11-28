@@ -7,8 +7,8 @@ import { Identity } from "spacetimedb";
 import { describe, expect, test } from "vitest";
 import { enemyRecord, hitboxRadius, hullEdges } from "../../game/enemies";
 import type { Frame, FrameGlyph } from "../../game/projections/frame";
-import { moduleKey } from "../../game/schema";
-import type { Module } from "../../module_bindings/types";
+import { towerKey } from "../../game/schema";
+import type { Tower } from "../../module_bindings/types";
 import { FX as Tokens } from "../../tokens";
 import { createFx, type Fx } from "./fx";
 
@@ -47,7 +47,7 @@ const enemyGlyph = (shape: string): FrameGlyph => {
 	};
 };
 
-const moduleAt = (id: number, x: number, y: number): Module => ({
+const towerAt = (id: number, x: number, y: number): Tower => ({
 	id,
 	identity: IDENTITY,
 	x,
@@ -79,7 +79,7 @@ const emptyFrame = (): Frame => ({ entities: [], beams: [], targetLines: [] });
 const goneEvent = (overrides: {
 	x: number;
 	y: number;
-	integrityDelta?: number;
+	healthDelta?: number;
 	at?: number;
 	enemyKind?: string;
 }) => ({
@@ -91,11 +91,11 @@ const goneEvent = (overrides: {
 	y: overrides.y,
 	tick: 100,
 	at: overrides.at ?? 1000,
-	integrityDelta: overrides.integrityDelta ?? 0,
+	healthDelta: overrides.healthDelta ?? 0,
 });
 
 describe("the classification (R10: positions and timing only)", () => {
-	test("the tower-hit beat fires on the falling delta alone (retune 8)", () => {
+	test("the core-hit beat fires on the falling delta alone (retune 8)", () => {
 		const fx = createFx(
 			() => [],
 			() => false,
@@ -104,7 +104,7 @@ describe("the classification (R10: positions and timing only)", () => {
 		// flash or leak sparks — but the stage answer (dim, pulse, kick)
 		// still fires on the delta alone.
 		fx.ingestEvents(
-			[goneEvent({ x: -420, y: 260, integrityDelta: -5 })],
+			[goneEvent({ x: -420, y: 260, healthDelta: -5 })],
 			emptyFrame(),
 			new Map(),
 			1000,
@@ -114,13 +114,13 @@ describe("the classification (R10: positions and timing only)", () => {
 		expect(fx.lights.live()).toBe(0);
 	});
 
-	test("a gone within contact distance while integrity fell is a leak", () => {
+	test("a gone within contact distance while health fell is a leak", () => {
 		const fx = createFx(
 			() => [],
 			() => false,
 		);
 		fx.ingestEvents(
-			[goneEvent({ x: 60, y: 0, integrityDelta: -5 })],
+			[goneEvent({ x: 60, y: 0, healthDelta: -5 })],
 			emptyFrame(),
 			new Map(),
 			1000,
@@ -138,7 +138,7 @@ describe("the classification (R10: positions and timing only)", () => {
 			() => [],
 			() => false,
 		);
-		// A bolt converging from the tower side, inside the converge token.
+		// A bolt converging from the core side, inside the converge token.
 		const frame = emptyFrame();
 		frame.entities.push({
 			key: "projectiles:1",
@@ -210,9 +210,9 @@ describe("the classification (R10: positions and timing only)", () => {
 
 describe("the occupancy heat (D7 cadence)", () => {
 	test("a beam attributes by start-point geometry and folds at the sample", () => {
-		const modules = [moduleAt(2, 300, 0)];
+		const towers = [towerAt(2, 300, 0)];
 		const fx = createFx(
-			() => modules,
+			() => towers,
 			() => false,
 		);
 		const frame = emptyFrame();
@@ -225,19 +225,19 @@ describe("the occupancy heat (D7 cadence)", () => {
 			ttl: 10,
 		});
 		fx.observeFrame(frame, 1000);
-		expect(fx.occupancy().get(moduleKey(2)) ?? 0).toBe(0);
+		expect(fx.occupancy().get(towerKey(2)) ?? 0).toBe(0);
 		// The sample boundary folds the pending count in.
 		fx.sampleOccupancy(
 			1000 + Tokens.occupancy.sampleMs,
 			Tokens.occupancy.sampleMs,
 		);
-		expect(fx.occupancy().get(moduleKey(2)) ?? 0).toBeGreaterThan(0);
+		expect(fx.occupancy().get(towerKey(2)) ?? 0).toBeGreaterThan(0);
 	});
 
 	test("a far beam attributes to nobody", () => {
-		const modules = [moduleAt(2, 300, 0)];
+		const towers = [towerAt(2, 300, 0)];
 		const fx = createFx(
-			() => modules,
+			() => towers,
 			() => false,
 		);
 		const frame = emptyFrame();
@@ -251,20 +251,20 @@ describe("the occupancy heat (D7 cadence)", () => {
 	});
 
 	test("the frame delta clamp bounds what a stall decays", () => {
-		const modules = [moduleAt(2, 300, 0)];
+		const towers = [towerAt(2, 300, 0)];
 		const fx = createFx(
-			() => modules,
+			() => towers,
 			() => false,
 		);
 		const frame = emptyFrame();
 		frame.beams.push({ key: "1", x1: 300, y1: 0, x2: 500, y2: 80, ttl: 10 });
 		fx.observeFrame(frame, 0);
 		fx.sampleOccupancy(Tokens.occupancy.sampleMs, Tokens.occupancy.sampleMs);
-		const hot = fx.occupancy().get(moduleKey(2)) ?? 0;
+		const hot = fx.occupancy().get(towerKey(2)) ?? 0;
 		// A five-second hidden gap presents as one clamped delta: the heat
 		// decays by the clamp, not by the gap.
 		fx.sampleOccupancy(Tokens.occupancy.sampleMs + 5000, Tokens.resume.clampMs);
-		const afterGap = fx.occupancy().get(moduleKey(2)) ?? 0;
+		const afterGap = fx.occupancy().get(towerKey(2)) ?? 0;
 		const floor =
 			hot *
 			Tokens.occupancy.decay **
@@ -276,9 +276,9 @@ describe("the occupancy heat (D7 cadence)", () => {
 
 describe("the compact profile (008 P9)", () => {
 	/** The compact miniature's composer: every pooled system dropped. */
-	const compactFx = (modules: Module[] = []): Fx =>
+	const compactFx = (towers: Tower[] = []): Fx =>
 		createFx(
-			() => modules,
+			() => towers,
 			() => false,
 			{ particles: false, lights: false, trails: false },
 		);
@@ -339,7 +339,7 @@ describe("the compact profile (008 P9)", () => {
 		// The event ingest runs its classification; the dropped systems
 		// never fill and the kept marks still land.
 		fx.ingestEvents(
-			[goneEvent({ x: -420, y: 260, integrityDelta: -5 })],
+			[goneEvent({ x: -420, y: 260, healthDelta: -5 })],
 			emptyFrame(),
 			new Map(),
 			1000,
@@ -354,8 +354,8 @@ describe("the compact profile (008 P9)", () => {
 	});
 
 	test("occupancy heat and beamSeen stay active in compact", () => {
-		const modules = [moduleAt(2, 300, 0)];
-		const fx = compactFx(modules);
+		const towers = [towerAt(2, 300, 0)];
+		const fx = compactFx(towers);
 		const frame = emptyFrame();
 		frame.beams.push({
 			key: "7",
@@ -372,7 +372,7 @@ describe("the compact profile (008 P9)", () => {
 			1000 + Tokens.occupancy.sampleMs,
 			Tokens.occupancy.sampleMs,
 		);
-		expect(fx.occupancy().get(moduleKey(2)) ?? 0).toBeGreaterThan(0);
+		expect(fx.occupancy().get(towerKey(2)) ?? 0).toBeGreaterThan(0);
 	});
 
 	test("the stage profile still collects what compact drops", () => {

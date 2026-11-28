@@ -3,7 +3,7 @@
 // so light never paints over a glyph and never reduces its contrast. The
 // carried glyph encoding (008 D8, the contract) draws here: archetype as
 // vertex count, the heading nose tick, health as arc length with a damage
-// hue, the shield's double outline, the 6 px size floor, module plates,
+// hue, the shield's double outline, the 6 px size floor, tower plates,
 // and the one granted addition — the closing band. Everything reads the
 // tokens; nothing here carries a magic number.
 
@@ -27,26 +27,26 @@ import { len, toScreenX, toScreenY, type Viewport } from "./viewport";
 /** Floating-point guard only — never a drawn size. */
 const EPSILON = 1e-6;
 
-/** The tower's integrity band, off the ONE threshold system (W1). */
+/** The core's health band, off the ONE threshold system (W1). */
 export type Band = "calm" | "warn" | "danger";
 
-export const bandOf = (integrity: number): Band => {
-	const frac = integrity / RUST.integrityMax;
+export const bandOf = (health: number): Band => {
+	const frac = health / RUST.healthMax;
 	if (frac <= WARNING.danger / 100) return "danger";
 	if (frac <= WARNING.warn / 100) return "warn";
 	return "calm";
 };
 
 /** What the painter needs per frame beyond the projection: the world
- *  singleton reads, the module program states, and the bearing map. The
+ *  singleton reads, the tower program states, and the bearing map. The
  *  occupancy heat, the beam appearances, and the marks all read from the
  *  composer the loop steps. Positions all come from the frame (D6). */
 export interface PaintInput {
 	readonly vp: Viewport;
 	readonly frame: Frame;
-	readonly integrity: number;
+	readonly health: number;
 	readonly bearings: ReadonlyMap<string, Bearing>;
-	readonly modules: ReadonlyArray<{
+	readonly towers: ReadonlyArray<{
 		readonly key: string;
 		readonly program: "live" | "staged" | "idle";
 		readonly heading: number;
@@ -61,14 +61,14 @@ export interface PaintInput {
 	readonly profile: "stage" | "compact";
 }
 
-const BAND_TOWER_ALPHA = {
-	calm: Tokens.light.towerPool.calm,
-	warn: Tokens.light.towerPool.warn,
-	danger: Tokens.light.towerPool.danger,
+const BAND_CORE_ALPHA = {
+	calm: Tokens.light.corePool.calm,
+	warn: Tokens.light.corePool.warn,
+	danger: Tokens.light.corePool.danger,
 } as const;
 
 const BAND_ARC_COLOR = {
-	calm: PALETTE.tower,
+	calm: PALETTE.core,
 	warn: PALETTE.warn,
 	danger: PALETTE.danger,
 } as const;
@@ -158,7 +158,7 @@ const drawRings = (ctx: CanvasRenderingContext2D, vp: Viewport): void => {
 	ctx.setLineDash([]);
 };
 
-const drawTowerPool = (
+const drawCorePool = (
 	ctx: CanvasRenderingContext2D,
 	vp: Viewport,
 	sprites: Sprites,
@@ -167,8 +167,8 @@ const drawTowerPool = (
 	now: number,
 	reduced: boolean,
 ): void => {
-	const token = Tokens.light.towerPool;
-	let alpha = BAND_TOWER_ALPHA[band];
+	const token = Tokens.light.corePool;
+	let alpha = BAND_CORE_ALPHA[band];
 	if (band === "danger" && !reduced) {
 		// Guttering: a deterministic two-sine flicker — a curve of the
 		// injected clock, never random.
@@ -184,7 +184,7 @@ const drawTowerPool = (
 	const r = len(vp, token.radiusWorld);
 	ctx.globalCompositeOperation = "lighter";
 	ctx.globalAlpha = alpha;
-	ctx.drawImage(sprites.get("tower"), vp.cx - r, vp.cy - r, r * 2, r * 2);
+	ctx.drawImage(sprites.get("core"), vp.cx - r, vp.cy - r, r * 2, r * 2);
 	ctx.globalAlpha = 1;
 	ctx.globalCompositeOperation = "source-over";
 };
@@ -258,7 +258,7 @@ const drawTracers = (
 	input: PaintInput,
 	occupancyHeat: ReadonlyMap<string, number>,
 ): void => {
-	// Beams: the tracers themselves, fading over the server ttl budget.
+	// Beams: the tracers themselves, fading over the service ttl budget.
 	ctx.lineCap = "round";
 	for (const beam of frame.beams) {
 		const age = beamAge(beam, fx.beamSeen(), input.now);
@@ -328,11 +328,11 @@ const drawTracers = (
 		}
 	}
 
-	// Target dashes: module → selected enemy at rendered positions; the
+	// Target dashes: tower → selected enemy at rendered positions; the
 	// alpha rides the occupancy heat and flashes on the hot-swap beat (W11).
 	for (const line of frame.targetLines) {
-		const heat = occupancyHeat.get(line.moduleKey) ?? 0;
-		const swap = fx.marks.swapHeat(line.moduleKey, input.now, input.reduced);
+		const heat = occupancyHeat.get(line.towerKey) ?? 0;
+		const swap = fx.marks.swapHeat(line.towerKey, input.now, input.reduced);
 		const alpha = Math.min(
 			1,
 			Tokens.target.alpha + heat * (1 - Tokens.target.alpha) + swap,
@@ -424,7 +424,7 @@ const drawEnemy = (
 	const sx = toScreenX(vp, entity.x);
 	const sy = toScreenY(vp, entity.y);
 	const r = glyphRadius(vp, entity.glyph.radius);
-	// The heading nose: along the velocity; at rest it aims at the tower
+	// The heading nose: along the velocity; at rest it aims at the core
 	// (the bearing map carries the rest fallback).
 	const angle = bearing !== undefined ? screenAngle(bearing) : 0;
 	const shape = entity.glyph.shape;
@@ -454,9 +454,9 @@ const drawEnemy = (
 	}
 
 	// The closing band (the one granted glyph-side encoding): a hostile
-	// MOVING toward the tower — aiming within the token angle, inside the
+	// MOVING toward the core — aiming within the token angle, inside the
 	// final-approach ring, above the speed floor — reads a warn-tinted,
-	// slightly lengthened nose tick. Server movement is purely radial, so
+	// slightly lengthened nose tick. Service movement is purely radial, so
 	// the angle alone is vacuous; the speed and ring gates make it parse
 	// (008 P8.6 retune 5).
 	let closing = false;
@@ -465,15 +465,15 @@ const drawEnemy = (
 		if (length > EPSILON) {
 			const ux = bearing.dx / length;
 			const uy = bearing.dy / length;
-			const toTower = Math.hypot(entity.x, entity.y);
+			const toCore = Math.hypot(entity.x, entity.y);
 			const aims =
-				toTower > EPSILON
-					? (ux * -entity.x + uy * -entity.y) / toTower >=
+				toCore > EPSILON
+					? (ux * -entity.x + uy * -entity.y) / toCore >=
 						Math.cos(Tokens.closing.angleRad)
 					: false;
 			closing =
 				aims &&
-				toTower <= Tokens.enemyTrail.ring &&
+				toCore <= Tokens.enemyTrail.ring &&
 				bearing.speed >= Tokens.closing.minSpeed;
 		}
 	}
@@ -512,12 +512,12 @@ const drawEnemy = (
 	}
 };
 
-const drawModule = (
+const drawTower = (
 	ctx: CanvasRenderingContext2D,
 	vp: Viewport,
 	input: PaintInput,
 	fx: Fx,
-	module: {
+	tower: {
 		key: string;
 		program: "live" | "staged" | "idle";
 		heading: number;
@@ -526,22 +526,22 @@ const drawModule = (
 	heat: number,
 ): void => {
 	const entity = input.frame.entities.find(
-		(e) => e.key === module.key && e.kind === "module",
+		(e) => e.key === tower.key && e.kind === "tower",
 	);
 	if (entity === undefined) return;
 	const sx = toScreenX(vp, entity.x);
 	const sy = toScreenY(vp, entity.y);
-	const half = Math.max(Tokens.minGlyphPx, len(vp, GLYPH.moduleHalf));
-	const idle = module.program === "idle";
-	const staged = module.program === "staged";
-	const swap = fx.marks.swapHeat(module.key, input.now, input.reduced);
-	const swapping = fx.marks.swapping(module.key, input.now);
+	const half = Math.max(Tokens.minGlyphPx, len(vp, GLYPH.towerHalf));
+	const idle = tower.program === "idle";
+	const staged = tower.program === "staged";
+	const swap = fx.marks.swapHeat(tower.key, input.now, input.reduced);
+	const swapping = fx.marks.swapping(tower.key, input.now);
 
 	// The wave family's cone: the live weapon read, synthesized from the
-	// module row (the client does not subscribe to shots). Short range,
+	// tower row (the client does not subscribe to shots). Short range,
 	// wide fan; the plate sits on top of the origin.
-	if (!idle && module.weapon === "wave") {
-		const needle = -((module.heading * Math.PI) / 180);
+	if (!idle && tower.weapon === "wave") {
+		const needle = -((tower.heading * Math.PI) / 180);
 		const range = len(vp, 220);
 		ctx.globalAlpha = 0.16;
 		ctx.fillStyle = PALETTE.accent;
@@ -561,36 +561,36 @@ const drawModule = (
 	}
 
 	// The plate: rounded, idle at low alpha, staged outlined amber, live
-	// in the tower's ivory-steel; a swap beat keeps the amber outline.
-	ctx.globalAlpha = idle ? Tokens.module.idleAlpha : 1;
+	// in the core's ivory-steel; a swap beat keeps the amber outline.
+	ctx.globalAlpha = idle ? Tokens.tower.idleAlpha : 1;
 	ctx.fillStyle = PALETTE.ring;
-	ctx.strokeStyle = staged || swapping ? PALETTE.accent : PALETTE.tower;
+	ctx.strokeStyle = staged || swapping ? PALETTE.accent : PALETTE.core;
 	ctx.lineWidth = staged
-		? Tokens.module.strokeStagedPx
-		: Tokens.module.strokeLivePx;
+		? Tokens.tower.strokeStagedPx
+		: Tokens.tower.strokeLivePx;
 	roundRectPath(
 		ctx,
 		sx - half,
 		sy - half,
 		half * 2,
 		half * 2,
-		Tokens.module.radiusPx,
+		Tokens.tower.radiusPx,
 	);
 	ctx.fill();
 	ctx.stroke();
 
 	// The staged breathing pulse: the visible beat that a swap is staged.
 	if (staged && !input.reduced) {
-		const t = (input.now % Tokens.module.pulseMs) / Tokens.module.pulseMs;
+		const t = (input.now % Tokens.tower.pulseMs) / Tokens.tower.pulseMs;
 		const a = CURVES.out(t);
 		ctx.strokeStyle = PALETTE.accent;
-		ctx.globalAlpha = (1 - a) * Tokens.module.pulseAlpha;
-		ctx.lineWidth = Tokens.module.strokeStagedPx;
+		ctx.globalAlpha = (1 - a) * Tokens.tower.pulseAlpha;
+		ctx.lineWidth = Tokens.tower.strokeStagedPx;
 		ctx.beginPath();
 		ctx.arc(
 			sx,
 			sy,
-			half + Tokens.module.pulsePad + Tokens.module.pulseRadius * a,
+			half + Tokens.tower.pulsePad + Tokens.tower.pulseRadius * a,
 			0,
 			Math.PI * 2,
 		);
@@ -598,20 +598,20 @@ const drawModule = (
 	}
 
 	// The heading needle — brighter while the swap beat burns.
-	const needleAngle = -((module.heading * Math.PI) / 180);
+	const needleAngle = -((tower.heading * Math.PI) / 180);
 	ctx.strokeStyle = PALETTE.accent;
 	ctx.globalAlpha = idle
-		? Tokens.module.idleAlpha
+		? Tokens.tower.idleAlpha
 		: Math.min(
 				1,
-				Tokens.module.needleAlpha + swap * 0.3 + heat * Tokens.module.heatGlow,
+				Tokens.tower.needleAlpha + swap * 0.3 + heat * Tokens.tower.heatGlow,
 			);
-	ctx.lineWidth = Tokens.module.needlePx;
+	ctx.lineWidth = Tokens.tower.needlePx;
 	ctx.beginPath();
 	ctx.moveTo(sx, sy);
 	ctx.lineTo(
-		sx + Math.cos(needleAngle) * (half + Tokens.module.needleLen),
-		sy + Math.sin(needleAngle) * (half + Tokens.module.needleLen),
+		sx + Math.cos(needleAngle) * (half + Tokens.tower.needleLen),
+		sy + Math.sin(needleAngle) * (half + Tokens.tower.needleLen),
 	);
 	ctx.stroke();
 
@@ -634,23 +634,23 @@ const drawModule = (
 	ctx.globalAlpha = 1;
 };
 
-const drawTower = (
+const drawCore = (
 	ctx: CanvasRenderingContext2D,
 	vp: Viewport,
-	integrity: number,
+	health: number,
 	pulse: number,
 ): void => {
-	const r = len(vp, ARENA.towerRadius);
+	const r = len(vp, ARENA.coreRadius);
 	ctx.fillStyle = PALETTE.bg;
-	ctx.strokeStyle = PALETTE.tower;
-	ctx.lineWidth = Tokens.towerStrokePx;
+	ctx.strokeStyle = PALETTE.core;
+	ctx.lineWidth = Tokens.coreStrokePx;
 	ctx.beginPath();
 	ctx.arc(vp.cx, vp.cy, r, 0, Math.PI * 2);
 	ctx.fill();
 	ctx.stroke();
 
 	// The crust (024 D7): the pie deck's scalloped edge and slice lines,
-	// baked into the tower's own pool. Symbols, never food illustration:
+	// baked into the core's own pool. Symbols, never food illustration:
 	// every state on the field is a shape.
 	const crustOuter = r * (47 / 62);
 	const crustInner = r * (42 / 62);
@@ -686,32 +686,32 @@ const drawTower = (
 	ctx.fillStyle = PALETTE.ring;
 	ctx.fill();
 
-	// The integrity arc: the anchor's own ring depletes as the tower takes
-	// hits, banded by the ONE threshold system (calm tower-steel, warn
+	// The health arc: the anchor's own ring depletes as the core takes
+	// hits, banded by the ONE threshold system (calm core-steel, warn
 	// amber-deep, danger danger).
-	const frac = Math.max(0, Math.min(1, integrity / RUST.integrityMax));
-	ctx.strokeStyle = BAND_ARC_COLOR[bandOf(integrity)];
-	ctx.lineWidth = GLYPH.towerRingW;
+	const frac = Math.max(0, Math.min(1, health / RUST.healthMax));
+	ctx.strokeStyle = BAND_ARC_COLOR[bandOf(health)];
+	ctx.lineWidth = GLYPH.coreRingW;
 	ctx.beginPath();
 	ctx.arc(
 		vp.cx,
 		vp.cy,
-		r + GLYPH.towerRingW,
+		r + GLYPH.coreRingW,
 		-Math.PI / 2,
 		-Math.PI / 2 + frac * Math.PI * 2,
 	);
 	ctx.stroke();
 
-	// The leak beat's danger pulse: an expanding danger ring from the tower.
+	// The leak beat's danger pulse: an expanding danger ring from the core.
 	if (pulse > 0) {
 		ctx.strokeStyle = PALETTE.danger;
 		ctx.globalAlpha = pulse * 0.8;
-		ctx.lineWidth = GLYPH.towerRingW;
+		ctx.lineWidth = GLYPH.coreRingW;
 		ctx.beginPath();
 		ctx.arc(
 			vp.cx,
 			vp.cy,
-			r + GLYPH.towerRingW + (1 - pulse) * len(vp, Tokens.leak.pulseRadius),
+			r + GLYPH.coreRingW + (1 - pulse) * len(vp, Tokens.leak.pulseRadius),
 			0,
 			Math.PI * 2,
 		);
@@ -810,7 +810,7 @@ const drawVignette = (
 	// The static falloff: painted every frame from one baked sprite — a
 	// state, never animating at rest.
 	ctx.drawImage(sprites.vignette.get(width, height, band === "danger"), 0, 0);
-	// The kick: one clamped pulse on a leak or an integrity fall.
+	// The kick: one clamped pulse on a leak or a health fall.
 	const kick = fx.marks.kickAlpha(now);
 	if (kick > 0) {
 		ctx.globalAlpha = kick;
@@ -826,10 +826,10 @@ export const paint = (
 	fx: Fx,
 	input: PaintInput,
 ): void => {
-	const band = bandOf(input.integrity);
+	const band = bandOf(input.health);
 	const occupancy = fx.occupancy();
 	// The compact miniature (008 P9) drops the light pools and the
-	// vignette; the pool-dim beat reads only the dropped tower pool.
+	// vignette; the pool-dim beat reads only the dropped core pool.
 	const compact = input.profile === "compact";
 	const leak = fx.marks.leak(input.now);
 	const pulseT =
@@ -844,7 +844,7 @@ export const paint = (
 	drawGround(ctx, input.vp);
 	drawRings(ctx, input.vp);
 
-	// Light: the tower's warm pool, the rim pool, the beam pools, then the
+	// Light: the core's warm pool, the rim pool, the beam pools, then the
 	// pooled flashes — all before any glyph (light never paints over one,
 	// never reduces its contrast). The compact profile drops the light
 	// pools (008 P9) but keeps the spawn rim's base pool — the rim pool is
@@ -853,7 +853,7 @@ export const paint = (
 	if (compact) {
 		drawRimPool(ctx, input.vp, sprites);
 	} else {
-		// The tower pool dims for a beat, easing back to full over the token.
+		// The core pool dims for a beat, easing back to full over the token.
 		const dim =
 			leak !== null && input.now < leak.dimUntil
 				? (() => {
@@ -864,7 +864,7 @@ export const paint = (
 						);
 					})()
 				: 1;
-		drawTowerPool(ctx, input.vp, sprites, band, dim, input.now, input.reduced);
+		drawCorePool(ctx, input.vp, sprites, band, dim, input.now, input.reduced);
 		drawRimPool(ctx, input.vp, sprites);
 		drawBeamPools(
 			ctx,
@@ -879,7 +879,7 @@ export const paint = (
 
 	drawTracers(ctx, input.vp, input.frame, fx, input, occupancy);
 
-	// Glyphs: projectiles → enemies → modules → tower.
+	// Glyphs: projectiles → enemies → towers → core.
 	for (const entity of input.frame.entities) {
 		if (entity.kind !== "projectile") continue;
 		const isShell = entity.glyph.shape === "shell";
@@ -901,17 +901,17 @@ export const paint = (
 		if (entity.kind !== "enemy") continue;
 		drawEnemy(ctx, input.vp, entity, input.bearings.get(entity.key));
 	}
-	for (const module of input.modules) {
-		drawModule(
+	for (const tower of input.towers) {
+		drawTower(
 			ctx,
 			input.vp,
 			input,
 			fx,
-			module,
-			occupancy.get(module.key) ?? 0,
+			tower,
+			occupancy.get(tower.key) ?? 0,
 		);
 	}
-	drawTower(ctx, input.vp, input.integrity, pulseT);
+	drawCore(ctx, input.vp, input.health, pulseT);
 
 	drawMarks(ctx, input.vp, fx, input);
 	if (!compact) drawVignette(ctx, input.vp, sprites, fx, band, input.now);

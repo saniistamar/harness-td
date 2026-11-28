@@ -1,7 +1,7 @@
 // Program examples — ports of htd-spacetime/src/programs.rs so the editor
-// loads exactly what the server ships. CLEAR is the "clear program" idiom
+// loads exactly what the service ships. CLEAR is the "clear program" idiom
 // from the P3 contract notes: an EMPTY program refuses, so clearing is a
-// start-only program (the module idles and restarts at start each tick).
+// start-only program (the sim idles and restarts at start each tick).
 
 import type { ProgramJson } from "./types";
 import { PROGRAM_VERSION } from "./types";
@@ -38,7 +38,7 @@ export const EXAMPLES: Record<string, ProgramJson> = {
 	guard: parse(GUARD),
 };
 
-/** Start-only program: the "clear program" idiom — the module idles. */
+/** Start-only program: the "clear program" idiom — the sim idles. */
 export function clearProgram(): ProgramJson {
 	return {
 		version: PROGRAM_VERSION,

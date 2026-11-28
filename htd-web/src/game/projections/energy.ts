@@ -1,10 +1,10 @@
 // The shared energy pool, read on the client (019 P6.5). The mirror of the
-// module's own arithmetic — world.rs `energy_cap` and
+// sim's own arithmetic — world.rs `energy_cap` and
 // `Content::program_energy_draw` (reducers.rs `load_refusal` measures with
 // them): the cap is the authored base plus every owned raise, the draw is
 // the catalog energy of every node plus the record energy of each weapon
 // wired into a `flow.fire` / `value.lead` weapon pin (both wired weapons
-// draw whether selected or not; breadth competes with depth). The server's
+// draw whether selected or not; breadth competes with depth). The service's
 // refusal stays authority; this projection reads the same rows it would.
 
 import manifestJson from "../../../../data/game/manifest.json";
@@ -12,7 +12,7 @@ import nodesJson from "../../../../data/game/nodes.json";
 import techTreeJson from "../../../../data/game/tech-tree.json";
 import weaponsJson from "../../../../data/game/weapons.json";
 import type { ProgramJson } from "../../editor/types";
-import type { Module } from "../../module_bindings/types";
+import type { Tower } from "../../module_bindings/types";
 
 /** The authored catalog energies, keyed by registry key / weapon id. */
 const NODE_ENERGY = new Map<string, number>(
@@ -37,12 +37,12 @@ export function energyCapOf(ownedTechs: ReadonlyArray<string>): number {
 	return cap;
 }
 
-/** The live module cap: the authored base plus every owned raise (024 D7). */
-export function moduleCapOf(ownedTechs: ReadonlyArray<string>): number {
-	let cap = manifestJson.moduleCapBase;
+/** The live tower cap: the authored base plus every owned raise (024 D7). */
+export function towerCapOf(ownedTechs: ReadonlyArray<string>): number {
+	let cap = manifestJson.towerCapBase;
 	for (const id of ownedTechs) {
 		const node = TREE_BY_ID.get(id);
-		if (node !== undefined && node.effect.kind === "raiseModuleCap") {
+		if (node !== undefined && node.effect.kind === "raiseTowerCap") {
 			cap += node.effect.amount ?? 0;
 		}
 	}
@@ -73,8 +73,8 @@ function wiredWeapons(program: ProgramJson): Set<string> {
 
 /** The program's energy draw (019 P4.5, R42): every node's catalog energy
  *  plus each wired weapon's record energy. A program the client cannot
- *  parse (a staged row mid-flight) draws 0 — the server's refusal stays
- *  authority; the meter only reads rows the module accepted into rows. */
+ *  parse (a staged row mid-flight) draws 0 — the service's refusal stays
+ *  authority; the meter only reads rows the sim accepted into rows. */
 export function programDraw(programJson: string): number {
 	let wire: ProgramJson;
 	try {
@@ -93,36 +93,36 @@ export function programDraw(programJson: string): number {
 	return draw;
 }
 
-/** One module's contribution to the pool. */
-export interface ModuleDraw {
+/** One tower's contribution to the pool. */
+export interface TowerDraw {
 	readonly live: number;
 	readonly reserved: number;
 }
 
 /** The pool as the rows carry it: the live programs' committed draw, the
  *  staged reservations on top (a staged load reserves its draw until the
- *  swap lands), the cap the owned tree buys, and each module's own draw for
+ *  swap lands), the cap the owned tree buys, and each tower's own draw for
  *  the roster and the inspector. One parse per program per frame. */
 export function energyPool(
-	modules: ReadonlyArray<Module>,
+	towers: ReadonlyArray<Tower>,
 	ownedTechs: ReadonlyArray<string>,
 ): {
 	live: number;
 	reserved: number;
 	cap: number;
-	draws: ReadonlyArray<ModuleDraw>;
+	draws: ReadonlyArray<TowerDraw>;
 } {
 	let live = 0;
 	let reserved = 0;
-	const draws: ModuleDraw[] = [];
-	for (const m of modules) {
-		const moduleLive =
+	const draws: TowerDraw[] = [];
+	for (const m of towers) {
+		const towerLive =
 			m.programJson.length > 0 ? programDraw(m.programJson) : 0;
-		const moduleReserved =
+		const towerReserved =
 			m.pendingJson.length > 0 ? programDraw(m.pendingJson) : 0;
-		live += moduleLive;
-		reserved += moduleReserved;
-		draws.push({ live: moduleLive, reserved: moduleReserved });
+		live += towerLive;
+		reserved += towerReserved;
+		draws.push({ live: towerLive, reserved: towerReserved });
 	}
 	return { live, reserved, cap: energyCapOf(ownedTechs), draws };
 }

@@ -13,7 +13,7 @@ export type SpriteKey =
 	| "bolt"
 	| "shell"
 	| "beam"
-	| "tower"
+	| "core"
 	| "kill"
 	| "leak"
 	| "bloom"
@@ -37,12 +37,12 @@ const SPECS: Record<SpriteKey, SpriteSpec> = {
 	shell: spec(PALETTE.warn, Tokens.light.killFlash.alpha * 0.7, 0.12),
 	// The soft pool under a live beam.
 	beam: spec(PALETTE.accent, Tokens.light.beamPool.alpha, 0.3),
-	// The tower's warm pool — amber warmth over ivory-steel body.
-	tower: spec(PALETTE.accent, Tokens.light.towerPool.calm, 0.25),
+	// The core's warm pool — amber warmth over ivory-steel body.
+	core: spec(PALETTE.accent, Tokens.light.corePool.calm, 0.25),
 	// Impact flashes.
 	kill: spec(PALETTE.accent, Tokens.light.killFlash.alpha, 0),
 	leak: spec(PALETTE.danger, Tokens.light.leakFlash.alpha, 0),
-	// The hot-swap bloom on a module.
+	// The hot-swap bloom on a tower.
 	bloom: spec(PALETTE.accent, Tokens.light.swapBloom.alpha, 0.15),
 	// The rim pool: transparent center, danger-tinted edge — drawn scaled
 	// to the spawn rim, brightened with pressure.

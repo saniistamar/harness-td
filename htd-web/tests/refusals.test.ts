@@ -88,17 +88,17 @@ describe("parseRefusals", () => {
 		expect(parseRefusals("  ")).toEqual([]);
 	});
 
-	it("recognizes every code the module vocabulary names (W6: pinned to the snapshot)", () => {
+	it("recognizes every code the sim vocabulary names (W6: pinned to the snapshot)", () => {
 		for (const code of snapshot.refusalCodes) {
 			expect(code in KNOWN_CODES, `${code} unpinned`).toBe(true);
 		}
 		for (const code of [
 			"E_CYCLE",
 			"E_TOO_LARGE",
-			"E_TOWER",
+			"E_CORE",
 			"E_POOR",
 			"E_EVAL_BUDGET",
-			"E_NO_MODULE",
+			"E_NO_TOWER",
 		]) {
 			expect(code in KNOWN_CODES).toBe(true);
 		}

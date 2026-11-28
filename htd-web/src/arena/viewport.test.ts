@@ -1,4 +1,4 @@
-// The viewport's contracts (008 P8.2): the locked camera — the tower is
+// The viewport's contracts (008 P8.2): the locked camera — the core is
 // always the element's center, world y grows up while screen y grows
 // down, the scale fits the rim plus its margin, and the click path
 // round-trips through the same math.
@@ -9,7 +9,7 @@ import { ARENA } from "../tokens";
 import { len, makeViewport, toScreenX, toScreenY, toWorld } from "./viewport";
 
 describe("the viewport", () => {
-	test("the tower is the element's center, always", () => {
+	test("the core is the element's center, always", () => {
 		const vp = makeViewport(1512, 900);
 		expect(toScreenX(vp, 0)).toBe(756);
 		expect(toScreenY(vp, 0)).toBe(450);
@@ -32,7 +32,7 @@ describe("the viewport", () => {
 		expect(toScreenY(vp, 0) - toScreenY(vp, 100)).toBeCloseTo(len(vp, 100), 10);
 	});
 
-	test("the click path round-trips through the tower-centered math", () => {
+	test("the click path round-trips through the core-centered math", () => {
 		const vp = makeViewport(1512, 900);
 		const world = { x: 300, y: -180 };
 		const sx = toScreenX(vp, world.x);

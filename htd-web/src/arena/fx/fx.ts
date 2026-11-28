@@ -13,8 +13,8 @@ import {
 } from "../../game/enemies";
 import type { Frame, FrameEntity } from "../../game/projections/frame";
 import type { EventRow } from "../../game/schema";
-import { moduleKey } from "../../game/schema";
-import type { Module } from "../../module_bindings/types";
+import { towerKey } from "../../game/schema";
+import type { Tower } from "../../module_bindings/types";
 import { GLYPH, FX as Tokens } from "../../tokens";
 import { createLights, type Lights } from "./light";
 import { createMarks, type Marks } from "./marks";
@@ -24,7 +24,7 @@ import {
 	type Particles,
 } from "./particles";
 
-/** Per-module occupancy state: pending new-beam count between samples.
+/** Per-tower occupancy state: pending new-beam count between samples.
  *  The decayed heat lives in its own number map — the pip and the dash
  *  read it directly. */
 interface OccupancyEntry {
@@ -104,18 +104,18 @@ export interface TrailHistory {
 	readonly points: ReadonlyArray<{ x: number; y: number; at: number }>;
 }
 
-/** Which modules a beam is attributed to: start-point geometry within the
- *  occupancy snap (world units) of the module's position. */
-const beamModuleKey = (
+/** Which towers a beam is attributed to: start-point geometry within the
+ *  occupancy snap (world units) of the tower's position. */
+const beamTowerKey = (
 	beam: { x1: number; y1: number },
-	modules: ReadonlyArray<Module>,
+	towers: ReadonlyArray<Tower>,
 ): string | null => {
 	let best: string | null = null;
 	let bestDist: number = Tokens.occupancy.snap;
-	for (const m of modules) {
+	for (const m of towers) {
 		const d = Math.hypot(beam.x1 - m.x, beam.y1 - m.y);
 		if (d <= bestDist) {
-			best = moduleKey(m.id);
+			best = towerKey(m.id);
 			bestDist = d;
 		}
 	}
@@ -147,7 +147,7 @@ const projectileConverging = (
 };
 
 export const createFx = (
-	modulesReader: () => Module[],
+	towersReader: () => Tower[],
 	reduced: () => boolean,
 	flags: FxFlags = FX_PROFILES.stage,
 ): Fx => {
@@ -186,13 +186,13 @@ export const createFx = (
 
 	return {
 		observeFrame: (frame, now): void => {
-			const modules = modulesReader();
+			const towers = towersReader();
 			const liveBeams = new Set<string>();
 			for (const beam of frame.beams) {
 				liveBeams.add(beam.key);
 				if (!seen.has(beam.key)) {
 					seen.set(beam.key, now);
-					const owner = beamModuleKey(beam, modules);
+					const owner = beamTowerKey(beam, towers);
 					if (owner !== null) {
 						const entry = pendingBeams.get(owner) ?? { pending: 0 };
 						entry.pending += 1;
@@ -244,9 +244,9 @@ export const createFx = (
 			const kills: Array<{ x: number; y: number; neutral: boolean }> = [];
 			const spawns: Array<{ x: number; y: number }> = [];
 			const swaps: Array<{ key: string }> = [];
-			// The tower-hit beat fires on the integrity delta alone, folded
+			// The core-hit beat fires on the health delta alone, folded
 			// across the batch's bursts (008 P8.6 retune 8, Inigo R2): the
-			// stage answer (dim, pulse, kick) never waits on a near-tower
+			// stage answer (dim, pulse, kick) never waits on a near-core
 			// gone; only the danger flash and the leak sparks stay bound to
 			// the rim contact.
 			let fell = false;
@@ -254,7 +254,7 @@ export const createFx = (
 				// The resume beat: events older than the catch-up token are
 				// discarded, never replayed (008 P8.1, W8).
 				if (now - event.at > Tokens.resume.catchUpMs) continue;
-				if (event.integrityDelta < 0) fell = true;
+				if (event.healthDelta < 0) fell = true;
 				if (event.kind === "spawned") {
 					spawns.push({ x: event.x, y: event.y });
 					particles.emit({
@@ -266,7 +266,7 @@ export const createFx = (
 						now,
 					});
 				} else if (event.kind === "swapped") {
-					const key = moduleKey(Number(event.id));
+					const key = towerKey(Number(event.id));
 					swaps.push({ key });
 					const entity = frame.entities.find((e) => e.key === key);
 					if (entity !== undefined) {
@@ -274,7 +274,7 @@ export const createFx = (
 							key: "bloom",
 							x: entity.x,
 							y: entity.y,
-							radius: GLYPH.moduleHalf * Tokens.light.swapBloom.radiusMult,
+							radius: GLYPH.towerHalf * Tokens.light.swapBloom.radiusMult,
 							alpha: Tokens.light.swapBloom.alpha,
 							born: event.at,
 							ttl: Tokens.light.swapBloom.ms,
@@ -282,8 +282,8 @@ export const createFx = (
 					}
 				} else if (event.kind === "gone") {
 					// R10: the classification reads positions and timing only.
-					const nearTower = Math.hypot(event.x, event.y) <= Tokens.leak.contact;
-					if (nearTower && event.integrityDelta < 0) {
+					const nearCore = Math.hypot(event.x, event.y) <= Tokens.leak.contact;
+					if (nearCore && event.healthDelta < 0) {
 						// The leak's visible anchor: no kill mark — a danger
 						// flash at the rim contact.
 						lights.add({

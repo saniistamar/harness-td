@@ -26,9 +26,9 @@ const LAYOUT: Record<string, { x: number; y: number }> = {
 	energy2: { x: 430, y: 24 },
 	energy3: { x: 690, y: 24 },
 	energyTier: { x: 950, y: 24 },
-	mod1: { x: 170, y: 104 },
-	mod2: { x: 430, y: 104 },
-	moduleTier: { x: 950, y: 104 },
+	tower1: { x: 170, y: 104 },
+	tower2: { x: 430, y: 104 },
+	towerTier: { x: 950, y: 104 },
 	beam: { x: 170, y: 196 },
 	beam2: { x: 430, y: 196 },
 	bullet: { x: 170, y: 276 },
@@ -45,7 +45,7 @@ const LAYOUT: Record<string, { x: number; y: number }> = {
 const branchRow = (branch: string): number =>
 	branch === "energy"
 		? 24
-		: branch === "modules"
+		: branch === "towers"
 			? 104
 			: branch === "weapons"
 				? 196
@@ -173,7 +173,7 @@ const svgView = (model: Model, h: HtmlBuilder<Message>): Html => {
 			...(
 				[
 					["ENERGY", 50],
-					["MODULES", 130],
+					["TOWERS", 130],
 					["WEAPONS", 262],
 					["UTILITY", 396],
 				] as const

@@ -3,7 +3,7 @@
 // that is law (ground → rings → light → tracers → glyphs → marks), the
 // carried glyph encoding (008 D8: vertex counts, the nose tick, the
 // health arc's bands, the shield's double outline, the size floor), the
-// closing band, the module plates, the W1 tower bands, and reduced
+// closing band, the tower plates, the W1 core bands, and reduced
 // motion's held marks.
 
 import { Identity } from "spacetimedb";
@@ -15,7 +15,7 @@ import {
 } from "../game/enemies";
 import type { Frame, FrameEntity, FrameGlyph } from "../game/projections/frame";
 import type { Bearing } from "../game/views/motion";
-import type { Module } from "../module_bindings/types";
+import type { Tower } from "../module_bindings/types";
 import { GLYPH, mixHex, PALETTE, FX as Tokens } from "../tokens";
 import { createFx, type Fx } from "./fx/fx";
 import { createSprites } from "./fx/sprites";
@@ -37,7 +37,7 @@ const recordOf = (shape: string): { hitbox: string; radius: number } => {
 	return { hitbox: record.hitbox, radius: hitboxRadius(record.hitbox) };
 };
 
-/** A frame glyph: enemies carry the authored hull; projectiles and modules
+/** A frame glyph: enemies carry the authored hull; projectiles and towers
  *  carry the token geometry (no hull, no health). */
 const glyphOf = (
 	shape: string,
@@ -61,12 +61,12 @@ const glyphOf = (
 			elite: false,
 		};
 	}
-	if (shape === "module") {
+	if (shape === "tower") {
 		return {
 			shape,
 			glyph: "",
 			hitbox: "",
-			radius: GLYPH.moduleHalf,
+			radius: GLYPH.towerHalf,
 			heading: overrides.heading ?? 0,
 			hp: 0,
 			maxHp: 0,
@@ -86,14 +86,14 @@ const glyphOf = (
 	};
 };
 
-/** A real module row for the composer's reader (the occupancy attribution
+/** A real tower row for the composer's reader (the occupancy attribution
  *  reads positions off it). */
-const moduleRow = (
+const towerRow = (
 	id: number,
 	x: number,
 	y: number,
-	overrides: Partial<Module> = {},
-): Module => ({
+	overrides: Partial<Tower> = {},
+): Tower => ({
 	id,
 	identity: IDENTITY,
 	x,
@@ -126,16 +126,16 @@ const VP = makeViewport(1512, 900);
 /** The screen x of world x=300 at the test viewport. */
 const len300 = (): number => 300 * VP.scale;
 
-/** The composer's modules reader, from the paint options: the key's id is
- *  the `modules:<id>` suffix. */
-const moduleRows = (
-	modules: ReadonlyArray<{ key: string; program: string }>,
-): Module[] =>
-	modules.map((module) => {
-		const id = Number(module.key.split(":")[1]);
-		return moduleRow(id, 400, 0, {
-			programJson: module.program === "idle" ? "" : '{"version":1}',
-			pendingJson: module.program === "staged" ? '{"version":1}' : "",
+/** The composer's towers reader, from the paint options: the key's id is
+ *  the `towers:<id>` suffix. */
+const towerRows = (
+	towers: ReadonlyArray<{ key: string; program: string }>,
+): Tower[] =>
+	towers.map((tower) => {
+		const id = Number(tower.key.split(":")[1]);
+		return towerRow(id, 400, 0, {
+			programJson: tower.program === "idle" ? "" : '{"version":1}',
+			pendingJson: tower.program === "staged" ? '{"version":1}' : "",
 		});
 	});
 
@@ -168,9 +168,9 @@ const frameWith = (...entities: FrameEntity[]): Frame => ({
 const paintFrame = (
 	frame: Frame,
 	options: {
-		integrity?: number;
+		health?: number;
 		bearings?: ReadonlyMap<string, Bearing>;
-		modules?: Array<{
+		towers?: Array<{
 			key: string;
 			program: "live" | "staged" | "idle";
 			heading: number;
@@ -185,16 +185,16 @@ const paintFrame = (
 ): StubContext => {
 	const ctx = stubContext();
 	const fx = createFx(
-		() => moduleRows(options.modules ?? []),
+		() => towerRows(options.towers ?? []),
 		() => options.reduced ?? false,
 	);
 	options.seedFx?.(fx);
 	paint(ctx, createSprites(), fx, {
 		vp: VP,
 		frame,
-		integrity: options.integrity ?? 100,
+		health: options.health ?? 100,
 		bearings: options.bearings ?? new Map(),
-		modules: options.modules ?? [],
+		towers: options.towers ?? [],
 		reduced: options.reduced ?? false,
 		now: options.now ?? 5000,
 		profile: options.profile ?? "stage",
@@ -286,7 +286,7 @@ describe("the paint order that is law", () => {
 					y: 0,
 					tick: 1,
 					at: 4990,
-					integrityDelta: 0,
+					healthDelta: 0,
 				},
 			],
 			frameWith(enemyEntity({})),
@@ -303,21 +303,21 @@ describe("the paint order that is law", () => {
 				glyph: glyphOf("bolt"),
 			},
 			{
-				key: "modules:1",
-				kind: "module",
+				key: "towers:1",
+				kind: "tower",
 				x: 400,
 				y: 0,
-				glyph: glyphOf("module"),
+				glyph: glyphOf("tower"),
 			},
 		);
 		const ctx = stubContext();
 		paint(ctx, createSprites(), fx, {
 			vp: VP,
 			frame,
-			integrity: 80,
+			health: 80,
 			bearings: new Map(),
-			modules: [
-				{ key: "modules:1", program: "live", heading: 0, weapon: "beam" },
+			towers: [
+				{ key: "towers:1", program: "live", heading: 0, weapon: "beam" },
 			],
 			reduced: false,
 			now: 5000,
@@ -379,9 +379,9 @@ describe("the glyph reads (008 D8 carried, 019 P6.6 drawn)", () => {
 			paint(ctx, createSprites(), fx, {
 				vp: tiny,
 				frame: frameWith(entity),
-				integrity: 100,
+				health: 100,
 				bearings: new Map(),
-				modules: [],
+				towers: [],
 				reduced: false,
 				now: 5000,
 				profile: "stage",
@@ -399,10 +399,10 @@ describe("the glyph reads (008 D8 carried, 019 P6.6 drawn)", () => {
 		);
 	});
 
-	test("the nose tick aims along the velocity; at rest it aims at the tower", () => {
-		// Rest: the bearing is the segment fallback — aims at the tower from
+	test("the nose tick aims along the velocity; at rest it aims at the core", () => {
+		// Rest: the bearing is the segment fallback — aims at the core from
 		// the rendered position (bearingAt; the loop feeds it). An enemy at
-		// (300, 0) aims west, at the screen side facing the tower. Strokes
+		// (300, 0) aims west, at the screen side facing the core. Strokes
 		// after the body fill: the outline polygon re-paths first, then the
 		// nose — the nose's moveTo follows the second beginPath.
 		const rest = paintFrame(frameWith(enemyEntity({ x: 300, y: 0 })), {
@@ -416,15 +416,15 @@ describe("the glyph reads (008 D8 carried, 019 P6.6 drawn)", () => {
 		const from = rest.calls[noseMove + 1]?.args as [number, number];
 		const to = rest.calls[noseMove + 2]?.args as [number, number];
 		const center = VP.cx + len300();
-		// The tick starts at the glyph edge facing the tower and points on
-		// toward it (screen x grows right; the tower is left of the enemy).
+		// The tick starts at the glyph edge facing the core and points on
+		// toward it (screen x grows right; the core is left of the enemy).
 		expect(from[0]).toBeLessThan(center);
 		expect(to[0]).toBeLessThan(from[0]);
 	});
 
-	test("the closing band: moving at the tower within the tokens reads warn and lengthens", () => {
+	test("the closing band: moving at the core within the tokens reads warn and lengthens", () => {
 		// The movement gate (retune 5): the hostile sits inside the
-		// final-approach ring, aims at the tower, and moves.
+		// final-approach ring, aims at the core, and moves.
 		const at = enemyEntity({ x: 200, y: 0 });
 		const toward = paintFrame(frameWith(at), {
 			bearings: new Map([["enemies:1", { dx: -200, dy: 0, speed: 60 }]]),
@@ -526,66 +526,66 @@ describe("the glyph reads (008 D8 carried, 019 P6.6 drawn)", () => {
 	});
 });
 
-describe("the tower and its bands (W1)", () => {
-	test("the integrity arc takes the W1 bands", () => {
-		const arcStyle = (integrity: number): string | undefined => {
-			const ctx = paintFrame(frameWith(), { integrity });
+describe("the core and its bands (W1)", () => {
+	test("the health arc takes the W1 bands", () => {
+		const arcStyle = (health: number): string | undefined => {
+			const ctx = paintFrame(frameWith(), { health });
 			const arc = ctx.calls.filter(
 				(call) =>
-					call.op === "arc" && call.state.lineWidth === GLYPH.towerRingW,
+					call.op === "arc" && call.state.lineWidth === GLYPH.coreRingW,
 			);
 			return String(arc.at(-1)?.state.strokeStyle);
 		};
 		expect(bandOf(100)).toBe("calm");
-		expect(arcStyle(100)).toBe(PALETTE.tower);
+		expect(arcStyle(100)).toBe(PALETTE.core);
 		expect(bandOf(40)).toBe("warn");
 		expect(arcStyle(40)).toBe(PALETTE.warn);
 		expect(bandOf(20)).toBe("danger");
 		expect(arcStyle(20)).toBe(PALETTE.danger);
 	});
 
-	test("the tower's pool dims down the bands", () => {
-		const poolAlpha = (integrity: number): number => {
-			const ctx = paintFrame(frameWith(), { integrity });
+	test("the core's pool dims down the bands", () => {
+		const poolAlpha = (health: number): number => {
+			const ctx = paintFrame(frameWith(), { health });
 			const draw = ctx.calls.find((call) => call.op === "drawImage");
 			return Number(draw?.state.globalAlpha);
 		};
-		expect(poolAlpha(100)).toBeCloseTo(Tokens.light.towerPool.calm, 6);
+		expect(poolAlpha(100)).toBeCloseTo(Tokens.light.corePool.calm, 6);
 		expect(poolAlpha(40)).toBeLessThan(poolAlpha(100));
 		expect(poolAlpha(20)).toBeLessThan(poolAlpha(40));
 	});
 });
 
-describe("the module plates", () => {
-	const moduleEntity = (key: string): FrameEntity => ({
+describe("the tower plates", () => {
+	const towerEntity = (key: string): FrameEntity => ({
 		key,
-		kind: "module",
+		kind: "tower",
 		x: 400,
 		y: 0,
-		glyph: glyphOf("module"),
+		glyph: glyphOf("tower"),
 	});
 
 	test("idle plates rest at their token alpha; live plates do not", () => {
-		const idle = paintFrame(frameWith(moduleEntity("modules:1")), {
-			modules: [
-				{ key: "modules:1", program: "idle", heading: 0, weapon: "beam" },
+		const idle = paintFrame(frameWith(towerEntity("towers:1")), {
+			towers: [
+				{ key: "towers:1", program: "idle", heading: 0, weapon: "beam" },
 			],
 		});
 		const idleFill = idle.calls.find((call) => call.op === "fill");
-		expect(idleFill?.state.globalAlpha).toBe(Tokens.module.idleAlpha);
-		const live = paintFrame(frameWith(moduleEntity("modules:2")), {
-			modules: [
-				{ key: "modules:2", program: "live", heading: 0, weapon: "beam" },
+		expect(idleFill?.state.globalAlpha).toBe(Tokens.tower.idleAlpha);
+		const live = paintFrame(frameWith(towerEntity("towers:2")), {
+			towers: [
+				{ key: "towers:2", program: "live", heading: 0, weapon: "beam" },
 			],
 		});
 		const liveFill = live.calls.find((call) => call.op === "fill");
 		expect(liveFill?.state.globalAlpha).toBe(1);
 	});
 
-	test("staged plates outline amber with the breathing pulse; live plates tower-steel", () => {
-		const staged = paintFrame(frameWith(moduleEntity("modules:1")), {
-			modules: [
-				{ key: "modules:1", program: "staged", heading: 0, weapon: "beam" },
+	test("staged plates outline amber with the breathing pulse; live plates core-steel", () => {
+		const staged = paintFrame(frameWith(towerEntity("towers:1")), {
+			towers: [
+				{ key: "towers:1", program: "staged", heading: 0, weapon: "beam" },
 			],
 			now: 5000,
 		});
@@ -594,33 +594,33 @@ describe("the module plates", () => {
 			strokes.some(
 				(call) =>
 					call.state.strokeStyle === PALETTE.accent &&
-					call.state.lineWidth === Tokens.module.strokeStagedPx,
+					call.state.lineWidth === Tokens.tower.strokeStagedPx,
 			),
 		).toBe(true);
-		const live = paintFrame(frameWith(moduleEntity("modules:1")), {
-			modules: [
-				{ key: "modules:1", program: "live", heading: 0, weapon: "beam" },
+		const live = paintFrame(frameWith(towerEntity("towers:1")), {
+			towers: [
+				{ key: "towers:1", program: "live", heading: 0, weapon: "beam" },
 			],
 			now: 5000,
 		});
 		const liveStrokes = live.calls.filter((call) => call.op === "stroke");
 		expect(
-			liveStrokes.some((call) => call.state.strokeStyle === PALETTE.tower),
+			liveStrokes.some((call) => call.state.strokeStyle === PALETTE.core),
 		).toBe(true);
 	});
 
-	test("the occupancy pip rides the heat; the idle module grows none", () => {
-		// The heat comes from the composer: a beam attributed to the module,
+	test("the occupancy pip rides the heat; the idle tower grows none", () => {
+		// The heat comes from the composer: a beam attributed to the tower,
 		// folded in at the sample boundary.
 		const seedHeat = (fx: ReturnType<typeof createFx>): void => {
-			const frame = frameWith(moduleEntity("modules:1"));
+			const frame = frameWith(towerEntity("towers:1"));
 			frame.beams.push({ key: "1", x1: 400, y1: 0, x2: 500, y2: 60, ttl: 10 });
 			fx.observeFrame(frame, 0);
 			fx.sampleOccupancy(Tokens.occupancy.sampleMs, Tokens.occupancy.sampleMs);
 		};
-		const busy = paintFrame(frameWith(moduleEntity("modules:1")), {
-			modules: [
-				{ key: "modules:1", program: "live", heading: 0, weapon: "beam" },
+		const busy = paintFrame(frameWith(towerEntity("towers:1")), {
+			towers: [
+				{ key: "towers:1", program: "live", heading: 0, weapon: "beam" },
 			],
 			seedFx: seedHeat,
 		});
@@ -628,9 +628,9 @@ describe("the module plates", () => {
 			(call) => call.op === "arc" && call.args[2] === Tokens.occupancy.pipPx,
 		);
 		expect(pip?.state.globalAlpha).toBeGreaterThan(0);
-		const idle = paintFrame(frameWith(moduleEntity("modules:1")), {
-			modules: [
-				{ key: "modules:1", program: "idle", heading: 0, weapon: "beam" },
+		const idle = paintFrame(frameWith(towerEntity("towers:1")), {
+			towers: [
+				{ key: "towers:1", program: "idle", heading: 0, weapon: "beam" },
 			],
 			seedFx: seedHeat,
 		});
@@ -659,7 +659,7 @@ describe("reduced motion", () => {
 					y: 0,
 					tick: 1,
 					at: 5000,
-					integrityDelta: 0,
+					healthDelta: 0,
 				},
 			],
 			frameWith(),
@@ -671,9 +671,9 @@ describe("reduced motion", () => {
 			paint(ctx, createSprites(), fx, {
 				vp: VP,
 				frame: frameWith(),
-				integrity: 100,
+				health: 100,
 				bearings: new Map(),
-				modules: [],
+				towers: [],
 				reduced,
 				now,
 				profile: "stage",
@@ -697,7 +697,7 @@ describe("the vignette", () => {
 		const still = paintFrame(frameWith());
 		expect(still.calls.at(-1)?.op).toBe("drawImage");
 		const kicks = still.calls.filter((call) => call.op === "drawImage");
-		expect(kicks).toHaveLength(3); // tower pool, rim pool, vignette
+		expect(kicks).toHaveLength(3); // core pool, rim pool, vignette
 		const fx = createFx(
 			() => [],
 			() => false,
@@ -713,7 +713,7 @@ describe("the vignette", () => {
 					y: 0,
 					tick: 1,
 					at: 5000,
-					integrityDelta: -5,
+					healthDelta: -5,
 				},
 			],
 			frameWith(),
@@ -724,9 +724,9 @@ describe("the vignette", () => {
 		paint(ctx, createSprites(), fx, {
 			vp: VP,
 			frame: frameWith(),
-			integrity: 100,
+			health: 100,
 			bearings: new Map(),
-			modules: [],
+			towers: [],
 			reduced: false,
 			now: 5050,
 			profile: "stage",
@@ -782,9 +782,9 @@ describe("the archetype faces paint", () => {
 				{
 					vp,
 					frame: frameWith(entity),
-					integrity: 100,
+					health: 100,
 					bearings: new Map([["enemies:1", { dx: -200, dy: -120, speed: 40 }]]),
-					modules: [],
+					towers: [],
 					reduced: false,
 					now: 5000,
 					profile: "stage",
@@ -841,7 +841,7 @@ describe("the compact profile (008 P9)", () => {
 					y: 0,
 					tick: 1,
 					at: 5000,
-					integrityDelta: 0,
+					healthDelta: 0,
 				},
 				{
 					seq: 2,
@@ -852,7 +852,7 @@ describe("the compact profile (008 P9)", () => {
 					y: 0,
 					tick: 1,
 					at: 5000,
-					integrityDelta: -5,
+					healthDelta: -5,
 				},
 			],
 			frameWith(),
@@ -871,7 +871,7 @@ describe("the compact profile (008 P9)", () => {
 			profile: "compact",
 			seedFx: seedKillAndLeak,
 		});
-		// Stage: tower + rim pools, the leak flash, the vignette; the
+		// Stage: core + rim pools, the leak flash, the vignette; the
 		// kill's ring + cross strokes; the frame closes on the vignette.
 		expect(
 			stage.calls.filter((call) => call.op === "drawImage").length,
@@ -880,12 +880,12 @@ describe("the compact profile (008 P9)", () => {
 		expect(stage.calls.at(-1)?.op).toBe("drawImage");
 		// Compact: the one kept pool is the spawn rim's base pool (a
 		// leak-geometry keep); no flashes, no vignette, no kill cross — and
-		// the tower's leak pulse still arcs danger.
+		// the core's leak pulse still arcs danger.
 		expect(
 			compact.calls.filter((call) => call.op === "drawImage"),
 		).toHaveLength(1);
-		// The tower's crust is the one lineTo family the compact profile keeps
-		// (the face is the tower, not a dropped layer).
+		// The core's crust is the one lineTo family the compact profile keeps
+		// (the face is the core, not a dropped layer).
 		expect(compact.calls.filter((call) => call.op === "lineTo").length).toBe(
 			31 + 6,
 		);
@@ -928,7 +928,7 @@ describe("the compact profile (008 P9)", () => {
 				ttl: 10,
 			});
 			frame.targetLines.push({
-				moduleKey: "modules:1",
+				towerKey: "towers:1",
 				from: { x: 400, y: 0 },
 				to: { x: 200, y: 0 },
 			});

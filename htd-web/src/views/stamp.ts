@@ -5,7 +5,7 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
 import type { Message } from "../message";
 import { DASH, hasWorld } from "./board";
-import { elapsedText } from "./journal";
+import { elapsedText } from "./feed";
 
 export const stampRow = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const world = hasWorld(model.hud);

@@ -45,25 +45,25 @@ describe("the marks", () => {
 			now: 2000,
 			kills: [],
 			spawns: [],
-			swaps: [{ key: "modules:3" }],
+			swaps: [{ key: "towers:3" }],
 			leak: false,
 		});
-		expect(marks.swapHeat("modules:3", 2000, false)).toBe(1);
+		expect(marks.swapHeat("towers:3", 2000, false)).toBe(1);
 		const mid = marks.swapHeat(
-			"modules:3",
+			"towers:3",
 			2000 + Tokens.swap.collapseMs / 2,
 			false,
 		);
 		expect(mid).toBeGreaterThan(0);
 		expect(mid).toBeLessThan(1);
-		expect(marks.swapping("modules:3", 2000 + Tokens.swap.collapseMs - 1)).toBe(
+		expect(marks.swapping("towers:3", 2000 + Tokens.swap.collapseMs - 1)).toBe(
 			true,
 		);
-		expect(marks.swapping("modules:3", 2000 + Tokens.swap.collapseMs)).toBe(
+		expect(marks.swapping("towers:3", 2000 + Tokens.swap.collapseMs)).toBe(
 			false,
 		);
 		expect(
-			marks.swapHeat("modules:3", 2000 + Tokens.swap.collapseMs, false),
+			marks.swapHeat("towers:3", 2000 + Tokens.swap.collapseMs, false),
 		).toBe(0);
 	});
 
@@ -73,16 +73,16 @@ describe("the marks", () => {
 			now: 2000,
 			kills: [],
 			spawns: [],
-			swaps: [{ key: "modules:1" }],
+			swaps: [{ key: "towers:1" }],
 			leak: false,
 		});
-		expect(marks.swapHeat("modules:1", 2001, true)).toBe(1);
+		expect(marks.swapHeat("towers:1", 2001, true)).toBe(1);
 		expect(
-			marks.swapHeat("modules:1", 2000 + Tokens.resume.clampMs + 1, true),
+			marks.swapHeat("towers:1", 2000 + Tokens.resume.clampMs + 1, true),
 		).toBe(0);
 	});
 
-	test("the leak beat dims and pulses the tower for its tokens", () => {
+	test("the leak beat dims and pulses the core for its tokens", () => {
 		const marks = createMarks();
 		marks.ingest({ now: 1000, kills: [], spawns: [], swaps: [], leak: true });
 		const beat = marks.leak(1100);

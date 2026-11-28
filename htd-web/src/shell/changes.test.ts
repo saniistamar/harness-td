@@ -1,6 +1,6 @@
 // The change feed's R9 contracts (008 P6.2): one message per qualifying
 // transaction — summary plus the events since the cursor — with empty and
-// rolled-back transactions filtered, and a feed throw caught and counted
+// rolled-back transactions filtered, and a listener throw caught and counted
 // instead of escaping into the burst close. The counted burst is the
 // stale plate's proof: the burst is dropped, no summary ships, and the
 // plate keeps its current health.
@@ -13,22 +13,22 @@ import { createHandlers } from "../game/handlers";
 import {
 	enemy,
 	flush,
-	moduleRow,
+	towerRow,
 	scriptedClock,
 	worldRow,
 } from "../game/testing/rows";
 import type { Message as ShellMessage } from "../message";
-import { createChangeListener } from "./feed";
+import { createChangeListener } from "./changes";
 
 function rig(
 	offer?: (message: ShellMessage) => void,
-	readJournalCursor: () => number = () => 0,
+	readFeedCursor: () => number = () => 0,
 ) {
 	const db = createGameStore();
 	const { clock, set } = scriptedClock();
 	let cursor = 0;
 	const offers: Array<ShellMessage> = [];
-	const feed = createChangeListener(
+	const changes = createChangeListener(
 		db,
 		clock,
 		() => cursor,
@@ -36,15 +36,15 @@ function rig(
 			((message) => {
 				offers.push(message);
 			}),
-		readJournalCursor,
+		readFeedCursor,
 	);
-	db.store.addDidFinishTransactionListener(feed.listener);
+	db.store.addDidFinishTransactionListener(changes.listener);
 	return {
 		db,
 		h: createHandlers(db, clock),
 		set,
 		offers,
-		feed,
+		changes,
 		setCursor: (next: number) => {
 			cursor = next;
 		},
@@ -86,7 +86,7 @@ describe("the change feed", () => {
 		);
 	});
 
-	test("a same-tick journal fold re-ships the row past the cursor", async () => {
+	test("a same-tick feed fold re-ships the row past the cursor", async () => {
 		const r = rig(undefined, () => 1);
 		r.h.markApplied();
 		const row = {
@@ -96,17 +96,17 @@ describe("the change feed", () => {
 			kind: "leak",
 			text: "1 leaked",
 		};
-		r.h.journalInserted(row);
+		r.h.feedInserted(row);
 		await flush();
 		const first = r.offers.at(-1);
 		expect(
-			first?._tag === "GotGameChange" ? first.journal?.[0]?.text : undefined,
+			first?._tag === "GotGameChange" ? first.feed?.[0]?.text : undefined,
 		).toBe("1 leaked");
-		r.h.journalInserted({ ...row, text: "1 leaked · 2 leaked" });
+		r.h.feedInserted({ ...row, text: "1 leaked · 2 leaked" });
 		await flush();
 		const second = r.offers.at(-1);
 		expect(
-			second?._tag === "GotGameChange" ? second.journal?.[0]?.text : undefined,
+			second?._tag === "GotGameChange" ? second.feed?.[0]?.text : undefined,
 		).toBe("1 leaked · 2 leaked");
 	});
 
@@ -167,7 +167,7 @@ describe("the change feed", () => {
 		const db = createGameStore();
 		const { clock, set } = scriptedClock();
 		const offers: Array<ShellMessage> = [];
-		const feed = createChangeListener(
+		const changes = createChangeListener(
 			db,
 			clock,
 			() => 0,
@@ -175,25 +175,25 @@ describe("the change feed", () => {
 				offers.push(message);
 			},
 		);
-		db.store.addDidFinishTransactionListener(feed.listener);
+		db.store.addDidFinishTransactionListener(changes.listener);
 		const h = createHandlers(db, clock, {
-			modules: () => {
+			towers: () => {
 				throw new Error("armed fault");
 			},
 		});
 		h.markApplied();
 		set(100);
-		h.moduleUpserted(moduleRow(1, 10, 10));
+		h.towerUpserted(towerRow(1, 10, 10));
 		await flush();
 		expect(h.failedBursts()).toBe(1);
 		expect(offers).toHaveLength(0);
 	});
 
-	test("a feed throw is caught, counted, and never escapes the burst close", async () => {
+	test("a listener throw is caught, counted, and never escapes the burst close", async () => {
 		let canaryFired = false;
 		const db = createGameStore();
 		const { clock, set } = scriptedClock();
-		const feed = createChangeListener(
+		const changes = createChangeListener(
 			db,
 			clock,
 			() => 0,
@@ -201,7 +201,7 @@ describe("the change feed", () => {
 				throw new Error("the offer exploded");
 			},
 		);
-		db.store.addDidFinishTransactionListener(feed.listener);
+		db.store.addDidFinishTransactionListener(changes.listener);
 		db.store.addDidFinishTransactionListener(() => {
 			canaryFired = true;
 		});
@@ -210,9 +210,9 @@ describe("the change feed", () => {
 		set(100);
 		h.world(worldRow(1));
 		await flush();
-		expect(feed.failedFeeds()).toBe(1);
+		expect(changes.failedChanges()).toBe(1);
 		expect(canaryFired).toBe(true);
-		// The store outlives the failed feed: the next burst still closes.
+		// The store outlives the failed change: the next burst still closes.
 		set(150);
 		h.world(worldRow(2));
 		await flush();
@@ -224,7 +224,7 @@ describe("the change feed", () => {
 		const { clock, set } = scriptedClock();
 		let cursor = 0;
 		const offers: Array<ShellMessage> = [];
-		const feed = createChangeListener(
+		const changes = createChangeListener(
 			db,
 			clock,
 			() => cursor,
@@ -232,7 +232,7 @@ describe("the change feed", () => {
 				offers.push(message);
 			},
 		);
-		db.store.addDidFinishTransactionListener(feed.listener);
+		db.store.addDidFinishTransactionListener(changes.listener);
 		const h = createHandlers(db, clock);
 		h.markApplied();
 		set(100);

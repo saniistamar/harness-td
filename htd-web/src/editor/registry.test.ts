@@ -18,14 +18,14 @@ import {
 
 // 019 D7: data/game is the authority. The authored catalog (nodes.json —
 // 38 defs: the 34 language nodes plus the four weapon descriptors) carries
-// the design shape the module's runtime registry derives itself from, and
+// the design shape the sim's runtime registry derives itself from, and
 // weapons.json carries the weapon records the descriptor nodes output.
 // This suite pins the editor registry against that catalog: the key set
 // (now the FULL catalog — 019 P4.4 landed value.if and value.target_tag),
 // ticks, groups, fields, pins, and the enum vocabularies. 019 P4.1: value
 // nodes price NO ticks — the old "value reads 1 tick" fallback is gone and
 // this suite pins the new rule. A drift surfaces as a red test the moment
-// the data changes. The module's remaining client mirror is
+// the data changes. The sim's remaining client mirror is
 // rust_snapshot.json — code constants only since 019 D7.
 
 /** The catalog's node entry — the shape data/schema pins (_defs.schema.json
@@ -143,7 +143,7 @@ describe("registry mirror", () => {
 		expect(nodeType("weapon.beam").group).toBe("value");
 	});
 
-	it("defaults literals like the server fallbacks", () => {
+	it("defaults literals like the service fallbacks", () => {
 		expect(literalDefault("flow.wait", "t")).toBe(1);
 		expect(literalDefault("value.random", "max")).toBe(100);
 		expect(literalDefault("value.add", "a")).toBe(0);
@@ -155,7 +155,7 @@ describe("registry mirror", () => {
 	it("mirrors the decide nodes' tick cost and pin shapes", () => {
 		for (const key of ["decide.noul", "decide.choice", "decide.score"]) {
 			const def = nodeType(key);
-			expect(def.ticks, key).toBe(40); // DECIDE_TICKS: 2 s of module attention
+			expect(def.ticks, key).toBe(40); // DECIDE_TICKS: 2 s of sim attention
 			expect(def.group, key).toBe("flow");
 			expect(def.pins[0], key).toMatchObject({
 				name: "in",

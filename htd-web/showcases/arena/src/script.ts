@@ -11,8 +11,8 @@
 // cadence), the pair (two squads land on one tick — the delayed spawn
 // shifts its slot's clock), the counter wall (shield-wall squads walking
 // in formation — the legibility gate: glyph and formation read before
-// engagement), the leaks, the tower death with the re-plan (the field
-// clears in one burst, integrity refills, every slot is ready, fresh
+// engagement), the leaks, the core death with the re-plan (the field
+// clears in one burst, health refills, every slot is ready, fresh
 // bearings), and the wave clear with the split. The cycle loops on the
 // next wave, endless like the run.
 
@@ -26,8 +26,8 @@ import { selectTarget } from "../../../src/game/projections/frame";
 import type {
 	Beam,
 	Enemy,
-	JournalRow,
-	Module,
+	FeedRow,
+	Tower,
 	Run,
 	WaveSplit,
 	WaveState,
@@ -113,22 +113,24 @@ const SPEEDS: Record<string, number> = {
 	tank: 55,
 	shield: 60,
 };
-const MODULE_COUNT = 4;
-const MODULE_RADIUS = ARENA.placeRing;
-const MODULE_MODES = ["strongest", "advanced", "nearest", "nearest"];
+const TOWER_COUNT = 4;
+/** The scripted towers stand on the placement rim — towers clamp to
+ *  `ARENA_RADIUS - ARENA_PAD` in the sim (geom.rs). */
+const TOWER_RADIUS = ARENA.radius - ARENA.pad;
+const TOWER_MODES = ["strongest", "advanced", "nearest", "nearest"];
 const SPAWN_RADIUS = ARENA.radius - ARENA.margin;
 const GOLDEN = 2.399963229728653;
 const BEAM_DMG = 6;
 
 // ---- row builders ----
 
-const moduleAt = (id: number, angle: number): Module => ({
+const towerAt = (id: number, angle: number): Tower => ({
 	id,
 	identity: IDENTITY,
-	x: Math.cos(angle) * MODULE_RADIUS,
-	y: Math.sin(angle) * MODULE_RADIUS,
+	x: Math.cos(angle) * TOWER_RADIUS,
+	y: Math.sin(angle) * TOWER_RADIUS,
 	heading: (angle * 180) / Math.PI,
-	targetMode: MODULE_MODES[(id - 1) % MODULE_MODES.length]!,
+	targetMode: TOWER_MODES[(id - 1) % TOWER_MODES.length]!,
 	programJson: JSON.stringify(EXAMPLES.sweeper),
 	pendingJson: "",
 	frameNode: "",
@@ -149,12 +151,12 @@ const moduleAt = (id: number, angle: number): Module => ({
 	currentNode: "",
 });
 
-const journal = (
+const feed = (
 	id: bigint,
 	tick: number,
 	kind: string,
 	text: string,
-): JournalRow => ({
+): FeedRow => ({
 	id,
 	identity: IDENTITY,
 	tick: BigInt(Math.round(tick)),
@@ -443,7 +445,7 @@ const BEATS: ReadonlyArray<{ id: string; label: string }> = [
 	{ id: "pair", label: "the pair — two squads on one tick" },
 	{ id: "counter", label: "counter wall — glyph and formation first" },
 	{ id: "leak", label: "leaks — the rim takes its toll" },
-	{ id: "death", label: "tower death — the field clears" },
+	{ id: "death", label: "core death — the field clears" },
 	{ id: "replan", label: "re-plan — fresh nonce, slots ready" },
 	{ id: "clear", label: "clear — the split lands" },
 ];
@@ -483,14 +485,14 @@ export const bootScript = (): void => {
 
 	let tick = 0;
 	let wave = 10;
-	let integrity = RUST.integrityMax;
+	let health = RUST.healthMax;
 	let kills = 0n;
 	let leaks = 0;
 	let resource = 30;
 	let paid = 0;
 	let restarts = 0n;
 	let nonce = 0;
-	let journalId = 1n;
+	let feedId = 1n;
 	let splitId = 1n;
 	let cycle: Cycle | null = null;
 	let boundary = 0;
@@ -505,7 +507,7 @@ export const bootScript = (): void => {
 
 	const pushWorld = (): void => {
 		handlers.world(
-			worldRow(tick, integrity, {
+			worldRow(tick, health, {
 				wave,
 				highestWave: wave,
 				kills,
@@ -517,16 +519,16 @@ export const bootScript = (): void => {
 		);
 	};
 
-	function worldRow(t: number, i: number, rest: Partial<World>): World {
+	function worldRow(t: number, h: number, rest: Partial<World>): World {
 		return {
 			identity: IDENTITY,
-			integrity: i,
+			health: h,
 			resource,
 			wave,
 			highestWave: wave,
 			tickNo: BigInt(Math.round(t)),
 			nextId: 100000n,
-			nextModuleId: MODULE_COUNT + 1,
+			nextTowerId: TOWER_COUNT + 1,
 			lastTickAt: Timestamp.UNIX_EPOCH,
 			pauseSkips: 0n,
 			restarts,
@@ -570,7 +572,7 @@ export const bootScript = (): void => {
 		cycle = new Cycle(wave, nonce);
 		boundary = tick;
 		beatRank = 0;
-		integrity = RUST.integrityMax;
+		health = RUST.healthMax;
 		paid = 0;
 		handlers.waveState(waveStateRow());
 		pushWorld();
@@ -581,11 +583,11 @@ export const bootScript = (): void => {
 	// behind markApplied's silence-clear microtask (the perf seed's rule).
 	handlers.markApplied();
 	queueMicrotask(() => {
-		handlers.world(worldRow(tick, integrity, {}));
+		handlers.world(worldRow(tick, health, {}));
 		handlers.runUpserted(runRow());
-		for (let i = 0; i < MODULE_COUNT; i += 1) {
-			handlers.moduleUpserted(
-				moduleAt(i + 1, (i / MODULE_COUNT) * Math.PI * 2),
+		for (let i = 0; i < TOWER_COUNT; i += 1) {
+			handlers.towerUpserted(
+				towerAt(i + 1, (i / TOWER_COUNT) * Math.PI * 2),
 			);
 		}
 		startCycle(wave, nonce + 1);
@@ -651,18 +653,18 @@ export const bootScript = (): void => {
 			beams.splice(i, 1);
 		}
 
-		// The modules fire on their cadence. The scripted lethality answers
+		// The towers fire on their cadence. The scripted lethality answers
 		// the beat: the first attempt is a beam-only program — soft bodies
 		// die, the wall's mass and the shield's arc soak it (the counter
-		// reads, the tower dies). Every re-planned attempt answers hard:
+		// reads, the core dies). Every re-planned attempt answers hard:
 		// everything but the shield dies, the shields still leak, and the
-		// tower holds to the clear.
+		// core holds to the clear.
 		const antiWall = restarts > 0n;
 		const dmg = antiWall ? 12 : BEAM_DMG;
 		if (tick % (antiWall ? 1 : 3) === 0 && c.members.size > 0) {
 			let killed = 0;
-			for (let i = 0; i < MODULE_COUNT; i += 1) {
-				const m = moduleAt(i + 1, (i / MODULE_COUNT) * Math.PI * 2);
+			for (let i = 0; i < TOWER_COUNT; i += 1) {
+				const m = towerAt(i + 1, (i / TOWER_COUNT) * Math.PI * 2);
 				const rows = [...c.members.values()].map((x) => x.row);
 				const target = selectTarget(m.targetMode, rows, m.x, m.y);
 				if (target === null || target.kind === "shield") continue;
@@ -703,7 +705,7 @@ export const bootScript = (): void => {
 			if (killed > 0) pushWorld();
 		}
 
-		// The leaks: members at the rim contact drain the tower.
+		// The leaks: members at the rim contact drain the core.
 		const arrived = c.arrived(Tokens.leak.contact);
 		if (arrived.length > 0) {
 			let drained = 0;
@@ -713,33 +715,33 @@ export const bootScript = (): void => {
 				drained += member.leak;
 				leaks += 1;
 			}
-			integrity = Math.max(0, integrity - drained);
+			health = Math.max(0, health - drained);
 			pushWorld();
-			setBeat(integrity <= 0 ? "death" : "leak");
-			handlers.journalInserted(
-				journal(
-					journalId,
+			setBeat(health <= 0 ? "death" : "leak");
+			handlers.feedInserted(
+				feed(
+					feedId,
 					tick,
 					"leak",
-					`${arrived.length} hostile${arrived.length === 1 ? "" : "s"} reached the rim · the tower takes ${drained}`,
+					`${arrived.length} hostile${arrived.length === 1 ? "" : "s"} reached the rim · the core takes ${drained}`,
 				),
 			);
-			journalId += 1n;
+			feedId += 1n;
 		}
 
-		// The tower death: integrity spent — the field clears in one burst
-		// (a restarts change drops the gone-events, R3), integrity refills,
+		// The core death: health spent — the field clears in one burst
+		// (a restarts change drops the gone-events, R3), health refills,
 		// every slot is ready, and the wave re-plans with a fresh nonce.
-		if (integrity <= 0) {
-			handlers.journalInserted(
-				journal(
-					journalId,
+		if (health <= 0) {
+			handlers.feedInserted(
+				feed(
+					feedId,
 					tick,
-					"tower_death",
-					"tower died · integrity depleted — the wave restarts, the clock keeps running",
+					"core_death",
+					"core died · health depleted — the wave restarts, the clock keeps running",
 				),
 			);
-			journalId += 1n;
+			feedId += 1n;
 			restarts += 1n;
 			for (const member of c.members.values()) {
 				handlers.enemyDeleted(member.row);
@@ -750,15 +752,15 @@ export const bootScript = (): void => {
 			c.pending.length = 0;
 			pushWorld();
 			setBeat("replan");
-			handlers.journalInserted(
-				journal(
-					journalId,
+			handlers.feedInserted(
+				feed(
+					feedId,
 					tick,
 					"wave_restart",
 					`wave ${c.wave} re-planned · nonce fresh · slots all ready · ${Math.max(0, Math.round(c.budget / 2 - paid))} bounty remains`,
 				),
 			);
-			journalId += 1n;
+			feedId += 1n;
 			holdTicks = 20;
 			holdNext = () => startCycle(wave, nonce + 1);
 			return;
@@ -782,15 +784,15 @@ export const bootScript = (): void => {
 			};
 			splitId += 1n;
 			handlers.waveSplitInserted(split);
-			handlers.journalInserted(
-				journal(
-					journalId,
+			handlers.feedInserted(
+				feed(
+					feedId,
 					tick,
 					"wave_clear",
 					`wave ${wave} cleared · tick ${tick} · ${c.compositionText()} · restarts ${restarts}`,
 				),
 			);
-			journalId += 1n;
+			feedId += 1n;
 			setBeat("clear");
 			holdTicks = 20;
 			holdNext = () => startCycle(wave + 1, nonce + 1);

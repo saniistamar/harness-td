@@ -16,7 +16,7 @@ import {
 	readEnemies,
 	readEnemyMeta,
 	readEventRows,
-	readJournalRows,
+	readFeedRows,
 	readMotion,
 	readRun,
 	readWaveSplitRows,
@@ -30,8 +30,8 @@ import { enemyKey } from "./schema";
 import {
 	enemy,
 	flush,
-	journalRow,
-	moduleRow,
+	feedRow,
+	towerRow,
 	neutralModifier,
 	runRow,
 	scriptedClock,
@@ -338,7 +338,7 @@ describe("restart gating (R3, carried from world-store.test.ts)", () => {
 		await flush();
 		for (let i = 1; i <= 40; i++) r.h.enemyUpserted(enemy(i, i, i));
 		await flush();
-		// The depleted tower: integrity refills, restarts increments, the
+		// The depleted core: health refills, restarts increments, the
 		// whole field clears — one burst, world row first.
 		r.setNow(100 * 50 + 50);
 		r.h.world(worldRow(101, { restarts: 1n }));
@@ -471,7 +471,7 @@ describe("event positions", () => {
 		expect(gone.y).toBe(0);
 	});
 
-	test("every event of a burst carries the burst's integrity delta (008 P8)", async () => {
+	test("every event of a burst carries the burst's health delta (008 P8)", async () => {
 		const r = rig();
 		liveWorld(r, 100);
 		await flush();
@@ -479,24 +479,24 @@ describe("event positions", () => {
 		r.setNow(100 * 50 + 50);
 		r.h.enemyUpserted(enemy(1, 100, 0));
 		await flush();
-		expect(since(r.db, 0).at(-1)?.integrityDelta).toBe(0);
-		// The tower takes 7: the burst's events carry -7.
-		r.h.world(worldRow(101, { integrity: 93 }));
+		expect(since(r.db, 0).at(-1)?.healthDelta).toBe(0);
+		// The core takes 7: the burst's events carry -7.
+		r.h.world(worldRow(101, { health: 93 }));
 		r.h.enemyUpserted(enemy(2, 120, 0));
 		r.h.enemyDeleted(enemy(2, 120, 0));
 		await flush();
 		const burst = since(r.db, 1);
 		expect(burst.length).toBeGreaterThan(0);
 		for (const event of burst) {
-			expect(event.integrityDelta).toBeCloseTo(-7, 6);
+			expect(event.healthDelta).toBeCloseTo(-7, 6);
 		}
 		// A quiet burst after: the delta returns to 0, not -7 again.
 		r.h.enemyUpserted(enemy(3, 140, 0));
 		await flush();
-		expect(since(r.db, burst.at(-1)?.seq ?? 0).at(-1)?.integrityDelta).toBe(0);
+		expect(since(r.db, burst.at(-1)?.seq ?? 0).at(-1)?.healthDelta).toBe(0);
 	});
 
-	test("a rolled-back burst does not move the integrity baseline", async () => {
+	test("a rolled-back burst does not move the health baseline", async () => {
 		const r = rig({
 			waveStates: () => {
 				throw new Error("boom");
@@ -506,34 +506,34 @@ describe("event positions", () => {
 		await flush();
 		// The burst rolls back: its world row (93) never lands, and the
 		// baseline returns to the pre-burst 100.
-		r.h.world(worldRow(101, { integrity: 93 }));
+		r.h.world(worldRow(101, { health: 93 }));
 		r.h.waveState(waveState(neutralModifier)); // throws — burst rolls back
 		await flush();
 		expect(r.h.failedBursts()).toBe(1);
 		// The next good burst reports the full -12 against the pre-burst 100.
-		r.h.world(worldRow(102, { integrity: 88 }));
+		r.h.world(worldRow(102, { health: 88 }));
 		r.h.enemyUpserted(enemy(2, 120, 0));
 		await flush();
 		const events = since(r.db, 0);
-		expect(events.at(-1)?.integrityDelta).toBeCloseTo(-12, 6);
+		expect(events.at(-1)?.healthDelta).toBeCloseTo(-12, 6);
 	});
 });
 
-describe("modules and swap events", () => {
-	test("a program hot-swap appends one swapped event at the module", async () => {
+describe("towers and swap events", () => {
+	test("a program hot-swap appends one swapped event at the tower", async () => {
 		const r = rig();
 		liveWorld(r, 100);
-		r.h.moduleUpserted(moduleRow(1, 200, 0));
+		r.h.towerUpserted(towerRow(1, 200, 0));
 		await flush();
 		r.setNow(100 * 50 + 50);
-		r.h.moduleUpserted(moduleRow(1, 200, 0, { programJson: '{"version":2}' }));
+		r.h.towerUpserted(towerRow(1, 200, 0, { programJson: '{"version":2}' }));
 		await flush();
 		const events = since(r.db, 0);
 		expect(events.map((e) => e.kind)).toEqual(["swapped"]);
-		// The swap names its actor: the module's id — the position cannot.
+		// The swap names its actor: the tower's id — the position cannot.
 		expect(events[0]).toMatchObject({ id: "1", x: 200, y: 0, enemyKind: "" });
 		// Re-delivering the same program is not a swap.
-		r.h.moduleUpserted(moduleRow(1, 200, 0, { programJson: '{"version":2}' }));
+		r.h.towerUpserted(towerRow(1, 200, 0, { programJson: '{"version":2}' }));
 		await flush();
 		expect(since(r.db, 0)).toHaveLength(1);
 	});
@@ -646,7 +646,7 @@ describe("the spawn-time mirror (enemyMeta)", () => {
 	});
 });
 
-describe("the run row, the splits, and the journal (019 P5/P6.1)", () => {
+describe("the run row, the splits, and the feed (019 P5/P6.1)", () => {
 	test("the run row lands readable behind its ordinal", async () => {
 		const r = rig();
 		r.h.markApplied();
@@ -660,25 +660,25 @@ describe("the run row, the splits, and the journal (019 P5/P6.1)", () => {
 		expect(readRun(r.db, 9n)).toBeNull();
 	});
 
-	test("the splits land readable and the journal rows keep write order", async () => {
+	test("the splits land readable and the feed rows keep write order", async () => {
 		const r = rig();
 		r.h.markApplied();
 		r.setNow(100);
 		r.h.waveSplitInserted(splitRow(1, 780));
 		r.h.waveSplitInserted(splitRow(2, 1560, { restarts: 1n }));
-		r.h.journalInserted(
-			journalRow(10, 100, "wave_clear", "wave 1 cleared · tick 780 · fast ×2"),
+		r.h.feedInserted(
+			feedRow(10, 100, "wave_clear", "wave 1 cleared · tick 780 · fast ×2"),
 		);
-		r.h.journalInserted(
-			journalRow(11, 120, "agent", "The front arc eats the beam."),
+		r.h.feedInserted(
+			feedRow(11, 120, "agent", "The front arc eats the beam."),
 		);
 		await flush();
 		const splits = readWaveSplitRows(r.db);
 		expect(splits.map((s) => s.wave)).toEqual([1, 2]);
 		expect(Number(splits[1]?.clearTick)).toBe(1560);
-		const journal = readJournalRows(r.db);
+		const feed = readFeedRows(r.db);
 		// Ascending by row id — the write order, the voice order.
-		expect(journal.map((row) => row.kind)).toEqual(["wave_clear", "agent"]);
-		expect(journal[0]?.text).toContain("cleared");
+		expect(feed.map((row) => row.kind)).toEqual(["wave_clear", "agent"]);
+		expect(feed[0]?.text).toContain("cleared");
 	});
 });

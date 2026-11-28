@@ -26,8 +26,8 @@ import type { Store } from "tinybase/store";
 import type {
 	Beam,
 	Enemy,
-	JournalRow,
-	Module,
+	FeedRow,
+	Tower,
 	Projectile,
 	Run,
 	WaveSplit,
@@ -41,7 +41,7 @@ import {
 	deleteBeam,
 	deleteEnemy,
 	deleteEnemyMeta,
-	deleteModule,
+	deleteTower,
 	deleteMotion,
 	deleteProjectile,
 	type GameStore,
@@ -50,8 +50,8 @@ import {
 	putEnemy,
 	putEnemyMeta,
 	putEvent,
-	putJournalRow,
-	putModule,
+	putFeedRow,
+	putTower,
 	putMotion,
 	putProjectile,
 	putRun,
@@ -59,14 +59,14 @@ import {
 	putWaveState,
 	putWorld,
 	readEnemy,
-	readModule,
+	readTower,
 	readMotion,
 	readWorld,
 	readWorldTick,
 	setEventSeq,
 	setLastWorldAtMs,
 } from "./db/store";
-import { enemyKey, type MotionRow, moduleKey, projectileKey } from "./schema";
+import { enemyKey, type MotionRow, towerKey, projectileKey } from "./schema";
 import { positionAt } from "./views/motion";
 
 export interface Handlers {
@@ -77,10 +77,10 @@ export interface Handlers {
 	runUpserted(r: Run): void;
 	/** A wave split (019 D5/P5.2): written once at the clear, never updated. */
 	waveSplitInserted(s: WaveSplit): void;
-	/** A journal row (019 D6/P5.3): written once, the cap drops the oldest. */
-	journalInserted(j: JournalRow): void;
-	moduleUpserted(m: Module): void;
-	moduleDeleted(m: Module): void;
+	/** A feed row (019 D6/P5.3): written once, the cap drops the oldest. */
+	feedInserted(j: FeedRow): void;
+	towerUpserted(m: Tower): void;
+	towerDeleted(m: Tower): void;
 	enemyUpserted(e: Enemy): void;
 	enemyDeleted(e: Enemy): void;
 	projectileUpserted(p: Projectile): void;
@@ -99,8 +99,8 @@ const ROW_TABLES = [
 	"waveStates",
 	"runs",
 	"waveSplits",
-	"journal",
-	"modules",
+	"feed",
+	"towers",
 	"enemies",
 	"projectiles",
 	"beams",
@@ -118,10 +118,10 @@ interface MotionTarget {
 
 interface PendingEvent {
 	kind: string;
-	/** The actor as a decimal id string: the module for `swapped`, the
+	/** The actor as a decimal id string: the tower for `swapped`, the
 	 *  entity for `spawned`/`gone` (u64-safe, the row id cannot be it). */
 	id: string;
-	/** The actor's archetype: the enemy's `kind`, empty for a module. */
+	/** The actor's archetype: the enemy's `kind`, empty for a tower. */
 	enemyKind: string;
 	x: number;
 	y: number;
@@ -145,9 +145,9 @@ interface BurstState {
 	/** R3: a restarts change in the burst clears the field. */
 	restartsChanged: boolean;
 	restartsBefore: number | null;
-	/** 008 P8: the integrity baseline the burst's delta is computed
+	/** 008 P8: the health baseline the burst's delta is computed
 	 *  against, restored if the burst rolls back. */
-	integrityBefore: number | null;
+	healthBefore: number | null;
 	pendingMotion: Map<string, MotionTarget>;
 	pendingGone: PendingGone[];
 	pendingEvents: PendingEvent[];
@@ -181,9 +181,9 @@ export function createHandlers(
 	let debutEmitted = false;
 	/** R3: the last `restarts` value the world row carried. */
 	let restartsSeen: number | null = null;
-	/** 008 P8 (the leak beat): the last integrity the events ring has
+	/** 008 P8 (the leak beat): the last health the events ring has
 	 *  reported; the close stamps each burst's delta onto its events. */
-	let integritySeen: number | null = null;
+	let healthSeen: number | null = null;
 	let burst: BurstState | null = null;
 
 	/** Opens the burst if none is open and returns it: every callback of a
@@ -197,7 +197,7 @@ export function createHandlers(
 				applied: appliedBatch,
 				restartsChanged: false,
 				restartsBefore: restartsSeen,
-				integrityBefore: integritySeen,
+				healthBefore: healthSeen,
 				pendingMotion: new Map(),
 				pendingGone: [],
 				pendingEvents: [],
@@ -220,17 +220,17 @@ export function createHandlers(
 		try {
 			// Stamps resolve here: the world tick is final for the burst.
 			const tick = readWorldTick(db);
-			// The burst's tower-integrity change rides every event it ships
+			// The burst's core-health change rides every event it ships
 			// (008 P8): the arena's leak beat fires on the delta alone, so the
 			// delta must arrive with the burst, not be re-derived later.
 			const world = readWorld(db);
-			const integrityNow =
-				world === null ? current.integrityBefore : world.integrity;
-			const integrityDelta =
-				current.integrityBefore === null || integrityNow === null
+			const healthNow =
+				world === null ? current.healthBefore : world.health;
+			const healthDelta =
+				current.healthBefore === null || healthNow === null
 					? 0
-					: integrityNow - current.integrityBefore;
-			integritySeen = integrityNow ?? current.integrityBefore;
+					: healthNow - current.healthBefore;
+			healthSeen = healthNow ?? current.healthBefore;
 			for (const [key, target] of current.pendingMotion) {
 				writeMotionRecord(db, key, target, tick, current.stamp);
 			}
@@ -244,12 +244,12 @@ export function createHandlers(
 							current,
 							{ kind: "gone", ...gone },
 							resolvedTick,
-							integrityDelta,
+							healthDelta,
 						);
 					}
 				}
 				for (const event of current.pendingEvents) {
-					appendEvent(db, current, event, resolvedTick, integrityDelta);
+					appendEvent(db, current, event, resolvedTick, healthDelta);
 				}
 			}
 			// The debut rides outside the W8 gate: one event, even on an
@@ -263,7 +263,7 @@ export function createHandlers(
 		if (current.failed) {
 			failedBursts += 1;
 			restartsSeen = current.restartsBefore;
-			integritySeen = current.integrityBefore;
+			healthSeen = current.healthBefore;
 		}
 		db.store.finishTransaction(() => current.failed);
 	};
@@ -315,25 +315,25 @@ export function createHandlers(
 			}
 		},
 
-		journalInserted(j: JournalRow): void {
+		feedInserted(j: FeedRow): void {
 			begin();
 			try {
-				faults?.journal?.();
-				putJournalRow(db, j);
+				faults?.feed?.();
+				putFeedRow(db, j);
 			} catch {
 				fail();
 			}
 		},
 
-		moduleUpserted(m: Module): void {
+		towerUpserted(m: Tower): void {
 			const current = begin();
 			try {
-				faults?.modules?.();
-				const prev = readModule(db, m.id);
-				const key = moduleKey(m.id);
-				putModule(db, m);
+				faults?.towers?.();
+				const prev = readTower(db, m.id);
+				const key = towerKey(m.id);
+				putTower(db, m);
 				current.pendingMotion.set(key, { x: m.x, y: m.y });
-				// W11: a program hot-swap is the one module event.
+				// W11: a program hot-swap is the one tower event.
 				if (
 					live &&
 					!current.applied &&
@@ -346,7 +346,7 @@ export function createHandlers(
 					current.pendingEvents.push({
 						kind: "swapped",
 						id: m.id.toString(),
-						// Modules carry no archetype: the cell stays empty.
+						// Towers carry no archetype: the cell stays empty.
 						enemyKind: "",
 						...pos,
 					});
@@ -356,12 +356,12 @@ export function createHandlers(
 			}
 		},
 
-		moduleDeleted(m: Module): void {
+		towerDeleted(m: Tower): void {
 			const current = begin();
 			try {
-				faults?.modules?.();
-				deleteModule(db, m.id);
-				const key = moduleKey(m.id);
+				faults?.towers?.();
+				deleteTower(db, m.id);
+				const key = towerKey(m.id);
 				deleteMotion(db, key);
 				// A delete in the same burst unqueues the pending target: the
 				// close must not resurrect the row the burst deleted.
@@ -508,7 +508,7 @@ export function createHandlers(
  *  it starts when the previous one ends, or on the apply stamp if the
  *  previous ended earlier — that is a hold, and this segment's duration
  *  then shortens by the slew token to recover part of it. Duration is the
- *  server-measured span between the two sample ticks. The replay guard
+ *  service-measured span between the two sample ticks. The replay guard
  *  skips on the TICK, not the position: a replayed row keeps its target,
  *  while a fresh stationary sample proceeds and writes a same-position
  *  segment, so `sample1` tracks the newest sample. The tail seeds from the
@@ -528,9 +528,9 @@ function writeMotionRecord(
 	}
 	const sample0 = prev !== null ? prev.sample1 : (tick ?? 0);
 	const sample1 = tick ?? sample0;
-	const serverDurMs = Math.max(0, sample1 - sample0) * MOTION.tickMs;
+	const serviceDurMs = Math.max(0, sample1 - sample0) * MOTION.tickMs;
 	const slewMs = prev?.hold ? MOTION.slewMs : 0;
-	const durationMs = Math.max(0, serverDurMs - slewMs);
+	const durationMs = Math.max(0, serviceDurMs - slewMs);
 	const startMs = prev !== null ? Math.max(prev.endMs, applyMs) : applyMs;
 	const startX = prev !== null ? prev.targetX : target.x;
 	const startY = prev !== null ? prev.targetY : target.y;
@@ -553,13 +553,13 @@ function writeMotionRecord(
 }
 
 /** Append one ring entry; the cap is enforced at write by the store. Every
- *  event of a burst carries the burst's integrity delta (008 P8). */
+ *  event of a burst carries the burst's health delta (008 P8). */
 function appendEvent(
 	db: GameStore,
 	current: BurstState,
 	event: PendingEvent,
 	tick: number,
-	integrityDelta: number,
+	healthDelta: number,
 ): void {
 	const seq = getEventSeq(db) + 1;
 	setEventSeq(db, seq);
@@ -572,6 +572,6 @@ function appendEvent(
 		y: event.y,
 		tick,
 		at: current.stamp,
-		integrityDelta,
+		healthDelta,
 	});
 }

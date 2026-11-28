@@ -1,5 +1,5 @@
 // The read-only screens' scene suite: the board and its records summary,
-// the inspector, the full journal and the full tree. The screens are pure
+// the inspector, the full feed and the full tree. The screens are pure
 // in the model; only the arena and the canvas mount.
 
 import { Option } from "effect";
@@ -44,29 +44,29 @@ const hud = (overrides: Partial<HudSummaryRow> = {}): HudSummaryRow => ({
 	slots: 2,
 	slotReady: [0, 12],
 	roster: [rosterEntry(1), rosterEntry(2, "staged")],
-	counters: { integrity: 100, resource: 30, kills: 4, waveKills: 2 },
+	counters: { health: 100, resource: 30, kills: 4, waveKills: 2 },
 	highest: 9,
 	energy: { live: 9, reserved: 4, cap: 24 },
-	ownedTechs: ["energy1", "mod1", "beam", "bullet", "wave", "target"],
+	ownedTechs: ["energy1", "tower1", "beam", "bullet", "wave", "target"],
 	...overrides,
 });
 
 const modelAt = (
-	screen: "board" | "inspector" | "journal" | "tree",
+	screen: "board" | "inspector" | "feed" | "tree",
 ): typeof base => ({
 	...base,
 	status: { _tag: "Connected", identity: "abc123def45678" },
 	screen,
-	selectedModule: Option.some(1),
+	selectedTower: Option.some(1),
 	hud: hud(),
-	journal: [
+	feed: [
 		{
 			id: 1,
 			tick: 380,
 			kind: "load_accepted",
-			text: "module 1 · boot.json · 9/24 staged",
+			text: "tower 1 · boot.json · 9/24 staged",
 		},
-		{ id: 2, tick: 390, kind: "leak", text: "1 leaked · −5 integrity" },
+		{ id: 2, tick: 390, kind: "leak", text: "1 leaked · −5 health" },
 		{
 			id: 3,
 			tick: 400,
@@ -104,8 +104,8 @@ describe("the board screen", () => {
 			expect(text("read only")).toExist(),
 			expect(text("13/24")).toExist(),
 			expect(text("2/5")).toExist(),
-			expect(text("journal · latest ↗")).toExist(),
-			expect(text("integrity")).toExist(),
+			expect(text("feed · latest ↗")).toExist(),
+			expect(text("health")).toExist(),
 			expect(text(/tree \d+\/\d+ · next/)).toExist(),
 			expect(text("boot.json")).not.toExist(),
 			expect(text("n2 → beam → nearest")).not.toExist(),
@@ -113,12 +113,12 @@ describe("the board screen", () => {
 		);
 	});
 
-	test("leaks stay in the module record, not the spectator journal", () => {
+	test("leaks stay in the sim record, not the spectator feed", () => {
 		const filtered = {
 			...modelAt("board"),
-			journal: [
-				{ id: 1, tick: 380, kind: "leak", text: "1 leaked · −5 integrity" },
-				{ id: 2, tick: 390, kind: "leak", text: "1 leaked · −5 integrity" },
+			feed: [
+				{ id: 1, tick: 380, kind: "leak", text: "1 leaked · −5 health" },
+				{ id: 2, tick: 390, kind: "leak", text: "1 leaked · −5 health" },
 				{
 					id: 3,
 					tick: 400,
@@ -131,23 +131,23 @@ describe("the board screen", () => {
 			{ update, view },
 			given(filtered),
 			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
-			expect(text("1 leaked · −5 integrity")).not.toExist(),
+			expect(text("1 leaked · −5 health")).not.toExist(),
 			expect(text(/leaks ×2/)).not.toExist(),
 			expect(text("the front arc eats the beam; switching.")).toExist(),
 		);
 	});
 
-	test("hover opens module detail while the panel stays quiet", () => {
+	test("hover opens tower detail while the panel stays quiet", () => {
 		const previewing = {
 			...modelAt("board"),
-			previewModule: Option.some(2),
-			journal: [
-				...modelAt("board").journal,
+			previewTower: Option.some(2),
+			feed: [
+				...modelAt("board").feed,
 				{
 					id: 4,
 					tick: 410,
 					kind: "load_accepted",
-					text: "module 2 · guard.json · 6/24 staged",
+					text: "tower 2 · guard.json · 6/24 staged",
 				},
 			],
 		};
@@ -155,12 +155,12 @@ describe("the board screen", () => {
 			{ update, view },
 			given(previewing),
 			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
-			expect(text("module 02 · 4e")).toExist(),
+			expect(text("tower 02 · 4e")).toExist(),
 			expect(text("guard.json")).toExist(),
 		);
 		scene(
 			{ update, view },
-			given({ ...previewing, previewModule: Option.none() }),
+			given({ ...previewing, previewTower: Option.none() }),
 			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
 			expect(text("guard.json")).not.toExist(),
 		);
@@ -176,7 +176,7 @@ describe("the inspector screen", () => {
 				InspectorCanvasMount,
 				Message.ClickedRing({ angle: 0 }),
 			]),
-			expect(text("modules")).toExist(),
+			expect(text("towers")).toExist(),
 			expect(text("energy · shared pool")).toExist(),
 			expect(text("13 / 24 — live 9 · reserved 4")).toExist(),
 			expect(text("ledger")).toExist(),
@@ -184,14 +184,14 @@ describe("the inspector screen", () => {
 			expect(text("120 / 65,536")).toExist(),
 			expect(text("live branch")).toExist(),
 			expect(text("node · n2 · weapon · beam · target · nearest")).toExist(),
-			expect(text("journal · latest")).toExist(),
+			expect(text("feed · latest")).toExist(),
 		);
 	});
 
-	test("the empty module read has a named empty state", () => {
+	test("the empty tower read has a named empty state", () => {
 		const empty = {
 			...modelAt("inspector"),
-			selectedModule: Option.none(),
+			selectedTower: Option.none(),
 			hud: hud({ roster: [] }),
 		};
 		scene(
@@ -201,17 +201,17 @@ describe("the inspector screen", () => {
 				InspectorCanvasMount,
 				Message.ClickedRing({ angle: 0 }),
 			]),
-			expect(text("no module selected")).toExist(),
-			expect(text("no modules yet")).toExist(),
+			expect(text("no tower selected")).toExist(),
+			expect(text("no towers yet")).toExist(),
 		);
 	});
 });
 
 describe("the full reading screens", () => {
-	test("the journal screen shows the lane and the splits", () => {
+	test("the feed screen shows the lane and the splits", () => {
 		scene(
 			{ update, view },
-			given(modelAt("journal")),
+			given(modelAt("feed")),
 			expect(text("splits")).toExist(),
 			expect(text("w1 · 00:02 · +0 restarts")).toExist(),
 			expect(text("the front arc eats the beam; switching.")).toExist(),

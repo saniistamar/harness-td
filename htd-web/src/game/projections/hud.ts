@@ -1,5 +1,5 @@
 // The HUD summary (008 P5.4): one query over `worlds`, `waveStates`, and
-// `modules`. The roster is the TinyBase query the store defines (008 D5);
+// `towers`. The roster is the TinyBase query the store defines (008 D5);
 // the singletons read as decoded rows; the transport-stale flag compares the
 // frame clock against the last world row's apply stamp (008 D7). Pure in its
 // inputs — the shell passes its own clock reading, and the projection only
@@ -11,8 +11,8 @@ import type { FrameMs } from "../db/clock";
 import {
 	type GameStore,
 	getLastWorldAtMs,
-	readJournalRows,
-	readModules,
+	readFeedRows,
+	readTowers,
 	readRun,
 	readWaveState,
 	readWorld,
@@ -27,7 +27,7 @@ export interface HudRosterEntry {
 	targetMode: string;
 	restarting: boolean;
 	/** The Board's roster state: a staged swap outranks a live program; an
-	 *  idle module announces itself. */
+	 *  idle tower announces itself. */
 	program: "live" | "staged" | "idle";
 	/** The latest load attempt was refused (024 D7); the old program runs. */
 	refused: boolean;
@@ -46,7 +46,7 @@ export interface HudRosterEntry {
 }
 
 export interface HudCounters {
-	integrity: number;
+	health: number;
 	resource: number;
 	kills: number;
 	waveKills: number;
@@ -103,24 +103,24 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 	const world = readWorld(db);
 	const waveState = readWaveState(db);
 	const lastWorldAtMs = getLastWorldAtMs(db);
-	const modules = readModules(db);
+	const towers = readTowers(db);
 	const ownedTechs = world === null ? [] : world.ownedTechs;
-	// One parse per program per frame: the pool and each module's share
+	// One parse per program per frame: the pool and each tower's share
 	// come from the same walk.
-	const energy = energyPool(modules, ownedTechs);
-	const moduleById = new Map<number, (typeof modules)[number]>();
+	const energy = energyPool(towers, ownedTechs);
+	const towerById = new Map<number, (typeof towers)[number]>();
 	const drawById = new Map<number, { live: number; reserved: number }>();
-	for (let i = 0; i < modules.length; i += 1) {
-		const module = modules[i];
-		if (module === undefined) continue;
-		moduleById.set(module.id, module);
-		drawById.set(module.id, energy.draws[i] ?? { live: 0, reserved: 0 });
+	for (let i = 0; i < towers.length; i += 1) {
+		const tower = towers[i];
+		if (tower === undefined) continue;
+		towerById.set(tower.id, tower);
+		drawById.set(tower.id, energy.draws[i] ?? { live: 0, reserved: 0 });
 	}
-	// The last load attempt per module: the roster's refused mark (024 D7).
+	// The last load attempt per tower: the roster's refused mark (024 D7).
 	const refused = new Set<number>();
-	for (const row of readJournalRows(db)) {
+	for (const row of readFeedRows(db)) {
 		if (row.kind !== "load_accepted" && row.kind !== "load_refused") continue;
-		const match = /^module (\d+) · /.exec(row.text);
+		const match = /^tower (\d+) · /.exec(row.text);
 		if (match === null || match[1] === undefined) continue;
 		const id = Number(match[1]);
 		if (row.kind === "load_refused") refused.add(id);
@@ -133,7 +133,7 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 		.map((rowId) => {
 			const row = db.queries.getResultRow(ROSTER_QUERY, rowId);
 			const id = Number(rowId);
-			const module = moduleById.get(id);
+			const tower = towerById.get(id);
 			const draw = drawById.get(id) ?? { live: 0, reserved: 0 };
 			return {
 				id,
@@ -148,11 +148,11 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 				refused: refused.has(id),
 				draw: draw.live,
 				pendingDraw: draw.reserved,
-				bytes: module?.programJson.length ?? 0,
-				frameTicks: module?.frameTicks ?? 0,
-				currentNode: module?.currentNode ?? "",
-				frameWeapon: module?.frameWeapon ?? "",
-				frameMode: module?.frameMode ?? "",
+				bytes: tower?.programJson.length ?? 0,
+				frameTicks: tower?.frameTicks ?? 0,
+				currentNode: tower?.currentNode ?? "",
+				frameWeapon: tower?.frameWeapon ?? "",
+				frameMode: tower?.frameMode ?? "",
 			};
 		});
 	// The run row is the stopwatch's read (019 D5); the world row carries
@@ -166,7 +166,7 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 		modifier: waveState === null ? null : waveState.modifier,
 		roster,
 		counters: {
-			integrity: world === null ? 0 : world.integrity,
+			health: world === null ? 0 : world.health,
 			resource: world === null ? 0 : world.resource,
 			kills: world === null ? 0 : Number(world.kills),
 			waveKills: world === null ? 0 : world.waveKills,

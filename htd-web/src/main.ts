@@ -1,8 +1,8 @@
 // The shell: model, update, view. The browser is a read-only spectator:
-// the model carries the connection, the HUD summary, the journal and splits,
+// the model carries the connection, the HUD summary, the feed and splits,
 // and the reading screen. There is no editor, push, placement or world
 // control. The game world arrives as one GotGameChange message per
-// qualifying transaction; the feed subscriptions own the reads.
+// qualifying transaction; the change subscriptions own the reads.
 
 import {
 	Array as Arr,
@@ -24,7 +24,7 @@ import { modifierLine } from "./game/grammar";
 import {
 	type GameEventRow,
 	HudSummaryRow,
-	JournalEntryRow,
+	FeedEntryRow,
 	Message,
 	Screen,
 	type HudSummaryRow as Summary,
@@ -35,10 +35,10 @@ import {
 	type GameConnectionService,
 } from "./shell/connection";
 import { GameDb } from "./shell/db";
-import { feedSubscriptions } from "./shell/feed";
+import { changeSubscriptions } from "./shell/changes";
 import { MOTION, SHELL } from "./tokens";
 import { inspectorScreenView } from "./views/inspector-screen";
-import { journalScreenView } from "./views/journal-screen";
+import { feedScreenView } from "./views/feed-screen";
 import { railView } from "./views/rail";
 import { stageView } from "./views/stage";
 import { stripView } from "./views/strip";
@@ -61,13 +61,13 @@ const BannerRow = Schema.Struct({ main: Schema.String, sub: Schema.String });
 
 export const Model = Schema.Struct({
 	status: ConnectionStatus,
-	/** The reading screen: board, inspector, full journal, full tree. */
+	/** The reading screen: board, inspector, full feed, full tree. */
 	screen: Screen,
-	selectedModule: Schema.Option(Schema.Number),
-	/** The rail's transient program preview. Hover/focus may name a module
+	selectedTower: Schema.Option(Schema.Number),
+	/** The rail's transient program preview. Hover/focus may name a tower
 	 *  without taking the selection or leaving the board; the strip falls
-	 *  back to the selected module, then the lowest live id. */
-	previewModule: Schema.Option(Schema.Number),
+	 *  back to the selected tower, then the lowest live id. */
+	previewTower: Schema.Option(Schema.Number),
 	selectedTreeNode: Schema.Option(Schema.String),
 	banner: Schema.Option(BannerRow),
 	veil: Schema.Boolean,
@@ -81,9 +81,9 @@ export const Model = Schema.Struct({
 	deadProcesses: Schema.Array(Schema.String),
 	/** The archetype debut is once per session — the gate lives here. */
 	shieldSeen: Schema.Boolean,
-	/** The journal and the splits, appended cursor-incrementally. */
-	journal: Schema.Array(JournalEntryRow),
-	journalCursor: Schema.Number,
+	/** The feed and the splits, appended cursor-incrementally. */
+	feed: Schema.Array(FeedEntryRow),
+	feedCursor: Schema.Number,
 	splits: Schema.Array(WaveSplitRow),
 	splitCursor: Schema.Number,
 });
@@ -94,7 +94,7 @@ const emptySummary: Summary = {
 	tick: 0,
 	modifier: null,
 	roster: [],
-	counters: { integrity: 0, resource: 0, kills: 0, waveKills: 0 },
+	counters: { health: 0, resource: 0, kills: 0, waveKills: 0 },
 	highest: 0,
 	incomePerMin: null,
 	degraded: false,
@@ -115,8 +115,8 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 	model: {
 		status: ConnectionStatus.Connecting(),
 		screen: "board",
-		selectedModule: Option.none(),
-		previewModule: Option.none(),
+		selectedTower: Option.none(),
+		previewTower: Option.none(),
 		selectedTreeNode: Option.none(),
 		banner: Option.none(),
 		veil: false,
@@ -126,8 +126,8 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		cursor: 0,
 		deadProcesses: [],
 		shieldSeen: false,
-		journal: [],
-		journalCursor: 0,
+		feed: [],
+		feedCursor: 0,
 		splits: [],
 		splitCursor: 0,
 	},
@@ -166,14 +166,14 @@ export const HoldArrivalArm = Command.define("HoldArrivalArm", {
 type UpdateReturn = Update.Return<Model, Message, GameConnectionService>;
 
 const rosterIds = (summary: Summary): Array<number> =>
-	Arr.map(summary.roster, (module) => module.id);
+	Arr.map(summary.roster, (tower) => tower.id);
 
 /** A valid selection is sticky: it survives every transaction untouched.
- *  An insert adopts the incoming module only when the held selection is null
- *  or no longer live; a removal adopts the lowest live module. */
+ *  An insert adopts the incoming tower only when the held selection is null
+ *  or no longer live; a removal adopts the lowest live tower. */
 const keepSelected = (before: Model, after: Summary): Option.Option<number> => {
 	const afterIds = rosterIds(after);
-	const held = before.selectedModule;
+	const held = before.selectedTower;
 	if (Option.isSome(held) && Arr.contains(afterIds, held.value)) {
 		return held;
 	}
@@ -189,15 +189,15 @@ const keepSelected = (before: Model, after: Summary): Option.Option<number> => {
 };
 
 const selectedOrFirst = (model: Model): Option.Option<number> =>
-	Option.isSome(model.selectedModule)
-		? model.selectedModule
+	Option.isSome(model.selectedTower)
+		? model.selectedTower
 		: Arr.head(Arr.sort(rosterIds(model.hud), Order.Number));
 
 const gotGameChange = (
 	model: Model,
 	summary: Summary,
 	events: ReadonlyArray<GameEventRow>,
-	journal: ReadonlyArray<JournalEntryRow> = [],
+	feed: ReadonlyArray<FeedEntryRow> = [],
 	splits: ReadonlyArray<WaveSplitRow> = [],
 ): UpdateReturn => {
 	const fresh = Arr.filter(events, (event) => event.seq > model.cursor);
@@ -209,7 +209,7 @@ const gotGameChange = (
 	}
 	if (model.hud.restarts !== 0 && summary.restarts > model.hud.restarts) {
 		banner = Option.some({
-			main: "wave lost — the tower rebuilds",
+			main: "wave lost — the core rebuilds",
 			sub: `restarts: ${summary.restarts}`,
 		});
 		flash = true;
@@ -217,7 +217,7 @@ const gotGameChange = (
 	const swap = Arr.findLast(fresh, (event) => event.kind === "swapped");
 	if (Option.isSome(swap)) {
 		banner = Option.some({
-			main: `module ${swap.value.id} program live`,
+			main: `tower ${swap.value.id} program live`,
 			sub: "",
 		});
 	}
@@ -243,12 +243,12 @@ const gotGameChange = (
 
 	// A same-tick fold updates the row in place; merge by id so the folded
 	// text replaces the earlier row and the feed's re-ship never duplicates.
-	const journalById = new Map(model.journal.map((row) => [row.id, row]));
-	for (const row of journal) journalById.set(row.id, row);
-	const appendedJournal =
-		journalById.size === model.journal.length && journal.length === 0
-			? model.journal
-			: [...journalById.values()].sort((a, b) => a.id - b.id).slice(-256);
+	const feedById = new Map(model.feed.map((row) => [row.id, row]));
+	for (const row of feed) feedById.set(row.id, row);
+	const appendedFeed =
+		feedById.size === model.feed.length && feed.length === 0
+			? model.feed
+			: [...feedById.values()].sort((a, b) => a.id - b.id).slice(-256);
 	const freshSplits = Arr.filter(
 		splits,
 		(split) => !Arr.contains(model.splits, split),
@@ -263,9 +263,9 @@ const gotGameChange = (
 			lossFlash: (was) => was || flash,
 			shieldSeen: () => shieldSeen,
 			arrivalPending: () => false,
-			selectedModule: () => keepSelected(model, summary),
-			previewModule: () => {
-				const previewId = Option.getOrUndefined(model.previewModule);
+			selectedTower: () => keepSelected(model, summary),
+			previewTower: () => {
+				const previewId = Option.getOrUndefined(model.previewTower);
 				return previewId !== undefined &&
 					Arr.some(summary.roster, (m) => m.id === previewId)
 					? Option.some(previewId)
@@ -275,10 +275,10 @@ const gotGameChange = (
 				const last = Arr.last(fresh);
 				return Option.isSome(last) ? last.value.seq : cursor;
 			},
-			journal: () => appendedJournal,
-			journalCursor: () => {
-				const last = Arr.last(journal);
-				return Option.isSome(last) ? last.value.id : model.journalCursor;
+			feed: () => appendedFeed,
+			feedCursor: () => {
+				const last = Arr.last(feed);
+				return Option.isSome(last) ? last.value.id : model.feedCursor;
 			},
 			splits: () => appendedSplits,
 			splitCursor: () => {
@@ -332,8 +332,8 @@ export const update = (model: Model, message: Message) =>
 			commands: [HoldArrivalArm()],
 		}),
 		ReleasedGameConnection: () => ({ model }),
-		GotGameChange: ({ summary, events, journal, splits }) =>
-			gotGameChange(model, summary, events, journal ?? [], splits ?? []),
+		GotGameChange: ({ summary, events, feed, splits }) =>
+			gotGameChange(model, summary, events, feed ?? [], splits ?? []),
 		StaleChanged: ({ stale }) => ({
 			model: modifyFields(model, {
 				hud: (hud) => ({ ...hud, stale }),
@@ -361,26 +361,26 @@ export const update = (model: Model, message: Message) =>
 		Navigated: ({ screen }) => ({
 			model: modifyFields(model, {
 				screen: () => screen,
-				previewModule: () => Option.none(),
-				selectedModule: (current) =>
+				previewTower: () => Option.none(),
+				selectedTower: (current) =>
 					screen === "inspector" ? selectedOrFirst(model) : current,
 			}),
 		}),
-		SelectedModule: ({ id }) => ({
+		SelectedTower: ({ id }) => ({
 			model: modifyFields(model, {
-				selectedModule: () => Option.some(id),
-				previewModule: () => Option.none(),
+				selectedTower: () => Option.some(id),
+				previewTower: () => Option.none(),
 				screen: () => "inspector",
 			}),
 		}),
 		SelectedTreeNode: ({ id }) => ({
 			model: modifyFields(model, { selectedTreeNode: () => Option.some(id) }),
 		}),
-		PreviewModule: ({ id }) => ({
-			model: modifyFields(model, { previewModule: () => Option.some(id) }),
+		PreviewTower: ({ id }) => ({
+			model: modifyFields(model, { previewTower: () => Option.some(id) }),
 		}),
 		ClearPreview: () => ({
-			model: modifyFields(model, { previewModule: () => Option.none() }),
+			model: modifyFields(model, { previewTower: () => Option.none() }),
 		}),
 		ClickedRing: () => ({ model }),
 	});
@@ -389,14 +389,14 @@ export const update = (model: Model, message: Message) =>
 
 const screenLabel = (model: Model): string => {
 	if (model.screen === "inspector") {
-		return Option.isSome(model.selectedModule)
-			? `inspecting module ${model.selectedModule.value}`
+		return Option.isSome(model.selectedTower)
+			? `inspecting tower ${model.selectedTower.value}`
 			: "inspector";
 	}
 	return model.screen === "board"
 		? "spectating"
-		: model.screen === "journal"
-			? "journal"
+		: model.screen === "feed"
+			? "feed"
 			: "tech tree";
 };
 
@@ -427,12 +427,12 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 							[inspectorScreenView(model, h)],
 						),
 					]
-				: model.screen === "journal"
+				: model.screen === "feed"
 					? [
 							h.keyed("div")(
-								"journal-screen",
+								"feed-screen",
 								[h.Class("screen")],
-								[journalScreenView(model, h)],
+								[feedScreenView(model, h)],
 							),
 						]
 					: [
@@ -488,7 +488,7 @@ const staleHeartbeatSubscriptions = Subscription.make<Model, Message, GameDb>()(
 );
 
 export const subscriptions = Subscription.aggregate(
-	feedSubscriptions,
+	changeSubscriptions,
 	connectionSubscriptions,
 	staleHeartbeatSubscriptions,
 );

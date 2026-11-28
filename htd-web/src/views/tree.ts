@@ -24,7 +24,7 @@ export interface TechRecord {
 
 export const TREE: ReadonlyArray<TechRecord> = techTreeJson;
 
-export const BRANCHES = ["energy", "modules", "weapons", "utility"] as const;
+export const BRANCHES = ["energy", "towers", "weapons", "utility"] as const;
 
 export const ladderCostText = (node: TechRecord): string => {
 	if (node.ladder === undefined) return `${node.cost}`;

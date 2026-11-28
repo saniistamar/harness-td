@@ -1,7 +1,7 @@
 // The frame projection (008 P5.4): rendered positions, glyphs, beams, and
 // target lines. The target-selection assertions carry over from
-// tests/world-store.test.ts — the mirror of world.rs `ModuleReader::select`
-// — and the module's own selection vectors replay against the mirror.
+// tests/world-store.test.ts — the mirror of world.rs `TowerReader::select`
+// — and the sim's own selection vectors replay against the mirror.
 
 import { describe, expect, test } from "vitest";
 import snapshot from "../../rust_snapshot.json";
@@ -14,7 +14,7 @@ import {
 	beam,
 	enemy,
 	flush,
-	moduleRow,
+	towerRow,
 	projectile,
 	scriptedClock,
 	worldRow,
@@ -54,7 +54,7 @@ async function field(r: ReturnType<typeof rig>): Promise<void> {
 	r.h.enemyUpserted(enemy(4, 210, 0, { kind: "swarm", hp: 5 }));
 	r.h.projectileUpserted(projectile(9, 150, 10));
 	r.h.projectileUpserted(projectile(10, 160, 20, { kind: "shell" }));
-	r.h.moduleUpserted(moduleRow(1, 200, 0, { heading: 1.25 }));
+	r.h.towerUpserted(towerRow(1, 200, 0, { heading: 1.25 }));
 	r.h.beamInserted(beam(77, 0, 0, 30, 40));
 	await flush();
 }
@@ -99,9 +99,9 @@ describe("glyphs", () => {
 			shape: "shell",
 			radius: GLYPH.shell,
 		});
-		expect(byKey.get("modules:1")?.glyph).toMatchObject({
-			shape: "module",
-			radius: GLYPH.moduleHalf,
+		expect(byKey.get("towers:1")?.glyph).toMatchObject({
+			shape: "tower",
+			radius: GLYPH.towerHalf,
 			heading: 1.25,
 		});
 	});
@@ -153,15 +153,15 @@ describe("beams", () => {
 });
 
 describe("target lines", () => {
-	test("the selection mirror of ModuleReader::select", async () => {
+	test("the selection mirror of TowerReader::select", async () => {
 		const r = rig();
 		await field(r);
 		const enemies = readEnemies(r.db);
-		// nearest to the module (200,0): the pair at (210,0), lower id wins
+		// nearest to the tower (200,0): the pair at (210,0), lower id wins
 		expect(selectTarget("nearest", enemies, 200, 0)?.id).toBe(3n);
 		// strongest = highest hp: the same tie breaks on lower id
 		expect(selectTarget("strongest", enemies, 200, 0)?.id).toBe(3n);
-		// advanced = closest to the tower: (100,0), lower id wins
+		// advanced = closest to the core: (100,0), lower id wins
 		expect(selectTarget("advanced", enemies, 200, 0)?.id).toBe(1n);
 	});
 
@@ -169,27 +169,27 @@ describe("target lines", () => {
 		const r = rig();
 		await field(r);
 		const frame = renderFrame(r.db, frameMs(5000));
-		// Module 1 (nearest) targets enemy 3; both render at row values here.
+		// Tower 1 (nearest) targets enemy 3; both render at row values here.
 		expect(frame.targetLines).toHaveLength(1);
 		const line = frame.targetLines[0]!;
-		expect(line.moduleKey).toBe("modules:1");
+		expect(line.towerKey).toBe("towers:1");
 		expect(line.from).toEqual({ x: 200, y: 0 });
 		expect(line.to).toEqual({ x: 210, y: 0 });
 	});
 });
 
-// The module's own selection vectors (snapshot.rs `selectVectors`): every
-// tie-break rule of `ModuleReader::select` — strongest hp, advanced
+// The sim's own selection vectors (snapshot.rs `selectVectors`): every
+// tie-break rule of `TowerReader::select` — strongest hp, advanced
 // distance, nearest, and the lower-id tie each rule shares — replayed
 // against the TS mirror. The Rust test emits them; drift is red here.
 interface SelectVector {
 	mode: string;
-	module: { x: number; y: number };
+	tower: { x: number; y: number };
 	enemies: Array<{ id: number; x: number; y: number; hp: number }>;
 	expectedId: number;
 }
 
-describe("the module's select vectors", () => {
+describe("the sim's select vectors", () => {
 	test("replay against the selection mirror", () => {
 		const vectors = snapshot.selectVectors as SelectVector[];
 		expect(vectors.length).toBeGreaterThanOrEqual(6);
@@ -198,9 +198,9 @@ describe("the module's select vectors", () => {
 				enemy(e.id, e.x, e.y, { hp: e.hp }),
 			);
 			expect(
-				selectTarget(vector.mode, enemies, vector.module.x, vector.module.y)
+				selectTarget(vector.mode, enemies, vector.tower.x, vector.tower.y)
 					?.id,
-				`${vector.mode} from (${vector.module.x},${vector.module.y})`,
+				`${vector.mode} from (${vector.tower.x},${vector.tower.y})`,
 			).toBe(BigInt(vector.expectedId));
 		}
 	});

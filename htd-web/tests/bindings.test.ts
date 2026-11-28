@@ -2,7 +2,7 @@
 // these pins hold the generated tree to the row shapes this client reads —
 // the public answer table exists, the wave/world/enemy rows carry the 006
 // columns, and the private tables (rng_secrets, decide_requests, system_auth)
-// appear NOWHERE (the module-side freeze test mirrors this scan).
+// appear NOWHERE (the sim-side freeze test mirrors this scan).
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +13,7 @@ const BINDINGS = join(import.meta.dirname, "../src/module_bindings");
 const read = (...parts: string[]): string =>
 	readFileSync(join(BINDINGS, ...parts), "utf8");
 
-describe("module bindings surface", () => {
+describe("sim bindings surface", () => {
 	it("the public decide answer table exists and is wired into the index", () => {
 		// 006 P4c: decide_answers is the public answer surface — the row the
 		// HUD-adjacent surfaces could read; its presence here is the sanity

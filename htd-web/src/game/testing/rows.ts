@@ -6,8 +6,8 @@ import { Identity, Timestamp } from "spacetimedb";
 import type {
 	Beam,
 	Enemy,
-	JournalRow,
-	Module,
+	FeedRow,
+	Tower,
 	Projectile,
 	Run,
 	WaveModifier,
@@ -60,12 +60,12 @@ export function projectile(
 	};
 }
 
-export function moduleRow(
+export function towerRow(
 	id: number,
 	x: number,
 	y: number,
-	overrides: Partial<Module> = {},
-): Module {
+	overrides: Partial<Tower> = {},
+): Tower {
 	return {
 		id,
 		identity: new Identity(BigInt(id)),
@@ -101,13 +101,13 @@ export function worldRow(
 ): World {
 	return {
 		identity: new Identity(1n),
-		integrity: 100,
+		health: 100,
 		resource: 30,
 		wave: 1,
 		highestWave: 1,
 		tickNo: BigInt(tickNo),
 		nextId: 1n,
-		nextModuleId: 1,
+		nextTowerId: 1,
 		lastTickAt: new Timestamp(BigInt(tickNo) * 50_000n),
 		pauseSkips: 0n,
 		restarts: 0n,
@@ -149,13 +149,13 @@ export function splitRow(
 	};
 }
 
-export function journalRow(
+export function feedRow(
 	id: number,
 	tick: number,
 	kind: string,
 	text: string,
-	overrides: Partial<JournalRow> = {},
-): JournalRow {
+	overrides: Partial<FeedRow> = {},
+): FeedRow {
 	return {
 		id: BigInt(id),
 		identity: new Identity(1n),

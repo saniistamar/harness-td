@@ -1,7 +1,7 @@
 // The wave's roll grammar (008 P7.3): `modifierLine` moved here from the old
 // `src/render/hud.ts` (its five tests came with it, adapted to the shell's
 // summary shape; the old module keeps its export for the old tests, 008
-// D18). 006 D2 carried over: the wave's rolled modifier in the module's
+// D18). 006 D2 carried over: the wave's rolled modifier in the sim's
 // voice. Null when the roll is the untouched default — nothing to say.
 
 import type { HudModifierRow } from "../message";

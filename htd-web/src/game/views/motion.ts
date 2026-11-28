@@ -5,9 +5,9 @@
 // The record's frame-clock window is [startMs, endMs]; before startMs the
 // previous segment's tail (kept on the record) still plays, so a new target
 // never pops; a record marked `hold` rests at its start point instead. The
-// duration is the server-measured span between the two samples, shortened
+// The duration is the service-measured span between the two samples, shortened
 // by the slew token after a hold — the render stays at least one sample
-// behind the newest row, with no mapping between the server's clock and the
+// behind the newest row, with no mapping between the service's clock and the
 // client's, and no extrapolation past the target.
 
 import type { FrameMs } from "../db/clock";
@@ -59,7 +59,7 @@ export function advance(db: GameStore, nowMs: FrameMs): Map<string, Position> {
 /** The rendered world-space motion an entity plays at `nowMs`: the
  *  playing segment's direction and speed (the tail counts — a new target
  *  never pops, and neither does its bearing); at rest the bearing aims at
- *  the tower from the rendered position with zero speed (008 D8). The
+ *  the core from the rendered position with zero speed (008 D8). The
  *  unnormalized delta is the answer for direction: the renderer
  *  normalizes and flips for screen; `speed` is world units per second,
  *  the closing band's movement gate. */

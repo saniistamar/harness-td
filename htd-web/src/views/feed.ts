@@ -1,8 +1,8 @@
-// The journal view: the wave lane unrolled. The journal spectates the
+// The feed view: the wave lane unrolled. The feed spectates the
 // player: one voice for what the player did and said (`load_accepted`,
 // `load_refused`, `place`, `remove`, `purchase`, `reset`, and the posted
 // prose under `agent`), one for what the world did back (`leak`,
-// `tower_death`, `wave_clear`). No move row, no AI voice, no reason row.
+// `core_death`, `wave_clear`). No move row, no AI voice, no reason row.
 // Beneath the rows, the wave-clear split: the run's cleared waves and the
 // tick each cleared on.
 //
@@ -12,12 +12,12 @@
 import { Array as Arr } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
-import type { JournalEntryRow } from "../message";
+import type { FeedEntryRow } from "../message";
 import { Message } from "../message";
 import { RUST } from "../tokens";
 import { DASH, hasWorld } from "./board";
 
-/** mm:ss over run-relative ticks: the journal's clock is the run. */
+/** mm:ss over run-relative ticks: the feed's clock is the run. */
 export function elapsedText(tick: number, runStartTick: number): string {
 	const secs = Math.max(
 		0,
@@ -26,11 +26,11 @@ export function elapsedText(tick: number, runStartTick: number): string {
 	return `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
 }
 
-/** The danger kinds (leak, tower death, load refusal) carry the error
+/** The danger kinds (leak, core death, load refusal) carry the error
  *  family; a refused load is a row state, not a voice. */
 const DANGER_KINDS: Record<string, true> = {
 	leak: true,
-	tower_death: true,
+	core_death: true,
 	load_refused: true,
 };
 
@@ -38,7 +38,7 @@ const DANGER_KINDS: Record<string, true> = {
  *  the player's voice — including the posted prose. */
 const WORLD_KINDS: Record<string, true> = {
 	leak: true,
-	tower_death: true,
+	core_death: true,
 	wave_clear: true,
 };
 
@@ -47,26 +47,26 @@ export type Voice = "player" | "world";
 export const voiceOf = (kind: string): Voice =>
 	WORLD_KINDS[kind] === true ? "world" : "player";
 
-/** The web's spectator filter. The module keeps the full authoritative
- *  journal; the browser drops per-tick leaks and all but the latest tower
+/** The web's spectator filter. The sim keeps the full authoritative
+ *  feed; the browser drops per-tick leaks and all but the latest core
  *  death. What remains is authorship and outcome, not an audit trail. */
 export const spectatorRows = (
-	rows: ReadonlyArray<JournalEntryRow>,
-): ReadonlyArray<JournalEntryRow> => {
+	rows: ReadonlyArray<FeedEntryRow>,
+): ReadonlyArray<FeedEntryRow> => {
 	let lastDeathId = -1;
 	for (const row of rows) {
-		if (row.kind === "tower_death") lastDeathId = row.id;
+		if (row.kind === "core_death") lastDeathId = row.id;
 	}
 	return rows.filter(
 		(row) =>
 			row.kind !== "leak" &&
-			(row.kind !== "tower_death" || row.id === lastDeathId),
+			(row.kind !== "core_death" || row.id === lastDeathId),
 	);
 };
 
-export const journalRow = (
+export const feedRow = (
 	h: HtmlBuilder<Message>,
-	row: JournalEntryRow,
+	row: FeedEntryRow,
 	runStartTick: number,
 ): Html => {
 	const voice = voiceOf(row.kind);
@@ -75,7 +75,7 @@ export const journalRow = (
 		[
 			h.Class(
 				[
-					"journal-row",
+					"feed-row",
 					voice === "world" ? "voice-world" : "voice-player",
 					danger ? "row-danger" : "",
 				]
@@ -84,17 +84,17 @@ export const journalRow = (
 			),
 		],
 		[
-			h.span([h.Class("journal-tick")], [elapsedText(row.tick, runStartTick)]),
+			h.span([h.Class("feed-tick")], [elapsedText(row.tick, runStartTick)]),
 			h.span(
-				[h.Class("journal-kind")],
+				[h.Class("feed-kind")],
 				[voice === "world" ? "WORLD" : "PLAYER"],
 			),
 			h.span(
-				[h.Class(row.kind === "agent" ? "journal-prose" : "journal-text")],
+				[h.Class(row.kind === "agent" ? "feed-prose" : "feed-text")],
 				[row.text],
 			),
 			...(row.kind === "load_refused"
-				? [h.span([h.Class("journal-consequence")], ["old program still live"])]
+				? [h.span([h.Class("feed-consequence")], ["old program still live"])]
 				: []),
 		],
 	);
@@ -121,7 +121,7 @@ export const splitsView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const runStartTick = model.hud.tick - model.hud.elapsedTicks;
 	const rows: Array<Html> =
 		runSplits.length === 0
-			? [h.span([h.Class("journal-empty")], [DASH])]
+			? [h.span([h.Class("feed-empty")], [DASH])]
 			: runSplits.map((split, i) => {
 					const prev = i > 0 ? (runSplits[i - 1]?.restarts ?? 0) : 0;
 					return h.div(
@@ -143,14 +143,14 @@ export const splitsView = (model: Model, h: HtmlBuilder<Message>): Html => {
 					);
 				});
 	return h.div(
-		[h.Class("journal-splits"), h.Attribute("aria-label", "wave splits")],
-		[h.div([h.Class("journal-head")], ["splits"]), ...rows],
+		[h.Class("feed-splits"), h.Attribute("aria-label", "wave splits")],
+		[h.div([h.Class("feed-head")], ["splits"]), ...rows],
 	);
 };
 
 /** The rows container. `limit` trims to the latest rows for the records
- *  summary; `full` lifts the scroll cap on the journal screen. */
-export const journalRowsView = (
+ *  summary; `full` lifts the scroll cap on the feed screen. */
+export const feedRowsView = (
 	model: Model,
 	h: HtmlBuilder<Message>,
 	limit: number | null,
@@ -159,25 +159,25 @@ export const journalRowsView = (
 ): Html => {
 	const runStartTick = model.hud.tick - model.hud.elapsedTicks;
 	const world = hasWorld(model.hud);
-	const visible = spectatorRows(model.journal);
+	const visible = spectatorRows(model.feed);
 	const rows = limit === null ? visible : visible.slice(-Math.max(0, limit));
 	return h.div(
 		[
 			h.Class(
-				["journal-rows", full ? "journal-rows-full" : "", extraClass]
+				["feed-rows", full ? "feed-rows-full" : "", extraClass]
 					.filter(Boolean)
 					.join(" "),
 			),
 			h.Attribute("role", "log"),
 		],
 		rows.length === 0
-			? [h.span([h.Class("journal-empty")], [world ? "no rows yet" : DASH])]
+			? [h.span([h.Class("feed-empty")], [world ? "no rows yet" : DASH])]
 			: rows.flatMap((row) => {
-					const line = journalRow(h, row, runStartTick);
+					const line = feedRow(h, row, runStartTick);
 					if (row.kind === "wave_clear") {
 						return [
 							h.div(
-								[h.Class("journal-divider")],
+								[h.Class("feed-divider")],
 								[row.text.split(" · ")[0] ?? "wave"],
 							),
 							line,
@@ -186,7 +186,7 @@ export const journalRowsView = (
 					if (row.kind === "reset") {
 						return [
 							h.div(
-								[h.Class("journal-divider journal-divider-run")],
+								[h.Class("feed-divider feed-divider-run")],
 								[
 									row.text.includes("run ")
 										? `run ${row.text.split("run ")[1]?.split(" ")[0] ?? ""}`
@@ -201,46 +201,46 @@ export const journalRowsView = (
 	);
 };
 
-/** The records-column summary: a header that opens the full journal and the
+/** The records-column summary: a header that opens the full feed and the
  *  latest rows. */
-export const journalSummaryView = (
+export const feedSummaryView = (
 	model: Model,
 	h: HtmlBuilder<Message>,
 ): Html =>
 	h.section(
 		[
-			h.Class("journal journal-summary"),
-			h.Attribute("aria-label", "run journal"),
+			h.Class("feed feed-summary"),
+			h.Attribute("aria-label", "run feed"),
 		],
 		[
 			h.button(
 				[
 					h.Class("records-head"),
-					h.OnClick(Message.Navigated({ screen: "journal" })),
+					h.OnClick(Message.Navigated({ screen: "feed" })),
 				],
-				["journal"],
+				["feed"],
 			),
-			journalRowsView(model, h, 6, false),
+			feedRowsView(model, h, 6, false),
 		],
 	);
 
-/** The full journal screen body: the lane and the splits. */
-export const journalScreenBody = (
+/** The full feed screen body: the lane and the splits. */
+export const feedScreenBody = (
 	model: Model,
 	h: HtmlBuilder<Message>,
 ): Html =>
 	h.div(
-		[h.Class("journal-screen-body board-down:journal-screen-body-mobile")],
+		[h.Class("feed-screen-body board-down:feed-screen-body-mobile")],
 		[
 			h.section(
-				[h.Class("journal-main"), h.Attribute("aria-label", "run journal")],
+				[h.Class("feed-main"), h.Attribute("aria-label", "run feed")],
 				[
-					h.div([h.Class("journal-head")], ["journal"]),
-					journalRowsView(model, h, null, true),
+					h.div([h.Class("feed-head")], ["feed"]),
+					feedRowsView(model, h, null, true),
 				],
 			),
 			h.aside(
-				[h.Class("journal-side"), h.Attribute("aria-label", "wave splits")],
+				[h.Class("feed-side"), h.Attribute("aria-label", "wave splits")],
 				[splitsView(model, h)],
 			),
 		],
@@ -256,8 +256,8 @@ interface Beat {
 }
 
 const currentRunRows = (
-	rows: ReadonlyArray<JournalEntryRow>,
-): ReadonlyArray<JournalEntryRow> => {
+	rows: ReadonlyArray<FeedEntryRow>,
+): ReadonlyArray<FeedEntryRow> => {
 	let start = 0;
 	for (let i = 0; i < rows.length; i += 1) {
 		if (rows[i]?.kind === "reset") start = i + 1;
@@ -266,7 +266,7 @@ const currentRunRows = (
 };
 
 const beatsForRun = (
-	rows: ReadonlyArray<JournalEntryRow>,
+	rows: ReadonlyArray<FeedEntryRow>,
 ): ReadonlyArray<Beat> =>
 	rows
 		.slice(-24)
@@ -275,7 +275,7 @@ const beatsForRun = (
 
 export const tickerView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const runStartTick = model.hud.tick - model.hud.elapsedTicks;
-	const beats = beatsForRun(spectatorRows(currentRunRows(model.journal)));
+	const beats = beatsForRun(spectatorRows(currentRunRows(model.feed)));
 	return h.div(
 		[
 			h.Class("ticker-rows board-down:ticker-rows"),
@@ -285,7 +285,7 @@ export const tickerView = (model: Model, h: HtmlBuilder<Message>): Html => {
 		beats.length === 0
 			? [
 					h.span(
-						[h.Class("journal-empty")],
+						[h.Class("feed-empty")],
 						[hasWorld(model.hud) ? "nothing to report yet" : DASH],
 					),
 				]

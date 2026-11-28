@@ -24,15 +24,15 @@ import type { CallableTaggedStruct } from "foldkit/schema";
 import type { Clock, FrameMs } from "../game/db/clock";
 import {
 	type GameStore,
-	readModules,
+	readTowers,
 	readMotionRows,
 	readProjectiles,
 } from "../game/db/store";
 import { latestSeq, since } from "../game/events";
 import { type Frame, renderFrame } from "../game/projections/frame";
-import { moduleKey, projectileKey } from "../game/schema";
+import { towerKey, projectileKey } from "../game/schema";
 import { type Bearing, bearingAt } from "../game/views/motion";
-import type { Module } from "../module_bindings/types";
+import type { Tower } from "../module_bindings/types";
 import { ARENA, RUST, FX as Tokens } from "../tokens";
 import { type ArenaCommand, bindArenaChannel } from "./channel";
 import { createFx, FX_PROFILES, type Fx } from "./fx/fx";
@@ -121,9 +121,9 @@ const recordClosingProbe = (
 	window.__htdClosing = closing;
 };
 
-/** The module program state (the roster's rule: staged outranks live, an
- *  idle module announces itself). */
-const programOf = (m: Module): "live" | "staged" | "idle" =>
+/** The tower program state (the roster's rule: staged outranks live, an
+ *  idle tower announces itself). */
+const programOf = (m: Tower): "live" | "staged" | "idle" =>
 	m.pendingJson.length > 0
 		? "staged"
 		: m.programJson.length > 0
@@ -131,19 +131,19 @@ const programOf = (m: Module): "live" | "staged" | "idle" =>
 			: "idle";
 
 /** The world reads the painter needs beyond the frame projection: the
- *  tower's integrity and the module states. The spawn-pressure read
+ *  core's health and the tower states. The spawn-pressure read
  *  retired with the spawn timer (019 P6.1) — the rim pool paints at its
  *  base alpha, and the wave's timing reads on the board's slot marks. */
 interface WorldState {
-	readonly integrity: number;
-	readonly modules: ReadonlyArray<Module>;
+	readonly health: number;
+	readonly towers: ReadonlyArray<Tower>;
 }
 
 const readWorldState = (db: GameStore): WorldState => {
 	const world = readWorldRow(db);
 	return {
-		integrity: world?.integrity ?? RUST.integrityMax,
-		modules: readModules(db),
+		health: world?.health ?? RUST.healthMax,
+		towers: readTowers(db),
 	};
 };
 
@@ -185,7 +185,7 @@ export interface ArenaLoop {
 	/** The resize path: re-measure the element, apply the device pixel
 	 *  ratio to the canvas backing store. */
 	readonly resize: () => void;
-	/** The click path: the click's angle from the tower in radians, or null
+	/** The click path: the click's angle from the core in radians, or null
 	 *  when placement is not armed (W12: the guide ring gates the click). */
 	readonly click: (clientX: number, clientY: number) => number | null;
 	/** The FX composer — the tests' window into the stage state. */
@@ -198,7 +198,7 @@ export const createArenaLoop = <E = ArenaEmit>(
 ): ArenaLoop => {
 	const sprites = createSprites();
 	const fx = createFx(
-		() => readModules(deps.db),
+		() => readTowers(deps.db),
 		deps.reduced,
 		FX_PROFILES[profile],
 	);
@@ -294,10 +294,10 @@ export const createArenaLoop = <E = ArenaEmit>(
 				paint(ctx, sprites, fx, {
 					vp,
 					frame: projection,
-					integrity: world.integrity,
+					health: world.health,
 					bearings,
-					modules: world.modules.map((m) => ({
-						key: moduleKey(m.id),
+					towers: world.towers.map((m) => ({
+						key: towerKey(m.id),
 						program: programOf(m),
 						heading: m.heading,
 						weapon: m.frameWeapon,
@@ -354,7 +354,7 @@ export const createArenaLoop = <E = ArenaEmit>(
 // The arena's world reads (the encoded row shapes).
 
 interface WorldCells {
-	readonly integrity: number;
+	readonly health: number;
 }
 
 const readWorldRow = (db: GameStore): WorldCells | null =>

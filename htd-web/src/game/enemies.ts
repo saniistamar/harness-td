@@ -12,7 +12,7 @@
 import enemiesJson from "../../../data/game/enemies.json";
 
 /** One authored enemy record — the schema shape (the draw fields the
- *  client reads; the sim stats stay the module's read). */
+ *  client reads; the sim stats stay the sim's read). */
 export interface EnemyRecord {
 	id: string;
 	glyph: string;

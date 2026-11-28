@@ -57,13 +57,13 @@ const COMPOSED = [
 	"board-down:rig-flow",
 	"board-down:ticker-rows",
 	"board-down:stage-clock-mobile",
-	"board-down:rail-modules",
+	"board-down:rail-towers",
 	"board-down:board-flow",
 	"board-down:records-flow",
 	"board-down:inspector-body-mobile",
 	"board-down:inspector-center-mobile",
 	"board-down:ledger-grid-mobile",
-	"board-down:journal-screen-body-mobile",
+	"board-down:feed-screen-body-mobile",
 	"board-down:screen-strip-mobile",
 	"board-down:strip-status-mobile",
 	// board.ts compositions
@@ -76,14 +76,14 @@ const COMPOSED = [
 	// The 2026-11-28 composition: rail rows and the strip's hot read.
 	"rail",
 	"rail-vitals",
-	"rail-modules",
-	"rail-module-chip",
-	"module-peek",
-	"module-peek-head",
-	"module-peek-label",
-	"module-peek-line",
-	"module-peek-foot",
-	"module-peek-refused",
+	"rail-towers",
+	"rail-tower-chip",
+	"tower-peek",
+	"tower-peek-head",
+	"tower-peek-label",
+	"tower-peek-line",
+	"tower-peek-foot",
+	"tower-peek-refused",
 	"rail-ticker-section",
 	"rail-score",
 	"ticker-rows",
@@ -94,11 +94,11 @@ const COMPOSED = [
 	"stage-clock-label",
 	"strip-status-hot",
 	"ticker-prose",
-	// 024 D13: the journal's dividers and the refusal consequence mark.
-	"journal-divider",
-	"journal-divider-run",
-	"journal-consequence",
-	// 024 D13: the journal's two voices (player, world) and the danger row
+	// 024 D13: the feed's dividers and the refusal consequence mark.
+	"feed-divider",
+	"feed-divider-run",
+	"feed-consequence",
+	// 024 D13: the feed's two voices (player, world) and the danger row
 	// family.
 	"voice-player",
 	"voice-world",
@@ -131,7 +131,7 @@ const COMPOSED = [
 	"wire-weapon",
 	"wire-any",
 	// The read-only screens' runtime compositions.
-	"module-mark",
+	"tower-mark",
 	"mark-live",
 	"mark-staged",
 	"mark-idle",
@@ -153,9 +153,9 @@ const COMPOSED = [
 	"inspector-left",
 	"inspector-center",
 	"inspector-right",
-	"inspector-modules",
-	"inspector-module",
-	"inspector-module-selected",
+	"inspector-towers",
+	"inspector-tower",
+	"inspector-tower-selected",
 	"inspector-draw",
 	"inspector-head",
 	"inspector-empty",
@@ -171,16 +171,16 @@ const COMPOSED = [
 	"ledger-value",
 	"live-branch",
 	"live-branch-label",
-	"inspector-journal",
-	"journal-summary",
-	"journal-rows",
-	"journal-rows-full",
-	"journal-rows-inspector",
-	"journal-screen-view",
-	"journal-screen-main",
-	"journal-screen-body",
-	"journal-main",
-	"journal-side",
+	"inspector-feed",
+	"feed-summary",
+	"feed-rows",
+	"feed-rows-full",
+	"feed-rows-inspector",
+	"feed-screen-view",
+	"feed-screen-main",
+	"feed-screen-body",
+	"feed-main",
+	"feed-side",
 	"tree-summary",
 	"tree-summary-row",
 	"tree-summary-branch",
@@ -285,7 +285,7 @@ export default defineConfig({
 				"mt-auto min-h-[36px] [overflow-wrap:anywhere] rounded-md border border-ring bg-surface font-mono text-[11px] leading-normal text-plate-grey",
 		},
 		// counter-row: one hairline-underlined label/value row, with an
-		// optional integrity bar beneath it.
+		// optional health bar beneath it.
 		{
 			"counter-row":
 				"flex flex-col gap-[3px] border-b border-ring bg-transparent pb-[3px] text-ivory",
@@ -448,7 +448,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"rail-modules",
+			"rail-towers",
 			{
 				position: "relative",
 				"flex-shrink": "0",
@@ -468,7 +468,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"rail-module-chips",
+			"rail-tower-chips",
 			{
 				display: "flex",
 				"flex-wrap": "wrap",
@@ -477,7 +477,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"rail-module-chip",
+			"rail-tower-chip",
 			{
 				minWidth: "32px",
 				padding: "4px 8px",
@@ -491,7 +491,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"module-peek",
+			"tower-peek",
 			{
 				position: "absolute",
 				top: "100%",
@@ -509,7 +509,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"module-peek-head",
+			"tower-peek-head",
 			{
 				color: v("amber"),
 				"font-family": RAMP.label.font,
@@ -519,7 +519,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"module-peek-label",
+			"tower-peek-label",
 			{
 				color: v("ivory"),
 				"font-family": RAMP.display.font,
@@ -529,11 +529,11 @@ export default defineConfig({
 			},
 		],
 		[
-			"module-peek-line",
+			"tower-peek-line",
 			{ color: v("ivory"), "font-family": RAMP.data.font, "font-size": "11px" },
 		],
 		[
-			"module-peek-foot",
+			"tower-peek-foot",
 			{
 				color: v("plate-grey"),
 				"font-family": RAMP.label.font,
@@ -543,7 +543,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"module-peek-refused",
+			"tower-peek-refused",
 			{
 				color: v("danger"),
 				"font-family": RAMP.label.font,
@@ -905,7 +905,7 @@ export default defineConfig({
 				"font-variant-numeric": "tabular-nums",
 			},
 		],
-		// W1: the integrity counter alone takes the bands.
+		// W1: the health counter alone takes the bands.
 		["counter-warn", { color: v("amber-deep") }],
 		["counter-danger", { color: v("danger") }],
 		// The status plate's hot state: the one amber signal, on the cabinet.
@@ -1556,7 +1556,7 @@ export default defineConfig({
 				"border-bottom": `1px solid ${v("ring")}`,
 			},
 		],
-		// ---- the records column (019 P6.3/P6.4): journal + tree ----
+		// ---- the records column (019 P6.3/P6.4): feed + tree ----
 		[
 			"records-in-board",
 			{
@@ -1597,22 +1597,22 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal",
+			"feed",
 			{
 				display: "flex",
 				"flex-direction": "column",
 				gap: `${BOARD.space.sm}px`,
-				// The journal keeps its natural height; the rows cap their own
+				// The feed keeps its natural height; the rows cap their own
 				// scroll and the column scrolls past both panels — a flex-1
-				// journal basis-0 collapses to 0 under a tall tree and the
+				// feed basis-0 collapses to 0 under a tall tree and the
 				// tree paints over it (P6 review fix).
 				flex: "0 0 auto",
 				"min-height": "0",
 			},
 		],
-		["journal-stacked", { flex: "0 0 auto", "min-height": "0" }],
+		["feed-stacked", { flex: "0 0 auto", "min-height": "0" }],
 		[
-			"journal-rows",
+			"feed-rows",
 			{
 				display: "flex",
 				"flex-direction": "column",
@@ -1622,7 +1622,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-row",
+			"feed-row",
 			{
 				display: "grid",
 				"grid-template-columns": "38px 84px 1fr",
@@ -1633,7 +1633,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-tick",
+			"feed-tick",
 			{
 				"font-family": RAMP.label.font,
 				"font-size": "9px",
@@ -1642,7 +1642,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-kind",
+			"feed-kind",
 			{
 				"font-family": RAMP.label.font,
 				"font-size": "9px",
@@ -1652,7 +1652,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-text",
+			"feed-text",
 			{
 				"font-family": RAMP.data.font,
 				"font-size": "11px",
@@ -1663,7 +1663,7 @@ export default defineConfig({
 		],
 		// The agent prose voice: body type, quiet (019 D6's two voices).
 		[
-			"journal-prose",
+			"feed-prose",
 			{
 				"font-family": RAMP.body.font,
 				"font-size": "13px",
@@ -1681,7 +1681,7 @@ export default defineConfig({
 		],
 		["voice-player", { color: v("ivory") }],
 		[
-			"journal-divider",
+			"feed-divider",
 			{
 				"border-top": `1px solid ${v("ring")}`,
 				"margin-top": "6px",
@@ -1693,9 +1693,9 @@ export default defineConfig({
 				color: v("plate-grey"),
 			},
 		],
-		["journal-divider-run", { color: v("accent") }],
+		["feed-divider-run", { color: v("accent") }],
 		[
-			"journal-consequence",
+			"feed-consequence",
 			{
 				"font-family": RAMP.data.font,
 				"font-size": "10px",
@@ -1703,7 +1703,7 @@ export default defineConfig({
 				"white-space": "nowrap",
 			},
 		],
-		// The world's voice reads muted; the player's prose rides journal-prose.
+		// The world's voice reads muted; the player's prose rides feed-prose.
 		[
 			"voice-world",
 			{
@@ -1718,7 +1718,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-empty",
+			"feed-empty",
 			{
 				color: v("plate-grey"),
 				"font-family": RAMP.data.font,
@@ -1726,7 +1726,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-splits",
+			"feed-splits",
 			{
 				display: "flex",
 				"flex-direction": "column",
@@ -1735,7 +1735,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-head",
+			"feed-head",
 			{
 				"font-family": RAMP.label.font,
 				"font-size": `${RAMP.label.size}px`,
@@ -1896,7 +1896,7 @@ export default defineConfig({
 			},
 		],
 		// The row's two spans compose the cabinet's existing text families
-		// (roster-id, journal-kind) — no rules of their own (019 P6.5).
+		// (roster-id, feed-kind) — no rules of their own (019 P6.5).
 		[
 			"mini-frame",
 			{
@@ -2131,7 +2131,7 @@ export default defineConfig({
 		],
 		["counter-fill", { height: "100%", background: "currentColor" }],
 		[
-			"module-mark",
+			"tower-mark",
 			{
 				width: "10px",
 				height: "10px",
@@ -2306,7 +2306,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-screen-view",
+			"feed-screen-view",
 			{
 				display: "flex",
 				"flex-direction": "column",
@@ -2365,7 +2365,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"inspector-modules",
+			"inspector-towers",
 			{
 				border: `1px solid ${v("ring")}`,
 				"border-radius": `${BOARD.radius.md}px`,
@@ -2404,7 +2404,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"inspector-module",
+			"inspector-tower",
 			{
 				display: "flex",
 				"align-items": "center",
@@ -2420,7 +2420,7 @@ export default defineConfig({
 				"text-align": "left",
 			},
 		],
-		["inspector-module-selected", { color: v("amber") }],
+		["inspector-tower-selected", { color: v("amber") }],
 		[
 			"inspector-draw",
 			{
@@ -2540,7 +2540,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"inspector-journal",
+			"inspector-feed",
 			{
 				display: "flex",
 				"flex-direction": "column",
@@ -2549,7 +2549,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-summary",
+			"feed-summary",
 			{
 				display: "flex",
 				"flex-direction": "column",
@@ -2584,11 +2584,11 @@ export default defineConfig({
 			{ "grid-column": "1 / -1", "font-size": "9px", color: v("plate-grey") },
 		],
 		[
-			"journal-screen-main",
+			"feed-screen-main",
 			{ flex: "1", "min-height": "0", padding: `${BOARD.space.lg}px` },
 		],
 		[
-			"journal-screen-body",
+			"feed-screen-body",
 			{
 				height: "100%",
 				display: "grid",
@@ -2598,7 +2598,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-main",
+			"feed-main",
 			{
 				display: "flex",
 				"flex-direction": "column",
@@ -2608,7 +2608,7 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-side",
+			"feed-side",
 			{
 				position: "sticky",
 				top: "0",
@@ -2619,11 +2619,11 @@ export default defineConfig({
 			},
 		],
 		[
-			"journal-rows-full",
+			"feed-rows-full",
 			{ "max-height": "none", flex: "1", "min-height": "0" },
 		],
 		[
-			"journal-rows-inspector",
+			"feed-rows-inspector",
 			{
 				"max-height": "none",
 				flex: "1",
@@ -2743,7 +2743,7 @@ export default defineConfig({
 			"ledger-grid-mobile",
 			{ "grid-template-columns": "repeat(2, minmax(0, 1fr))" },
 		],
-		["journal-screen-body-mobile", { "grid-template-columns": "1fr" }],
+		["feed-screen-body-mobile", { "grid-template-columns": "1fr" }],
 		["screen-strip-mobile", { gap: `${BOARD.space.sm}px` }],
 		["strip-status-mobile", { "margin-left": "0" }],
 		["stage-clock-mobile", { top: "auto", bottom: "14px", left: "14px" }],

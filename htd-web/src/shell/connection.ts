@@ -70,11 +70,11 @@ function bindRowCallbacks(conn: DbConnection, handlers: Handlers): void {
 	db.runs.onInsert((_ctx, row) => handlers.runUpserted(row));
 	db.runs.onUpdate((_ctx, _old, row) => handlers.runUpserted(row));
 	db.waveSplits.onInsert((_ctx, row) => handlers.waveSplitInserted(row));
-	db.journal.onInsert((_ctx, row) => handlers.journalInserted(row));
-	db.journal.onUpdate((_ctx, _old, row) => handlers.journalInserted(row));
-	db.modules.onInsert((_ctx, row) => handlers.moduleUpserted(row));
-	db.modules.onUpdate((_ctx, _old, row) => handlers.moduleUpserted(row));
-	db.modules.onDelete((_ctx, row) => handlers.moduleDeleted(row));
+	db.feed.onInsert((_ctx, row) => handlers.feedInserted(row));
+	db.feed.onUpdate((_ctx, _old, row) => handlers.feedInserted(row));
+	db.towers.onInsert((_ctx, row) => handlers.towerUpserted(row));
+	db.towers.onUpdate((_ctx, _old, row) => handlers.towerUpserted(row));
+	db.towers.onDelete((_ctx, row) => handlers.towerDeleted(row));
 	db.enemies.onInsert((_ctx, row) => handlers.enemyUpserted(row));
 	db.enemies.onUpdate((_ctx, _old, row) => handlers.enemyUpserted(row));
 	db.enemies.onDelete((_ctx, row) => handlers.enemyDeleted(row));
@@ -206,8 +206,8 @@ export const createManagedResources = (handlers: Handlers) =>
 								tables.waveStates,
 								tables.runs,
 								tables.waveSplits,
-								tables.journal,
-								tables.modules,
+								tables.feed,
+								tables.towers,
 								tables.enemies,
 								tables.projectiles,
 								tables.beams,

@@ -12,8 +12,8 @@
 // 12; the re-sit retune moves them off the reissue grid so one 24-frame
 // sequence covers all three): ~0.6s the kill — a beam ends at the gone
 // point AND the Board moves with the mark (kills +1, resource +20, the
-// W14 pay); ~0.85s the leak — the tower takes 8 and a hostile dies at
-// the rim contact; ~1.05s the hot swap (a staged module going live).
+// W14 pay); ~0.85s the leak — the core takes 8 and a hostile dies at
+// the rim contact; ~1.05s the hot swap (a staged tower going live).
 // The dramas are honest client-visible facts; scenario 1's live loopback
 // boot stays P10.3's.
 //
@@ -25,7 +25,7 @@
 // their first reissue.
 //
 // The world it seeds serves the captures too: a mid-Surge wave 9 with one
-// prior restart (the arrival scenario's state), live modules with beams
+// prior restart (the arrival scenario's state), live towers with beams
 // fanning from their own placed angles (retune 13) and projectiles
 // inbound (occupancy, tracers), and one shield (the W10 debut — the
 // composite capture's banner fold).
@@ -35,8 +35,8 @@ import { EXAMPLES } from "../../editor/programs";
 import type {
 	Beam,
 	Enemy,
-	JournalRow,
-	Module,
+	FeedRow,
+	Tower,
 	Projectile,
 	Run,
 	WaveSplit,
@@ -64,17 +64,17 @@ const IDENTITY = Identity.zero();
 
 const world = (
 	tick: number,
-	integrity: number,
+	health: number,
 	overrides: Partial<World> = {},
 ): World => ({
 	identity: IDENTITY,
-	integrity,
+	health,
 	resource: 240,
 	wave: 9,
 	highestWave: 9,
 	tickNo: BigInt(Math.round(tick)),
 	nextId: BigInt(Tokens.perfEntities + 10),
-	nextModuleId: 5,
+	nextTowerId: 5,
 	lastTickAt: Timestamp.UNIX_EPOCH,
 	pauseSkips: 0n,
 	restarts: 1n,
@@ -82,7 +82,7 @@ const world = (
 	leaks: 96,
 	waveKills: 214,
 	waveBountyPaid: 41.5,
-	ownedTechs: ["energy1", "mod1", "beam", "grenade", "energyTier"],
+	ownedTechs: ["energy1", "tower1", "beam", "grenade", "energyTier"],
 	oracleDegraded: false,
 	runStartTick: 0n,
 	runOrdinal: 1n,
@@ -105,12 +105,12 @@ const split = (wave: number, clearTick: number): WaveSplit => ({
 	restarts: wave >= 5 ? 1n : 0n,
 });
 
-const journal = (
+const feed = (
 	id: number,
 	tick: number,
 	kind: string,
 	text: string,
-): JournalRow => ({
+): FeedRow => ({
 	id: BigInt(id),
 	identity: IDENTITY,
 	tick: BigInt(tick),
@@ -137,18 +137,18 @@ const waveState = (): WaveState => ({
 	slotReady: [0, 24, 12, 28, 36],
 });
 
-const MODULE_SLOTS = 4;
+const TOWER_SLOTS = 4;
 
-const moduleAt = (id: number, angle: number, radius: number): Module => ({
+const towerAt = (id: number, angle: number, radius: number): Tower => ({
 	id,
 	identity: IDENTITY,
 	x: Math.cos(angle) * radius,
 	y: Math.sin(angle) * radius,
 	heading: (angle * 180) / Math.PI,
 	targetMode: "nearest",
-	// The seeded modules carry the BOOT SWEEPER as their live program (the
-	// shipped example the module boots with — reducers.rs's boot preload):
-	// the workspace opens on the selected module's row, so the rig's bench
+	// The seeded towers carry the BOOT SWEEPER as their live program (the
+	// shipped example the sim boots with — reducers.rs's boot preload):
+	// the workspace opens on the selected tower's row, so the rig's bench
 	// photographs the ruled first content (the dressed bench), not a stub
 	// the editor would refuse.
 	programJson: JSON.stringify(EXAMPLES.sweeper),
@@ -223,16 +223,16 @@ export const ArenaSeed: ArenaSeed = {
 				const rng = mulberry32(Tokens.perfEntities);
 				const tick = 9_000;
 				const travel = Tokens.perfTravelTicks;
-				// The modules' placed angles: the beams fan from their OWN
-				// module, not one shared point (P8.6 retune 13).
-				const moduleAngles = Array.from(
-					{ length: MODULE_SLOTS },
-					(_, i) => (i / MODULE_SLOTS) * Math.PI * 2,
+				// The towers' placed angles: the beams fan from their OWN
+				// tower, not one shared point (P8.6 retune 13).
+				const towerAngles = Array.from(
+					{ length: TOWER_SLOTS },
+					(_, i) => (i / TOWER_SLOTS) * Math.PI * 2,
 				);
-				// The counters carried forward: the leak's integrity hit stays
+				// The counters carried forward: the leak's health hit stays
 				// hit, the kill's pay stays paid — the reissue writes carry
 				// the latest values (the counter cannot lie, W10).
-				let integrity = RUST.integrityMax * 0.64;
+				let health = RUST.healthMax * 0.64;
 				let kills = 1387n;
 				let resource = 240;
 
@@ -244,49 +244,49 @@ export const ArenaSeed: ArenaSeed = {
 					// Burst 1 — the world at tick T, entities at their first
 					// sample. One synchronous run is one burst (the close is a
 					// microtask away), so the second burst queues behind it.
-					handlers.world(world(tick, integrity));
+					handlers.world(world(tick, health));
 					handlers.runUpserted(run(1n, 0n));
 					handlers.waveState(waveState());
-					// The run's splits and the journal's two voices (019 P6.3's
+					// The run's splits and the feed's two voices (019 P6.3's
 					// preview fixtures): eight cleared waves, a death on wave 5,
 					// and the rows a live run writes.
 					for (let w = 1; w <= 8; w += 1) {
 						handlers.waveSplitInserted(split(w, w * 780));
 					}
-					handlers.journalInserted(
-						journal(
+					handlers.feedInserted(
+						feed(
 							1,
 							1_560,
 							"wave_clear",
 							"wave 2 cleared · tick 1560 · swarm-line ×3 · fast ×1",
 						),
 					);
-					handlers.journalInserted(
-						journal(
+					handlers.feedInserted(
+						feed(
 							2,
 							2_100,
 							"load_refused",
-							"module 1 · guard.json · E_ENERGY: program draws 20 over a cap of 18",
+							"tower 1 · guard.json · E_ENERGY: program draws 20 over a cap of 18",
 						),
 					);
-					handlers.journalInserted(
-						journal(
+					handlers.feedInserted(
+						feed(
 							3,
 							2_105,
 							"agent",
 							"The front arc eats the beam. A grenade branch goes in on the next load.",
 						),
 					);
-					handlers.journalInserted(
-						journal(
+					handlers.feedInserted(
+						feed(
 							4,
 							3_900,
-							"tower_death",
-							"integrity depleted · wave 5 restarts · restart 2 this run",
+							"core_death",
+							"health depleted · wave 5 restarts · restart 2 this run",
 						),
 					);
-					for (let i = 0; i < MODULE_SLOTS; i += 1) {
-						handlers.moduleUpserted(moduleAt(i + 1, moduleAngles[i] ?? 0, 400));
+					for (let i = 0; i < TOWER_SLOTS; i += 1) {
+						handlers.towerUpserted(towerAt(i + 1, towerAngles[i] ?? 0, 400));
 					}
 					// The dramas' actors: 201 dies under a beam (the kill's
 					// evidence), 202 dies at the rim contact (the leak). Stats
@@ -388,13 +388,13 @@ export const ArenaSeed: ArenaSeed = {
 					}
 					for (let i = 0; i < Tokens.perfBeams; i += 1) {
 						const target = enemies[Math.floor(rng() * enemies.length)];
-						const own = i % MODULE_SLOTS;
-						const module = moduleAt(own + 1, moduleAngles[own] ?? 0, 400);
+						const own = i % TOWER_SLOTS;
+						const tower = towerAt(own + 1, towerAngles[own] ?? 0, 400);
 						const beam: Beam = {
 							id: BigInt(i + 1),
 							identity: IDENTITY,
-							x1: module.x,
-							y1: module.y,
+							x1: tower.x,
+							y1: tower.y,
 							x2: target?.x ?? 0,
 							y2: target?.y ?? 0,
 							ttl: 12 + Math.floor(rng() * 10),
@@ -406,17 +406,17 @@ export const ArenaSeed: ArenaSeed = {
 					const killBeam: Beam = {
 						id: BigInt(Tokens.perfBeams + 1),
 						identity: IDENTITY,
-						x1: Math.cos(moduleAngles[0] ?? 0) * 400,
-						y1: Math.sin(moduleAngles[0] ?? 0) * 400,
+						x1: Math.cos(towerAngles[0] ?? 0) * 400,
+						y1: Math.sin(towerAngles[0] ?? 0) * 400,
 						x2: killVictim.x,
 						y2: killVictim.y,
 						ttl: 40,
 					};
 					handlers.beamInserted(killBeam);
-					// Module 1 stages its swap: the breathing pulse, then the
+					// Tower 1 stages its swap: the breathing pulse, then the
 					// drama's hot swap goes live (W11).
-					handlers.moduleUpserted({
-						...moduleAt(1, moduleAngles[0] ?? 0, 400),
+					handlers.towerUpserted({
+						...towerAt(1, towerAngles[0] ?? 0, 400),
 						pendingJson: '{"version":1}',
 					});
 
@@ -427,13 +427,13 @@ export const ArenaSeed: ArenaSeed = {
 					// every row plays at its own speed on camera (re-sit
 					// round 5: the tick-derived 6s span pinned the field).
 					queueMicrotask(() => {
-						handlers.world(world(tick + travel, integrity));
+						handlers.world(world(tick + travel, health));
 						handlers.waveState(waveState());
 						const burstSeconds = (travel * MOTION.tickMs) / 1000;
 						for (const enemy of enemies) {
 							// The closers walk in; the field rows HOLD their ring —
 							// an endless inward walk converges the whole field onto
-							// the tower inside a minute and the arena reads empty
+							// the core inside a minute and the arena reads empty
 							// (the P6 preview regression). A holding row re-issues
 							// at its own position, so its segment chain — and its
 							// motion on camera — keeps running.
@@ -456,7 +456,7 @@ export const ArenaSeed: ArenaSeed = {
 						// its own speed: each CLOSER advances
 						// `speed × cadence` world units per reissue; the field
 						// rows hold their ring (an endless inward walk converged
-						// the whole field onto the tower — the P6 preview
+						// the whole field onto the core — the P6 preview
 						// regression) and re-issue at their position so their
 						// segments keep playing.
 						const cadenceSeconds = Tokens.perfReissueMs / 1000;
@@ -464,7 +464,7 @@ export const ArenaSeed: ArenaSeed = {
 						let simTick = tick + travel;
 						const cadence = window.setInterval(() => {
 							simTick += Tokens.perfReissueTicks;
-							handlers.world(world(simTick, integrity, { kills, resource }));
+							handlers.world(world(simTick, health, { kills, resource }));
 							handlers.waveState(waveState());
 							for (const enemy of enemies) {
 								if (enemy === killVictim || enemy === leakVictim) continue;
@@ -474,7 +474,7 @@ export const ArenaSeed: ArenaSeed = {
 									continue;
 								}
 								const radius = Math.hypot(enemy.x, enemy.y) || 1;
-								// At the tower the row holds (a stationary
+								// At the core the row holds (a stationary
 								// sample, not a pass-through).
 								if (radius <= holdRadius) continue;
 								const d = enemy.speed * cadenceSeconds;
@@ -483,7 +483,7 @@ export const ArenaSeed: ArenaSeed = {
 								handlers.enemyUpserted({ ...enemy });
 							}
 							// The tracers travel: advanced positions,
-							// decremented ttl, impact at the tower (re-sit
+							// decremented ttl, impact at the core (re-sit
 							// retune 3).
 							for (let i = projectiles.length - 1; i >= 0; i -= 1) {
 								const p = projectiles[i] as Projectile;
@@ -513,24 +513,24 @@ export const ArenaSeed: ArenaSeed = {
 							handlers.enemyDeleted(killVictim);
 							kills += 1n;
 							resource += 20;
-							handlers.world(world(simTick, integrity, { kills, resource }));
+							handlers.world(world(simTick, health, { kills, resource }));
 						}, 600);
 						window.setTimeout(() => {
-							// The tower takes 8 — the hit stays hit and the
+							// The core takes 8 — the hit stays hit and the
 							// counters carry (a bare write would un-pay the
 							// kill on camera; re-sit round 5, item 2) — and a
 							// hostile dies at the rim contact.
-							integrity -= 8;
-							handlers.world(world(simTick, integrity, { kills, resource }));
+							health -= 8;
+							handlers.world(world(simTick, health, { kills, resource }));
 							handlers.enemyDeleted(leakVictim);
 						}, 850);
 						window.setTimeout(() => {
-							// Module 1's staged program goes live (the collapse
+							// Tower 1's staged program goes live (the collapse
 							// beat, the bloom). The swapped row carries a real
-							// program — the server would never store an invalid
+							// program — the service would never store an invalid
 							// one, and the workspace re-reads this row on open.
-							handlers.moduleUpserted({
-								...moduleAt(1, moduleAngles[0] ?? 0, 400),
+							handlers.towerUpserted({
+								...towerAt(1, towerAngles[0] ?? 0, 400),
 								programJson: JSON.stringify(EXAMPLES.spinner),
 								pendingJson: "",
 							});

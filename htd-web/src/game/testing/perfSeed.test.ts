@@ -66,7 +66,7 @@ describe("the perf seed", () => {
 		// the beams plus the kill drama's staged evidence beam.
 		expect(store.getRowIds("projectiles")).toHaveLength(Tokens.perfProjectiles);
 		expect(store.getRowIds("beams")).toHaveLength(Tokens.perfBeams + 1);
-		expect(store.getRowIds("modules")).toHaveLength(4);
+		expect(store.getRowIds("towers")).toHaveLength(4);
 		// The world is the arrival scenario's state: wave 9, one restart,
 		// the run clock zeroed at issue (019 P5) — no spawn timer, the
 		// pressure read retired with it (019 P6.1).
@@ -146,28 +146,28 @@ describe("the perf seed", () => {
 	test("the kill, the leak, and the swap ship through the apply path", async () => {
 		const { db: gameDb } = borrowGameDb();
 		const store = gameDb.store;
-		const baselineIntegrity = Number(
-			store.getRow("worlds", "world")?.integrity,
+		const baselineHealth = Number(
+			store.getRow("worlds", "world")?.health,
 		);
 		const baselineKills = readWorld(gameDb)?.kills ?? 0n;
 		// ~0.6s: the kill drama — a beam ends at the gone point and the
 		// Board moves with the mark (kills +1, resource +20).
 		await vi.advanceTimersByTimeAsync(700);
 		await flush();
-		// ~0.85s: the leak drama — the tower takes 8, a hostile dies at the
+		// ~0.85s: the leak drama — the core takes 8, a hostile dies at the
 		// rim contact.
 		await vi.advanceTimersByTimeAsync(400);
 		await flush();
-		// ~1.05s: the swap drama — module 1's staged program goes live.
+		// ~1.05s: the swap drama — tower 1's staged program goes live.
 		await vi.advanceTimersByTimeAsync(400);
 		await flush();
 		vi.useRealTimers();
 		const events = since(gameDb, 0);
 		const gone = events.filter((event) => event.kind === "gone");
 		expect(gone).toHaveLength(2);
-		// The leak: near the tower, its burst carrying the -8.
+		// The leak: near the core, its burst carrying the -8.
 		const leak = gone.find((event) => Math.hypot(event.x, event.y) <= 90);
-		expect(leak?.integrityDelta).toBeCloseTo(-8, 6);
+		expect(leak?.healthDelta).toBeCloseTo(-8, 6);
 		// The kill: its gone position matches the staged beam's far end.
 		const killBeam = readBeams(gameDb).find(
 			(beam) => beam.id === BigInt(Tokens.perfBeams + 1),
@@ -179,12 +179,12 @@ describe("the perf seed", () => {
 				event.y === (killBeam?.y2 ?? Number.NaN),
 		);
 		expect(kill).toBeDefined();
-		expect(kill?.integrityDelta ?? 0).toBe(0);
-		// The swap: module 1's program went live.
+		expect(kill?.healthDelta ?? 0).toBe(0);
+		// The swap: tower 1's program went live.
 		expect(events.some((event) => event.kind === "swapped")).toBe(true);
-		// The tower actually took the hit.
-		const integrity = Number(store.getRow("worlds", "world")?.integrity);
-		expect(integrity).toBe(baselineIntegrity - 8);
+		// The core actually took the hit.
+		const health = Number(store.getRow("worlds", "world")?.health);
+		expect(health).toBe(baselineHealth - 8);
 		// The kill's payoff moved the Board with the mark (re-sit retune 5).
 		expect(readWorld(gameDb)?.kills).toBe(baselineKills + 1n);
 		expect(readWorld(gameDb)?.resource).toBe(260);

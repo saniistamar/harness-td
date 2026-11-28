@@ -3,11 +3,11 @@
 // shape (019 P6.6: the silhouette reads enemies.json — the authored
 // hitbox path and glyph per archetype, scaled to the row's `r`), the
 // heading nose tick, health as a value the renderer arcs; beams pass
-// through; target lines run from module to selected enemy at RENDERED
+// through; target lines run from tower to selected enemy at RENDERED
 // positions (008 D6). The selection itself is the mirror of world.rs
-// `ModuleReader::select` — the rows decide, the lines merely draw.
+// `TowerReader::select` — the rows decide, the lines merely draw.
 
-import type { Enemy, Module } from "../../module_bindings/types";
+import type { Enemy, Tower } from "../../module_bindings/types";
 import { GLYPH } from "../../tokens";
 import type { FrameMs } from "../db/clock";
 import {
@@ -15,11 +15,11 @@ import {
 	readBeams,
 	readEnemies,
 	readEnemyMeta,
-	readModules,
+	readTowers,
 	readProjectiles,
 } from "../db/store";
 import { enemyRecord, hitboxRadius } from "../enemies";
-import { enemyKey, moduleKey, projectileKey } from "../schema";
+import { enemyKey, towerKey, projectileKey } from "../schema";
 import { advance, type Position } from "../views/motion";
 
 export interface FrameGlyph {
@@ -33,7 +33,7 @@ export interface FrameGlyph {
 	/** World units; the row's `r` is authoritative, the authored hull's
 	 *  enclosing radius covers a zero. */
 	radius: number;
-	/** Radians, modules only (the nose tick). */
+	/** Radians, towers only (the nose tick). */
 	heading: number;
 	/** Enemies only; the renderer arcs it. */
 	hp: number;
@@ -45,7 +45,7 @@ export interface FrameGlyph {
 
 export interface FrameEntity {
 	key: string;
-	kind: "enemy" | "projectile" | "module";
+	kind: "enemy" | "projectile" | "tower";
 	x: number;
 	y: number;
 	glyph: FrameGlyph;
@@ -61,7 +61,7 @@ export interface FrameBeam {
 }
 
 export interface FrameTargetLine {
-	moduleKey: string;
+	towerKey: string;
 	from: Position;
 	to: Position;
 }
@@ -103,12 +103,12 @@ function projectileGlyph(kind: string): FrameGlyph {
 	};
 }
 
-function moduleGlyph(m: Module): FrameGlyph {
+function towerGlyph(m: Tower): FrameGlyph {
 	return {
-		shape: "module",
+		shape: "tower",
 		glyph: "",
 		hitbox: "",
-		radius: GLYPH.moduleHalf,
+		radius: GLYPH.towerHalf,
 		heading: m.heading,
 		hp: 0,
 		maxHp: 0,
@@ -116,8 +116,8 @@ function moduleGlyph(m: Module): FrameGlyph {
 	};
 }
 
-/** Mirror of world.rs `ModuleReader::select` — strongest = max hp;
- *  advanced = closest to the tower; nearest = closest to the module; ties
+/** Mirror of world.rs `TowerReader::select` — strongest = max hp;
+ *  advanced = closest to the core; nearest = closest to the tower; ties
  *  break on lower id. An unknown mode reads as nearest. */
 export function selectTarget(
 	mode: string,
@@ -162,7 +162,7 @@ export function renderFrame(db: GameStore, nowMs: FrameMs): Frame {
 	const positions = advance(db, nowMs);
 	const enemies = readEnemies(db);
 	const projectiles = readProjectiles(db);
-	const modules = readModules(db);
+	const towers = readTowers(db);
 	const entities: FrameEntity[] = [];
 	for (const e of enemies) {
 		const key = enemyKey(e.id);
@@ -188,29 +188,29 @@ export function renderFrame(db: GameStore, nowMs: FrameMs): Frame {
 			glyph: projectileGlyph(p.kind),
 		});
 	}
-	for (const m of modules) {
-		const key = moduleKey(m.id);
+	for (const m of towers) {
+		const key = towerKey(m.id);
 		const pos = positions.get(key) ?? { x: m.x, y: m.y };
 		entities.push({
 			key,
-			kind: "module",
+			kind: "tower",
 			x: pos.x,
 			y: pos.y,
-			glyph: moduleGlyph(m),
+			glyph: towerGlyph(m),
 		});
 	}
 	const targetLines: FrameTargetLine[] = [];
-	for (const m of modules) {
+	for (const m of towers) {
 		const target = selectTarget(m.targetMode, enemies, m.x, m.y);
 		if (target === null) continue;
-		const modulePos = positions.get(moduleKey(m.id)) ?? { x: m.x, y: m.y };
+		const towerPos = positions.get(towerKey(m.id)) ?? { x: m.x, y: m.y };
 		const targetPos = positions.get(enemyKey(target.id)) ?? {
 			x: target.x,
 			y: target.y,
 		};
 		targetLines.push({
-			moduleKey: moduleKey(m.id),
-			from: modulePos,
+			towerKey: towerKey(m.id),
+			from: towerPos,
 			to: targetPos,
 		});
 	}

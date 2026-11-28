@@ -1,7 +1,7 @@
 // The arena's marks and beats (008 P8.1 vocabulary): the kill mark (ring
-// + cross), the leak beat (danger flash at the rim contact, the tower's
-// ring pulsing danger, the tower pool dimming a beat, one rate-limited
-// vignette kick), spawn pulses, and the hot-swap beat's per-module heat.
+// + cross), the leak beat (danger flash at the rim contact, the core's
+// ring pulsing danger, the core pool dimming a beat, one rate-limited
+// vignette kick), spawn pulses, and the hot-swap beat's per-tower heat.
 // Every beat is born from a ring event — the arena renders no FX for
 // events that never shipped (W8, R5) — and every lifetime is a token.
 // Reduced motion: marks render at their first-frame state and hold.
@@ -26,9 +26,9 @@ interface SpawnPulse {
 }
 
 export interface LeakBeat {
-	/** The tower pool dims from the beat until this stamp. */
+	/** The core pool dims from the beat until this stamp. */
 	readonly dimUntil: number;
-	/** The tower ring pulses danger until this stamp. */
+	/** The core ring pulses danger until this stamp. */
 	readonly pulseUntil: number;
 }
 
@@ -47,16 +47,16 @@ export interface Marks {
 	/** Live kill marks, oldest first. */
 	readonly bursts: () => ReadonlyArray<BurstMark>;
 	readonly pulses: () => ReadonlyArray<SpawnPulse>;
-	/** The hot-swap heat for a module key: 1 at the beat's first frame,
+	/** The hot-swap heat for a tower key: 1 at the beat's first frame,
 	 *  easing to 0 over the collapse token. Reduced motion gives one static
 	 *  bright frame, then the static outline heat. */
 	readonly swapHeat: (
-		moduleKey: string,
+		towerKey: string,
 		now: number,
 		reduced: boolean,
 	) => number;
-	/** Whether a module swap beat is still on the stage (the static outline). */
-	readonly swapping: (moduleKey: string, now: number) => boolean;
+	/** Whether a tower swap beat is still on the stage (the static outline). */
+	readonly swapping: (towerKey: string, now: number) => boolean;
 	/** The leak beat, if one is on the stage. */
 	readonly leak: (now: number) => LeakBeat | null;
 	/** The vignette kick alpha right now (rate-limited at the kick). */
@@ -113,16 +113,16 @@ export const createMarks = (): Marks => {
 		},
 		bursts: () => bursts,
 		pulses: () => pulses,
-		swapHeat: (moduleKey: string, now: number, reduced: boolean): number => {
-			const at = swaps.get(moduleKey);
+		swapHeat: (towerKey: string, now: number, reduced: boolean): number => {
+			const at = swaps.get(towerKey);
 			if (at === undefined) return 0;
 			const age = now - at;
 			if (reduced) return age <= Tokens.resume.clampMs ? 1 : 0;
 			if (age >= Tokens.swap.collapseMs) return 0;
 			return 1 - CURVES.out(age / Tokens.swap.collapseMs);
 		},
-		swapping: (moduleKey: string, now: number): boolean => {
-			const at = swaps.get(moduleKey);
+		swapping: (towerKey: string, now: number): boolean => {
+			const at = swaps.get(towerKey);
 			return at !== undefined && now - at < Tokens.swap.collapseMs;
 		},
 		leak: (now: number): LeakBeat | null => {

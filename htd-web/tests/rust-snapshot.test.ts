@@ -5,7 +5,7 @@ import { KNOWN_CODES } from "../src/shell/refusals";
 import { RUST } from "../src/tokens";
 
 // W6: the hand-copied mirrors are dead — every constant the client compiles
-// against the module is pinned to the Rust-emitted snapshot file. Drift is
+// against the sim is pinned to the Rust-emitted snapshot file. Drift is
 // a red test on either side. 019 P6.1: the snapshot carries code constants
 // ONLY — the wave reads the run row and the public rows, the enemies read
 // data/game; the three frozen scalars are gone and stay gone.
@@ -25,26 +25,26 @@ describe("rust snapshot pins", () => {
 				true,
 			);
 		}
-		// The client table names nothing the module cannot emit.
+		// The client table names nothing the sim cannot emit.
 		expect(Object.keys(KNOWN_CODES).sort()).toEqual(
 			[...snap.refusalCodes].sort(),
 		);
 	});
 
 	it("pins the runtime tuning mirror (tokens.RUST) to the snapshot", () => {
-		expect(RUST.integrityMax).toBe(snap.integrityMax);
+		expect(RUST.healthMax).toBe(snap.healthMax);
 		expect(RUST.tickMs).toBe(snap.tickMs);
 	});
 
 	it("carries the code constants only (019 P6.1)", () => {
 		// The snapshot is the D7 surface: generatedFrom, the two caps, the
-		// integrity max, the tick length, the selection vectors, and the
+		// health max, the tick length, the selection vectors, and the
 		// refusal vocabulary. The wave's curve params live in data/game —
 		// a frozen scalar here would let a reader predict the wave again.
 		expect(Object.keys(snap).sort()).toEqual(
 			[
 				"generatedFrom",
-				"integrityMax",
+				"healthMax",
 				"maxNodes",
 				"maxProgramBytes",
 				"refusalCodes",

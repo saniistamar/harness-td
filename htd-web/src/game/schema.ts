@@ -1,6 +1,6 @@
 // The game database's declared schemas (008 P5.2). The subscribed public
-// tables mirror the module's rows; `worlds` and `waveStates` are singletons
-// (one fixed row id each), `modules` are keyed by id, `enemies` and
+// tables mirror the sim's rows; `worlds` and `waveStates` are singletons
+// (one fixed row id each), `towers` are keyed by id, `enemies` and
 // `projectiles` by entity id, `beams` by id. Three derived tables ride
 // beside them: `motion` — one persistent segment per moving entity, keyed
 // with the entity key — `events`, the ring keyed by sequence, and
@@ -20,8 +20,8 @@ export const TABLES = {
 	waveStates: "waveStates",
 	runs: "runs",
 	waveSplits: "waveSplits",
-	journal: "journal",
-	modules: "modules",
+	feed: "feed",
+	towers: "towers",
 	enemies: "enemies",
 	projectiles: "projectiles",
 	beams: "beams",
@@ -41,7 +41,7 @@ export const VALUE_IDS = {
 	lastWorldAtMs: "lastWorldAtMs",
 } as const;
 
-/** The TinyBase query behind the HUD's module roster (008 D5: queries are
+/** The TinyBase query behind the HUD's tower roster (008 D5: queries are
  *  TinyBase queries). Defined once, at store creation — projections only
  *  read it. */
 export const ROSTER_QUERY = "hudRoster";
@@ -53,13 +53,13 @@ export const ROSTER_QUERY = "hudRoster";
  *  curve/timer columns are gone with their readers. */
 export interface EncodedWorld {
 	identity: string;
-	integrity: number;
+	health: number;
 	resource: number;
 	wave: number;
 	highestWave: number;
 	tickNo: string;
 	nextId: string;
-	nextModuleId: number;
+	nextTowerId: number;
 	lastTickAt: number;
 	pauseSkips: string;
 	restarts: string;
@@ -104,17 +104,17 @@ export interface EncodedWaveSplit {
 	restarts: string;
 }
 
-/** A journal row (019 D6/P5.3), keyed by decimal id: the tick it landed
+/** A feed row (019 D6/P5.3), keyed by decimal id: the tick it landed
  *  on, a system kind or `agent`, and the text. */
-export interface EncodedJournalRow {
+export interface EncodedFeedRow {
 	identity: string;
 	tick: string;
 	kind: string;
 	text: string;
 }
 
-/** `modules`, keyed by decimal id in the row id (u32 fits a number). */
-export interface EncodedModule {
+/** `towers`, keyed by decimal id in the row id (u32 fits a number). */
+export interface EncodedTower {
 	identity: string;
 	x: number;
 	y: number;
@@ -178,7 +178,7 @@ export interface EncodedBeam {
 
 /** One persistent motion segment (008 D6). The segment runs from the
  *  previous target to the new one over the frame-clock window
- *  `[startMs, endMs]`; its duration is the server-measured span between the
+ *  `[startMs, endMs]`; its duration is the service-measured span between the
  *  two samples (shortened by the slew token after a hold). `hold` marks the
  *  segment whose predecessor ended before its row applied. The previous
  *  segment's geometry is kept so the tail still playing at apply time
@@ -188,7 +188,7 @@ export interface MotionRow {
 	startY: number;
 	targetX: number;
 	targetY: number;
-	/** The two server sample times (ticks). */
+	/** The two service sample times (ticks). */
 	sample0: number;
 	sample1: number;
 	startMs: number;
@@ -201,23 +201,23 @@ export interface MotionRow {
 
 /** One ring entry. Positions are rendered positions, not row values
  *  (008 D6); `at` is the burst's apply stamp, `tick` the resolved world
- *  tick at close. `integrityDelta` is the burst's tower-integrity change
+ *  tick at close. `healthDelta` is the burst's core-health change
  *  (008 P8: the leak beat fires on it alone; every event of a burst
- *  carries the same delta, 0 when the tower was untouched). */
+ *  carries the same delta, 0 when the core was untouched). */
 export interface EventRow {
 	seq: number;
 	kind: string;
-	/** The actor as a decimal id string: the module's id for `swapped`, the
+	/** The actor as a decimal id string: the tower's id for `swapped`, the
 	 *  entity's id for `spawned`/`gone` — the position cannot name it. */
 	id: string;
 	/** The actor's archetype: the enemy row's `kind` for `spawned`/`gone`,
-	 *  empty for a module's `swapped` — the W10 debut gate reads it. */
+	 *  empty for a tower's `swapped` — the W10 debut gate reads it. */
 	enemyKind: string;
 	x: number;
 	y: number;
 	tick: number;
 	at: number;
-	integrityDelta: number;
+	healthDelta: number;
 }
 
 /** `enemyMeta` — the spawn-time mirror, keyed with the entity key: what the
@@ -234,18 +234,18 @@ export interface EnemyMetaRow {
 export const enemyKey = (id: bigint): string => `${TABLES.enemies}:${id}`;
 export const projectileKey = (id: bigint): string =>
 	`${TABLES.projectiles}:${id}`;
-export const moduleKey = (id: number): string => `${TABLES.modules}:${id}`;
+export const towerKey = (id: number): string => `${TABLES.towers}:${id}`;
 
 export const TABLES_SCHEMA: TablesSchema = {
 	[TABLES.worlds]: {
 		identity: { type: "string" },
-		integrity: { type: "number" },
+		health: { type: "number" },
 		resource: { type: "number" },
 		wave: { type: "number" },
 		highestWave: { type: "number" },
 		tickNo: { type: "string" },
 		nextId: { type: "string" },
-		nextModuleId: { type: "number" },
+		nextTowerId: { type: "number" },
 		spawnInterval: { type: "number" },
 		enemyHp: { type: "number" },
 		enemySpeed: { type: "number" },
@@ -273,7 +273,7 @@ export const TABLES_SCHEMA: TablesSchema = {
 		clearTick: { type: "string" },
 		restarts: { type: "string" },
 	},
-	[TABLES.journal]: {
+	[TABLES.feed]: {
 		identity: { type: "string" },
 		tick: { type: "string" },
 		kind: { type: "string" },
@@ -287,7 +287,7 @@ export const TABLES_SCHEMA: TablesSchema = {
 		slots: { type: "number" },
 		slotReady: { type: "array" },
 	},
-	[TABLES.modules]: {
+	[TABLES.towers]: {
 		identity: { type: "string" },
 		x: { type: "number" },
 		y: { type: "number" },
@@ -366,7 +366,7 @@ export const TABLES_SCHEMA: TablesSchema = {
 		y: { type: "number" },
 		tick: { type: "number" },
 		at: { type: "number" },
-		integrityDelta: { type: "number" },
+		healthDelta: { type: "number" },
 	},
 	[TABLES.enemyMeta]: {
 		maxHp: { type: "number" },

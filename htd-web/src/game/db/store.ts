@@ -9,8 +9,8 @@ import { createStore, type Row, type Store } from "tinybase/store";
 import type {
 	Beam,
 	Enemy,
-	JournalRow,
-	Module,
+	FeedRow,
+	Tower,
 	Projectile,
 	Run,
 	WaveSplit,
@@ -35,8 +35,8 @@ import {
 	cellsOf,
 	decodeBeam,
 	decodeEnemy,
-	decodeJournalRow,
-	decodeModule,
+	decodeFeedRow,
+	decodeTower,
 	decodeProjectile,
 	decodeRun,
 	decodeWaveSplit,
@@ -44,8 +44,8 @@ import {
 	decodeWorld,
 	encodeBeam,
 	encodeEnemy,
-	encodeJournalRow,
-	encodeModule,
+	encodeFeedRow,
+	encodeTower,
 	encodeProjectile,
 	encodeRun,
 	encodeWaveSplit,
@@ -67,13 +67,13 @@ export function createGameStore(): GameStore {
 		.setTablesSchema(TABLES_SCHEMA)
 		.setValuesSchema(VALUES_SCHEMA);
 	const queries = createQueries(store);
-	queries.setQueryDefinition(ROSTER_QUERY, TABLES.modules, ({ select }) => {
+	queries.setQueryDefinition(ROSTER_QUERY, TABLES.towers, ({ select }) => {
 		select("x");
 		select("y");
 		select("targetMode");
 		select("restarting");
 		// The Board's roster cell folds on the program state (008 P7.3): a
-		// staged swap outranks a live program, an idle module announces
+		// staged swap outranks a live program, an idle tower announces
 		// itself (the old client's roster rule).
 		select("programJson");
 		select("pendingJson");
@@ -113,27 +113,27 @@ export function readWaveState(db: GameStore): WaveState | null {
 		: null;
 }
 
-// ---- modules (row id = decimal id) ----
+// ---- towers (row id = decimal id) ----
 
-export function putModule(db: GameStore, m: Module): void {
-	db.store.setRow(TABLES.modules, m.id.toString(), { ...encodeModule(m) });
+export function putTower(db: GameStore, m: Tower): void {
+	db.store.setRow(TABLES.towers, m.id.toString(), { ...encodeTower(m) });
 }
 
-export function deleteModule(db: GameStore, id: number): void {
-	db.store.delRow(TABLES.modules, id.toString());
+export function deleteTower(db: GameStore, id: number): void {
+	db.store.delRow(TABLES.towers, id.toString());
 }
 
-export function readModule(db: GameStore, id: number): Module | null {
-	return db.store.hasRow(TABLES.modules, id.toString())
-		? decodeModule(
+export function readTower(db: GameStore, id: number): Tower | null {
+	return db.store.hasRow(TABLES.towers, id.toString())
+		? decodeTower(
 				id.toString(),
-				cellsOf(db.store.getRow(TABLES.modules, id.toString())),
+				cellsOf(db.store.getRow(TABLES.towers, id.toString())),
 			)
 		: null;
 }
 
-export function readModules(db: GameStore): Module[] {
-	return readRows(db, TABLES.modules, decodeModule);
+export function readTowers(db: GameStore): Tower[] {
+	return readRows(db, TABLES.towers, decodeTower);
 }
 
 // ---- enemies / projectiles (row id = decimal u64 id) ----
@@ -185,7 +185,7 @@ export function readBeams(db: GameStore): Beam[] {
 	return readRows(db, TABLES.beams, decodeBeam);
 }
 
-// ---- runs / waveSplits / journal (019 P6.1; row id = decimal id) ----
+// ---- runs / waveSplits / feed (019 P6.1; row id = decimal id) ----
 
 export function putRun(db: GameStore, r: Run): void {
 	db.store.setRow(TABLES.runs, r.id.toString(), { ...encodeRun(r) });
@@ -205,7 +205,7 @@ export function putWaveSplit(db: GameStore, s: WaveSplit): void {
 	});
 }
 
-/** Every split row, ascending by row id (the write order). The journal
+/** Every split row, ascending by row id (the write order). The feed
  *  view filters by the live run ordinal; nothing needs a pre-filtered
  *  read. */
 export function readWaveSplitRows(db: GameStore): WaveSplit[] {
@@ -217,17 +217,17 @@ export function readWaveSplitRows(db: GameStore): WaveSplit[] {
 		.sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
-export function putJournalRow(db: GameStore, j: JournalRow): void {
-	db.store.setRow(TABLES.journal, j.id.toString(), { ...encodeJournalRow(j) });
+export function putFeedRow(db: GameStore, j: FeedRow): void {
+	db.store.setRow(TABLES.feed, j.id.toString(), { ...encodeFeedRow(j) });
 }
 
-/** The journal, ascending by row id (the write order; the cap already
+/** The feed, ascending by row id (the write order; the cap already
  *  dropped the oldest). */
-export function readJournalRows(db: GameStore): JournalRow[] {
+export function readFeedRows(db: GameStore): FeedRow[] {
 	return db.store
-		.getRowIds(TABLES.journal)
+		.getRowIds(TABLES.feed)
 		.map((key) =>
-			decodeJournalRow(key, cellsOf(db.store.getRow(TABLES.journal, key))),
+			decodeFeedRow(key, cellsOf(db.store.getRow(TABLES.feed, key))),
 		)
 		.sort((a, b) => (a.id < b.id ? -1 : 1));
 }

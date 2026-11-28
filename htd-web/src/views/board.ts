@@ -1,13 +1,13 @@
 // The Board column (008 P7.3): the cabinet announcing the world. Every
 // semantic state change arrives as a split-flap fold — the wave headline,
 // the stopwatch over its run clock (019 D5/P6.2), the slot refill marks,
-// the wave's roll, each module's program state. 20 Hz row noise
-// (integrity, resource, kills) renders as plain tabular text and never
+// the wave's roll, each tower's program state. 20 Hz row noise
+// (health, resource, kills) renders as plain tabular text and never
 // flips: the fold carries meaning, not motion.
 //
 // Kept from the branch's Board (D8): the W1 threshold system drives the
-// integrity bands, the rolling 30 s income (W14) rides the summary the feed
-// ships, and the honest "—" renders whenever no world has arrived (W7) —
+// health bands, the rolling 30 s income (W14) rides the summary the change
+// feed ships, and the honest "—" renders whenever no world has arrived (W7) —
 // the board never invents defaults. 019 D8's grant: the stopwatch, the pie
 // mock's slot refill marks (from the wave row's `slot_ready` — when a
 // spawn can happen, never what) and the budget readout; the countdown
@@ -21,7 +21,7 @@
 
 import { Array as Arr, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
-import { moduleCapOf } from "../game/projections/energy";
+import { towerCapOf } from "../game/projections/energy";
 import type { Model } from "../main";
 import { type HudSummaryRow, Message } from "../message";
 import { RUST, WARNING } from "../tokens";
@@ -38,12 +38,12 @@ const pad2 = (n: number): string => String(n).padStart(2, "0");
 export const DASH = "—";
 
 const COUNTER_LABELS = [
-	"integrity",
+	"health",
 	"credits",
 	"income/min",
 	"budget",
 	"energy",
-	"modules",
+	"towers",
 	"kills",
 	"highest",
 	"restarts",
@@ -79,10 +79,10 @@ export const slotMark = (
 				label: `+${Math.ceil((readyTick * RUST.tickMs) / 1000)}s`,
 			};
 
-/** W1: the ONE threshold system — the integrity counter alone takes the
+/** W1: the ONE threshold system — the health counter alone takes the
  *  bands, off the mirrored maximum. */
-const integrityClass = (integrity: number): string => {
-	const pct = (integrity / RUST.integrityMax) * 100;
+const healthClass = (health: number): string => {
+	const pct = (health / RUST.healthMax) * 100;
 	if (pct <= WARNING.danger) return "counter-danger";
 	if (pct <= WARNING.warn) return "counter-warn";
 	return "";
@@ -93,12 +93,12 @@ const counterValues = (hud: HudSummaryRow): Array<string> => {
 		return Arr.makeBy(COUNTER_LABELS.length, () => DASH);
 	}
 	return [
-		`${Math.round(hud.counters.integrity)}`,
+		`${Math.round(hud.counters.health)}`,
 		`${Math.floor(hud.counters.resource)}`,
 		hud.incomePerMin === null ? DASH : `+${hud.incomePerMin}`,
 		hud.budget === null ? DASH : `${hud.budget}`,
 		`${hud.energy.live}/${hud.energy.cap}`,
-		`${hud.roster.length}/${moduleCapOf(hud.ownedTechs)}`,
+		`${hud.roster.length}/${towerCapOf(hud.ownedTechs)}`,
 		`${hud.counters.kills}`,
 		`${hud.highest}`,
 		`${hud.restarts}`,
@@ -160,12 +160,12 @@ const plateClass = (model: Model): string =>
 		.filter((part) => part.length > 0)
 		.join(" ");
 
-const moduleMark = (
+const towerMark = (
 	state: "live" | "staged" | "idle",
 	h: HtmlBuilder<Message>,
 ): Html =>
 	h.span(
-		[h.Class(`module-mark mark-${state}`), h.Attribute("aria-hidden", "true")],
+		[h.Class(`tower-mark mark-${state}`), h.Attribute("aria-hidden", "true")],
 		[],
 	);
 
@@ -187,12 +187,12 @@ const rosterRow = (
 					.join(" "),
 			),
 			h.Attribute("aria-pressed", String(isSelected)),
-			h.OnClick(Message.SelectedModule({ id: entry.id })),
+			h.OnClick(Message.SelectedTower({ id: entry.id })),
 		],
 		[
 			h.span(
 				[h.Class("roster-id")],
-				[`module ${entry.id}${entry.restarting ? " · restarting" : ""}`],
+				[`tower ${entry.id}${entry.restarting ? " · restarting" : ""}`],
 			),
 			h.span(
 				[h.Class("roster-state-label")],
@@ -202,7 +202,7 @@ const rosterRow = (
 						: entry.program.toUpperCase(),
 				],
 			),
-			moduleMark(entry.program, h),
+			towerMark(entry.program, h),
 		],
 	);
 };
@@ -361,7 +361,7 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 			h.div(
 				[h.Class("board-roster")],
 				model.hud.roster.map((entry) =>
-					rosterRow(h, entry, model.selectedModule),
+					rosterRow(h, entry, model.selectedTower),
 				),
 			),
 			h.div(
@@ -373,11 +373,11 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 						values[i] ?? DASH,
 						// W1's bands are a live-world reading: the honest dash
 						// carries no band.
-						world && label === "integrity"
-							? integrityClass(model.hud.counters.integrity)
+						world && label === "health"
+							? healthClass(model.hud.counters.health)
 							: "",
-						world && label === "integrity"
-							? (model.hud.counters.integrity / RUST.integrityMax) * 100
+						world && label === "health"
+							? (model.hud.counters.health / RUST.healthMax) * 100
 							: null,
 					),
 				),

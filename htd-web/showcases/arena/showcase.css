@@ -238,19 +238,19 @@ body {
 	color: var(--sc-danger);
 }
 
-.sc-journal-feed {
+.sc-feed-list {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
 }
 
-.sc-journal-row {
+.sc-feed-row {
 	font-size: 11px;
 	line-height: 1.35;
 	color: var(--sc-fg);
 }
 
-.sc-journal-kind {
+.sc-feed-kind {
 	display: inline-block;
 	color: var(--sc-muted);
 	margin-right: 6px;
@@ -259,15 +259,15 @@ body {
 	font-size: 10px;
 }
 
-.sc-journal-tower_death .sc-journal-kind,
-.sc-journal-leak .sc-journal-kind {
+.sc-feed-core_death .sc-feed-kind,
+.sc-feed-leak .sc-feed-kind {
 	color: var(--sc-danger);
 }
 
-.sc-journal-wave_clear .sc-journal-kind {
+.sc-feed-wave_clear .sc-feed-kind {
 	color: var(--sc-ok);
 }
 
-.sc-journal-wave_restart .sc-journal-kind {
+.sc-feed-wave_restart .sc-feed-kind {
 	color: var(--sc-accent);
 }

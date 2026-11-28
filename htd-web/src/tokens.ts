@@ -6,7 +6,7 @@
 // that P5.2–P5.4 consume.
 //
 // The RUST mirror imports the Rust-emitted snapshot directly: tuning
-// constants the client displays are pinned to the module source, never
+// constants the client displays are pinned to the sim source, never
 // hand-copied.
 
 import snapshot from "./rust_snapshot.json";
@@ -18,9 +18,9 @@ import snapshot from "./rust_snapshot.json";
  *  (enemies.json); the retired scalars (waveScale, baseEnemyHp,
  *  waveDurationTicks) are gone with their readers. */
 export const RUST = {
-	/** Tower integrity maximum (mirror of world.rs INTEGRITY_MAX). */
-	integrityMax: snapshot.integrityMax as number,
-	/** Server tick length in ms (mirror of world.rs TICK_MS). */
+	/** Core health maximum (mirror of world.rs HEALTH_MAX). */
+	healthMax: snapshot.healthMax as number,
+	/** Service tick length in ms (mirror of world.rs TICK_MS). */
 	tickMs: snapshot.tickMs as number,
 } as const;
 
@@ -45,10 +45,10 @@ export const PALETTE = {
 	danger: "#e06a62",
 	/** Program-live sage (C.sage). */
 	ok: "#a8c288",
-	/** Deeper amber: shells, bool wires, the integrity band (C.amberDeep). */
+	/** Deeper amber: shells, bool wires, the health band (C.amberDeep). */
 	warn: "#c37f32",
-	/** Tower body: the deck draws the tower in ivory (C.ivory). */
-	tower: "#f2e4cf",
+	/** Core body: the deck draws the core in ivory (C.ivory). */
+	core: "#f2e4cf",
 	/** The shield archetype is ivory like every glyph; its double outline,
 	 *  never a second hue, carries the read (Pie.tsx). */
 	shield: "#f2e4cf",
@@ -65,10 +65,10 @@ export const ARENA = {
 	/** World units — mirror of htd-spacetime/src/geom.rs. */
 	radius: 800,
 	pad: 40,
-	towerRadius: 30,
+	coreRadius: 30,
 	/** Screen margin around the spawn rim, in world units. */
 	margin: 110,
-	/** Concentric guide rings between tower and rim. */
+	/** Concentric guide rings between core and rim. */
 	guideRings: [250, 480, 660],
 	/** The ONE fade-in (008 R15a): the arena canvas — stage and miniature
 	 *  alike — mounts at opacity 0 and fades in once, on the first painted
@@ -83,7 +83,7 @@ export const ARENA = {
  *  stagger, the banner fade, and the D7 sampled-highlight rate — the fold
  *  carries meaning, not motion, so 20 Hz row noise never flips. */
 export const MOTION = {
-	/** Server tick — the interpolation quantum (mirror of world.rs TICK_MS). */
+	/** Service tick — the interpolation quantum (mirror of world.rs TICK_MS). */
 	tickMs: RUST.tickMs,
 	/** One 60fps frame: how much of a hold the segment after it recovers. */
 	slewMs: 16,
@@ -136,8 +136,8 @@ export const SHELL = {
 	arrivalArmMs: 1000,
 } as const;
 
-/** W1: ONE warning-threshold system — the integrity bands in % of the
- *  maximum. The counter bands, the tower ring, and any future gauge read
+/** W1: ONE warning-threshold system — the health bands in % of the
+ *  maximum. The counter bands, the core ring, and any future gauge read
  *  these; the old HUD-only 35 is gone. */
 export const WARNING = {
 	warn: 50,
@@ -258,7 +258,7 @@ export const CSS_VARIABLES: Readonly<Record<string, string>> = {
 	"--htd-amber-dim": PALETTE.accentDim,
 	"--htd-danger": PALETTE.danger,
 	"--htd-sage-live": PALETTE.ok,
-	"--htd-tower-steel": PALETTE.tower,
+	"--htd-core-steel": PALETTE.core,
 	"--htd-shield-steel": PALETTE.shield,
 	"--htd-flow-header": PALETTE.flowHeader,
 	"--htd-value-header": PALETTE.valueHeader,
@@ -292,8 +292,8 @@ export const FX = {
 	minGlyphPx: 6,
 	/** The guide rings and the spawn rim (the grid FX orbits — never-move 1). */
 	ring: { widthPx: 1, rimDash: [3, 9], rimWidthPx: 1.5 },
-	/** The tower body stroke, screen px. */
-	towerStrokePx: 2,
+	/** The core body stroke, screen px. */
+	coreStrokePx: 2,
 	/** The target dash reads at 1× — alpha and stroke, screen px floor. */
 	target: { alpha: 0.85, widthPx: 2, dash: [5, 6] },
 	/** Guide ring for click-to-place (screen-constant stroke). */
@@ -310,9 +310,9 @@ export const FX = {
 		poolCap: 64,
 		/** A soft pool under each live beam, stretched along the tracer. */
 		beamPool: { alpha: 0.3, widthMult: 6 },
-		/** The tower's warm pool: radius in world units, alpha per W1 band,
+		/** The core's warm pool: radius in world units, alpha per W1 band,
 		 *  guttering in danger (a deterministic two-sine flicker). */
-		towerPool: {
+		corePool: {
 			radiusWorld: 150,
 			calm: 0.32,
 			warn: 0.2,
@@ -326,7 +326,7 @@ export const FX = {
 		killFlash: { alpha: 0.85, radiusPerR: 4.5, radiusFloor: 34, ms: 260 },
 		/** Leak flash at the rim contact: danger light. */
 		leakFlash: { alpha: 0.8, radiusWorld: 80, ms: 420 },
-		/** The hot-swap bloom on the module. */
+		/** The hot-swap bloom on the tower. */
 		swapBloom: { alpha: 0.7, radiusMult: 2.4, ms: 420 },
 		/** The faint danger-tinted rim pool; paints at its base alpha (the
 		 *  spawn-pressure brightening retired with the spawn timer, 019
@@ -392,9 +392,9 @@ export const FX = {
 	},
 
 	/** The closing band (the one granted glyph-side encoding): a hostile
-	 *  MOVING toward the tower — aiming within the angle, inside the
+	 *  MOVING toward the core — aiming within the angle, inside the
 	 *  final-approach ring, above the speed floor — reads a warn-tinted,
-	 *  slightly lengthened nose tick. Purely radial server movement makes
+	 *  slightly lengthened nose tick. Purely radial service movement makes
 	 *  the angle alone vacuous (008 P8.6 retune 5). */
 	closing: { angleRad: 0.22, lengthMult: 1.4, tint: 0.65, minSpeed: 30 },
 
@@ -422,10 +422,10 @@ export const FX = {
 	/** The shield's double outline, in its own steel. */
 	shield: { innerMix: 0.3, innerPx: 1, outerPx: 1.5, gapPx: 2 },
 
-	/** Module plates: idle alpha, corner radius, strokes, the needle (its
+	/** Tower plates: idle alpha, corner radius, strokes, the needle (its
 	 *  resting alpha and the heat/swap glow it gains), and the staged
 	 *  breathing pulse. */
-	module: {
+	tower: {
 		idleAlpha: 0.35,
 		radiusPx: 4,
 		strokeLivePx: 1.5,
@@ -442,10 +442,10 @@ export const FX = {
 
 	/** The hot-swap beat, staged → live: the breathing pulse collapses
 	 *  inward in one one-shot beat (the out curve), with a light bloom on
-	 *  the module, a brighter needle, and the target dash flash (W11). */
+	 *  the tower, a brighter needle, and the target dash flash (W11). */
 	swap: { collapseMs: 420, dashBoostPx: 2 },
 
-	/** The occupancy marker (D7 cadence): beams attribute to a module by
+	/** The occupancy marker (D7 cadence): beams attribute to a tower by
 	 *  start-point geometry within `snap`; heat decays per sample; the pip
 	 *  alpha and the target dash ride it. */
 	occupancy: {
@@ -456,8 +456,8 @@ export const FX = {
 		pipPx: 2.2,
 	},
 
-	/** The leak beat: contact distance from the tower, the tower pool dim,
-	 *  the tower ring's danger pulse radius, and its span. */
+	/** The leak beat: contact distance from the core, the core pool dim,
+	 *  the core ring's danger pulse radius, and its span. */
 	leak: {
 		contact: 90,
 		dimMs: 900,
@@ -468,7 +468,7 @@ export const FX = {
 
 	/** The vignette and the loss-side kick: a static falloff (a state, not
 	 *  motion), danger-tinted under the W1 danger band, kicked on a leak or
-	 *  an integrity fall — one clamped pulse, rate-limited so a burst of
+	 *  a health fall — one clamped pulse, rate-limited so a burst of
 	 *  leaks reads as one alarm. */
 	vignette: {
 		edgeAlpha: 0.5,
@@ -519,10 +519,10 @@ export const CURVES = {
  *  enemies.json authors each hitbox and glyph; GLYPH carries only the
  *  shapes nothing authors). */
 export const GLYPH = {
-	/** Tower integrity ring width. */
-	towerRingW: 5,
-	/** Module body size (rounded square half-extent). */
-	moduleHalf: 14,
+	/** Core health ring width. */
+	coreRingW: 5,
+	/** Tower body size (rounded square half-extent). */
+	towerHalf: 14,
 	/** Projectile dot radii. */
 	bolt: 3.5,
 	shell: 5.5,

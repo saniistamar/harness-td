@@ -1,5 +1,5 @@
 // The arena's viewport (008 P8.2): the locked camera. World (0, 0) is the
-// tower, always the viewport's center; screen y flips (world y grows up);
+// core, always the viewport's center; screen y flips (world y grows up);
 // the scale fits the spawn rim plus its margin inside the element. No
 // shake, no zoom, ever (008 P8.1: never-move 3) — the geometry tokens are
 // the whole truth here.

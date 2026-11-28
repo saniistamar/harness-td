@@ -2,7 +2,7 @@
 // is one full-bleed stage — the shared arena lib's stage mount over the
 // scripted world — and a rail that reads the run the script drives: the
 // beats, the stopwatch (019 D5 — the only time read), the wave's budget
-// and slot marks, the split table and the journal's system rows. Pure in
+// and slot marks, the split table and the feed's system rows. Pure in
 // the model: the view reads; the sampling subscription folds the store
 // into one message ~5 times a second.
 
@@ -12,7 +12,7 @@ import type { Document, Html, HtmlBuilder } from "foldkit/html";
 import { arenaMount } from "../../../src/arena/mount";
 import {
 	type GameStore,
-	readJournalRows,
+	readFeedRows,
 	readWaveSplitRows,
 	readWaveState,
 	readWorld,
@@ -23,8 +23,8 @@ import { slotMark } from "../../../src/views/board";
 import {
 	BeatRow,
 	type BeatRow as BeatRowType,
-	JournalLine,
-	type JournalLine as JournalLineType,
+	FeedLine,
+	type FeedLine as FeedLineType,
 	Message,
 	type Message as MessageType,
 	SlotMarkRow,
@@ -46,13 +46,13 @@ export const Model = Schema.Struct({
 	beats: Schema.Array(BeatRow),
 	wave: Schema.Number,
 	budget: Schema.Number,
-	integrity: Schema.Number,
+	health: Schema.Number,
 	elapsedTicks: Schema.Number,
 	stopwatch: Schema.String,
 	hostiles: Schema.Number,
 	slots: Schema.Array(SlotMarkRow),
 	splits: Schema.Array(SplitRow),
-	journal: Schema.Array(JournalLine),
+	feed: Schema.Array(FeedLine),
 	died: Schema.Boolean,
 });
 export type Model = typeof Model.Type;
@@ -65,13 +65,13 @@ export const init: Runtime.ApplicationInit<Model, MessageType> = () => ({
 		beats: [],
 		wave: 0,
 		budget: 0,
-		integrity: 0,
+		health: 0,
 		elapsedTicks: 0,
 		stopwatch: "0000",
 		hostiles: 0,
 		slots: [],
 		splits: [],
-		journal: [],
+		feed: [],
 		died: false,
 	},
 });
@@ -87,13 +87,13 @@ export const update = (
 				beats: row.beats,
 				wave: row.wave,
 				budget: row.budget,
-				integrity: row.integrity,
+				health: row.health,
 				elapsedTicks: row.elapsedTicks,
 				stopwatch: row.stopwatch,
 				hostiles: row.hostiles,
 				slots: row.slots,
 				splits: row.splits,
-				journal: row.journal,
+				feed: row.feed,
 				died: model.died,
 			},
 		}),
@@ -117,7 +117,7 @@ const sample = (db: GameStore): MessageType => {
 			clearTick: Number(s.clearTick),
 			restarts: Number(s.restarts),
 		}));
-	const journal: JournalLineType[] = readJournalRows(db).map((j) => ({
+	const feed: FeedLineType[] = readFeedRows(db).map((j) => ({
 		tick: Number(j.tick),
 		kind: j.kind,
 		text: j.text,
@@ -127,7 +127,7 @@ const sample = (db: GameStore): MessageType => {
 		beats: window.__htdArenaBeats ?? [],
 		wave: world === null ? 0 : world.wave,
 		budget: waveState === null ? 0 : waveState.budget,
-		integrity: world === null ? 0 : Math.round(world.integrity),
+		health: world === null ? 0 : Math.round(world.health),
 		elapsedTicks,
 		stopwatch: `${pad2(Math.floor(secs / 60))}:${pad2(secs % 60)}`,
 		hostiles: db.store.getRowIds("enemies").length,
@@ -136,7 +136,7 @@ const sample = (db: GameStore): MessageType => {
 			return { state: mark.state, label: mark.label };
 		}),
 		splits,
-		journal,
+		feed,
 	});
 };
 
@@ -192,15 +192,15 @@ const splitRowView = (s: SplitRowType, h: HtmlBuilder<MessageType>): Html =>
 		],
 	);
 
-const journalRowView = (
-	j: JournalLineType,
+const feedRowView = (
+	j: FeedLineType,
 	h: HtmlBuilder<MessageType>,
 ): Html =>
 	h.div(
-		[h.Class(`sc-journal-row sc-journal-${j.kind}`)],
+		[h.Class(`sc-feed-row sc-feed-${j.kind}`)],
 		[
-			h.span([h.Class("sc-journal-kind")], [j.kind]),
-			h.span([h.Class("sc-journal-text")], [j.text]),
+			h.span([h.Class("sc-feed-kind")], [j.kind]),
+			h.span([h.Class("sc-feed-text")], [j.text]),
 		],
 	);
 
@@ -225,7 +225,7 @@ export const view = (model: Model, h: HtmlBuilder<MessageType>): Document => ({
 						[
 							h.span([h.Class("sc-badge")], ["dev only"]),
 							h.span([h.Class("sc-badge")], ["scripted battle"]),
-							h.span([h.Class("sc-badge")], ["no server"]),
+							h.span([h.Class("sc-badge")], ["no service"]),
 							model.died
 								? h.span([h.Class("sc-badge sc-badge-dead")], ["arena died"])
 								: h.empty,
@@ -282,8 +282,8 @@ export const view = (model: Model, h: HtmlBuilder<MessageType>): Document => ({
 									h.div(
 										[h.Class("sc-counter")],
 										[
-											h.span([h.Class("sc-label")], ["integrity"]),
-											h.span([h.Class("sc-value")], [String(model.integrity)]),
+											h.span([h.Class("sc-label")], ["health"]),
+											h.span([h.Class("sc-value")], [String(model.health)]),
 										],
 									),
 									h.div(
@@ -336,16 +336,16 @@ export const view = (model: Model, h: HtmlBuilder<MessageType>): Document => ({
 								],
 							),
 							h.div(
-								[h.Class("sc-journal")],
+								[h.Class("sc-feed")],
 								[
-									h.span([h.Class("sc-label")], ["journal"]),
+									h.span([h.Class("sc-label")], ["feed"]),
 									h.div(
-										[h.Class("sc-journal-feed")],
-										model.journal.length === 0
+										[h.Class("sc-feed-list")],
+										model.feed.length === 0
 											? [h.span([h.Class("sc-value")], ["—"])]
-											: model.journal
+											: model.feed
 													.slice(-8)
-													.map((j) => journalRowView(j, h)),
+													.map((j) => feedRowView(j, h)),
 									),
 								],
 							),

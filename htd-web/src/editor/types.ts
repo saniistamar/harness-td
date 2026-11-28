@@ -1,5 +1,5 @@
 // The program data model, mirrored from htd-spacetime/src/language/types.rs
-// and the 001 prototype: plain JSON the module validates, stores, interprets.
+// and the 001 prototype: plain JSON the sim validates, stores, interprets.
 
 export const PROGRAM_VERSION = 1;
 /** Validator cap — mirror of types.rs MAX_NODES. */
@@ -8,7 +8,7 @@ export const MAX_NODES = 256;
 export const MAX_PROGRAM_BYTES = 65_536;
 
 /** What a pin carries: an exec edge, a number, a bool, a weapon descriptor,
- *  or "any" — value.if's polymorphic pins (the server resolves them to one
+ *  or "any" — value.if's polymorphic pins (the service resolves them to one
  *  shared value type at compile). Mirror of types.rs PinKind. */
 export type PinKind = "exec" | "number" | "bool" | "weapon" | "any";
 export type FieldValue = number | string | boolean | string[];
@@ -50,7 +50,7 @@ export interface FieldDef {
 	key: string;
 	label: string;
 	/** "str" — free string (`instructions`); "strlist" — list of strings
-	 *  (`decide.choice` options); both mirror the module's FieldKind. */
+	 *  (`decide.choice` options); both mirror the sim's FieldKind. */
 	kind: "number" | "bool" | "enum" | "str" | "strlist";
 	options?: string[];
 	default: FieldValue;
@@ -66,7 +66,7 @@ export interface NodeType {
 	fields?: FieldDef[];
 }
 
-/** A light client-side pre-check issue; the server's refusal remains authority. */
+/** A light client-side pre-check issue; the service's refusal remains authority. */
 export interface Issue {
 	code: string;
 	message: string;

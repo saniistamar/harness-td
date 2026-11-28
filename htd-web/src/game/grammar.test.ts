@@ -1,6 +1,6 @@
 // The roll grammar's five tests (008 P7.3), moved with `modifierLine` from
 // `htd-web/tests/hud.test.ts` and adapted to the shell's summary shape. The
-// module's WaveModifier row is the input; the line is the announce-on-roll
+// sim's WaveModifier row is the input; the line is the announce-on-roll
 // copy in the event grammar's voice. Pure copy tests — no DOM.
 
 import { describe, expect, it } from "vitest";
@@ -32,7 +32,7 @@ describe("modifier line grammar", () => {
 		);
 	});
 
-	it("armored and swarm name their own paths, in the module's order", () => {
+	it("armored and swarm name their own paths, in the sim's order", () => {
 		expect(modifierLine(mod("Armored", { hpMult: 1.4, speedMult: 0.75 }))).toBe(
 			"armored — HP ×1.4 · speed ×0.75",
 		);

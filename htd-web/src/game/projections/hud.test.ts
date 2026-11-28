@@ -1,9 +1,9 @@
 // The HUD projection (008 P5.4): wave, tick, modifier, roster, counters,
 // the highest wave, the degraded flag, the transport-stale flag, and the
-// restart count — a TinyBase query over worlds, waveStates, and modules.
-// Since 008 P7.3 the roster carries each module's program state (staged
+// restart count — a TinyBase query over worlds, waveStates, and towers.
+// Since 008 P7.3 the roster carries each tower's program state (staged
 // outranks live, idle announces itself) and the summary carries the world's
-// highest wave; the W14 income rides the feed, not the projection.
+// highest wave; the W14 income rides the change feed, not the projection.
 
 import { describe, expect, test } from "vitest";
 import { MOTION } from "../../tokens";
@@ -12,7 +12,7 @@ import { createGameStore } from "../db/store";
 import { createHandlers } from "../handlers";
 import {
 	flush,
-	moduleRow,
+	towerRow,
 	neutralModifier,
 	scriptedClock,
 	waveState,
@@ -42,7 +42,7 @@ describe("an empty world", () => {
 			restarts: 0,
 		});
 		expect(hud.counters).toEqual({
-			integrity: 0,
+			health: 0,
 			resource: 0,
 			kills: 0,
 			waveKills: 0,
@@ -62,7 +62,7 @@ describe("a populated world", () => {
 				restarts: 3n,
 				kills: 41n,
 				waveKills: 12,
-				integrity: 77,
+				health: 77,
 				resource: 42,
 				oracleDegraded: true,
 			}),
@@ -70,8 +70,8 @@ describe("a populated world", () => {
 		r.h.waveState(
 			waveState({ ...neutralModifier, event: { tag: "Surge" }, hpMult: 1.4 }),
 		);
-		r.h.moduleUpserted(moduleRow(1, 200, 0, { targetMode: "strongest" }));
-		r.h.moduleUpserted(moduleRow(2, -300, 40, { restarting: true }));
+		r.h.towerUpserted(towerRow(1, 200, 0, { targetMode: "strongest" }));
+		r.h.towerUpserted(towerRow(2, -300, 40, { restarting: true }));
 		await flush();
 
 		const hud = hudSummary(r.db, frameMs(5000));
@@ -83,7 +83,7 @@ describe("a populated world", () => {
 		expect(hud.stale).toBe(false);
 		expect(hud.highest).toBe(9);
 		expect(hud.counters).toEqual({
-			integrity: 77,
+			health: 77,
 			resource: 42,
 			kills: 41,
 			waveKills: 12,
@@ -129,12 +129,12 @@ describe("a populated world", () => {
 		r.h.markApplied();
 		r.setNow(1000);
 		r.h.world(worldRow(1));
-		r.h.moduleUpserted(
-			moduleRow(1, 0, 0, { programJson: "", pendingJson: "" }),
+		r.h.towerUpserted(
+			towerRow(1, 0, 0, { programJson: "", pendingJson: "" }),
 		);
-		r.h.moduleUpserted(moduleRow(2, 0, 0, { pendingJson: '{"version":2}' }));
-		r.h.moduleUpserted(
-			moduleRow(3, 0, 0, {
+		r.h.towerUpserted(towerRow(2, 0, 0, { pendingJson: '{"version":2}' }));
+		r.h.towerUpserted(
+			towerRow(3, 0, 0, {
 				programJson: '{"version":1}',
 				pendingJson: '{"version":2}',
 			}),
@@ -197,9 +197,9 @@ describe("a populated world", () => {
 		r.h.markApplied();
 		r.setNow(5000);
 		r.h.world(worldRow(1));
-		r.h.moduleUpserted(moduleRow(30, 3, 0));
-		r.h.moduleUpserted(moduleRow(2, 1, 0));
-		r.h.moduleUpserted(moduleRow(11, 2, 0));
+		r.h.towerUpserted(towerRow(30, 3, 0));
+		r.h.towerUpserted(towerRow(2, 1, 0));
+		r.h.towerUpserted(towerRow(11, 2, 0));
 		await flush();
 		// Insertion order would be [30, 2, 11]; string order ["11","2","30"].
 		expect(hudSummary(r.db, frameMs(5000)).roster.map((m) => m.id)).toEqual([
