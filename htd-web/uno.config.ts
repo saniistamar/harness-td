@@ -187,8 +187,7 @@ export default defineConfig({
 				"cursor-pointer rounded-sm border border-transparent px-sm py-[3px] text-plate-grey lowercase hover:text-ivory",
 		},
 		{
-			"nav-active":
-				"border-ring-faint bg-surface text-amber hover:text-amber",
+			"nav-active": "border-ring-faint bg-surface text-amber hover:text-amber",
 		},
 		{ "nav-truth": "ml-auto flex items-center gap-sm font-mono text-[11px]" },
 		{ "nav-truth-text": "lowercase tracking-[0.14em] text-plate-grey" },
@@ -199,7 +198,7 @@ export default defineConfig({
 		{ "nav-dot-hot": "bg-amber" },
 		// ---- the feed rail (027 D11/D12): the memory, on the left ----
 		{
-			"feed-rail": `relative flex min-h-0 flex-shrink-0 flex-col overflow-hidden border-r border-ring bg-panel w-[clamp(${RAIL.minPx}px,${RAIL.preferredVw}vw,${RAIL.maxPx}px)]`,
+			"feed-rail": `relative flex min-h-0 flex-shrink-0 flex-col overflow-hidden border-r border-ring bg-panel w-[clamp(${RAIL.minPx}px,${RAIL.preferredVw}vw,${RAIL.maxPx}px)] board-down:w-full`,
 		},
 		{
 			"feed-rail-closed": "w-[14px]",
@@ -252,7 +251,9 @@ export default defineConfig({
 				"absolute top-[18%] right-0 z-10 h-12 w-[10px] cursor-pointer rounded-md border border-ring bg-surface hover:border-amber",
 		},
 		// ---- the stage and its wave line (PNG 1) ----
-		{ "wave-line-holder": "absolute top-[10px] left-[14px] right-[14px] z-[4]" },
+		{
+			"wave-line-holder": "absolute top-[10px] left-[14px] right-[14px] z-[4]",
+		},
 		{ "wave-line": "flex items-center gap-md" },
 		{
 			"wave-read":
@@ -261,7 +262,7 @@ export default defineConfig({
 		// ---- the right column (PNG 1): time, stats, players, panels ----
 		{
 			"game-column":
-				"flex w-[clamp(280px,22vw,360px)] flex-shrink-0 flex-col gap-md overflow-y-auto border-l border-ring bg-panel px-sm py-sm",
+				"flex w-[clamp(280px,22vw,360px)] flex-shrink-0 flex-col gap-md overflow-y-auto border-l border-ring bg-panel px-sm py-sm board-down:w-full",
 		},
 		{ "time-read": "flex flex-col gap-[4px]" },
 		{
@@ -269,7 +270,8 @@ export default defineConfig({
 				"font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-plate-grey",
 		},
 		{
-			"clock-cells": "flex items-center gap-[3px] [font-variant-numeric:tabular-nums]",
+			"clock-cells":
+				"flex items-center gap-[3px] [font-variant-numeric:tabular-nums]",
 		},
 		{
 			"stats-row":
@@ -344,7 +346,7 @@ export default defineConfig({
 		},
 		{
 			"pregame-steps":
-				"flex w-full flex-col gap-[4px] font-mono text-[11px] leading-snug text-plate-grey",
+				"flex w-full list-none flex-col gap-[4px] m-0 p-0 font-mono text-[11px] leading-snug text-plate-grey",
 		},
 		{ "pregame-roster": "flex w-full flex-wrap gap-[6px]" },
 		{
@@ -357,8 +359,7 @@ export default defineConfig({
 		},
 		// ---- the read-only screens (modules, upgrades) ----
 		{
-			screen:
-				"flex min-h-0 flex-1 flex-col gap-sm overflow-y-auto px-lg py-md",
+			screen: "flex min-h-0 flex-1 flex-col gap-sm overflow-y-auto px-lg py-md",
 		},
 		{
 			"screen-head":
@@ -390,8 +391,7 @@ export default defineConfig({
 		{ "modules-row-selected": "border-amber" },
 		{ "modules-tower": "lowercase tracking-[0.08em]" },
 		{
-			"modules-name":
-				"lowercase tracking-[0.08em] text-amber",
+			"modules-name": "lowercase tracking-[0.08em] text-amber",
 		},
 		{
 			"modules-desc":
@@ -413,7 +413,10 @@ export default defineConfig({
 		{ "modules-graph": "min-h-0 flex-1" },
 		// the Upgrades screen (PNG 3): the two ladders as horizontal bars,
 		// the selected ladder's detail panel beneath
-		{ ladders: "flex flex-col gap-sm rounded-md border border-ring-faint bg-panel p-sm" },
+		{
+			ladders:
+				"flex flex-col gap-sm rounded-md border border-ring-faint bg-panel p-sm",
+		},
 		{
 			ladder:
 				"flex cursor-pointer items-center gap-sm rounded-sm border border-ring-faint bg-surface px-sm py-[7px] hover:border-ring",
@@ -452,6 +455,9 @@ export default defineConfig({
 			},
 		],
 		["rig-stacked", { "flex-direction": "column" }],
+		// F3: stacked, the arena keeps a real box between the rail and the
+		// column (the same beat the held stage rides).
+		["stage-stacked", { "min-height": "52vh" }],
 		["stage", { flex: "1", "min-width": "0", padding: "14px" }],
 		[
 			"stage-column",
@@ -1071,6 +1077,19 @@ export default defineConfig({
 			{ background: `color-mix(in srgb, ${v("amber")} 12%, ${v("surface")})` },
 		],
 
+		// F4: the stopwatch's colon — a static separator matching the sm
+		// cells' face, never a plate of its own (the wireframe's --:--:--).
+		[
+			"clock-colon",
+			{
+				"font-family": RAMP.display.font,
+				"font-size": "17px",
+				"font-weight": 600,
+				"line-height": "30px",
+				color: v("ivory"),
+			},
+		],
+
 		// ---- the split-flap cell: material, glyph, seam (P7.1's custom rules) ----
 		[
 			"flap",
@@ -1296,20 +1315,31 @@ export default defineConfig({
 		],
 
 		// ---- stage overlays ----
+		// The banner's own layer (F1): under the wave line's row, over the
+		// arena — the wave stats read alone at the frame's top (the Game PNG).
+		[
+			"banner-layer",
+			{
+				position: "absolute",
+				top: "54px",
+				left: "14px",
+				right: "14px",
+				display: "flex",
+				"justify-content": "center",
+				"pointer-events": "none",
+				"z-index": "5",
+			},
+		],
 		[
 			"wave-banner",
 			{
-				position: "absolute",
-				top: "16px",
-				left: "50%",
-				translate: "-50% 0",
+				// the layer centres it; the banner itself stacks cells over sub
 				display: "flex",
 				"flex-direction": "column",
 				"align-items": "center",
 				gap: "6px",
 				opacity: "0",
 				"pointer-events": "none",
-				"z-index": "5",
 			},
 		],
 		[

@@ -5,121 +5,95 @@ primary_target: "index.html"
 related_targets: []
 ---
 
-# Surface brief — htd-web spectator surface (index.html)
+# Surface brief — htd-web watch (index.html)
 
 ## Scope and mode
 
-- Target: the board screen — the SPA first surface and the default
-  screen of the live world.
+- Target: the whole watch — the SPA first surface, its three screens
+  and one overlay: **Game**, **Modules**, **Upgrades**, and the
+  **Pregame overlay**. No inspector, Feed or tree full screens exist.
 - Mode: **Experience** — the work (the live world) leads from the first
   viewport; the interface recedes into announcements.
-- Audience: spectators (demo judges, onlookers, the player checking in
-  between agent turns). Watching needs no login and no control.
+- Audience: spectators (the table watching a TV or projector) and the
+  players checking their own runs. Watching needs no login and no
+  control — one exception: anyone may press start in pregame.
 
 ## Job, action, constraints
 
-- Job: watch the live world and understand within seconds that the
-  defense executing is agent-written code the player steered.
-- Action: none required to watch. The records column names the three
-  full screens — inspector, journal, tech tree — and Escape returns to
-  the board. Nothing on the surface offers editing, gating or world
-  control.
+- Job: watch the live run and understand within seconds that the
+  defenses executing are agent-written Modules — waves roll, boss
+  rounds are flagged, the Feed carries what the agents did and said,
+  name by name.
+- Action: none required to watch. The navbar's doors — game, modules,
+  upgrades — are the three screens; Escape always returns to Game; the
+  start button on the Pregame overlay is the surface's only mutation.
 - Constraints: real 20 Hz rows only; zero runtime CDN dependencies;
-  `biome check .` gate; the repo checks stay green.
+  `biome check .` gate; the repo checks stay green; the wireframes
+  (`priv/harness-td/coop-recut/`, four PNGs) are the ceiling and the
+  floor.
 
 ## Direction contract
 
-THESIS: The Board — the arena is the live world, the board is its
-announcer; every state change arrives as an announcement, never as
-chrome. This refuses the category-default IDE arrangement (chips over a
-canvas, panels of controls) and the tool-console feel the brief named
-as the failure mode.
+THESIS: the arena is the live world; the navbar is its announcer; the
+Feed rail is authorship and outcome, not an audit. Every semantic state
+change arrives as a split-flap fold; 20 Hz noise renders as quiet
+tabular text. The category-default IDE arrangement (chips over a
+canvas, panels of controls) stays refused.
 
-OWN-WORLD: matte cabinet charcoal ground; ivory stencil flap cells with
-a horizontal seam; one amber signal color; near-black arena ground with
-faint warm rings. Flap caps in Saira Condensed; codes and data in
-Spline Sans Mono; small print in Saira. Amber under-face revealed
-mid-fold — the material itself carries state. No cards, no gradients,
-no glass, no icons-as-glyphs.
+OWN-WORLD: matte cabinet charcoal ground (`#1a1210`), near-black arena
+ground (`#140e0c`), ivory glyphs, one amber signal (`#e0a24a`), sage
+(`#a8c288`) reserved for program-live; player colours ride the players'
+own hues as data. Split-flap plates with the amber under-face revealed
+mid-fold; state by shape — filled live/owned, hollow staged/available,
+dashed refused/locked, dash empty. No cards, no gradients, no glass,
+no icons-as-glyphs. Flap caps in Saira Condensed; codes and data in
+Spline Sans Mono; prose in Saira.
 
-STORY: the visitor lands, the world is already playing, the board
-narrates — wave, stopwatch, module LIVE/STAGED/IDLE, counters, the load
-rows naming what the modules accepted and refused — and the records
-column summarizes the run: the latest journal rows over the tree branch
-summary, each naming its full screen. Escape folds everything back to
-the board. Defense = programs is legible from the roster.
+STORY: the visitor lands — in pregame the overlay shows the brand
+cascade, the waiting line, the numbered join steps, the roster as
+players join, the kill-reward rate, and the ungated start button; after
+start the Game screen narrates — the wave line (wave flap, the boss
+round's flag, kills, deaths, time) rides the stage frame's top edge,
+the stopwatch overlay sits with it, the Feed rail carries comments,
+actions and events newest toward the arena, and the right column holds
+the time read, the stats row (health, kills, deaths), the players
+(name and purse in the player's colour; a click selects), the viewer
+and the inspector. A boss round flags on the wave line; a click on the
+special enemy names its buff.
 
-FIRST VIEWPORT: the stage takes most of the width (the live circular
-arena — tower, rings, converging glyphs). The board column and the
-records summary column split the rest at full height. Board: engraved
-wordmark plate, giant wave flap row, stopwatch row, slot refill marks,
-module roster, counter rows, amber status plate. Records column: the
-latest journal rows over the tree branch summary, one action from their
-full screens.
+FIRST VIEWPORT: the navbar (brand, three doors, connection truth with
+its dot) over a three-column row at full remaining height — the
+collapsible Feed rail on the left, the arena window in the centre, the
+game column (`clamp(280px, 22vw, 360px)`) on the right. At ≤ 1100px the
+flap and banner cells step down (`stack`/`board-down` variants); the
+row itself does not reflow in the landed build. The Modules screen
+filters by player and loaded-or-not
+over the run rows — each row names its Tower and carries the loaded
+Module's label, description, draw, loaded tick, and loaded state — with
+the read-only program graph and the zoomed Tower camera as the reading
+area. The Upgrades screen renders the two ladders (energy cap, Tower
+cap) as horizontal scaling bars per player with the selected ladder's
+detail panel beneath; the tier counters ride the players rows.
 
-FORM: candidate 6 of the grounded hand; seed key 33257a21. Raises
-carried: one measured scale (star atlas), amber under-face overlap
-(risograph), one shared graticule joining stage and board
-(oscilloscope).
+FORM: the pie deck's screens (024 D7, seed key 33257a21); the surface
+composition from the council's run-ladder revision (seed key 2209aeb2)
+as re-cut by the 027 wireframes. One measured scale (star atlas), the
+amber under-face overlap (risograph), one shared graticule joining
+stage and board (oscilloscope).
 
-FINISH: unreviewed and undocumented is unfinished; this build ends with
-the finish review, the verdict, DESIGN.md, and every shipping raster
-carrying its provenance.
+FINISH: unreviewed and undocumented is unfinished; the record ends with
+the review captures in `.impeccable/review/`, DESIGN.md, and every
+shipping raster carrying its provenance.
 
-## 024 D7 — the alignment (this build)
+## History
 
-The watch takes the pie deck's warmth and faces; the concept roll is not
-re-run (the world is pinned by harness-td/024 D7).
-
-- THESIS (unchanged, re-tempered): the arena is the live world, the
-  board is its announcer. The ground is the deck's warm charcoal
-  (`palette.bg #1a1210`), the field its near-black ground
-  (`C.ground #140e0c`); the one signal is the deck's amber
-  (`palette.accent #e0a24a`).
-- OWN-WORLD: all nineteen `PALETTE` keys take a deck value (pinned by
-  `tests/tokens.test.ts`). The tower is drawn as the deck's pie: a
-  scalloped crust, six slice lines, a centre pin, the integrity arc on
-  the threshold bands. The enemy archetypes are the deck's four faces:
-  chaser triangle, swarm fork, tank hexagon, shield double ring. State
-  is a shape; the health arc is one accent arc and only when damaged.
-  Motion keeps three tokens: stroke ≥ 1.5 px, alpha floor 0.35, no
-  radial glow. ARENA's placement ring is gone.
-- STORY: the journal spectates the player — PLAYER and WORLD voices,
-  wave dividers, a run divider on `reset`, a consequence line on a
-  refused load. The records (journal summary over the tree summary)
-  sit inside the board column.
-- FIRST VIEWPORT: the stage takes the width; the board column (344 px)
-  carries the records inside it; a stamp row (`tick · clock · the
-  world's time`) sits under the stage. No tone word — the shipped 3 s
-  stale plate owns staleness.
-- FORM: the pie deck's screens — inspector, journal, tech tree — are
-  the three full screens' references.
-- FINISH (unchanged): the finish review, the verdict, DESIGN.md, and
-  the captures' provenance.
-
-## The run ladder — board composition revision (seed key 2209aeb2)
-
-Council convened 2026-11-28; Anthony's run-ladder framing led, then the
-user narrowed the spectator contract. This block replaces FIRST VIEWPORT
-and STORY; the pinned world above is unchanged.
-
-- THESIS: the rail is a run ladder, not an audit. The stage is the show,
-  the chat journal is authorship and outcome, the scoreline is the score.
-  Per-tick leaks and repeated program state do not serve a spectator.
-- OWN-WORLD: unchanged. One shared strip in the deck's cabinet material
-  serves every screen; no second HUD, no nested plates.
-- STORY: the visitor sees the live arena, numbered module chips, two
-  aligned journal voices and rising numbers. Program detail belongs to
-  hover/focus and the inspector, never to the resting panel.
-- FIRST VIEWPORT: a full-width global strip above a stage and a
-  `clamp(460px, 34vw, 560px)` rail. Rail bands: wave/slots/caps (auto),
-  module chips (auto), spectator chat (1fr, the only scroller), scoreline
-  with tree ladder line (auto). The stopwatch overlays the arena. Stack at
-  1100px.
-- FORM: surface-scope composition inside the pinned pie world. The web
-  filters leaks and all but the latest tower death; the module keeps the
-  authoritative record. Hover or focus a chip for a transient detail card,
-  click for the full program.
-- FINISH: no leak row or program state on the resting panel; journal gets
-  the freed height; docs amended in the same cutover. No commit before the
-  user's rcc.
+- 024 D7 pinned the pie deck's world (tokens, faces, motion floor);
+  the concept roll is not re-run.
+- The council's run-ladder revision (2026-11-28, seed key 2209aeb2)
+  replaced the audit rail with the Feed rail and moved the records into
+  the board column.
+- The 027 recut (2026-11-28/29) rebuilt the shell to the four
+  wireframes: Game/Modules/Upgrades/Pregame, the Feed rail on the left,
+  the boss flag on the wave line, and the Module fields on the run
+  rows. The pre-027 screens (inspector, journal, tech tree) are gone;
+  their briefs and captures are retired.

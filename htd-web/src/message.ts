@@ -156,7 +156,6 @@ export const Message = defineMessageUnion({
 	// The timers: each completion carries what it timed, so a stale beat
 	// cannot clear a younger banner.
 	CompletedBannerHold: { main: Schema.String, sub: Schema.String },
-	CompletedArrivalArmHold: {},
 
 	// The reading navigation (027 D12: three screens; Escape returns).
 	Navigated: { screen: Screen },

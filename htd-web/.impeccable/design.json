@@ -1,7 +1,7 @@
 {
 	"schemaVersion": 2,
-	"generatedAt": "2026-11-28T13:20:00Z",
-	"title": "Design System: harness-td web — The Board",
+	"generatedAt": "2026-11-29T00:00:00Z",
+	"title": "Design System: harness-td web — The Pie Watch",
 	"extensions": {
 		"colorMeta": {
 			"amber": {
@@ -38,7 +38,7 @@
 		"typographyMeta": {
 			"display": {
 				"displayName": "Flap",
-				"purpose": "Announcement glyphs on split-flap cells and the gate. Saira Condensed; uppercase except the lowercase brand."
+				"purpose": "Announcement glyphs on split-flap cells and the wave banner. Saira Condensed; uppercase except the lowercase brand."
 			},
 			"data": {
 				"displayName": "Board Mono",
@@ -46,7 +46,7 @@
 			},
 			"body": {
 				"displayName": "UI",
-				"purpose": "Prose, editor rows, buttons. Saira."
+				"purpose": "Prose, Feed comments, join steps, buttons. Saira."
 			}
 		},
 		"shadows": [
@@ -56,14 +56,9 @@
 				"purpose": "Flap cells read as physical plates: dark lower lip, faint upper sheen."
 			},
 			{
-				"name": "drawer-lift",
-				"value": "14px 0 36px rgb(0 0 0 / 0.5)",
-				"purpose": "The override drawer lifted over the stage — the system's only offset shadow."
-			},
-			{
-				"name": "loss-bloom",
-				"value": "inset 0 0 60px color-mix(in srgb, #e06a62 55%, transparent)",
-				"purpose": "Wave-loss beat across the stage frame."
+				"name": "screen-plate",
+				"value": "inset 0 -10px 14px -12px rgb(0 0 0 / 0.6), inset 0 10px 14px -12px rgb(255 255 255 / 0.05)",
+				"purpose": "A screen is the cabinet opened up, not a lifted panel: the Pregame plate keeps the flap plates' inset shadows; no offset shadow anywhere."
 			}
 		],
 		"motion": [
@@ -78,21 +73,16 @@
 				"purpose": "Wave banner letters fold in sequence; plain-mono fallback past 24 characters."
 			},
 			{
-				"name": "drawer-slide",
-				"value": "260ms cubic-bezier(0.32, 0.72, 0.28, 1) translateX(-103% → 0)",
-				"purpose": "Play mode lifts the override drawer over the stage."
-			},
-			{
 				"name": "fades",
-				"value": "banner 300ms · resume veil 480ms · loss flash 900ms · boot intro 600ms (9s hold)",
+				"value": "banner 300ms · resume veil 480ms · refusal toast 160ms",
 				"purpose": "Event grammar fades; all instant under prefers-reduced-motion."
 			}
 		],
 		"breakpoints": [
 			{
 				"name": "stack",
-				"value": "900px",
-				"purpose": "Rig stacks: stage 52vh, board below; paddings tighten; flap sizes step down; drawer full-width."
+				"value": "1100px",
+				"purpose": "The `stack`/`board-down` variant at ≤ 1100px steps the flap and banner cells down (xl 30px, md 21px, banner 17px) and stacks the Game rig — rail, stage and column go full-width (`rig-stacked`, stage min-height 52vh); narrow viewports never overflow."
 			}
 		]
 	},
@@ -102,37 +92,61 @@
 			"kind": "custom",
 			"refersTo": "flap-cell",
 			"description": "Split-flap plate; folds on semantic state change; role=img with one aria-label.",
-			"html": "<span class=\"flap md\" role=\"img\" aria-label=\"7\"><span class=\"flap-top\" aria-hidden=\"true\" data-v=\"7\"></span><span class=\"flap-bottom\" aria-hidden=\"true\" data-v=\"7\"></span><span class=\"flap-leaf\" aria-hidden=\"true\"><span class=\"flap-leaf-face\" data-v=\"7\"></span></span></span>",
-			"css": ".flap { position: relative; display: inline-block; background: #30231d; border: 1px solid #45342b; border-radius: 4px; color: #f2e4cf; font-family: 'Saira Condensed', sans-serif; font-weight: 600; letter-spacing: 0.05em; line-height: 1; text-transform: uppercase; perspective: 320px; overflow: hidden; font-variant-numeric: tabular-nums; box-shadow: inset 0 -10px 14px -12px rgb(0 0 0 / 0.6), inset 0 10px 14px -12px rgb(255 255 255 / 0.05); } .flap.md { height: 42px; min-width: 34px; padding: 0 6px; font-size: 28px; }"
+			"html": "<span class=\"flap flap-md\" role=\"img\" aria-label=\"7\"><span class=\"flap-top\" aria-hidden=\"true\" data-v=\"7\"></span><span class=\"flap-bottom\" aria-hidden=\"true\" data-v=\"7\"></span><span class=\"flap-leaf\" aria-hidden=\"true\"><span class=\"flap-leaf-face\" data-v=\"7\"></span></span></span>",
+			"css": ".flap { position: relative; display: inline-block; background: #30231d; border: 1px solid #45342b; border-radius: 4px; color: #f2e4cf; font-family: 'Saira Condensed', sans-serif; font-weight: 600; letter-spacing: 0.05em; line-height: 1; text-transform: uppercase; perspective: 320px; overflow: hidden; font-variant-numeric: tabular-nums; box-shadow: inset 0 -10px 14px -12px rgb(0 0 0 / 0.6), inset 0 10px 14px -12px rgb(255 255 255 / 0.05); } .flap-md { height: 42px; min-width: 34px; padding: 0 6px; font-size: 28px; }"
 		},
 		{
-			"name": "Board gate",
+			"name": "Wave line",
+			"kind": "custom",
+			"refersTo": "wave-line",
+			"description": "The run's headline over the stage frame's top edge: the wave number as a flap cell, the boss round's flag, then Kills, Deaths and Time as guarded plain text.",
+			"html": "<div class=\"wave-line-holder\"><div class=\"wave-line\"><span class=\"flap flap-md\" role=\"img\" aria-label=\"wave 10\">10</span><span class=\"wave-boss\">boss</span><span class=\"wave-read\">kills 41</span><span class=\"wave-read\">deaths 3</span><span class=\"wave-read\">time 04:12</span></div></div>",
+			"css": ".wave-line-holder { position: absolute; top: 10px; left: 14px; right: 14px; z-index: 4; } .wave-line { display: flex; align-items: center; gap: 12px; } .wave-boss { border-radius: 3px; border: 1px solid color-mix(in srgb, #e0a24a 45%, #45342b); padding: 2px 7px; font-family: 'Spline Sans Mono', monospace; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.2em; color: #e0a24a; } .wave-read { font-family: 'Spline Sans Mono', monospace; font-size: 13px; letter-spacing: 0.12em; color: #f2e4cf; font-variant-numeric: tabular-nums; }"
+		},
+		{
+			"name": "Stat row",
+			"kind": "custom",
+			"refersTo": "stat-row",
+			"description": "Mono microlabel over a tabular counter — health, kills, deaths, credits, energy. Never animates on 20 Hz noise.",
+			"html": "<div class=\"stat-row\"><b class=\"stat-label\">health</b><span class=\"stat-value\">85</span></div>",
+			"css": ".stat-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; } .stat-label { font-family: 'Spline Sans Mono', monospace; font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.16em; color: #b49b84; } .stat-value { font-family: 'Spline Sans Mono', monospace; font-size: 20px; color: #f2e4cf; font-variant-numeric: tabular-nums; }"
+		},
+		{
+			"name": "Player chip",
 			"kind": "button",
-			"refersTo": "board-gate",
-			"description": "The one action on the spectate board: lifts the override drawer.",
-			"html": "<button class=\"board-gate\" type=\"button\" aria-expanded=\"false\">play — manual override</button>",
-			"css": ".board-gate { font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 16px; letter-spacing: 0.12em; text-transform: uppercase; color: #e0a24a; background: #30231d; border: 1px solid color-mix(in srgb, #e0a24a 45%, #45342b); border-radius: 4px; padding: 12px; cursor: pointer; } .board-gate:hover { background: color-mix(in srgb, #e0a24a 12%, #30231d); }"
+			"refersTo": "player-chip",
+			"description": "One player in the players row and the pregame roster: the name in the player's colour, the purse beside it; a click selects the player.",
+			"html": "<button class=\"player-chip\" aria-pressed=\"false\" style=\"color: #7ec8a9\">bo<span class=\"player-chip-purse\">18c</span></button>",
+			"css": ".player-chip { cursor: pointer; border-radius: 3px; border: 1px solid #2c211c; background: #30231d; padding: 3px 8px; font-family: 'Spline Sans Mono', monospace; font-size: 12px; text-transform: lowercase; } .player-chip:hover { border-color: #45342b; } .player-chip-selected { border-color: #e0a24a; } .player-chip-purse { margin-left: 4px; font-family: 'Spline Sans Mono', monospace; font-size: 10px; color: #b49b84; font-variant-numeric: tabular-nums; }"
 		},
 		{
-			"name": "Board status",
-			"kind": "custom",
-			"refersTo": "board-status",
-			"description": "Connection + module line; amber when unhealthy; pinned to the gate rail.",
-			"html": "<div class=\"board-status\">module 1 · program live · connected c200…</div>",
-			"css": ".board-status { font-family: 'Spline Sans Mono', monospace; font-size: 11px; line-height: 1.5; color: #b49b84; background: #30231d; border: 1px solid #45342b; border-radius: 4px; padding: 8px 10px; min-height: 36px; overflow-wrap: anywhere; margin-top: auto; } .board-status.bad { color: #e0a24a; border-color: color-mix(in srgb, #e0a24a 55%, #45342b); }"
+			"name": "Module row",
+			"kind": "button",
+			"refersTo": "modules-row",
+			"description": "One run row on the Modules screen: the Tower, its program-state mark, and the loaded Module's fields — label, description, draw, loaded tick, loaded state. A click selects the Tower for the camera and the graph.",
+			"html": "<button class=\"modules-row\" aria-pressed=\"false\"><span class=\"modules-tower\">tower 1</span><span class=\"tower-mark mark-live\"></span><span class=\"modules-name\">boot</span><span class=\"modules-desc\">5 nodes · bullet</span><span class=\"modules-meta\">draw 12</span><span class=\"modules-meta\">tick 380</span><span class=\"modules-state\">live</span></button>",
+			"css": ".modules-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; cursor: pointer; border-radius: 3px; border: 1px solid #2c211c; background: #30231d; padding: 5px 8px; text-align: left; font-family: 'Spline Sans Mono', monospace; font-size: 12px; color: #f2e4cf; } .modules-row:hover { border-color: #45342b; } .modules-row-selected { border-color: #e0a24a; } .modules-tower { text-transform: lowercase; letter-spacing: 0.08em; } .modules-name { text-transform: lowercase; letter-spacing: 0.08em; color: #e0a24a; } .modules-desc { font-size: 10.5px; text-transform: lowercase; letter-spacing: 0.06em; color: #b49b84; } .modules-meta { margin-left: auto; font-size: 10.5px; letter-spacing: 0.06em; color: #b49b84; font-variant-numeric: tabular-nums; } .modules-state { text-transform: lowercase; letter-spacing: 0.1em; color: #b49b84; }"
 		},
 		{
-			"name": "Counter row",
+			"name": "Pregame start",
+			"kind": "button",
+			"refersTo": "pregame-start",
+			"description": "The browser's only mutation: the start button on the Pregame overlay. Plainly ungated; disabled until the first join; the phase flips on the world row.",
+			"html": "<button class=\"pregame-start\" type=\"button\">start</button>",
+			"css": ".pregame-start { margin-top: 8px; width: 100%; cursor: pointer; border-radius: 4px; border: 1px solid color-mix(in srgb, #e0a24a 45%, #45342b); background: #30231d; padding: 10px 12px; font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 16px; letter-spacing: 0.12em; text-transform: uppercase; color: #e0a24a; } .pregame-start:hover { border-color: #e0a24a; } .pregame-start:disabled { color: #b49b84; border-color: #45342b; cursor: default; }"
+		},
+		{
+			"name": "Connection truth",
 			"kind": "custom",
-			"refersTo": "counter-row",
-			"description": "Tabular counter with mono microlabel; never animates on 20 Hz noise.",
-			"html": "<div class=\"counter\"><b>integrity</b><span>85</span></div>",
-			"css": ".counter { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; border-bottom: 1px solid #45342b; padding-bottom: 3px; } .counter b { font-family: 'Spline Sans Mono', monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #b49b84; } .counter span { font-family: 'Spline Sans Mono', monospace; font-size: 15px; font-variant-numeric: tabular-nums; }"
+			"refersTo": "nav-truth",
+			"description": "The navbar's truth read: online, connecting, offline, with a visual indicator — amber while it is not calm. The only HUD beside the doors.",
+			"html": "<div class=\"nav-truth\" role=\"status\"><span class=\"nav-truth-text\">online</span><i class=\"nav-dot\" aria-hidden=\"true\"></i></div>",
+			"css": ".nav-truth { margin-left: auto; display: flex; align-items: center; gap: 8px; font-family: 'Spline Sans Mono', monospace; font-size: 11px; } .nav-truth-text { text-transform: lowercase; letter-spacing: 0.14em; color: #b49b84; } .nav-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, #a8c288 70%, #45342b); } .nav-dot-hot { background: #e0a24a; }"
 		}
 	],
 	"rules": [
-		"The fold announces state: semantic changes only (wave, clock digit, roll, roster state, banner letters); 20 Hz row noise renders as guarded plain tabular text.",
-		"Amber is the only signal color; sage means program-live; danger red is the error family alone.",
+		"The fold announces state: semantic changes only (wave, stopwatch digit, slot refill, roster state, banner letters); 20 Hz row noise renders as guarded plain tabular text.",
+		"Amber is the only signal color; sage means program-live; danger red is the error family alone; player colours ride the players' own hues as data, never chrome.",
 		"The brand reads lowercase (harness-td); announcements read uppercase.",
 		"Depth is the flap plate's material — no gradients, glass, or card grids anywhere.",
 		"Browser chrome is themed: amber selection, amber focus-visible ring, thin scrollbars, tabular numerals.",

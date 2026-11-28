@@ -127,7 +127,6 @@ export const SHELL = {
 	 *  client timed separately (300 + 2300, the F14 split). */
 	bannerMs: MOTION.bannerFadeMs + 2300,
 	staleHeartbeatMs: 500,
-	arrivalArmMs: 1000,
 } as const;
 
 /** W1: ONE warning-threshold system — the health bands in % of the

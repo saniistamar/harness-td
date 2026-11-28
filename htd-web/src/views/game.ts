@@ -7,15 +7,14 @@
 
 import { Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
+import { ArenaMount } from "../arena/mounts";
 import type { Model } from "../main";
-import type { HudSummaryRow } from "../message";
-import { Message } from "../message";
+import type { HudSummaryRow, Message } from "../message";
 import { RUST, WARNING } from "../tokens";
-import { flapCell } from "./flap";
 import { feedRailView } from "./feed-rail";
+import { flapCell } from "./flap";
 import { bannerView } from "./overlays";
 import { inspectorView, playerChip, viewerView } from "./panels";
-import { ArenaMount } from "../arena/mounts";
 
 /** W7: wave 0 is the projection's no-world answer — the screen renders
  *  "—" until a world row lands. */
@@ -34,10 +33,14 @@ export const clockText = (hud: HudSummaryRow): string => {
 	return hours > 0 ? `${pad2(hours)}:${base}` : base;
 };
 
-/** The stopwatch's flap digits: one cell per digit, the hours field joins
- *  past the first hour. */
+/** The stopwatch's colon (the wireframe's `--:--:--`): a static separator
+ *  between the flap digit groups, never a cell of its own. */
+export const CLOCK_COLON = ":";
+
+/** The stopwatch's flap digits: one cell per digit with the colon between
+ *  the groups; the hours field joins past the first hour. */
 export const clockCells = (hud: HudSummaryRow): Array<string> =>
-	hasWorld(hud) ? [...clockText(hud).replace(/:/g, "")] : [DASH, DASH, DASH, DASH];
+	hasWorld(hud) ? [...clockText(hud)] : [DASH, DASH, CLOCK_COLON, DASH, DASH];
 
 /** W1: the ONE threshold system — the Health read alone takes the bands,
  *  off the mirrored maximum (R6: the bands survive, the flash does not). */
@@ -65,12 +68,14 @@ const waveLine = (model: Model, h: HtmlBuilder<Message>): Html => {
 			...(world && model.hud.boss
 				? [h.span([h.Class("wave-boss")], ["boss"])]
 				: []),
-			h.span([h.Class("wave-read")], [
-				`kills ${world ? model.hud.counters.kills : DASH}`,
-			]),
-			h.span([h.Class("wave-read")], [
-				`deaths ${world ? model.hud.counters.deaths : DASH}`,
-			]),
+			h.span(
+				[h.Class("wave-read")],
+				[`kills ${world ? model.hud.counters.kills : DASH}`],
+			),
+			h.span(
+				[h.Class("wave-read")],
+				[`deaths ${world ? model.hud.counters.deaths : DASH}`],
+			),
 			h.span(
 				[h.Class("wave-read")],
 				[`time ${world ? clockText(model.hud) : DASH}`],
@@ -85,7 +90,7 @@ const waveLine = (model: Model, h: HtmlBuilder<Message>): Html => {
  *  persistent overlay in place (008 P8.6 retune 19, live-probed). */
 const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.section(
-		[h.Class("stage")],
+		[h.Class("stage board-down:stage-stacked")],
 		[
 			h.div(
 				[h.Class("stage-frame")],
@@ -123,7 +128,12 @@ const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 						["reconnecting — the watch holds"],
 					),
 					Option.isSome(model.banner)
-						? bannerView(model.banner.value, h)
+						? // F1: the banner rides its own layer under the wave line's
+							// row — the wave stats read alone at the frame's top.
+							h.div(
+								[h.Key("banner-layer"), h.Class("banner-layer")],
+								[bannerView(model.banner.value, h)],
+							)
 						: h.empty,
 				],
 			),
@@ -144,8 +154,17 @@ const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
 					h.span([h.Class("rail-label")], ["time elapsed"]),
 					h.div(
 						[h.Class("clock-cells")],
-						cells.map((digit) =>
-							flapCell(h, { value: digit, size: "sm", label: `stopwatch ${digit}` }),
+						cells.map((glyph) =>
+							glyph === CLOCK_COLON
+								? h.span(
+										[h.Class("clock-colon"), h.AriaHidden(true)],
+										[CLOCK_COLON],
+									)
+								: flapCell(h, {
+										value: glyph,
+										size: "sm",
+										label: `stopwatch ${glyph}`,
+									}),
 						),
 					),
 				],
@@ -156,7 +175,9 @@ const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
 					h.span(
 						[
 							h.Class(
-								["stat", healthClass(model.hud.counters.health)].filter(Boolean).join(" "),
+								["stat", healthClass(model.hud.counters.health)]
+									.filter(Boolean)
+									.join(" "),
 							),
 						],
 						[
@@ -207,10 +228,12 @@ const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	);
 };
 
-/** The Game screen: the three-column row at full remaining height. */
+/** The Game screen: the three-column row at full remaining height; at the
+ *  Board's 1100px step the rail and the column stack and the arena keeps
+ *  its width (F3 — the row never collapses the stage). */
 export const gameView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.keyed("div")(
 		"game",
-		[h.Class("rig")],
+		[h.Class("rig board-down:rig-stacked")],
 		[feedRailView(model, h), stageView(model, h), columnView(model, h)],
 	);

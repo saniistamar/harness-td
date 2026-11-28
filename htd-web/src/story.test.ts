@@ -2,19 +2,12 @@
 // writes, the selection rules, the navigation and the timer beats. The
 // shell is a spectator: its one mutation is the pregame start.
 
-import { Option } from "effect";
 import { execSync } from "node:child_process";
 import { join } from "node:path";
+import { Option } from "effect";
 import { Command, given, message, model, story } from "foldkit/story";
 import { describe, expect, test } from "vitest";
-import {
-	HoldArrivalArm,
-	HoldBanner,
-	init,
-	ResolveEnemy,
-	SendStart,
-	update,
-} from "./main";
+import { HoldBanner, init, ResolveEnemy, SendStart, update } from "./main";
 import type { HudSummaryRow, Selection } from "./message";
 import { Message } from "./message";
 
@@ -38,7 +31,10 @@ const rosterEntry = (
 	summary: "",
 });
 
-const player = (id: number, name: string): HudSummaryRow["players"][number] => ({
+const player = (
+	id: number,
+	name: string,
+): HudSummaryRow["players"][number] => ({
 	id,
 	name,
 	colour: "#40d0b0",
@@ -112,39 +108,47 @@ describe("the connection status", () => {
 		);
 	});
 
-	test("applied lifts the veil and arms the arrival beat", () => {
+	test("applied lifts the veil — the watch resumes", () => {
 		story(
 			update,
 			given({ ...initial, veil: true }),
 			message(Message.Applied()),
 			model((next) => {
 				expect(next.veil).toBe(false);
-				expect(next.arrivalPending).toBe(true);
 			}),
-			Command.resolve(HoldArrivalArm, Message.CompletedArrivalArmHold()),
 		);
 	});
 });
 
 describe("the change feed", () => {
 	test("a wave change announces itself", () => {
-		const running = { ...initial, hud: summary({ wave: 1 }) };
+		const running = { ...initial, synced: true, hud: summary({ wave: 1 }) };
 		story(
 			update,
 			given(running),
 			message(
-				Message.GotGameChange({ summary: summary({ wave: 2, tick: 400 }), events: [] }),
+				Message.GotGameChange({
+					summary: summary({ wave: 2, tick: 400 }),
+					events: [],
+				}),
 			),
 			model((next) => {
 				expect(next.hud.wave).toBe(2);
 				expect(bannerMain(next)).toBe("wave 2");
 			}),
-			Command.resolve(HoldBanner, Message.CompletedBannerHold({ main: "wave 2", sub: "" })),
+			Command.resolve(
+				HoldBanner,
+				Message.CompletedBannerHold({ main: "wave 2", sub: "" }),
+			),
 		);
 	});
 
 	test("a restart announces the rebuild", () => {
-		const running = { ...initial, hud: summary({ restarts: 1, wave: 3 }) };
+		const running = {
+			...initial,
+			synced: true,
+			hud: summary({ restarts: 1, wave: 3 }),
+		};
 		story(
 			update,
 			given(running),
@@ -167,11 +171,77 @@ describe("the change feed", () => {
 		);
 	});
 
+	test("the replay lays the baseline and announces nothing (F2)", () => {
+		// A mid-run join's first change carries the whole history — the
+		// banner never re-announces rows it did not witness.
+		story(
+			update,
+			given(initial),
+			message(
+				Message.GotGameChange({
+					summary: summary({ wave: 7, restarts: 2 }),
+					events: [
+						{
+							seq: 12,
+							kind: "swapped",
+							id: "2",
+							enemyKind: "",
+							x: 0,
+							y: 0,
+							tick: 900,
+							at: 0,
+							healthDelta: 0,
+						},
+					],
+				}),
+			),
+			model((next) => {
+				expect(next.synced).toBe(true);
+				expect(next.banner._tag).toBe("None");
+			}),
+		);
+	});
+
+	test("pregame announces nothing (F2)", () => {
+		story(
+			update,
+			given({ ...initial, synced: true, hud: summary({ phase: "Pregame" }) }),
+			message(
+				Message.GotGameChange({
+					summary: summary({ phase: "Pregame", wave: 1 }),
+					events: [
+						{
+							seq: 3,
+							kind: "swapped",
+							id: "1",
+							enemyKind: "",
+							x: 0,
+							y: 0,
+							tick: 0,
+							at: 0,
+							healthDelta: 0,
+						},
+					],
+				}),
+			),
+			model((next) => {
+				expect(next.banner._tag).toBe("None");
+			}),
+		);
+	});
+
 	test("the feed merges by id and keeps the cap", () => {
 		const seeded = {
 			...initial,
 			feed: [
-				{ id: 1, tick: 5, kind: "leak", actor: 0, text: "1 leaked", details: "" },
+				{
+					id: 1,
+					tick: 5,
+					kind: "leak",
+					actor: 0,
+					text: "1 leaked",
+					details: "",
+				},
 			],
 			feedCursor: 1,
 		};
@@ -206,7 +276,14 @@ describe("the change feed", () => {
 		const seeded = {
 			...initial,
 			feed: [
-				{ id: 1, tick: 5, kind: "leak", actor: 0, text: "1 leaked", details: "" },
+				{
+					id: 1,
+					tick: 5,
+					kind: "leak",
+					actor: 0,
+					text: "1 leaked",
+					details: "",
+				},
 			],
 			feedCursor: 1,
 		};

@@ -20,17 +20,14 @@ import { Command, type Runtime, Subscription, type Update } from "foldkit";
 import type { Document, HtmlBuilder } from "foldkit/html";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
+import { getLastWorldAtMs, readEnemyRead } from "./game/db/store";
 import {
-	getLastWorldAtMs,
-	readEnemyRead,
-} from "./game/db/store";
-import {
+	EnemyReadRow,
 	FeedEntryRow,
 	type GameEventRow,
 	HudSummaryRow,
 	Message,
 	Screen,
-	EnemyReadRow,
 	Selection,
 	type HudSummaryRow as Summary,
 } from "./message";
@@ -41,12 +38,12 @@ type SelectionRow = typeof Selection.Type;
 type EnemyRead = typeof EnemyReadRow.Type;
 
 import { changeSubscriptions } from "./shell/changes";
-import { GameDb } from "./shell/db";
 import {
 	connectionSubscriptions,
-	GameConnectionTag,
 	type GameConnectionService,
+	GameConnectionTag,
 } from "./shell/connection";
+import { GameDb } from "./shell/db";
 import { MOTION, SHELL } from "./tokens";
 import { gameView } from "./views/game";
 import { modulesScreenView } from "./views/modules-screen";
@@ -93,8 +90,10 @@ export const Model = Schema.Struct({
 	modulesLoadedOnly: Schema.Boolean,
 	banner: Schema.Option(BannerRow),
 	veil: Schema.Boolean,
-	/** The applied batch's arrival is waiting for its summary. */
-	arrivalPending: Schema.Boolean,
+	/** The first change after a (re)connect is the replay: it lays the
+	 *  baseline and announces nothing (F2 — a mid-run join never
+	 *  re-announces the rows it did not witness). */
+	synced: Schema.Boolean,
 	hud: HudSummaryRow,
 	cursor: Schema.Number,
 	/** The dead-process plate names every process that reported death — a
@@ -137,7 +136,7 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		modulesLoadedOnly: false,
 		banner: Option.none(),
 		veil: false,
-		arrivalPending: false,
+		synced: false,
 		hud: emptySummary,
 		cursor: 0,
 		deadProcesses: [],
@@ -156,16 +155,6 @@ export const HoldBanner = Command.define("HoldBanner", {
 		Effect.sleep(Duration.millis(SHELL.bannerMs)).pipe(
 			Effect.as(Message.CompletedBannerHold({ main, sub })),
 		),
-});
-
-/** The arrival arm outlives an applied batch by one beat: a replay over a
- *  frozen world fires applied with zero changed rows — no GotGameChange
- *  arrives to consume the arm, and this hold clears it instead. */
-export const HoldArrivalArm = Command.define("HoldArrivalArm", {
-	messages: [Message.CompletedArrivalArmHold],
-	execute: Effect.sleep(Duration.millis(SHELL.arrivalArmMs)).pipe(
-		Effect.as(Message.CompletedArrivalArmHold()),
-	),
 });
 
 // THE ONE MUTATION (027 D5)
@@ -208,7 +197,11 @@ export const ResolveEnemy = Command.define("ResolveEnemy", {
 
 // UPDATE
 
-type UpdateReturn = Update.Return<Model, Message, GameConnectionService | GameDb>;
+type UpdateReturn = Update.Return<
+	Model,
+	Message,
+	GameConnectionService | GameDb
+>;
 
 const rosterIds = (summary: Summary): Array<number> =>
 	Arr.map(summary.roster, (tower) => tower.id);
@@ -251,18 +244,28 @@ const gotGameChange = (
 ): UpdateReturn => {
 	const fresh = Arr.filter(events, (event) => event.seq > model.cursor);
 
+	// F2: the first change after a (re)connect is the replay — it lays the
+	// baseline and announces nothing, so a mid-run join never re-announces
+	// the rows it did not witness. Pregame announces nothing: the banner is
+	// the run's voice, and the run begins at start.
+	const live = model.synced && summary.phase === "Running";
+
 	let banner = model.banner;
-	if (model.hud.wave !== 0 && summary.wave !== model.hud.wave) {
+	if (live && model.hud.wave !== 0 && summary.wave !== model.hud.wave) {
 		banner = Option.some({ main: `wave ${summary.wave}`, sub: "" });
 	}
-	if (model.hud.restarts !== 0 && summary.restarts > model.hud.restarts) {
+	if (
+		live &&
+		model.hud.restarts !== 0 &&
+		summary.restarts > model.hud.restarts
+	) {
 		banner = Option.some({
 			main: "wave lost — the core rebuilds",
 			sub: `restarts: ${summary.restarts}`,
 		});
 	}
 	const swap = Arr.findLast(fresh, (event) => event.kind === "swapped");
-	if (Option.isSome(swap)) {
+	if (live && Option.isSome(swap)) {
 		banner = Option.some({
 			main: `tower ${swap.value.id} program live`,
 			sub: "",
@@ -273,17 +276,11 @@ const gotGameChange = (
 		(event) => event.kind === "spawned" && event.enemyKind === "shield",
 	);
 	let shieldSeen = model.shieldSeen;
-	if (Option.isSome(debut) && !shieldSeen) {
+	if (live && Option.isSome(debut) && !shieldSeen) {
 		shieldSeen = true;
 		banner = Option.some({
 			main: "new archetype: shield",
 			sub: "beams splash off it — shells bite",
-		});
-	}
-	if (model.arrivalPending) {
-		banner = Option.some({
-			main: `wave ${summary.wave}`,
-			sub: `restarts ${summary.restarts}`,
 		});
 	}
 
@@ -313,9 +310,8 @@ const gotGameChange = (
 			hud: () => summary,
 			banner: () => banner,
 			shieldSeen: () => shieldSeen,
-			arrivalPending: () => false,
-			selection: () =>
-				enemyGone ? Option.none() : kept.selection,
+			synced: () => true,
+			selection: () => (enemyGone ? Option.none() : kept.selection),
 			enemyRead: () => enemyRead,
 			cursor: (cursor) => {
 				const last = Arr.last(fresh);
@@ -340,11 +336,15 @@ export const update = (model: Model, message: Message) =>
 		Connected: ({ identity }) => ({
 			model: modifyFields(model, {
 				status: () => ConnectionStatus.Connected({ identity }),
+				// The (re)applied batch replays: the first change after this
+				// lays the baseline and announces nothing (F2).
+				synced: () => false,
 			}),
 		}),
 		Reconnected: ({ identity }) => ({
 			model: modifyFields(model, {
 				status: () => ConnectionStatus.Connected({ identity }),
+				synced: () => false,
 			}),
 		}),
 		Disconnected: ({ reason }) => ({
@@ -367,9 +367,7 @@ export const update = (model: Model, message: Message) =>
 		Applied: () => ({
 			model: modifyFields(model, {
 				veil: () => false,
-				arrivalPending: () => true,
 			}),
-			commands: [HoldArrivalArm()],
 		}),
 		ReleasedGameConnection: () => ({ model }),
 		GotGameChange: ({ summary, events, feed, selected }) =>
@@ -391,9 +389,6 @@ export const update = (model: Model, message: Message) =>
 				model.banner.value.sub === sub
 					? modifyFields(model, { banner: () => Option.none() })
 					: model,
-		}),
-		CompletedArrivalArmHold: () => ({
-			model: modifyFields(model, { arrivalPending: () => false }),
 		}),
 		Navigated: ({ screen }) => ({
 			model: modifyFields(model, { screen: () => screen }),
@@ -425,8 +420,7 @@ export const update = (model: Model, message: Message) =>
 		}),
 		EnemyResolved: ({ read }) => ({
 			model:
-				Option.isSome(model.selection) &&
-				model.selection.value.tag === "enemy"
+				Option.isSome(model.selection) && model.selection.value.tag === "enemy"
 					? modifyFields(model, { enemyRead: () => read })
 					: model,
 		}),

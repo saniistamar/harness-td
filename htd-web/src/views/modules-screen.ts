@@ -53,10 +53,9 @@ const runRow = (
 				[tower.summary.length > 0 ? tower.summary : "—"],
 			),
 			h.span([h.Class("modules-meta")], [`draw ${drawText(tower.draw)}`]),
-			h.span(
-				[h.Class("modules-meta")],
-				[tower.loadedTick > 0 ? `tick ${tower.loadedTick}` : "—"],
-			),
+			// F8: tick 0 is a real tick (a pre-start staged load accepts at
+			// start's tick 0) — the read never hides it behind a dash.
+			h.span([h.Class("modules-meta")], [`tick ${tower.loadedTick}`]),
 			h.span([h.Class("modules-state")], [tower.program]),
 		],
 	);

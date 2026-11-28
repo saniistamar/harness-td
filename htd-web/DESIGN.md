@@ -165,9 +165,10 @@ Self-hosted via @fontsource (zero runtime CDN). Three families, one job
 each.
 
 - **Flap / display — Saira Condensed** (500–700): announcement glyphs.
-  Ramp: 44px/700 wave line (30px ≤900px); 28px/600 time line
-  (21px ≤900px); 14px roster states; the pregame wordmark cascade;
-  13px/700 letter-spacing .22em lowercase wordmark. Always uppercase
+  Ramp: 44px/700 wave banner (30px ≤1100px); 28px/600 wave and time
+  cells (21px ≤1100px); 14px roster states; the pregame wordmark
+  cascade; 13px/700 letter-spacing .22em lowercase wordmark. Always
+  uppercase
   except the brand name, which stays lowercase (`harness-td`).
 - **Data — Spline Sans Mono** (400/600): labels, counters, status,
   codes. Labels 10px/600, letter-spacing .14–.18em, uppercase; counters
@@ -189,7 +190,9 @@ A full-width **navbar** carries the brand, the three doors (game,
 modules, upgrades), and the connection truth (online, connecting,
 offline) with a visual indicator; it is the only HUD.
 
-The **Game screen** is a three-column row at full remaining height:
+The **Game screen** is a three-column row at full remaining height;
+at ≤ 1100px the rig stacks — rail, stage and column go full-width,
+the stage keeping a 52vh minimum:
 
 - The **Feed rail** on the left, a fixed column, collapsible by the
   handle on its inner edge. The rail holds the three message classes —
@@ -198,12 +201,14 @@ The **Game screen** is a three-column row at full remaining height:
 - The **arena** in the centre (`flex: 1`, 14px padding, the arena
   window): the stage frame keeps its 1px ring and 6px radius on the
   near-black ground. The wave line rides over the frame's top edge:
-  Wave, Kills, Deaths, Time — flap cells for the wave number, guarded
-  plain text for the counters. The stopwatch overlay sits with it.
+  Wave, Kills, Deaths, Time — the flap cell for the wave number, the
+  boss round's flag when the wave carries a boss, guarded plain text
+  for the counters. The stopwatch overlay sits with it.
 - The **right column**, a fixed panel, top to bottom: the time read
   (`Time elapsed`), the stats row (Health, Kills, Deaths), the
-  players (name chips in the players' own colours; clicking a chip
-  selects that player), the viewer, and the inspector. No program
+  players (name chips in the players' own colours, each with the
+  player's purse beside the name; clicking a chip selects that
+  player), the viewer, and the inspector. No program
   state sits on the column at rest: the viewer and the inspector
   answer the current selection, and with nothing selected they show
   their empty states.
@@ -214,8 +219,10 @@ roster as players join, the kill-reward rate, and the start button —
 not gated, the screen's only mutation.
 
 The **Modules screen**: the filter row (by player, and loaded or not),
-the Module list (name, description, loaded when, energy, loaded or
-not), and the reading area: the program graph, with the zoomed Tower
+the Module list — one run row per Tower, grouped under each player's
+chip, the row naming its Tower and carrying the loaded Module's
+fields: label, description, draw, loaded tick, loaded or not — and the
+reading area: the program graph, with the zoomed Tower
 camera as an overlay, realtime, centred on the selected Tower as
 drawn.
 
@@ -279,7 +286,8 @@ wash over the authored glyph, never a shape change.
   remains is authorship and outcome, not an audit. The sim keeps the
   full authoritative Feed.
 - **Wave line**: over the arena's top edge — the wave number as a flap
-  cell, then Kills, Deaths and Time as guarded plain text. The marks
+  cell, the boss round's amber flag when the wave carries a boss, then
+  Kills, Deaths and Time as guarded plain text. The marks
   say when a spawn can happen, never what; the plan stays hidden until
   each spawn fires.
 - **Stats row**: mono microlabels over tabular counters — Health,
@@ -289,7 +297,8 @@ wash over the authored glyph, never a shape change.
   field past the first hour — the only clock on the screen. The run is
   endless; no countdown rides it, and a pause never moves it.
 - **Players row**: one chip per player, the name in the player's
-  colour; click selects. The selected player's name and colour fill
+  colour and the purse beside it; click selects. The selected player's
+  name and colour fill
   the viewer; there is no second selection affordance.
 - **Viewer**: answers the selection kind. An enemy draws its glyph; a
   player shows name and colour; a Tower shows its loaded Module's
@@ -302,8 +311,10 @@ wash over the authored glyph, never a shape change.
   the join steps as numbered mono lines, the roster as colour chips,
   the kill-reward rate as one line, and the start button — surface
   styled, not gated.
-- **Module list**: rows with name, description, loaded-when, energy
-  and loaded state; the filter row pairs a player picker with the
+- **Module list**: one run row per Tower, grouped under each player's
+  chip — the row names its Tower, its program-state mark, and the
+  Module's label, description, draw, loaded tick, and loaded state;
+  the filter row pairs a player picker with the
   loaded/not toggle. The program graph renders read-only in the
   reading area; the zoomed Tower camera overlays it, realtime,
   centred on the Tower as drawn.
