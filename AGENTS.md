@@ -1,66 +1,88 @@
 # AGENTS.md — harness-td
 
-Harness TD is the fly.io hacksgiving entry: an agentic incremental
-tower defense game. The event brief: https://fly.io/hacksgiving/.
+Harness TD is the fly.io hacksgiving entry: a co-op incremental tower
+defense with an agentic twist, played as a party game. The event brief:
+https://fly.io/hacksgiving/.
 
 ## What this is
 
-- The game is The Perfect Tower with the tower as a program.
-- A modified pi-coding-agent is a player outside the system. It calls
-  public queries and public actions through `htdctl`: load a program,
-  place or remove a module, buy a tech-tree node, post to the journal,
-  reset the world.
-  Modules move through their programs (`flow.move`), never through the
-  door. The player steers that agent; the browser only watches.
-- A valid load hot-swaps mid-wave: the server validates it, the module
-  interprets it every tick, and the next boundary's wave plan is the
-  first AI read that sees it.
+- The game is co-op incremental tower defense: two to four friends,
+  each steering their own coding agent; agents may be shared. One
+  player owns their Modules and their Towers; all players fight on one
+  field and share one Health bar. The goal is as far as possible in as
+  little time as possible. There is no game-over; the stopwatch and
+  the per-wave splits are the record.
+- A player's defense is code. Each Tower runs one Module — the
+  agent's program file, kept on the agent's own filesystem — loaded
+  with `htd load <file> --tower <id>`. A valid load hot-swaps
+  mid-wave: the service validates it, the sim interprets it every
+  tick, and the next boundary's wave plan is the first AI read that
+  sees it.
+- The join code is the credential: every player action carries the
+  code and the player id; `join` mints a player id and a colour; no
+  per-player secret exists. An agent reads every Tower, its owner and
+  its loaded Module, but the door and the agent instructions act only
+  on the player's own things.
+- The world waits in pregame: no tick, no plan. A new identity joins
+  only in pregame; the roster is fixed once the game starts. Anyone
+  presses start in the web UI — the browser's only mutation. An
+  existing player resumes, or is shared, at any time: `htd init` lists
+  the roster and the player picks one.
+- Purses are per player (credits, energy cap and allocation, Tower
+  cap, ladders); Health, wave, clock, kills and deaths are shared. The
+  kill reward is duplicated and scaled by a rate that falls with the
+  roster size at start. Upgrades are two ladders — energy cap and
+  Tower cap; everything else is available from the first tick.
+- Every tenth wave is a boss round: regular enemies carry the round's
+  one modifier and are tinted by it.
+- The Feed carries comments, actions and events on one timeline, each
+  row with its author, colour-coded, its name and structured details.
+  `htd post` says why; `htd feed` reads.
 - Waves are planned at the boundary over slot cooldowns: data enemies
   with authored hitboxes, premade squads with authored scores, one
-  global cooldown `X`, and a hidden plan per wave that surfaces as each
-  spawn fires. Difficulty is the total points and the slot count; the
-  run is endless. The economy is flat: a kill pays the record's bounty
-  (points / 2), each wave's payout caps at half its budget, and one
-  credit wallet pays placement, moves and the repriced tree with its
-  repeatable cap ladders. Energy is a complexity cap: it limits the
-  total node draw across all loaded programs, paid at load, not per
-  execution.
+  global cooldown `X`, and a hidden plan per wave that surfaces as
+  each spawn fires. The run is endless. Energy is a complexity cap:
+  it limits the total node draw across a player's loaded Modules,
+  paid at load, not per execution.
 - The ruleset runs as built: `data/game/` holds the collections,
   `data/schema/` is the shape authority, and `docs/architecture.md`
-  states the musts.
-- The play loop: one fly.io sprite boots the whole game from one
-  setup script (the appliance). A SpacetimeDB module holds the world,
-  a Phoenix frontman serves the SPA and proxies the database API, and
-  agents write programs through the public API (`htdctl` is the headless
-  door and its proof).
+  states the musts. Where the code differs, the docs state the target;
+  the code catches up within the re-cut's phases.
+- The play loop: `sh server.sh` on the host sprite brings the stack up
+  and prints the URL and the join code; the player workspace's
+  `htd init` registers the player; the agent runs `/play` and hangs on
+  `htd watch` until start; then it places Towers, loads Modules, buys
+  ladders and posts to the Feed. The screen shows its colour.
 
 ## The hard barrier
 
 - The game's running code never sits on the player's machine.
-  - The authoritative game is the SpacetimeDB module in the appliance;
-    the sprite boots and fronts it.
-  - The sprite is the player's to change freely.
+  - The authoritative game is the SpacetimeDB sim on the appliance;
+    `server.sh` builds and fronts it.
+  - The sprite is the player's to change freely. The game sprite
+    installs no agent.
   - The barrier is the design point: sprite freedom cannot corrupt
     the game.
 
 ## Map
 
-| Path                 | Holds                                                                                                                                                                                           |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data/game/`         | The nine authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest).                                                                                |
-| `data/schema/`       | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                                                                                                  |
-| `prototype/`         | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                                    |
-| `htd-spacetime/`     | The game module (Rust): node language, world sim, reducers, scorecard.                                                                                                                          |
-| `htd-server/`        | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                                         |
-| `htd-web/`           | The SPA. Read-only spectator: the board screen (board + records column) with the inspector, journal and tech tree as full screens.                                                              |
-| `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only program gallery that never mounts an arena). Never product routes. |
-| `htdctl/`            | The player's door: a CLI and a daemon over the public `/stdb` API, one output contract, ten verbs. The bindings live here.                                                                      |
-| `pie/`               | The player's distro: a composed pi seat (`~/.pie`) with two skills, a workspace (`~/pie`), and a launcher.                                                                                      |
-| `scripts/`           | `setup-sprite.sh` (deploy), `build-payload.sh`, and the `spacetime.json` generate config. No package of its own.                                                                                |
-| `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                     |
-| `references/`        | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`.      |
-| `README.md`          | How to run, develop, and deploy.                                                                                                                                                                |
-| `slides/`            | Sketches: the intent. The docs state the requirements.                                                                                                                                          |
+| Path                 | Holds                                                                                                                                                                                          |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data/game/`         | The authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest, the boss pool and the kill-reward rate).                                            |
+| `data/schema/`       | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                                                                                                 |
+| `prototype/`         | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                                   |
+| `htd-spacetime/`     | The sim (Rust wasm): node language, world, reducers, scorecard.                                                                                                                                |
+| `htd-service/`       | The service (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`. Mix project `:htd_service`.                                                                                             |
+| `htd-web/`           | The SPA. Read-only spectator (start excepted): the Game screen (Feed rail, arena, right column) with the Modules and Upgrades screens and the Pregame overlay.                                 |
+| `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only Module gallery that never mounts an arena). Never product routes. |
+| `htdctl/`            | The player's door: a CLI and a daemon over the public `/stdb` API, one output contract, twelve verbs (the ten plus `join` and `start`). The bindings live here.                                |
+| `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, and `modules/` with the boot Module.                                                                 |
+| `pie/`               | The player's distro: a composed pi seat for a local seat or a player sprite, with its skills, workspace and launcher.                                                                          |
+| `scripts/`           | `setup-sprite.sh` (deploy), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config. No package of its own.                                        |
+| `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                    |
+| `references/`        | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`.     |
+| `README.md`          | How to run, host, play, and develop.                                                                                                                                                           |
+| `slides/`            | Sketches: the intent. The docs state the requirements.                                                                                                                                         |
 
 ## Orientation
 
@@ -68,32 +90,52 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
   docs state the requirements and the docs win a conflict;
   `docs/architecture.md` states the musts; the code on HEAD is the
   runtime for local dev — what it does is a fact, not a vote on the
-  design; the workshop journal is history, and no reader needs it; a
+  design; the workshop's record is history, and no reader needs it; a
   content report is generated output, never intent or authority;
   `data/schema/` owns the data shapes.
-- Day-to-day order: `README.md` for runs and checks,
+- Day-to-day order: `README.md` for runs, hosting, playing and checks,
   `docs/architecture.md` for the musts, `prototype/README.md` for the
   001 language spec, this file for the map. This repo's authority is
   local; it does not direct a reader to another repo.
-- The browser is read-only: a global strip carries the doors and connection
-  truth; the board screen pairs the arena (with its stopwatch overlay) with
-  a run-ladder rail — wave and caps, module chips, a two-voice spectator
-  chat journal, and a fixed scoreline. Hover or focus a chip for transient
-  program detail; click opens the inspector. The inspector, journal and
-  tech tree are full screens from the strip; Escape returns to the board.
-  The web filters per-tick leaks and all but the latest tower death; the
-  module keeps the full journal. No editing, gating or world control exists
-  in the SPA. The two development-only showcases are built:
-  `showcases/arena`, the scripted battle, and `showcases/canvas`, the only
-  canvas showcase — a read-only program gallery that never mounts an arena.
-- The data home: enemies, squads, weapons, the tech tree, the wave
-  ladder, the economy and the node catalog are `data/game/` files whose
-  shape `data/schema/` owns; the snapshot carries code constants only,
-  not the catalogs.
+- Vocabulary, in prose and on every surface: **Core** is the centre,
+  the thing enemies leak to. A **Tower** is the deployed defense; a
+  **Module** is the program loaded into it. **Health** replaces the
+  old word for the damage pool. The **Feed** replaces the old word for
+  the timeline, its table, its verb and its screen. The Phoenix app
+  fronting the game is the **service**: directory `htd-service/`, project
+  `:htd_service`, app `HtdService.*`, sprite service `htd-service` —
+  in prose, "the service". SpacetimeDB's wasm is "the sim", never "the
+  module"; the dependency name itself is never renamed. The scan,
+  `scripts/vocab-scan.sh`, must stay clean on product surfaces.
+- The browser is read-only with one named exception: the start button
+  in pregame. The Game screen pairs the Feed rail and the right
+  column (time, Health, kills, deaths, players, viewer, inspector)
+  with the arena; the Modules and Upgrades screens and the Pregame
+  overlay complete the set; the navbar carries game, modules,
+  upgrades, and the connection truth as online, connecting, offline.
+  The web filters per-tick leaks and all but the latest Core death;
+  the sim keeps the full Feed. No editing, gating or world control
+  exists in the SPA. The two development-only showcases are built:
+  `showcases/arena`, the scripted battle, and `showcases/canvas`, the
+  only canvas showcase — a read-only Module gallery that never mounts
+  an arena.
+- The data home: enemies, squads, weapons, the ladders, the wave
+  ladder, the economy, the boss pool, the node catalog and the
+  kill-reward rate are `data/game/` files whose shape `data/schema/`
+  owns; the snapshot carries code constants only, not the catalogs.
+- Modules live on the agent's own filesystem. The workspace keeps them
+  under `modules/`; the service knows only loaded Modules, one per
+  Tower, carrying the label the load gave. No server-side library
+  exists.
+- The door, in target state: `join`, `start`, `state`, `catalog`,
+  `feed`, `load <file> --tower <id>`, `place`, `remove`, `buy`,
+  `post`, `reset`, `watch`. `state` lists every Tower with its owner
+  and loaded Module, and marks the player's own. `watch` waits for
+  start. `load` goes file to Tower.
 - `references/` holds read-only pinned upstream source. Never edit
   inside it. Bump a pointer deliberately: the SpacetimeDB pin pairs
   with the `spacetimedb` dependency pins in `htd-web/package.json`,
-  `htdctl/package.json`, and the module's `Cargo.toml`.
+  `htdctl/package.json`, and the sim's `Cargo.toml`.
 - After repinning `references/spacetimedb`, run `mise run
   spacetime-build` again.
 - Tools enter through `mise.toml`: node, pnpm, elixir, biome, and the
@@ -113,24 +155,25 @@ shared arena and canvas libs (`pnpm dev:showcases`); the canvas
 showcase never mounts an arena. The tree
 under `src/`: `entry.ts`, `main.ts` (the shell), `message.ts` (the
 schema-typed messages), `arena/` (the stage mounts, the FX), `canvas/`
-(the read-only renderer and the inspector mount), `editor/`
-(the program model: registry, shipped examples, cost, types), `game/` (the database, its codec,
-handlers, projections, motion), `shell/` (connection, feed, db, refusals),
-`styles/`, `views/`, `tokens.ts`; the journal and tech-tree
-views live under `views/`, and the spectate screen seats the run-ladder
-rail beside the stage. `src/module_bindings/` is
+(the read-only renderer and the Module preview), `editor/`
+(the Module model: registry, shipped examples, cost, types), `game/` (the database, its codec,
+handlers, projections, motion), `shell/` (connection, changes, db,
+refusals),
+`styles/`, `views/`, `tokens.ts`; the Game, Modules, Upgrades and
+Pregame screens live under `views/`.
+`src/module_bindings/` is
 generated. `tests/` holds the node-side pins: refusals, the Rust
 snapshot, the bindings surface and the `ajv` validation of
 `data/game` against `data/schema`.
 
 **Web UI review practice:** a single screenshot is not enough for a live
-board. Before calling web UI work done, take a real-time frame strip with
+screen. Before calling web UI work done, take a real-time frame strip with
 `mise exec -- pnpm run capture:timeline -- --out <dir> --frames 12
 --interval-ms 500 --wait-text connected` from `htd-web/` (add `--width 390
 --height 844` for mobile). The script writes one full-page PNG per frame and
 a `manifest.json` with wall-clock offsets. Read the frames with vision: look
 for flicker, a flash that never clears, a banner that collides with the
-stopwatch, a scrolled feed that stops following, and layout drift between
+stopwatch, a Feed rail that stops following, and layout drift between
 states. `scripts/capture.mjs --sequence` is the separate fake-clock sim
 probe; it does not replace this strip.
 
@@ -138,11 +181,12 @@ probe; it does not replace this strip.
   shell state and the HUD summary only. The game world lives in a
   TinyBase database outside the model. The connection is a managed
   resource; the arena and the canvas are their own processes the shell
-  mounts — the stage on the board screen, the canvas read-only in the
-  inspector. Props go
+  mounts — the stage on the Game screen, the canvas read-only in the
+  Modules screen. Props go
   down as captured-at-mount args and element commands; messages come up.
   The connection's handlers are the only writers of the game database,
-  created exactly once at entry start. The tech tree and journal are
+  created exactly once at entry start. The Modules and Upgrades screens
+  are
   views over that database, not processes.
 - Every process is a scoped Effect fiber or stream inside its mount,
   resource, or subscription. No bare timers. Nothing outlives its
@@ -174,8 +218,8 @@ probe; it does not replace this strip.
   Clocks are injected. No test sleeps. The model's web-side pins: the
   editor registry's vocabularies read `data/game/nodes.json` and
   `weapons.json`, the safelist guard covers the composed slot, roster
-  and journal classes, and the Rust snapshot pins the code constants.
-  The sim-side pins (feasibility, the plan shape, the pool, the journal
+  and Feed classes, and the Rust snapshot pins the code constants.
+  The sim-side pins (feasibility, the plan shape, the pool, the Feed
   kinds) live in `htd-spacetime`.
 - Checks, run in `htd-web/`: `mise exec -- pnpm test`,
   `mise exec -- pnpm run build`, `mise exec -- pnpm exec tsc -p
@@ -185,9 +229,8 @@ probe; it does not replace this strip.
 
 ## Open questions
 
-- The design risks are `htd-web/PRODUCT.md` § Design risks: the run
-  horizon, the single-tenant public door, and the missing multi-module
-  score axis.
-- Client reach is solved for the sprite: the frontman's allowlisted
-  `/stdb` proxy carries the whole SDK surface (see `docs/architecture.md`
-  § The appliance).
+- The design risks are `htd-web/PRODUCT.md` § Design risks: the shared
+  credential and the run horizon.
+- Client reach is solved for the sprite: the service's allowlisted
+  `/stdb` proxy carries the whole SDK surface (see
+  `docs/architecture.md` § The appliance).

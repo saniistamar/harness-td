@@ -1,39 +1,137 @@
 # harness-td
 
-An agentic incremental tower defense. The agent is a player outside the
-system: it calls the public API to read the world, load programs, place
-modules, buy upgrades and post to the journal. The browser is a
-read-only spectator: the board screen with its records column, plus the
-inspector, journal and tech tree as full screens. Waves are point
-budgets spent by a squad AI. The whole game boots on one fly.io sprite
-with one script: a SpacetimeDB module holds the world, a Phoenix
-frontman serves the client and proxies the database API, and the
-browser SPA renders the arena. `prototype/` holds the 001 language
-prototype, and `prototype/README.md` is the language spec reference.
+A co-op incremental tower defense with an agentic twist, played as a
+party game on a TV or projector. Two to four friends play; each is a
+coding agent that plays through the door. A player owns their Modules
+and their Towers; all players fight on one field and share one Health
+bar. The goal is as far as possible in as little time as possible;
+there is no game-over, and the stopwatch and the per-wave splits are
+the record. The browser is a read-only spectator — the Game screen
+(Feed rail, arena, right column), the Modules and Upgrades screens,
+and the Pregame overlay whose start button is its only mutation.
+
+The whole game boots on one sprite with one script: a SpacetimeDB sim
+holds the world, the Phoenix service serves the client and proxies the
+database API, and the browser SPA renders the watch.
+`prototype/` holds the 001 language prototype, and
+`prototype/README.md` is the language spec reference.
 `docs/architecture.md` states the design requirements; `AGENTS.md`
-maps the authorities.
+maps the authorities. Where the code differs, the docs state the
+target.
 
 ## Layout
 
-| Path                 | Holds                                                                                                                                                                                           |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data/game/`         | The nine authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest).                                                                                |
-| `data/schema/`       | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                                                                                                  |
-| `prototype/`         | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                                    |
-| `htd-spacetime/`     | The game module (Rust): node language, world sim, reducers, scorecard.                                                                                                                          |
-| `htd-server/`        | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                                         |
-| `htd-web/`           | The SPA: the foldkit shell, the game database, the arena and its FX, the read-only board screen (board + records column), and the inspector, journal and tech tree screens.                     |
-| `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only program gallery that never mounts an arena). Never product routes. |
-| `htdctl/`            | The player's door: the CLI and its daemon over the public `/stdb` API; the generated client bindings live here.                                                                                 |
-| `pie/`               | The player's distro: a composed pi seat with two skills, a workspace, and a launcher.                                                                                                           |
-| `scripts/`           | `setup-sprite.sh` (deploy), `build-payload.sh`, and the `spacetime.json` generate config.                                                                                                       |
-| `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                     |
-| `AGENTS.md`          | The authority map and repo facts.                                                                                                                                                               |
+| Path                 | Holds                                                                                                                                                                                          |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data/game/`         | The authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest, the boss pool, the kill-reward rate).                                               |
+| `data/schema/`       | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                                                                                                 |
+| `prototype/`         | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                                   |
+| `htd-spacetime/`     | The sim (Rust wasm): node language, world, reducers, scorecard.                                                                                                                                |
+| `htd-service/`       | The service (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                                         |
+| `htd-web/`           | The SPA: the foldkit shell, the game database, the arena and its FX, the Game screen (Feed rail, arena, right column), the Modules and Upgrades screens, and the Pregame overlay.              |
+| `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only Module gallery that never mounts an arena). Never product routes. |
+| `htdctl/`            | The player's door: the CLI and its daemon over the public `/stdb` API; the generated client bindings live here.                                                                                |
+| `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, and `modules/` with the boot Module.                                                                 |
+| `pie/`               | The player's distro: a composed pi seat for a local seat or a player sprite, with its skills, workspace and launcher.                                                                          |
+| `scripts/`           | `setup-sprite.sh` (deploy), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config.                                                               |
+| `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                    |
+| `AGENTS.md`          | The authority map, the vocabulary, and repo facts.                                                                                                                                             |
 
 Pinned upstream references (SpacetimeDB `v2.16.3`, pi `v1.6.1`,
 sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`,
 tinybase `v10.1.0`, effect `effect@4.1.6`) are git submodules under
 `references/`.
+
+## Host a party
+
+The host's machine needs only the sprites CLI.
+
+```sh
+sprite create htd-party --url-auth public   # the sprite's console opens
+```
+
+In the sprite console:
+
+```sh
+git clone <repo-url> htd && cd htd
+sh server.sh
+```
+
+`server.sh` builds the sim, the service, the watch and the door from
+the clone through mise, brings them up, mints the join code, prints
+the URL and the code, and waits in pregame. The game sprite installs
+no agent. Where a build is impractical, release assets may host the
+built file.
+
+The screen at the URL is the watch: the Pregame overlay shows the join
+steps, the roster as players join, the kill-reward rate, and a start
+button anyone may press.
+
+**Idempotency and recovery.** Every step checks, then acts. The sim
+publishes only when the wasm hash differs from the published one, so a
+recovery re-run never touches a recovered world. After a `kill -9` of
+both daemons, a re-run restarts what is dead and the world resumes
+from disk. The first publish mints the database owner and saves its
+token under `/srv/htd/home`. If that directory is lost, publish fails
+403 by design: restore the directory or delete the database.
+
+**The database name is a three-part pairing.** The sim publishes as
+`htd`, the SPA reads `VITE_DB_NAME` at build time (default `htd`), and
+the push path defaults `--db htd`. All three must name the same
+database, or the client shows offline.
+
+## Play
+
+One player is one coding agent, on a laptop terminal or a sprite.
+
+1. Run the workspace script: it installs git and mise with
+   confirmation, clones the repo, drops `play/templates/mise.toml` and
+   the `htd` wrapper, and runs `htd init`.
+2. `htd init` asks for the URL, then the join code. It then shows the
+   roster: pick an existing player to resume or share it, or type a
+   name to create one. Creating closes at start; picking works at any
+   time.
+3. `init` writes `player.json` — the URL, the code, the player id, the
+   name and the colour — installs the agent skills, registers the
+   player when new, and says to start an agent.
+4. Start the coding agent and invoke `/play`: preflight, then hang on
+   `htd watch` until start.
+5. After start: place Towers, load Modules from your own files
+   (`htd load <file> --tower <id>`), buy the two ladders, and post to
+   the Feed. Your colour shows on the screen.
+
+The boot Module ships in the workspace at `modules/boot.json`; the
+world starts with no Towers, so the Core leaks until a player builds.
+
+The seat is `pie`: pi with one voice, the two skills, and a launcher,
+for a local seat or a player sprite.
+
+```sh
+npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.6.1
+pie            # the seat
+pie where      # distro, seat, workspace, url, htdctl, pi
+pie update     # move the distro's unedited seed files forward
+```
+
+The distro is `pie/` in this repo. On first launch it composes a seat at
+`~/.pie` (`PIE_HOME`): copies `APPEND_SYSTEM.md`, `settings.json`,
+`skills/`, `launch`, and writes `SEED` and `SEED_VERSION`. Provider
+credentials are pi's: the seat links `auth.json` and `models.json` from
+`~/.pi/agent/` when they exist and never copies them. The player's
+workspace is `~/pie` (`PIE_WORKSPACE`); the launcher keeps the caller's
+cwd unless it lies inside this repo, so the repo's `AGENTS.md` never
+enters the player's context.
+
+`pie` never overwrites a seat file on launch. `pie update` copies a
+distro file into the seat only while the seat's copy still equals the
+recorded seed (`SEED`); an edited file stays. A version drift prints a
+one-line notice, never a rewrite.
+
+The seat runs pi with `PI_CODING_AGENT_DIR=~/.pie`, finds `htdctl` from
+`HTDCTL`, PATH, or the sibling `htdctl/dist/cli.js` (and writes the
+seat's `bin/htdctl` shim so the skills' bare `htdctl` resolves), and
+exports `HTD_URL`. Any harness with a shell plays the same game; `pie`
+is the batteries-included path, not a requirement.
 
 ## Run (local dev)
 
@@ -41,24 +139,24 @@ Prerequisites:
 
 - [mise](https://mise.jdx.dev). `mise.toml` pins node 24.22.1, pnpm
   12.23.0, elixir 1.19.4.
-- Rust stable through rustup. The module builds with cargo, not mise.
+- Rust stable through rustup. The sim builds with cargo, not mise.
 - The SpacetimeDB CLI builds from the pinned submodule source: run
   `mise run spacetime-build` once, then `mise run spacetime <args>`.
   The release pin is `v2.16.3`. The release tarball binary does not
   exec on this workstation, so a source build is the only local path
   (see `docs/architecture.md`).
 
-### 1. SpacetimeDB and the module
+### 1. SpacetimeDB and the sim
 
 ```sh
 mise run spacetime start --listen-addr 127.0.0.1:3000 --data-dir /tmp/spacetime-htd  # terminal 1
 export HTD_SEED=<64 hex>  # fixed local value: DEV_SEED_HEX in htd-spacetime/src/sim_tests.rs
-mise run spacetime publish -s http://127.0.0.1:3000 --yes -p htd-spacetime htd  # after every module change
-cargo test --manifest-path htd-spacetime/Cargo.toml  # language, sim, scorecard
+mise run spacetime publish -s http://127.0.0.1:3000 --yes -p htd-spacetime htd  # after every sim change
+cargo test --manifest-path htd-spacetime/Cargo.toml  # language, world, scorecard
 ```
 
 `HTD_SEED` is a required declaration: a publish without it fails
-validation. The module keys its hidden stream from this value at `init`
+validation. The sim keys its hidden stream from this value at `init`
 (see Configuration below). Local dev exports the fixed `DEV_SEED_HEX`
 constant; the deploy script refuses that constant and generates a fresh
 seed on the sprite.
@@ -66,10 +164,10 @@ seed on the sprite.
 Give the dev server its own `--data-dir`: the CLI locks its default data
 directory, and a second instance against the default dir refuses to start.
 
-### 2. The frontman
+### 2. The service
 
 ```sh
-cd htd-server
+cd htd-service
 mise exec -- mix setup                # once
 PORT=8080 mise exec -- mix phx.server # SPA host + /stdb proxy on :8080
 mise exec -- mix test                 # proxy, allowlist, route tests
@@ -92,13 +190,13 @@ mise exec -- pnpm exec tsc -p tsconfig.bindings.json --noEmit # base flags, gene
 
 The two development showcases live in `htd-web/showcases/`: `arena` is
 the scripted battle, and `canvas` is the only canvas showcase — a
-read-only program gallery that never mounts an arena. Run them with
+read-only Module gallery that never mounts an arena. Run them with
 `pnpm run dev:showcases` and build with `pnpm run build:showcases` from
 `htd-web`; they never enter the product navigation. The product
-inspector mounts the canvas read-only.
+Modules screen mounts the canvas read-only.
 
 The client talks to `<origin>/stdb/` only. In dev, vite proxies that to
-the frontman, so the browser never needs a second origin. The strict
+the service, so the browser never needs a second origin. The strict
 flags (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`) gate
 the hand-written code; `src/module_bindings/` keeps the base flags.
 
@@ -161,8 +259,8 @@ build script.
 ### Regenerating client bindings
 
 `htd-web/src/module_bindings/` and `scripts/module_bindings/` are
-generated from the module schema. After a schema change, run
-`mise run spacetime generate` against the module. Two post-steps are
+generated from the sim's schema. After a schema change, run
+`mise run spacetime generate` against the sim. Two post-steps are
 required.
 
 - Strip the private row types. The generator emits the schema type of
@@ -170,7 +268,7 @@ required.
   and `system_auth` rows. Nothing generated references them. Run
   `node scripts/strip-private-bindings.mjs htd-web/src/module_bindings
   scripts/module_bindings`. It is idempotent and exits non-zero when a
-  private type survives. The module's freeze test scans the web tree for
+  private type survives. The sim's freeze test scans the web tree for
   the same names.
 - Patch the script tree's imports to `.ts` suffixes. Node cannot load the
   generated extensionless specifiers, and `spacetime generate` accepts no
@@ -179,86 +277,21 @@ required.
 
 See `scripts/spacetime.json` for the generate config.
 
-## Deploy
-
-`scripts/setup-sprite.sh` boots the whole game on a fresh fly.io sprite.
-The sprite runs no docker and no cargo unless a fallback fires, so the
-host builds the three payload artifacts and stages the static binaryen
-133 `wasm-opt` (x86_64 host and sprite):
-
-```sh
-cd htd-spacetime && cargo build --release --target wasm32-unknown-unknown
-cd ../htd-server && MIX_ENV=prod mise exec -- mix release --overwrite
-cd ../htd-web && VITE_DB_NAME=htd mise exec -- pnpm run build
-```
-
-The pinned CLI optimizes with `wasm-opt -all -g -O2` when it finds the
-binary. Binaryen 133's `-all` enables compact imports; the 2.16.3 schema
-inspector rejects that encoding (`invalid leading byte (0x7f) for external
-kind`). The repo carries `scripts/wasm-opt`, which strips `-all` and
-forwards the rest. A host-side publish therefore runs:
-
-```sh
-PATH="$PWD/scripts:$PATH" mise run spacetime publish …
-```
-
-The deploy stages the host's static binaryen 133 `wasm-opt` and optimizes
-the raw wasm on the sprite with `-g -O2`, then publishes the optimized
-wasm. The raw wasm remains as provenance. If the sprite has no
-`wasm-opt`, the script falls back to the raw wasm and says so.
-
-Stage the payload and the script on the sprite, then run it:
-
-```sh
-# /srv/htd/payload/  htd_spacetime.wasm      (htd-spacetime/target/wasm32-unknown-unknown/release/)
-#                    htd_server-0.1.0.tar.gz (htd-server/_build/prod/)
-#                    web-dist.tar.gz       (tar czf web-dist.tar.gz -C htd-web/dist .)
-#                    wasm-opt              (static binaryen 133, cp -L ~/.local/bin/wasm-opt)
-# /srv/htd/setup-sprite.sh
-bash /srv/htd/setup-sprite.sh
-```
-
-Then flip the URL public from the host that holds the `sprite` CLI:
-
-```sh
-PHX_HOST=<sprite-host>                     # env for the script. It prints the URL
-sprite config update --url-auth public
-```
-
-The script installs SpacetimeDB standalone from the release tarball and
-checks the sha256. If the binary does not exec, the script falls back to
-a sprite-side source build. It publishes the module as database `htd`,
-untars the frontman release and the SPA dist, registers the frontman as
-the sprite service `htd-front` on `:8080`, and waits for `/health` to
-answer 200.
-
-**Idempotency and recovery.** Every step checks, then acts. The module
-publishes only when the wasm hash differs from the published one, so a
-recovery re-run never touches a recovered world. After a `kill -9` of both
-daemons, a re-run restarts what is dead and the world resumes from disk.
-The first publish mints the database owner and saves its token under
-`/srv/htd/home`. If that directory is lost, publish fails 403 by
-design: restore the directory or delete the database.
-
-**The database name is a three-part pairing.** The module publishes as
-`htd`, the SPA reads `VITE_DB_NAME` at build time (default `htd`), and the
-push script defaults `--db htd`. All three must name the same database, or
-the client shows an offline chip.
-
 ## Configuration
 
-The setup script generates the seed and the system token once, persists
-them in `/srv/htd/secrets.env` (mode 600), and reuses them on every
-re-run. A local run exports the values by hand.
+The startup generates the seed, the system token and the join code
+once, persists them in `/srv/htd/secrets.env` (mode 600), and reuses
+them on every re-run. The join code prints at boot. A local run
+exports the values by hand.
 
-| Variable              | Consumer                                   | Meaning                                                                                                                                                                             |
-| --------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `HTD_SEED`            | the module, via the publish environment    | Required, 64 hex characters. Keys the hidden stream at `init`. The sprite generates one on first deploy. Local dev exports a fixed dev seed. A publish without it fails validation. |
-| `HTD_SYSTEM_TOKEN`    | `htd-server` and the setup script          | 64 hex characters. The system-role capability that claims and drains the oracle queue. The sprite generates one on first deploy.                                                    |
-| `TYPESAFE_BASE_URL`   | `htd-server`                               | The TypeSafe gateway URL. The script defaults to the sprite gateway recorded in `scripts/setup-sprite.sh`.                                                                          |
-| `TYPESAFE_MODEL`      | `htd-server`                               | The gateway model string. Default `jev-latest`.                                                                                                                                     |
-| `TYPESAFE_RATE_LIMIT` | `htd-server`                               | Gateway calls per minute. Default 60.                                                                                                                                               |
-| `HTD_ORACLE_BURST`    | `htd-server`, from the service environment | The run's token-bucket burst. Default 10.                                                                                                                                           |
+| Variable              | Consumer                                    | Meaning                                                                                                                                                                             |
+| --------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HTD_SEED`            | the sim, via the publish environment        | Required, 64 hex characters. Keys the hidden stream at `init`. The sprite generates one on first deploy. Local dev exports a fixed dev seed. A publish without it fails validation. |
+| `HTD_SYSTEM_TOKEN`    | `htd-service` and the startup script        | 64 hex characters. The system-role capability that claims and drains the oracle queue. The sprite generates one on first deploy.                                                    |
+| `TYPESAFE_BASE_URL`   | `htd-service`                               | The TypeSafe gateway URL. The script defaults to the sprite gateway recorded in `scripts/setup-sprite.sh`.                                                                          |
+| `TYPESAFE_MODEL`      | `htd-service`                               | The gateway model string. Default `jev-latest`.                                                                                                                                     |
+| `TYPESAFE_RATE_LIMIT` | `htd-service`                               | Gateway calls per minute. Default 60.                                                                                                                                               |
+| `HTD_ORACLE_BURST`    | `htd-service`, from the service environment | The run's token-bucket burst. Default 10.                                                                                                                                           |
 
 ### The system role and claim recovery
 
@@ -268,35 +301,40 @@ every privileged call hashes the presented token and compares in constant
 time. A later claim with the same token verifies. A different token
 refuses with `E_BAD_TOKEN`.
 
-The script claims over loopback before the URL turns public. `/call` stays
+The script claims over loopback before the URL serves; `/call` stays
 off the public allowlist, so the claim is not reachable through the
-frontman. A lost or rotated token against a claimed database is a
-lockout: delete the database, then re-run the script. The script detects
-the missing database, republishes, and claims the persisted token again.
+service. The join code is set on the world the same way, through a
+loopback procedure under the system token. A lost or rotated token
+against a claimed database is a lockout: delete the database, then
+re-run the script. The script detects the missing database,
+republishes, and claims the persisted token again.
 
 ## The program API
 
-The module exposes a small reducer surface: `load_program` (with its
-program label), `place_module`, `remove_module`, `buy_tech`,
-`post_journal`, `reset_world`
-(`htd-spacetime/src/reducers.rs`). A program is JSON per the language spec
-in `prototype/README.md`. The oracle adds three procedures
-(`claim_system`, `pending_jobs`, `rotate_seed`) and one reducer
-(`submit_answer`). All four take the system token, and none has a public
+The sim exposes a small reducer surface: `join` and `start`, plus the
+player verbs — load a Module onto a Tower, place or remove a Tower,
+buy a ladder rung, post prose, reset (`htd-spacetime/src/reducers.rs`).
+Every player call carries the join code and the player id. A Module is
+JSON per the language spec in `prototype/README.md`. The oracle adds
+three procedures (`claim_system`, `pending_jobs`, `rotate_seed`), one
+reducer (`submit_answer`), and the loopback procedure that sets the
+join code. All of them take the system token, and none has a public
 route: they serve only the loopback `/call` surface
 (`htd-spacetime/src/oracle.rs`).
 
 `htdctl` is the headless door: the proof that the API is agent-usable and
-the tool a harness plays through. It connects anonymously, reads the
-state, and writes through the same public API the SPA reads.
+the tool a harness plays through. It connects with the code and player id
+from `player.json`, reads the state, and writes through the same public
+API the SPA reads.
 
 ```sh
 htdctl state --board
-htdctl load 1 programs/boot.json
+htdctl place 200 0
+htdctl load modules/boot.json --tower 1
 ```
 
-A refused load is a journal row, never an error: the module writes
-`load_refused` with its codes, stages nothing, and keeps the old program
+A refused load is a Feed row, never an error: the sim writes the
+refusal with its codes, stages nothing, and keeps the old Module
 running. `htdctl` reads the outcome from that row. See § The door below
 for the verbs, the stamp, and exit codes.
 
@@ -305,9 +343,9 @@ Refusal discipline:
 - Every refusal carries a structured `E_*` code. Match on the code, not
   on prose. The canonical vocabulary lives in
   `htd-web/src/rust_snapshot.json`, emitted from the Rust tree.
-- A refused load never changes the running program. The old program keeps
+- A refused load never changes the running Module. The old Module keeps
   executing until a valid load hot-swaps it on the next tick.
-- Codes are deterministic: the same program and world state refuse with
+- Codes are deterministic: the same Module and world state refuse with
   the same code (`htd-spacetime/src/language/compile.rs`).
 - Payloads cap at 64 KiB and node count at 256 — both refuse with
   `E_TOO_LARGE` (`htd-spacetime/src/language/compile.rs`). Value
@@ -317,7 +355,7 @@ Refusal discipline:
 
 `htdctl` is how a player plays. Any harness with a shell plays the same
 game: no editor, no SDK, no browser. It talks to exactly one place —
-`<origin>/stdb/` through the frontman — and it never touches the
+`<origin>/stdb/` through the service — and it never touches the
 SpacetimeDB port, `/call`, or `/sql`.
 
 ```sh
@@ -326,21 +364,24 @@ node dist/cli.js state --board
 ```
 
 The default origin is `http://127.0.0.1:8080/stdb/`; set `HTD_URL` (or
-pass `--url`) for another device. A local dev stack is the two terminals
-in § Run above.
+pass `--url`) for another device. `htd init` writes `player.json`, and
+the door reads the URL, the code and the player id from it. A local dev
+stack is the terminals in § Run above.
 
-| Verb                                   | What it does                                                                                                                                                        |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `state [--board]`                      | Counters, energy, roster, tree, the last journal rows, the epoch scorelines since your loads, and what changed since your last read. `--board` adds the text arena. |
-| `catalog [<name> [<id>]]`              | The authored data: `manifest`, `enemies`, `squads`, `weapons`, `nodes`, `tech`, `waves`, `economy`, `scorecard`. One id prints the record as JSON.                  |
-| `journal [<n>] [--since <tick>]`       | The journal window, oldest first, tagged `you` or `world`. The daemon's tape reaches past the module's 256-row ring.                                                |
-| `load <module> <file>`                 | Stage a program. The file's basename is the label the journal carries.                                                                                              |
-| `place <x> <y>`                        | Place an empty module (the rising cost is printed on refusal).                                                                                                      |
-| `remove <module>`                      | Remove a module.                                                                                                                                                    |
-| `buy <node>`                           | Buy a tech-tree node.                                                                                                                                               |
-| `post <text>`                          | Say why, in your voice: the human spectates through the journal.                                                                                                    |
-| `reset confirm`                        | Restore the boot state. The bare `reset` refuses.                                                                                                                   |
-| `watch [--for <dur>] [--until <kind>]` | Follow the journal live. `--for 90s` bounds it; `--until leak` exits on the first match.                                                                            |
+| Verb                                   | What it does                                                                                                                                                                                                 |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `join <code> <name>`                   | Join with the code: mints a player id and a colour, or resumes the named player from the roster. New identities join only in pregame.                                                                        |
+| `start`                                | Begin the run from pregame. Kept for tests and the host; the web's start button is the real path.                                                                                                            |
+| `state [--board]`                      | The session and roster, every Tower with its owner and loaded Module (yours marked), your purse, the shared stats, the last Feed rows, and what changed since your last read. `--board` adds the text arena. |
+| `catalog [<name> [<id>]]`              | The authored data: `manifest`, `enemies`, `squads`, `weapons`, `nodes`, `tech`, `waves`, `economy`, `scorecard`. One id prints the record as JSON.                                                           |
+| `feed [<n>] [--since <tick>]`          | The Feed window, oldest first, tagged by author. The daemon's tape reaches past the sim's 256-row ring.                                                                                                      |
+| `load <file> --tower <id>`             | Stage a Module from your filesystem onto your Tower. The file's basename is the label the Feed carries.                                                                                                      |
+| `place <x> <y>`                        | Place an empty Tower (the rising cost is printed on refusal).                                                                                                                                                |
+| `remove <tower>`                       | Remove your Tower.                                                                                                                                                                                           |
+| `buy <node>`                           | Buy a ladder rung.                                                                                                                                                                                           |
+| `post <text>`                          | Say why, in your voice: the room spectates through the Feed.                                                                                                                                                 |
+| `reset confirm`                        | Start a new run with the roster kept. The bare `reset` refuses.                                                                                                                                              |
+| `watch [--for <dur>] [--until <kind>]` | Follow the Feed live; in pregame it hangs until start. `--for 90s` bounds it; `--until leak` exits on the first match.                                                                                       |
 
 Every output ends with the stamp: `tick <N> · <mm:ss> · <age> ago`, plus
 a tone word when the daemon knows more — `paused` (the tick stopped on a
@@ -352,62 +393,27 @@ Exit codes: `0` done, `1` refused or unmet, `2` usage or transport,
 `3` the daemon was lost mid-call.
 
 Refusals arrive on two channels, and the door normalizes both: a load's
-outcome is always a journal row (`load_accepted` / `load_refused`, with
-the codes and the draw/cap), which `load` reads back synchronously; the
-other write verbs refuse on the call itself, printed as
-`refused · E_CODE · message`. A refused load is never an error — the old
-program keeps running — and its row never folds, so each load's outcome
-is its own row. A load's label is its correlation key: two loads of one
-file in one tick are the same act.
+outcome is always a Feed row (accepted or refused, with the codes and
+the draw/cap), which `load` reads back synchronously; the other write
+verbs refuse on the call itself, printed as `refused · E_CODE ·
+message`. A refused load is never an error — the old Module keeps
+running — and its row never folds, so each load's outcome is its own
+row. A load's label is its correlation key: two loads of one file in
+one tick are the same act.
 
-The daemon is plumbing: every verb starts it when absent (one per origin,
-under a lock), it holds the one world socket, and it exits after 15 idle
-minutes. `watch` holds it open. `htdctl daemon status|stop` inspects or
-ends it. Its state, log, and journal tape live under
+The daemon is plumbing: every verb starts it when absent (one per
+origin, under a lock), it holds the one world socket, and it exits
+after 15 idle minutes. `watch` holds it open. `htdctl daemon status|stop`
+inspects or ends it. Its state, log, and Feed tape live under
 `${XDG_STATE_HOME:-~/.local/state}/htdctl/`.
 
-Tape: the daemon appends every journal row it sees to a JSONL file, so
-`journal --since` and the epoch scorelines survive the module's ring.
-`state` prints the last two epochs — the counters at each of your
-accepted loads — so you can read a program change against the run it
-changed.
+Tape: the daemon appends every Feed row it sees to a JSONL file, so
+`feed --since` survives the sim's ring.
 
 Proofs: `htdctl/scripts/proof.sh` runs every verb and asserts the exit
 codes and the stamp; `htdctl/scripts/first-session.sh` boots a fresh
 world and plays the first act. Both take `--url`, and both write their
 transcripts under `.agents/work/harness-td-agent/proof/`.
-
-## The seat
-
-`pie` is the player's harness: pi with one voice, two skills, and a
-launcher.
-
-```sh
-npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.6.1
-pie            # the seat
-pie where      # distro, seat, workspace, url, htdctl, pi
-pie update     # move the distro's unedited seed files forward
-```
-
-The distro is `pie/` in this repo. On first launch it composes a seat at
-`~/.pie` (`PIE_HOME`): copies `APPEND_SYSTEM.md`, `settings.json`,
-`skills/`, `launch`, and writes `SEED` and `SEED_VERSION`. Provider
-credentials are pi's: the seat links `auth.json` and `models.json` from
-`~/.pi/agent/` when they exist and never copies them. The player's
-workspace is `~/pie` (`PIE_WORKSPACE`); the launcher keeps the caller's
-cwd unless it lies inside this repo, so the repo's `AGENTS.md` never
-enters the player's context.
-
-`pie` never overwrites a seat file on launch. `pie update` copies a
-distro file into the seat only while the seat's copy still equals the
-recorded seed (`SEED`); an edited file stays. A version drift prints a
-one-line notice, never a rewrite.
-
-The seat runs pi with `PI_CODING_AGENT_DIR=~/.pie`, finds `htdctl` from
-`HTDCTL`, PATH, or the sibling `htdctl/dist/cli.js` (and writes the
-seat's `bin/htdctl` shim so the skills' bare `htdctl` resolves), and
-exports `HTD_URL`. Any harness with a shell plays the same game; `pie` is
-the batteries-included path, not a requirement.
 
 ## Oracle nodes
 
@@ -417,28 +423,28 @@ consumed `decide.score` answer as a number.
 
 - A consult costs 40 ticks. The node stays occupied and re-checks the
   answer each tick.
-- One decide pends per module. The frame is the only module-side poller.
+- One decide pends per Tower. The frame is the only Tower-side poller.
 - After 200 occupied ticks (10 s) with no answer, the node draws a
   fallback from the hidden stream and continues.
 - The wired value inputs serialize into the question's state string.
   `instructions`, the choice options, and the score bounds are node
   fields.
-- The module makes no external calls. It writes private request rows, and
-  `htd-server` is the only executor (`htd-spacetime/src/oracle.rs`).
+- The sim makes no external calls. It writes private request rows, and
+  `htd-service` is the only executor (`htd-spacetime/src/oracle.rs`).
 
 ### Degradation
 
-`worlds.oracle_degraded` is public. A module-side timeout sets it from
+`worlds.oracle_degraded` is public. A sim-side timeout sets it from
 inside the tick. Any answer ingested with `source = fallback` also sets
 it: no gateway, over budget, a gateway error, a give-up deadline. A
-`source = jev` answer clears it. The HUD shows the "oracle degraded /
+`source = jev` answer clears it. The watch shows the "oracle degraded /
 random fallback" chip while the bit is set.
 
 The answer rows are public and carry `source` and the answering `model`.
 The request rows and the question state stay private.
 
 `docs/architecture.md` states the design requirements: the appliance
-shape, the hidden stream, the language model, the wave model, the
-economy, the journal, the scorecard, the player API, the oracle queue,
-the sandbox boundary and the client. Where the code differs, the
+shape, the vocabulary, the hidden stream, the language model, the wave
+model, the bosses, the economy, the Feed, the scorecard, the player
+API, the oracle queue and the client. Where the code differs, the
 document states the target.
