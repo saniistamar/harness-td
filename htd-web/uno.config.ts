@@ -60,6 +60,9 @@ const COMPOSED = [
 	"mark-live",
 	"mark-staged",
 	"mark-idle",
+	// The ladder bar's notches compose from the held tiers (027 D12).
+	"ladder-notch",
+	"ladder-notch-held",
 	// The read-only screens' shell (main.ts composes the screen switch).
 	"screen",
 	// stage.ts show states
@@ -362,6 +365,19 @@ export default defineConfig({
 				"font-flap text-[28px] font-semibold lowercase tracking-[0.05em] text-ivory",
 		},
 		{ "screen-body": "flex flex-col gap-md" },
+		// the Modules screen's rig (PNG 2): the filter-and-list side, the
+		// reading area with its camera overlay
+		{
+			"modules-rig": "flex min-h-0 flex-1 flex-col gap-md lg:flex-row",
+		},
+		{
+			"modules-side":
+				"flex w-full flex-col gap-sm lg:w-[380px] lg:flex-shrink-0",
+		},
+		{
+			"modules-filter":
+				"flex flex-wrap items-center gap-[6px] border-b border-ring-faint pb-sm",
+		},
 		{
 			"modules-player":
 				"flex flex-col gap-[8px] rounded-md border border-ring-faint bg-panel p-sm",
@@ -369,12 +385,59 @@ export default defineConfig({
 		{ "modules-list": "flex flex-col gap-[4px]" },
 		{
 			"modules-row":
-				"flex items-center gap-sm font-mono text-[12px] text-ivory",
+				"flex cursor-pointer flex-wrap items-center gap-sm rounded-sm border border-ring-faint bg-surface px-[8px] py-[5px] text-left font-mono text-[12px] text-ivory hover:border-ring",
 		},
+		{ "modules-row-selected": "border-amber" },
 		{ "modules-tower": "lowercase tracking-[0.08em]" },
+		{
+			"modules-name":
+				"lowercase tracking-[0.08em] text-amber",
+		},
+		{
+			"modules-desc":
+				"text-[10.5px] lowercase tracking-[0.06em] text-plate-grey",
+		},
+		{
+			"modules-meta":
+				"ml-auto text-[10.5px] tracking-[0.06em] text-plate-grey [font-variant-numeric:tabular-nums]",
+		},
 		{ "modules-state": "lowercase tracking-[0.1em] text-plate-grey" },
+		{
+			"modules-reading":
+				"relative flex min-h-[320px] flex-1 flex-col rounded-lg border border-ring bg-panel p-sm",
+		},
+		{
+			"modules-cam":
+				"pointer-events-none absolute top-sm right-sm z-[4] h-[160px] w-[220px] overflow-hidden rounded-md border border-ring bg-arena-ground",
+		},
+		{ "modules-graph": "min-h-0 flex-1" },
+		// the Upgrades screen (PNG 3): the two ladders as horizontal bars,
+		// the selected ladder's detail panel beneath
 		{ ladders: "flex flex-col gap-sm rounded-md border border-ring-faint bg-panel p-sm" },
-		{ ladder: "flex items-baseline justify-between gap-sm" },
+		{
+			ladder:
+				"flex cursor-pointer items-center gap-sm rounded-sm border border-ring-faint bg-surface px-sm py-[7px] hover:border-ring",
+		},
+		{ "ladder-selected": "border-amber" },
+		{ "ladder-track": "flex flex-1 items-center gap-[4px]" },
+		{
+			"ladder-notch":
+				"block h-[10px] w-[26px] rounded-[2px] border border-ring",
+		},
+		{ "ladder-notch-held": "bg-ivory" },
+		{
+			"ladder-read":
+				"font-mono text-[13px] text-ivory [font-variant-numeric:tabular-nums]",
+		},
+		{
+			"ladder-detail":
+				"flex flex-col gap-[6px] rounded-md border border-ring-faint bg-panel p-sm",
+		},
+		// the boss round's flag on the wave line (027 D9)
+		{
+			"wave-boss":
+				"rounded-sm border border-[color-mix(in_srgb,var(--htd-amber)_45%,var(--htd-ring))] px-[7px] py-[2px] font-mono text-[10px] font-semibold uppercase tracking-[0.2em] text-amber",
+		},
 	],
 	rules: [
 		// ---- the rig: stage + rail, one row until 1100px ----

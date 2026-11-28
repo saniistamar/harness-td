@@ -32,7 +32,7 @@ import { ARENA, RUST, FX as Tokens } from "../tokens";
 import { createFx, FX_PROFILES, type Fx } from "./fx/fx";
 import { createSprites } from "./fx/sprites";
 import { paint } from "./render";
-import { makeViewport, toWorld, type Viewport } from "./viewport";
+import { makeViewport, toWorld, towerViewport, type Viewport } from "./viewport";
 
 /** A click's pick (027 R7): the nearest Tower or enemy body under the
  *  cursor. The tower's u32 id fits a number; the enemy's u64 rides as its
@@ -62,7 +62,10 @@ type PickEnemyCtor = CallableTaggedStruct<
 		id: typeof Schema.String;
 	}
 >;
-type DiedCtor = CallableTaggedStruct<
+
+/** The death report's constructor shape (R4) — the camera factory binds
+ *  it too. */
+export type DiedCtor = CallableTaggedStruct<
 	"ProcessDied",
 	{
 		name: typeof Schema.String;
@@ -162,25 +165,26 @@ const readWorldState = (db: GameStore): WorldState => {
  *  union, a dev showcase its own. */
 export interface LoopDeps<E = ArenaEmit> {
 	readonly db: GameStore;
-	/** The process name the death report carries (008 P9: the loop is
-	 *  shared by the stage and the miniature factories). */
-	readonly processName: string;
 	readonly clock: Clock;
+	readonly processName: string;
 	readonly requestFrame: (callback: (t: number) => void) => unknown;
 	readonly cancelFrame: (handle: unknown) => void;
 	readonly hidden: () => boolean;
 	readonly reduced: () => boolean;
-	readonly size: () => { width: number; height: number };
+	readonly size: () => { readonly width: number; readonly height: number };
 	readonly dpr: () => number;
 	readonly ctx: CanvasRenderingContext2D | null;
 	readonly canvas: HTMLCanvasElement;
+	/** The camera override (027 D12): when present, every frame re-frames
+	 *  the viewport on the returned world point — the zoomed Tower camera
+	 *  rides the selected Tower as it moves. Absent (or null-answering,
+	 *  no Tower to centre), the locked camera stands. */
+	readonly camera?: () => { readonly x: number; readonly y: number } | null;
 	/** The death report's constructor — the loop owns when it dies. */
 	readonly died: (name: string) => E;
 	/** The selection pick's constructor (027 R7): the loop owns when a
-	 *  click lands on a body. */
-	readonly picked: (pick: ArenaPick) => E;
-	/** The upward channel: mount messages (ProcessDied, and the pick's
-	 *  host message through `picked`). */
+	 *  click lands on a body. The camera process picks nothing. */
+	readonly picked?: (pick: ArenaPick) => E;
 	readonly emit: (message: E) => void;
 }
 
@@ -211,6 +215,8 @@ export const createArenaLoop = <E = ArenaEmit>(
 		FX_PROFILES[profile],
 	);
 	let vp: Viewport = makeViewport(1, 1);
+	let lastWidth = 1;
+	let lastHeight = 1;
 	let lastNow: FrameMs | null = null;
 	let running = false;
 	let died = false;
@@ -224,12 +230,27 @@ export const createArenaLoop = <E = ArenaEmit>(
 	// the rest — both profiles, never per frame.
 	let painted = false;
 
+	/** The viewport for the element's size: the locked camera, or — when
+	 *  the host carries a camera (027 D12) — the frame on its world point.
+	 *  Reads no DOM: the frame path calls it with the resize-remembered
+	 *  size, so the camera rides its Tower without a per-frame layout
+	 *  read. */
+	const viewportFor = (width: number, height: number): Viewport => {
+		if (deps.camera === undefined) return makeViewport(width, height);
+		const at = deps.camera();
+		return at === null
+			? makeViewport(width, height)
+			: towerViewport(width, height, at.x, at.y);
+	};
+
 	const resize = (): void => {
 		const { width, height } = deps.size();
 		const dpr = deps.dpr();
 		deps.canvas.width = Math.max(1, Math.round(width * dpr));
 		deps.canvas.height = Math.max(1, Math.round(height * dpr));
-		vp = makeViewport(width, height);
+		lastWidth = width;
+		lastHeight = height;
+		vp = viewportFor(width, height);
 	};
 
 	const tick = (): void => {
@@ -256,6 +277,11 @@ export const createArenaLoop = <E = ArenaEmit>(
 			// advances the stage by at most the resume token.
 			const gap = lastNow === null ? 0 : now - lastNow;
 			lastNow = now;
+
+			// The camera rides its point every frame (027 D12): the Tower
+			// moves, the frame follows — no layout read, the resize-
+			// remembered size re-frames.
+			if (deps.camera !== undefined) vp = viewportFor(lastWidth, lastHeight);
 
 			// The world: the projection owns the advance (renderFrame runs
 			// the pure D6 step internally — a separate advance call built the

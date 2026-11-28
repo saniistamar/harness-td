@@ -32,6 +32,10 @@ const rosterEntry = (
 	program,
 	kills: 0,
 	damage: 0,
+	label: "",
+	draw: 0,
+	loadedTick: 0,
+	summary: "",
 });
 
 const player = (id: number, name: string): HudSummaryRow["players"][number] => ({

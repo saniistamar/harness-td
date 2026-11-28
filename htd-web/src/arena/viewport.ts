@@ -1,8 +1,10 @@
 // The arena's viewport (008 P8.2): the locked camera. World (0, 0) is the
 // core, always the viewport's center; screen y flips (world y grows up);
 // the scale fits the spawn rim plus its margin inside the element. No
-// shake, no zoom, ever (008 P8.1: never-move 3) — the geometry tokens are
-// the whole truth here.
+// shake, no zoom, ever (008 P8.1: never-move 3) — with 027 D12's one
+// sanctioned exception: the Modules screen's zoomed Tower camera frames
+// the selected Tower (`towerViewport`). The geometry tokens are the whole
+// truth here.
 
 import { ARENA } from "../tokens";
 
@@ -22,6 +24,27 @@ export const makeViewport = (width: number, height: number): Viewport => {
 		height,
 		cx: width / 2,
 		cy: height / 2,
+		scale,
+	};
+};
+
+/** The zoomed Tower camera's viewport (027 D12, PNG 2): the locked
+ *  camera's only sanctioned exception — the view centres the given world
+ *  point (the selected Tower, as it moves) and frames `ARENA.camRadius`
+ *  around it. Screen y still flips; the math is the locked viewport's,
+ *  translated and scaled, so picks and painters read it unchanged. */
+export const towerViewport = (
+	width: number,
+	height: number,
+	x: number,
+	y: number,
+): Viewport => {
+	const scale = Math.min(width, height) / (2 * ARENA.camRadius);
+	return {
+		width,
+		height,
+		cx: width / 2 - x * scale,
+		cy: height / 2 + y * scale,
 		scale,
 	};
 };

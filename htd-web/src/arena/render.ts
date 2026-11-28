@@ -7,6 +7,7 @@
 // and the one granted addition — the closing band. Everything reads the
 // tokens; nothing here carries a magic number.
 
+import { bossAt } from "../game/bosses";
 import { SMALLEST_HITBOX_RADIUS } from "../game/enemies";
 import type { Frame } from "../game/projections/frame";
 import type { Bearing } from "../game/views/motion";
@@ -431,20 +432,25 @@ const drawEnemy = (
 
 	// The body: one shape per archetype, one hue per role. Damage never
 	// recolors the face (024 D7: state is a shape, never a second hue).
+	// A carrier's face is its modifier's data tint (027 D9/R35) — resolved
+	// through the row's pool index and the snapshot's pool, never a
+	// constant: a colour wash over the authored glyph, never a shape
+	// change (the shield keeps its double outline).
+	const tint = bossAt(entity.glyph.boss)?.tint ?? null;
 	if (shape === "shield") {
-		ctx.strokeStyle = PALETTE.shield;
+		ctx.strokeStyle = tint ?? PALETTE.shield;
 		ctx.lineWidth = Tokens.shield.innerPx;
 		drawEnemyFace(ctx, shape, sx, sy, r, angle);
 		ctx.stroke();
 		drawEnemyFace(ctx, shape, sx, sy, r + Tokens.shield.gapPx, angle);
 		ctx.stroke();
 	} else if (shape === "swarm") {
-		ctx.strokeStyle = PALETTE.fg;
+		ctx.strokeStyle = tint ?? PALETTE.fg;
 		ctx.lineWidth = 2.5;
 		drawEnemyFace(ctx, shape, sx, sy, r, angle);
 		ctx.stroke();
 	} else {
-		ctx.fillStyle = PALETTE.fg;
+		ctx.fillStyle = tint ?? PALETTE.fg;
 		drawEnemyFace(ctx, shape, sx, sy, r, angle);
 		ctx.fill();
 		ctx.strokeStyle = PALETTE.bg;

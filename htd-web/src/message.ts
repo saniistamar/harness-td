@@ -64,6 +64,14 @@ const HudRosterEntryRow = Schema.Struct({
 	program: Schema.Literals(["live", "staged", "idle"]),
 	kills: Schema.Number,
 	damage: Schema.Number,
+	/** The running Module's label off its accepted load row (027 D12). */
+	label: Schema.String,
+	/** The running program's energy draw (the sim's pricing mirrored). */
+	draw: Schema.Number,
+	/** The tick of the load that staged the running program. */
+	loadedTick: Schema.Number,
+	/** The program's shape: node count and wired weapon families. */
+	summary: Schema.String,
 });
 
 export const HudSummaryRow = Schema.Struct({
@@ -168,6 +176,17 @@ export const Message = defineMessageUnion({
 
 	// The Upgrades screen's player selector (the tree's read, moved).
 	UpgradePlayerSelected: { id: Schema.Number },
+
+	// The Modules screen's filter row (027 D12, PNG 2): which player's
+	// what-runs list (null reads every player) and the loaded/not toggle.
+	ModulesPlayerSelected: { id: Schema.NullOr(Schema.Number) },
+	ModulesLoadedToggled: {},
+
+	// The Upgrades screen's selected ladder (027 D12, PNG 3): the detail
+	// panel beneath the bars answers it.
+	UpgradeLadderSelected: {
+		ladder: Schema.Literals(["energyTier", "towerTier"]),
+	},
 
 	// The pregame start (027 D5): the browser's ONLY mutation. The request
 	// opens the command; the sent record closes it (the phase flips on the

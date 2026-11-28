@@ -4,20 +4,31 @@
 // are pure in the model; the arena and the canvas are mounts.
 
 import { Option } from "effect";
-import { expect, given, Mount, scene, text } from "foldkit/scene";
-import { describe, test } from "vitest";
-import { ArenaMount } from "../arena/mounts";
+import {
+	click,
+	expect,
+	given,
+	Mount,
+	role,
+	scene,
+	selector,
+	text,
+} from "foldkit/scene";
+import { expect as assert, describe, test } from "vitest";
+import { ArenaMount, TowerCameraMount } from "../arena/mounts";
 import { InspectorCanvasMount } from "../canvas/mount";
-import { clockText } from "./game";
+import { bossAt } from "../game/bosses";
 import { init, update, view } from "../main";
-import type { HudSummaryRow } from "../message";
 import { Message } from "./../message";
+import type { HudSummaryRow } from "../message";
+import { clockText } from "./game";
 
 const base = init().model;
 
 const rosterEntry = (
 	id: number,
 	program: "live" | "staged" | "idle" = "live",
+	module: Partial<HudSummaryRow["roster"][number]> = {},
 ): HudSummaryRow["roster"][number] => ({
 	id,
 	x: 0,
@@ -27,12 +38,18 @@ const rosterEntry = (
 	program,
 	kills: 3,
 	damage: 240,
+	label: "",
+	draw: 0,
+	loadedTick: 0,
+	summary: "",
+	...module,
 });
 
 const playerRow = (
 	id: number,
 	name: string,
 	colour = "#40d0b0",
+	overrides: Partial<HudSummaryRow["players"][number]> = {},
 ): HudSummaryRow["players"][number] => ({
 	id,
 	name,
@@ -43,6 +60,7 @@ const playerRow = (
 	towerCap: 6,
 	energyTier: 1,
 	towerTier: 0,
+	...overrides,
 });
 
 const hud = (overrides: Partial<HudSummaryRow> = {}): HudSummaryRow => ({
@@ -101,8 +119,18 @@ const modelAt = (overrides: Partial<typeof base> = {}): typeof base => ({
 
 // The arena's resolution is neutral: the arena is on every Game render;
 // ProcessDied changes no selection.
-const ARENA_NEUTRAL = [ArenaMount, Message.ProcessDied({ name: "arena" })] as const;
-const CANVAS = [InspectorCanvasMount, Message.ProcessDied({ name: "canvas" })] as const;
+const ARENA_NEUTRAL = [
+	ArenaMount,
+	Message.ProcessDied({ name: "arena" }),
+] as const;
+const CANVAS = [
+	InspectorCanvasMount,
+	Message.ProcessDied({ name: "canvas" }),
+] as const;
+const TOWER_CAM = [
+	TowerCameraMount,
+	Message.ProcessDied({ name: "tower-cam" }),
+] as const;
 const MOUNTS = [ARENA_NEUTRAL] as const;
 
 describe("connection-truth-in-navbar", () => {
@@ -120,7 +148,10 @@ describe("connection-truth-in-navbar", () => {
 	});
 
 	test("connecting and offline name themselves", () => {
-		const connecting = { ...modelAt(), status: { _tag: "Connecting" } as const };
+		const connecting = {
+			...modelAt(),
+			status: { _tag: "Connecting" } as const,
+		};
 		scene(
 			{ update, view },
 			given(connecting),
@@ -287,7 +318,9 @@ describe("selection-viewer-by-kind", () => {
 			given(modelAt()),
 			Mount.resolveAll(...MOUNTS),
 			expect(text("nothing selected — click the arena")).toExist(),
-			expect(text("nothing selected — click a tower, a player or an enemy")).toExist(),
+			expect(
+				text("nothing selected — click a tower, a player or an enemy"),
+			).toExist(),
 		);
 	});
 });
@@ -354,31 +387,225 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 	});
 });
 
-describe("the read-only screens", () => {
-	test("the modules screen lists what runs, by player", () => {
-		const modules = { ...modelAt(), screen: "modules" as const };
+describe("modules-screen-lists-what-runs-by-player", () => {
+	const modulesAt = (overrides: Partial<typeof base> = {}): typeof base => ({
+		...modelAt(),
+		screen: "modules" as const,
+		hud: hud({
+			roster: [
+				rosterEntry(1, "live", {
+					label: "boot",
+					draw: 12,
+					loadedTick: 380,
+					summary: "5 nodes · bullet",
+				}),
+				rosterEntry(2, "staged", {
+					label: "wall",
+					draw: 9.5,
+					loadedTick: 400,
+					summary: "4 nodes · beam",
+				}),
+				rosterEntry(3, "idle", { owner: 2 }),
+			],
+		}),
+		...overrides,
+	});
+
+	test("the list reads each player's Towers and their Modules' fields", () => {
 		scene(
 			{ update, view },
-			given(modules),
-			expect(text("modules")).toExist(),
+			given(modulesAt()),
 			expect(text("tower 1")).toExist(),
+			expect(text("boot")).toExist(),
+			expect(text("5 nodes · bullet")).toExist(),
+			expect(text("draw 12")).toExist(),
+			expect(text("tick 380")).toExist(),
 			expect(text("live")).toExist(),
+			expect(text("tower 2")).toExist(),
+			expect(text("draw 9.5")).toExist(),
 			expect(text("staged")).toExist(),
+			expect(text("tower 3")).toExist(),
+			expect(text("idle")).toExist(),
 		);
 	});
 
-	test("the upgrades screen carries the two ladders per player", () => {
-		const upgrades = { ...modelAt(), screen: "upgrades" as const };
+	test("the player filter narrows the list to one player's runs", () => {
 		scene(
 			{ update, view },
-			given(upgrades),
-			expect(text("upgrades")).toExist(),
-			expect(text("ada")).toExist(),
-			expect(text("energy cap")).toExist(),
-			expect(text("tower cap")).toExist(),
-			expect(text("tier 1 · cap 30")).toExist(),
+			given(modulesAt()),
+			click(role("button", { name: "bo" })),
+			expect(text("tower 3")).toExist(),
+			expect(text("tower 1")).not.toExist(),
+			expect(text("tower 2")).not.toExist(),
+		);
+	});
+
+	test("the loaded/not toggle drops the idle towers", () => {
+		scene(
+			{ update, view },
+			given(modulesAt()),
+			click(role("button", { name: "loaded only" })),
+			expect(text("tower 1")).toExist(),
+			expect(text("tower 2")).toExist(),
+			expect(text("tower 3")).not.toExist(),
+		);
+	});
+
+	test("the reading area answers the selected Tower with the camera and the graph", () => {
+		const selecting = {
+			...modulesAt(),
+			selection: Option.some({ tag: "tower" as const, id: 1 }),
+		};
+		scene(
+			{ update, view },
+			given(selecting),
+			Mount.resolveAll(CANVAS, TOWER_CAM),
+			expect(text("no module selected")).not.toExist(),
+			expect(selector('[aria-label="tower camera"]')).toExist(),
+			expect(selector('[aria-label="read-only program graph"]')).toExist(),
+		);
+		scene(
+			{ update, view },
+			given({ ...selecting, selection: Option.none() }),
+			expect(text("no module selected — click a tower's row")).toExist(),
 		);
 	});
 });
 
+describe("upgrades-screen-bars-and-detail", () => {
+	const upgradesAt = (overrides: Partial<typeof base> = {}): typeof base => ({
+		...modelAt(),
+		screen: "upgrades" as const,
+		...overrides,
+	});
 
+	test("the two ladders read as bars with their tiers and caps", () => {
+		scene(
+			{ update, view },
+			given(upgradesAt()),
+			expect(text("energy cap")).toExist(),
+			expect(text("tower cap")).toExist(),
+			expect(text("tier 1 · cap 30")).toExist(),
+			expect(text("tier 0 · cap 6")).toExist(),
+		);
+	});
+
+	test("the detail panel answers the selected ladder off the data", () => {
+		scene(
+			{ update, view },
+			given(upgradesAt()),
+			click(role("button", { name: "energy cap tier" })),
+			expect(text("tier 2 · 80c")).toExist(),
+			expect(text("+2 cap")).toExist(),
+		);
+	});
+
+	test("a bounded ladder at its bound reads maxed", () => {
+		const maxed = {
+			...modelAt(),
+			screen: "upgrades" as const,
+			hud: hud({
+				players: [
+					playerRow(1, "ada", "#40d0b0", {
+						towerTier: 4,
+						towerCap: 10,
+					}),
+					playerRow(2, "bo", "#3fc9ec"),
+				],
+			}),
+		};
+		scene(
+			{ update, view },
+			given(maxed),
+			click(role("button", { name: "tower cap tier" })),
+			expect(text("maxed — 4 tiers")).toExist(),
+		);
+	});
+});
+
+describe("boss-flag-on-wave-line", () => {
+	test("a boss round flags on the wave line", () => {
+		const bossWave = { ...modelAt(), hud: hud({ wave: 10, boss: true }) };
+		scene(
+			{ update, view },
+			given(bossWave),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("boss")).toExist(),
+		);
+	});
+
+	test("a plain wave carries no flag", () => {
+		scene(
+			{ update, view },
+			given(modelAt()),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("boss")).not.toExist(),
+		);
+	});
+});
+
+describe("boss-click-names-buff", () => {
+	test("a clicked carrier names its buff — kind, family, magnitude at its wave", () => {
+		const selecting = {
+			...modelAt(),
+			selection: Option.some({ tag: "enemy" as const, id: "9" }),
+			enemyRead: {
+				kind: "chaser",
+				hp: 2,
+				maxHp: 3,
+				boss: 0,
+				spawnWave: 10,
+			},
+		};
+		scene(
+			{ update, view },
+			given(selecting),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("chaser")).toExist(),
+			expect(text("extra health +50%")).toExist(),
+			expect(text("health")).toExist(),
+		);
+	});
+
+	test("a resist carrier names the family and the magnitude at its wave", () => {
+		const selecting = {
+			...modelAt(),
+			selection: Option.some({ tag: "enemy" as const, id: "11" }),
+			enemyRead: {
+				kind: "tank",
+				hp: 8,
+				maxHp: 9,
+				boss: 2,
+				spawnWave: 30,
+			},
+		};
+		scene(
+			{ update, view },
+			given(selecting),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("resist beam 30%")).toExist(),
+		);
+	});
+
+	test("the viewer's glyph washes with the pool's tint", () => {
+		const selecting = {
+			...modelAt(),
+			selection: Option.some({ tag: "enemy" as const, id: "9" }),
+			enemyRead: {
+				kind: "chaser",
+				hp: 2,
+				maxHp: 3,
+				boss: 0,
+				spawnWave: 10,
+			},
+		};
+		const tint = bossAt(0)?.tint;
+		assert(tint !== undefined);
+		scene(
+			{ update, view },
+			given(selecting),
+			Mount.resolveAll(...MOUNTS),
+			expect(selector(`path[fill="${tint}"]`)).toExist(),
+		);
+	});
+});

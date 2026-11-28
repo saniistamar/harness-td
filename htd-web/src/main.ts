@@ -82,6 +82,15 @@ export const Model = Schema.Struct({
 	railOpen: Schema.Boolean,
 	/** The Upgrades screen's selected player (the tree read's selector). */
 	upgradePlayer: Schema.Option(Schema.Number),
+	/** The Upgrades screen's selected ladder — the detail panel answers it
+	 *  (027 D12, PNG 3). */
+	upgradeLadder: Schema.Option(Schema.Literals(["energyTier", "towerTier"])),
+	/** The Modules screen's player filter — none reads every player's runs
+	 *  (027 D12, PNG 2). */
+	modulesPlayer: Schema.Option(Schema.Number),
+	/** The Modules screen's loaded/not toggle: on, the list drops the idle
+	 *  towers and reads only what runs. */
+	modulesLoadedOnly: Schema.Boolean,
 	banner: Schema.Option(BannerRow),
 	veil: Schema.Boolean,
 	/** The applied batch's arrival is waiting for its summary. */
@@ -123,6 +132,9 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		enemyRead: null,
 		railOpen: true,
 		upgradePlayer: Option.none(),
+		upgradeLadder: Option.none(),
+		modulesPlayer: Option.none(),
+		modulesLoadedOnly: false,
 		banner: Option.none(),
 		veil: false,
 		arrivalPending: false,
@@ -423,6 +435,19 @@ export const update = (model: Model, message: Message) =>
 		}),
 		UpgradePlayerSelected: ({ id }) => ({
 			model: modifyFields(model, { upgradePlayer: () => Option.some(id) }),
+		}),
+		ModulesPlayerSelected: ({ id }) => ({
+			model: modifyFields(model, {
+				modulesPlayer: () => (id === null ? Option.none() : Option.some(id)),
+			}),
+		}),
+		ModulesLoadedToggled: () => ({
+			model: modifyFields(model, {
+				modulesLoadedOnly: (only) => !only,
+			}),
+		}),
+		UpgradeLadderSelected: ({ ladder }) => ({
+			model: modifyFields(model, { upgradeLadder: () => Option.some(ladder) }),
 		}),
 		StartRequested: () => ({
 			model,

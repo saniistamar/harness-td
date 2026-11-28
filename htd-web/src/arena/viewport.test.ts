@@ -6,7 +6,14 @@
 import { describe, expect, test } from "vitest";
 
 import { ARENA } from "../tokens";
-import { len, makeViewport, toScreenX, toScreenY, toWorld } from "./viewport";
+import {
+	len,
+	makeViewport,
+	toScreenX,
+	toScreenY,
+	toWorld,
+	towerViewport,
+} from "./viewport";
 
 describe("the viewport", () => {
 	test("the core is the element's center, always", () => {
@@ -51,5 +58,24 @@ describe("the viewport", () => {
 		const world = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
 		const click = toWorld(vp, toScreenX(vp, world.x), toScreenY(vp, world.y));
 		expect(Math.atan2(click.y, click.x)).toBeCloseTo(angle, 10);
+	});
+});
+
+describe("the zoomed Tower camera's viewport (027 D12)", () => {
+	test("the Tower is the element's center, and the scale frames camRadius", () => {
+		const vp = towerViewport(400, 300, 320, -140);
+		expect(toScreenX(vp, 320)).toBe(200);
+		expect(toScreenY(vp, -140)).toBe(150);
+		expect(vp.scale).toBeCloseTo(300 / (2 * ARENA.camRadius), 10);
+		// Zoomed: the framed radius is a fraction of the locked read's.
+		expect(vp.scale).toBeGreaterThan(makeViewport(400, 300).scale);
+	});
+
+	test("the click path round-trips through the translated math", () => {
+		const vp = towerViewport(400, 300, 320, -140);
+		const world = { x: 410, y: -90 };
+		const back = toWorld(vp, toScreenX(vp, world.x), toScreenY(vp, world.y));
+		expect(back.x).toBeCloseTo(world.x, 10);
+		expect(back.y).toBeCloseTo(world.y, 10);
 	});
 });

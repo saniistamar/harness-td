@@ -35,7 +35,9 @@ interface Rig {
 /** The rig's pending rAF callbacks: scheduled minus canceled. */
 const pendingCount = (r: Rig): number => r.requests.length - r.canceled.length;
 
-const rig = (options: { ctxThrowAt?: number } = {}): Rig => {
+const rig = (
+	options: { ctxThrowAt?: number; camera?: LoopDeps["camera"] } = {},
+): Rig => {
 	const db = createGameStore();
 	const { clock, set } = scriptedClock();
 	const canvas = {
@@ -86,6 +88,7 @@ const rig = (options: { ctxThrowAt?: number } = {}): Rig => {
 				? Message.SelectedTower({ id: pick.id })
 				: Message.SelectedEnemy({ id: pick.id }),
 		emit: (message) => emit.push(message),
+		...(options.camera !== undefined ? { camera: options.camera } : {}),
 	};
 	const loop = createArenaLoop(deps, "stage");
 	return {
@@ -106,7 +109,9 @@ const rig = (options: { ctxThrowAt?: number } = {}): Rig => {
 
 /** Seed a live world so the loop's reads have shape; the handlers return
  *  so a test can seed more rows on the same store. */
-const seedWorld = async (r: Rig): Promise<ReturnType<typeof createHandlers>> => {
+const seedWorld = async (
+	r: Rig,
+): Promise<ReturnType<typeof createHandlers>> => {
 	const handlers = createHandlers(r.db, r.clock);
 	handlers.markApplied();
 	r.setClock(100 * 50);
@@ -254,5 +259,24 @@ describe("the arena loop", () => {
 		expect(r.emit).toEqual([Message.ProcessDied({ name: "arena" })]);
 		// Dead or not, the frozen canvas never picks.
 		expect(r.loop.click(756, 450)).toBeNull();
+	});
+
+	test("the camera override reframes each frame on its point (027 D12)", async () => {
+		const r = rig({ camera: () => ({ x: 200, y: 0 }) });
+		const handlers = await seedWorld(r);
+		handlers.towerUpserted(towerRow(1, 200, 0));
+		await flush();
+		r.loop.start();
+		r.setClock(100 * 50 + 16);
+		r.requests[0]?.(0);
+		// The Tower the camera centres sits at the element's center — the
+		// pick reads it there, where the locked camera would read the core.
+		expect(r.loop.click(756, 450)).toEqual({ kind: "tower", id: 1 });
+		// The camera rides its point: the Tower moved, the frame follows.
+		handlers.towerUpserted(towerRow(1, 60, -40));
+		await flush();
+		r.setClock(100 * 50 + 32);
+		r.requests.at(-1)?.(0);
+		expect(r.loop.click(756, 450)).toEqual({ kind: "tower", id: 1 });
 	});
 });

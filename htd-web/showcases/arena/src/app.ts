@@ -19,7 +19,6 @@ import {
 } from "../../../src/game/db/store";
 import { borrowGameDb } from "../../../src/shell/db";
 import { RUST } from "../../../src/tokens";
-import { slotMark } from "../../../src/views/board";
 import {
 	BeatRow,
 	type BeatRow as BeatRowType,
@@ -34,12 +33,27 @@ import {
 
 /** The stage's arena mount: the lib's factory bound to the showcase's own
  *  created-once game database and its own message constructors — the
- *  bindings seam, not the product shell. */
+ *  bindings seam, not the product shell. The stage's click is a spectator
+ *  read: a pick changes nothing here. */
 const StageArenaMount = arenaMount("arena", "stage", {
 	borrow: borrowGameDb,
-	clicked: Message.ClickedRing,
+	pickedTower: Message.SelectedTower,
+	pickedEnemy: Message.SelectedEnemy,
 	died: Message.ProcessDied,
 });
+
+/** The slot refill mark (the stage's rule): a ready slot reads its dot;
+ *  a refilling one reads the seconds to its next spawn — when a spawn can
+ *  happen, never what. */
+const slotMark = (
+	readyTick: number | undefined,
+): { state: "ready" | "refilling"; label: string } =>
+	readyTick === undefined || readyTick <= 0
+		? { state: "ready", label: "ready" }
+		: {
+				state: "refilling",
+				label: `+${Math.ceil((readyTick * RUST.tickMs) / 1000)}s`,
+			};
 
 export const Model = Schema.Struct({
 	beat: Schema.String,
@@ -97,7 +111,8 @@ export const update = (
 				died: model.died,
 			},
 		}),
-		ClickedRing: () => ({ model }),
+		SelectedTower: () => ({ model }),
+		SelectedEnemy: () => ({ model }),
 		ProcessDied: () => ({ model: { ...model, died: true } }),
 	});
 

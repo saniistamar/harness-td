@@ -48,8 +48,11 @@ export const Message = defineMessageUnion({
 		splits: Schema.Array(SplitRow),
 		feed: Schema.Array(FeedLine),
 	},
-	// The arena mount's reports (the lib's upward contract).
-	ClickedRing: { angle: Schema.Number },
+	// The arena mount's reports (the lib's upward contract): the
+	// selection pick's two tags and the death report. A pick changes
+	// nothing here — the showcase is a scripted battle, not a watch.
+	SelectedTower: { id: Schema.Number },
+	SelectedEnemy: { id: Schema.String },
 	ProcessDied: { name: Schema.String },
 });
 export type Message = typeof Message.Type;

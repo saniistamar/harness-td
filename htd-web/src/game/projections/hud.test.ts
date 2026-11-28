@@ -76,9 +76,7 @@ describe("a populated world", () => {
 				towerTier: 1,
 			}),
 		);
-		r.h.towerUpserted(
-			towerRow(1, 200, 0, { owner: 1, kills: 9, damage: 350 }),
-		);
+		r.h.towerUpserted(towerRow(1, 200, 0, { owner: 1, kills: 9, damage: 350 }));
 		r.h.towerUpserted(towerRow(2, -300, 40, { restarting: true }));
 		await flush();
 
@@ -118,6 +116,10 @@ describe("a populated world", () => {
 				program: "live",
 				kills: 9,
 				damage: 350,
+				label: "",
+				draw: 0,
+				loadedTick: 0,
+				summary: "",
 			},
 			{
 				id: 2,
@@ -128,6 +130,10 @@ describe("a populated world", () => {
 				program: "live",
 				kills: 0,
 				damage: 0,
+				label: "",
+				draw: 0,
+				loadedTick: 0,
+				summary: "",
 			},
 		]);
 	});
@@ -146,9 +152,9 @@ describe("a populated world", () => {
 			}),
 		);
 		await flush();
-		expect(hudSummary(r.db, frameMs(1000)).roster.map((m) => m.program)).toEqual(
-			["idle", "staged", "staged"],
-		);
+		expect(
+			hudSummary(r.db, frameMs(1000)).roster.map((m) => m.program),
+		).toEqual(["idle", "staged", "staged"]);
 	});
 
 	test("the roster reads in id order, not insertion order", async () => {

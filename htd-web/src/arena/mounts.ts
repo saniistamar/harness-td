@@ -7,10 +7,18 @@
 import { Message } from "../message";
 import { borrowGameDb } from "../shell/db";
 import { arenaMount } from "./mount";
+import { towerCameraMount } from "./tower-cam";
 
 export const ArenaMount = arenaMount("arena", "stage", {
 	borrow: borrowGameDb,
 	pickedTower: Message.SelectedTower,
 	pickedEnemy: Message.SelectedEnemy,
+	died: Message.ProcessDied,
+});
+
+/** The Modules screen's zoomed Tower camera (027 D12): the same lib over
+ *  the camera viewport — realtime, centred on the selected Tower. */
+export const TowerCameraMount = towerCameraMount("tower-cam", {
+	borrow: borrowGameDb,
 	died: Message.ProcessDied,
 });

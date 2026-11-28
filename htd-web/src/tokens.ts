@@ -70,6 +70,11 @@ export const ARENA = {
 	margin: 110,
 	/** Concentric guide rings between core and rim. */
 	guideRings: [250, 480, 660],
+	/** The zoomed Tower camera's framed radius, in world units (027 D12,
+	 *  PNG 2): the Modules screen's overlay frames this radius around the
+	 *  selected Tower — inside the first guide ring, its local
+	 *  neighbourhood at ~3.8× the locked read. */
+	camRadius: 240,
 	/** The ONE fade-in (008 R15a): the arena canvas — stage and miniature
 	 *  alike — mounts at opacity 0 and fades in once, on the first painted
 	 *  frame (the resume beat's own veil rides beside it, never on it). */

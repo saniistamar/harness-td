@@ -41,6 +41,9 @@ export interface FrameGlyph {
 	 *  P6.1); the current hp covers a missing mirror row. */
 	maxHp: number;
 	elite: boolean;
+	/** The boss pool index (027 R35), null on a plain body: the renderer
+	 *  resolves the modifier's data tint through the snapshot's pool. */
+	boss: number | null;
 }
 
 export interface FrameEntity {
@@ -86,6 +89,9 @@ function enemyGlyph(e: Enemy, maxHp: number): FrameGlyph {
 		hp: e.hp,
 		maxHp,
 		elite: e.elite,
+		// The carrier's pool index (027 R35); None on a plain body reads
+		// null.
+		boss: e.boss ?? null,
 	};
 }
 
@@ -100,6 +106,7 @@ function projectileGlyph(kind: string): FrameGlyph {
 		hp: 0,
 		maxHp: 0,
 		elite: false,
+		boss: null,
 	};
 }
 
@@ -113,6 +120,7 @@ function towerGlyph(m: Tower): FrameGlyph {
 		hp: 0,
 		maxHp: 0,
 		elite: false,
+		boss: null,
 	};
 }
 

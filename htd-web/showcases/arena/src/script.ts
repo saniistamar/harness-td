@@ -127,6 +127,10 @@ const BEAM_DMG = 6;
 const towerAt = (id: number, angle: number): Tower => ({
 	id,
 	identity: IDENTITY,
+	owner: 1,
+	placedCost: 10,
+	kills: 0,
+	damage: 0,
 	x: Math.cos(angle) * TOWER_RADIUS,
 	y: Math.sin(angle) * TOWER_RADIUS,
 	heading: (angle * 180) / Math.PI,
@@ -161,7 +165,9 @@ const feed = (
 	identity: IDENTITY,
 	tick: BigInt(Math.round(tick)),
 	kind,
+	actor: 0,
 	text,
+	details: "",
 });
 
 // ---- the plan (the showcase's stand-in for the wave AI, 019 D1) ----
@@ -384,6 +390,7 @@ class Cycle {
 				r: hitboxRadius(record.hitbox),
 				speed,
 				elite: false,
+				boss: undefined,
 			},
 			leak: statOf(member.enemy).leak,
 			speed,
@@ -488,7 +495,6 @@ export const bootScript = (): void => {
 	let health = RUST.healthMax;
 	let kills = 0n;
 	let leaks = 0;
-	let resource = 30;
 	let paid = 0;
 	let restarts = 0n;
 	let nonce = 0;
@@ -511,8 +517,6 @@ export const bootScript = (): void => {
 				wave,
 				highestWave: wave,
 				kills,
-				resource,
-				waveBountyPaid: paid,
 				restarts,
 				leaks,
 			}),
@@ -523,7 +527,9 @@ export const bootScript = (): void => {
 		return {
 			identity: IDENTITY,
 			health: h,
-			resource,
+			phase: { tag: "Running" },
+			rate: 1,
+			nextPlayerId: 1,
 			wave,
 			highestWave: wave,
 			tickNo: BigInt(Math.round(t)),
@@ -535,8 +541,6 @@ export const bootScript = (): void => {
 			kills,
 			leaks,
 			waveKills: 0,
-			waveBountyPaid: paid,
-			ownedTechs: [],
 			oracleDegraded: false,
 			runStartTick: 0n,
 			runOrdinal: 1n,
@@ -545,7 +549,14 @@ export const bootScript = (): void => {
 	}
 
 	function runRow(): Run {
-		return { id: 1n, identity: IDENTITY, runStartTick: 0n, restarts };
+		return {
+			id: 1n,
+			identity: IDENTITY,
+			runStartTick: 0n,
+			restarts,
+			roster: 1,
+			rate: 1,
+		};
 	}
 
 	function waveStateRow(): WaveState {
@@ -560,6 +571,7 @@ export const bootScript = (): void => {
 				elites: false,
 			},
 			elitesSpawned: 0,
+			boss: false,
 			budget: cycle?.budget ?? 0,
 			slots: cycle?.slots ?? 0,
 			slotReady: cycle?.slotMarks(boundary, tick - boundary) ?? [],
@@ -694,7 +706,6 @@ export const bootScript = (): void => {
 					c.members.delete(target.id.toString());
 					killed += 1;
 					kills += 1n;
-					resource += statOf(target.kind).bounty / 2;
 					paid += statOf(target.kind).bounty / 2;
 				} else {
 					handlers.enemyUpserted(member.row);

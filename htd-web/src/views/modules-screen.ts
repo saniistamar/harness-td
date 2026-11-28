@@ -1,74 +1,248 @@
-// The Modules screen (027 D12): what runs — the loaded Modules by player.
-// Read-only: the browser never mutates here. The zoomed Tower camera and
-// the program-graph reading area land with the screens pass; this file
-// carries the honest minimum the wire answers today (p3-shell).
+// The Modules screen (027 D12, PNG 2): by player, what runs. The filter
+// row (a player picker and the loaded/not toggle), the list of each
+// player's Towers with their loaded Modules — name, description, loaded
+// when, energy, loaded or not — and the reading area: the program graph
+// with the zoomed Tower camera as an overlay, realtime, centred on the
+// selected Tower as drawn. Read-only: the browser never mutates here.
 
-import { Array as Arr } from "effect";
+import { Array as Arr, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
+import { TowerCameraMount } from "../arena/mounts";
+import { InspectorCanvasMount } from "../canvas/mount";
 import type { Model } from "../main";
-import type { Message } from "../message";
+import { Message } from "../message";
 
-/** The Modules rows: each player's Towers and their program state —
- *  what runs, by player. */
+/** The draw reads in whole energy at the sizes the data authors. */
+const drawText = (draw: number): string =>
+	Number.isInteger(draw) ? `${draw}` : draw.toFixed(1);
+
+/** The selected Tower's id, or null — the reading area and the camera
+ *  answer the one selection the shell carries. */
+const selectedTower = (model: Model): number | null => {
+	const selection = model.selection;
+	return Option.isSome(selection) && selection.value.tag === "tower"
+		? selection.value.id
+		: null;
+};
+
+/** One run row: a Tower and its loaded Module, the PNG list's fields. */
+const runRow = (
+	model: Model,
+	tower: Model["hud"]["roster"][number],
+	h: HtmlBuilder<Message>,
+): Html => {
+	const selected = selectedTower(model) === tower.id;
+	return h.button(
+		[
+			h.Class(
+				["modules-row", selected ? "modules-row-selected" : ""]
+					.filter(Boolean)
+					.join(" "),
+			),
+			h.Attribute("aria-pressed", String(selected)),
+			h.OnClick(Message.SelectedTower({ id: tower.id })),
+		],
+		[
+			h.span([h.Class("modules-tower")], [`tower ${tower.id}`]),
+			h.span([h.Class(`tower-mark mark-${tower.program}`)], []),
+			...(tower.label.length > 0
+				? [h.span([h.Class("modules-name")], [tower.label])]
+				: []),
+			h.span(
+				[h.Class("modules-desc")],
+				[tower.summary.length > 0 ? tower.summary : "—"],
+			),
+			h.span([h.Class("modules-meta")], [`draw ${drawText(tower.draw)}`]),
+			h.span(
+				[h.Class("modules-meta")],
+				[tower.loadedTick > 0 ? `tick ${tower.loadedTick}` : "—"],
+			),
+			h.span([h.Class("modules-state")], [tower.program]),
+		],
+	);
+};
+
+/** One player's what-runs section: the player's chip over its Towers'
+ *  rows. The loaded/not filter drops the idle towers — what is left is
+ *  what runs. */
+const playerRuns = (
+	model: Model,
+	player: Model["hud"]["players"][number],
+	h: HtmlBuilder<Message>,
+): Html => {
+	const towers = Arr.filter(
+		model.hud.roster,
+		(tower) =>
+			tower.owner === player.id &&
+			(!model.modulesLoadedOnly || tower.program !== "idle"),
+	);
+	return h.section(
+		[
+			h.Class("modules-player"),
+			h.Attribute("aria-label", `modules by ${player.name}`),
+		],
+		[
+			h.span(
+				[
+					h.Class("player-chip"),
+					h.Attribute("style", `color: ${player.colour}`),
+				],
+				[player.name],
+			),
+			towers.length === 0
+				? h.span([h.Class("panel-empty")], ["no towers yet"])
+				: h.div(
+						[h.Class("modules-list")],
+						Arr.map(towers, (tower) => runRow(model, tower, h)),
+					),
+		],
+	);
+};
+
+/** The filter row (PNG 2): the player picker — every player, then one chip
+ *  each — and the loaded/not toggle. */
+const filterRow = (model: Model, h: HtmlBuilder<Message>): Html =>
+	h.div(
+		[
+			h.Class("modules-filter"),
+			h.Attribute("aria-label", "filter by player and loaded or not"),
+		],
+		[
+			h.button(
+				[
+					h.Class(
+						[
+							"player-chip",
+							Option.isNone(model.modulesPlayer) ? "player-chip-selected" : "",
+						]
+							.filter(Boolean)
+							.join(" "),
+					),
+					h.Attribute(
+						"aria-pressed",
+						String(Option.isNone(model.modulesPlayer)),
+					),
+					h.OnClick(Message.ModulesPlayerSelected({ id: null })),
+				],
+				["all"],
+			),
+			...model.hud.players.map((player) =>
+				h.button(
+					[
+						h.Class(
+							[
+								"player-chip",
+								Option.isSome(model.modulesPlayer) &&
+								model.modulesPlayer.value === player.id
+									? "player-chip-selected"
+									: "",
+							]
+								.filter(Boolean)
+								.join(" "),
+						),
+						h.Attribute("style", `color: ${player.colour}`),
+						h.Attribute(
+							"aria-pressed",
+							String(
+								Option.isSome(model.modulesPlayer) &&
+									model.modulesPlayer.value === player.id,
+							),
+						),
+						h.OnClick(Message.ModulesPlayerSelected({ id: player.id })),
+					],
+					[player.name],
+				),
+			),
+			h.button(
+				[
+					h.Class(
+						[
+							"player-chip",
+							model.modulesLoadedOnly ? "player-chip-selected" : "",
+						]
+							.filter(Boolean)
+							.join(" "),
+					),
+					h.Attribute("aria-pressed", String(model.modulesLoadedOnly)),
+					h.OnClick(Message.ModulesLoadedToggled()),
+				],
+				["loaded only"],
+			),
+		],
+	);
+
+/** The reading area: the zoomed Tower camera as the overlay (top right,
+ *  realtime, centred on the selected Tower as drawn) over the program
+ *  graph — both read-only mounts over the selected Tower's row. */
+const readingArea = (model: Model, h: HtmlBuilder<Message>): Html => {
+	const towerId = selectedTower(model);
+	return h.section(
+		[h.Class("modules-reading"), h.Attribute("aria-label", "module viewer")],
+		towerId === null
+			? [
+					h.span(
+						[h.Class("panel-empty")],
+						["no module selected — click a tower's row"],
+					),
+				]
+			: [
+					h.keyed("div")(
+						`tower-cam-${towerId}`,
+						[
+							h.Class("modules-cam"),
+							h.Attribute("aria-label", "tower camera"),
+							h.OnMount(TowerCameraMount({ towerId })),
+						],
+						[],
+					),
+					h.keyed("div")(
+						`tower-graph-${towerId}`,
+						[
+							h.Class("canvas-host modules-graph"),
+							h.Attribute("aria-label", "read-only program graph"),
+							h.OnMount(InspectorCanvasMount({ towerId })),
+						],
+						[],
+					),
+				],
+	);
+};
+
+/** The Modules screen (027 D12, PNG 2). */
 export const modulesScreenView = (
 	model: Model,
 	h: HtmlBuilder<Message>,
-): Html =>
-	h.keyed("div")(
+): Html => {
+	const filter = model.modulesPlayer;
+	const players = Option.isSome(filter)
+		? Arr.filter(model.hud.players, (player) => player.id === filter.value)
+		: model.hud.players;
+	return h.keyed("div")(
 		"modules",
 		[h.Class("screen")],
 		[
 			h.div([h.Class("screen-head")], ["modules"]),
 			h.div(
-				[h.Class("screen-body")],
-				model.hud.players.length === 0
-					? [
-							h.span(
-								[h.Class("panel-empty")],
-								["no players yet — the roster forms in pregame"],
-							),
-						]
-					: model.hud.players.map((player) => {
-							const towers = Arr.filter(
-								model.hud.roster,
-								(m) => m.owner === player.id,
-							);
-							return h.section(
-								[
-									h.Class("modules-player"),
-									h.Attribute("aria-label", `modules by ${player.name}`),
-								],
-								[
-									h.span(
-										[
-											h.Class("player-chip"),
-											h.Attribute("style", `color: ${player.colour}`),
-										],
-										[player.name],
+				[h.Class("modules-rig")],
+				[
+					h.div(
+						[h.Class("modules-side")],
+						[
+							filterRow(model, h),
+							players.length === 0
+								? h.span(
+										[h.Class("panel-empty")],
+										["no players yet — the roster forms in pregame"],
+									)
+								: h.div(
+										[h.Class("modules-list")],
+										Arr.map(players, (player) => playerRuns(model, player, h)),
 									),
-									towers.length === 0
-										? h.span([h.Class("panel-empty")], ["no towers yet"])
-										: h.div(
-												[h.Class("modules-list")],
-												towers.map((m) =>
-													h.div(
-														[h.Class("modules-row")],
-														[
-															h.span([h.Class("modules-tower")], [
-																`tower ${m.id}`,
-															]),
-															h.span(
-																[h.Class(`tower-mark mark-${m.program}`)],
-																[],
-															),
-															h.span([h.Class("modules-state")], [m.program]),
-														],
-													),
-												),
-											),
-								],
-							);
-						}),
+						],
+					),
+					readingArea(model, h),
+				],
 			),
 		],
 	);
+};

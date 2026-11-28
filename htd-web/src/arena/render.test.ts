@@ -8,6 +8,7 @@
 
 import { Identity } from "spacetimedb";
 import { describe, expect, test } from "vitest";
+import { bossAt } from "../game/bosses";
 import {
 	enemyRecord,
 	hitboxRadius,
@@ -47,6 +48,7 @@ const glyphOf = (
 		hp?: number;
 		maxHp?: number;
 		elite?: boolean;
+		boss?: number | null;
 	} = {},
 ): FrameGlyph => {
 	if (shape === "bolt" || shape === "shell") {
@@ -59,6 +61,7 @@ const glyphOf = (
 			hp: 0,
 			maxHp: 0,
 			elite: false,
+			boss: null,
 		};
 	}
 	if (shape === "tower") {
@@ -71,6 +74,7 @@ const glyphOf = (
 			hp: 0,
 			maxHp: 0,
 			elite: false,
+			boss: null,
 		};
 	}
 	const record = recordOf(shape);
@@ -83,6 +87,7 @@ const glyphOf = (
 		hp: overrides.hp ?? 100,
 		maxHp: overrides.maxHp ?? 100,
 		elite: overrides.elite ?? false,
+		boss: overrides.boss ?? null,
 	};
 };
 
@@ -151,6 +156,7 @@ const enemyEntity = (overrides: {
 	maxHp?: number;
 	x?: number;
 	y?: number;
+	boss?: number | null;
 }): FrameEntity => ({
 	key: overrides.key ?? "enemies:1",
 	kind: "enemy",
@@ -160,6 +166,7 @@ const enemyEntity = (overrides: {
 		...(overrides.radius !== undefined ? { radius: overrides.radius } : {}),
 		...(overrides.hp !== undefined ? { hp: overrides.hp } : {}),
 		...(overrides.maxHp !== undefined ? { maxHp: overrides.maxHp } : {}),
+		...(overrides.boss !== undefined ? { boss: overrides.boss } : {}),
 	}),
 });
 
@@ -270,6 +277,75 @@ describe("the archetype faces (024 D7)", () => {
 		const path = bodyPath(moving);
 		const first = path[0]?.args as [number, number];
 		expect(first[0]).toBeLessThan(VP.cx + len300());
+	});
+});
+
+describe("carrier-tint-resolves-from-data", () => {
+	/** The beginPath group painted in the given style, until its paint op —
+	 *  the carrier's face reads by its tint, not by the role palette. */
+	const faceStyled = (ctx: StubContext, style: unknown): StubCall[] => {
+		for (let i = 0; i < ctx.calls.length; i += 1) {
+			const call = ctx.calls[i]!;
+			if (call.op !== "beginPath") continue;
+			if (call.state.fillStyle !== style && call.state.strokeStyle !== style) {
+				continue;
+			}
+			const path: StubCall[] = [];
+			for (let j = i + 1; j < ctx.calls.length; j += 1) {
+				const next = ctx.calls[j]!;
+				if (next.op === "fill" || next.op === "stroke") break;
+				path.push(next);
+			}
+			if (path.length > 0) return path;
+		}
+		return [];
+	};
+
+	test("a carrier's face is its modifier's data tint (027 D9/R35)", () => {
+		const tint = bossAt(0)?.tint;
+		expect(tint).toBeDefined();
+		const carrier = paintFrame(frameWith(enemyEntity({ boss: 0 })));
+		// The fill face carries the pool's tint — the snapshot's value,
+		// resolved through the row's index, never a TS constant.
+		expect(faceStyled(carrier, tint).length).toBeGreaterThan(0);
+		const plain = paintFrame(frameWith(enemyEntity({})));
+		expect(faceStyled(plain, tint ?? "").length).toBe(0);
+		expect(faceStyled(plain, PALETTE.fg).length).toBeGreaterThan(0);
+	});
+
+	test("a stroked carrier washes too, and the shape never changes", () => {
+		// The swarm is a stroked fork; its tint rides the stroke. The
+		// resist entry's tint is a different pool row's data.
+		const resist = bossAt(2)?.tint;
+		expect(resist).toBeDefined();
+		const carrier = paintFrame(frameWith(enemyEntity({ shape: "swarm", boss: 2 })));
+		expect(faceStyled(carrier, resist).length).toBeGreaterThan(0);
+		// The fork keeps its tines: 8 path points, never a filled face.
+		const points = faceStyled(carrier, resist).filter(
+			(call) => call.op === "moveTo" || call.op === "lineTo",
+		).length;
+		expect(points).toBe(8);
+	});
+
+	test("the shield carrier keeps its double outline in its tint", () => {
+		const tint = bossAt(1)?.tint;
+		expect(tint).toBeDefined();
+		// The shield's face and its gap outline both centre on the body —
+		// count the arcs AT the body's centre only (ivory and the tint are
+		// not distinguishable by hue alone elsewhere on the frame).
+		const bodyX = VP.cx + len300();
+		const carrier = paintFrame(frameWith(enemyEntity({ shape: "shield", boss: 1 })));
+		const at = (ctx: StubContext, style: unknown): number =>
+			ctx.calls.filter(
+				(call) =>
+					call.op === "arc" &&
+					call.state.strokeStyle === style &&
+					Number(call.args[0]) === bodyX,
+			).length;
+		expect(at(carrier, tint)).toBe(2);
+		const plain = paintFrame(frameWith(enemyEntity({ shape: "shield" })));
+		expect(at(plain, PALETTE.fg)).toBe(2);
+		expect(at(plain, tint ?? "")).toBe(0);
 	});
 });
 
@@ -772,6 +848,7 @@ describe("the archetype faces paint", () => {
 					hp: 100,
 					maxHp: 100,
 					elite: false,
+					boss: null,
 				},
 			};
 			const ctx = stubContext();

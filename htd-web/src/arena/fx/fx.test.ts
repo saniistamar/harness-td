@@ -32,6 +32,7 @@ const enemyGlyph = (shape: string): FrameGlyph => {
 			hp: 0,
 			maxHp: 0,
 			elite: false,
+			boss: null,
 		};
 	}
 	const record = enemyRecord(shape);
@@ -44,6 +45,7 @@ const enemyGlyph = (shape: string): FrameGlyph => {
 		hp: 100,
 		maxHp: 100,
 		elite: false,
+		boss: null,
 	};
 };
 

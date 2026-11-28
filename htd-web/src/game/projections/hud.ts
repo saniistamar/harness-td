@@ -10,12 +10,14 @@ import type { FrameMs } from "../db/clock";
 import {
 	type GameStore,
 	getLastWorldAtMs,
+	readFeedRows,
 	readPlayers,
 	readRun,
 	readTowers,
 	readWaveState,
 	readWorld,
 } from "../db/store";
+import { moduleSummary, programDraw } from "../modules";
 import { ROSTER_QUERY } from "../schema";
 
 /** The session phase's tag, as the wire carries it (027 D4). */
@@ -47,6 +49,17 @@ export interface HudRosterEntry {
 	/** The attributed counters (027 R27). */
 	kills: number;
 	damage: number;
+	/** The running Module's label off its accepted load row (027 D12) —
+	 *  the agent's own name for it; empty when no row survives the cap. */
+	label: string;
+	/** The running program's energy draw — the sim's own pricing mirrored
+	 *  off the data home. */
+	draw: number;
+	/** The tick of the load that staged the running program (0 when no
+	 *  row survives). */
+	loadedTick: number;
+	/** The program's shape: node count and wired weapon families. */
+	summary: string;
 }
 
 export interface HudCounters {
@@ -84,11 +97,32 @@ const programOf = (
 ): "live" | "staged" | "idle" =>
 	pendingJson.length > 0 ? "staged" : programJson.length > 0 ? "live" : "idle";
 
+/** The tower's latest accepted-load row, per tower id: the module's label
+ *  (the agent's own name, the details' `module:` segment) and the tick it
+ *  staged at — the PNG list's "loaded when". The Feed keeps the
+ *  authoritative full record; the cap's survivors are all the watch reads. */
+const loadLabels = (
+	db: GameStore,
+): Map<number, { label: string; tick: number }> => {
+	const latest = new Map<number, { label: string; tick: number }>();
+	for (const row of readFeedRows(db)) {
+		if (row.kind !== "load_accepted") continue;
+		const tower = /tower: (\d+)/.exec(row.details);
+		if (tower === null) continue;
+		latest.set(Number(tower[1]), {
+			label: /module: ([^·]*)/.exec(row.details)?.[1]?.trim() ?? "",
+			tick: Number(row.tick),
+		});
+	}
+	return latest;
+};
+
 export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 	const world = readWorld(db);
 	const waveState = readWaveState(db);
 	const lastWorldAtMs = getLastWorldAtMs(db);
 	const towers = readTowers(db);
+	const loads = loadLabels(db);
 	const players = readPlayers(db).map((p) => ({
 		id: p.id,
 		name: p.name,
@@ -107,18 +141,26 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 		.map((rowId) => {
 			const row = db.queries.getResultRow(ROSTER_QUERY, rowId);
 			const tower = towers.find((m) => m.id === Number(rowId));
+			const id = Number(rowId);
+			const programJson = (row.programJson as string) ?? "";
+			const pendingJson = (row.pendingJson as string) ?? "";
+			// What runs prices the row: the staged swap outranks (the same
+			// rule `programOf` names), so its draw and shape are the read.
+			const running = pendingJson.length > 0 ? pendingJson : programJson;
+			const load = loads.get(id);
 			return {
-				id: Number(rowId),
+				id,
 				x: row.x as number,
 				y: row.y as number,
 				owner: tower?.owner ?? 0,
 				restarting: row.restarting as boolean,
-				program: programOf(
-					row.programJson as string,
-					row.pendingJson as string,
-				),
+				program: programOf(programJson, pendingJson),
 				kills: tower?.kills ?? 0,
 				damage: tower?.damage ?? 0,
+				label: load?.label ?? "",
+				draw: programDraw(running),
+				loadedTick: load?.tick ?? 0,
+				summary: moduleSummary(running),
 			};
 		});
 	// The run row is the stopwatch's read (019 D5); the world row carries

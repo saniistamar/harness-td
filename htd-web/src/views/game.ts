@@ -49,7 +49,9 @@ export const healthClass = (health: number): string => {
 };
 
 /** The wave line over the arena's top edge (PNG 1): the wave number as a
- *  flap cell, then Kills, Deaths and Time as guarded plain text. */
+ *  flap cell, the boss round's flag (D9 — the datum rides
+ *  `wave_states.boss`), then Kills, Deaths and Time as guarded plain
+ *  text. */
 const waveLine = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const world = hasWorld(model.hud);
 	return h.div(
@@ -60,6 +62,9 @@ const waveLine = (model: Model, h: HtmlBuilder<Message>): Html => {
 				size: "md",
 				label: `wave ${world ? model.hud.wave : DASH}`,
 			}),
+			...(world && model.hud.boss
+				? [h.span([h.Class("wave-boss")], ["boss"])]
+				: []),
 			h.span([h.Class("wave-read")], [
 				`kills ${world ? model.hud.counters.kills : DASH}`,
 			]),
