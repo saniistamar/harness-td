@@ -1,0 +1,14 @@
+pregame · the world waits for start
+htd start begins the run · roster 1 · rate ×1
+health 100% · credits 30
+energy 0/30 · towers 0/6 · next place 10
+kills 0 · wave kills 0 · pool left 0 · leaks 0 · restarts 0
+mind oracle ok · no answers
+roster 1 · you are dia
+  1 dia #40d0b0 · 30c · you
+towers
+  —
+ladders energy t0 · cap 30 · next 40c · tower t0 · cap 6 · next 60c
+feed
+  —
+tick 0 · 00:00 · 0.4s ago

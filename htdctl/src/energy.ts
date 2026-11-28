@@ -1,9 +1,11 @@
-// The energy pool and the placement rules, ported from the web's
-// projections over the authored data files (024 D11: ported, not shared;
-// parity tests run both). The service's refusal stays authority.
+// The energy draw projection and the placement price, ported from the
+// web's projections over the authored data files (024 D11: ported, not
+// shared; parity tests run both). The caps live on the players row now
+// (027 D6/R29 — base + tier × amount is the sim's arithmetic); the door
+// reads them, it does not re-derive them. The service's refusal stays
+// authority.
 
 import economyJson from "../../data/game/economy.json" with { type: "json" };
-import manifestJson from "../../data/game/manifest.json" with { type: "json" };
 import nodesJson from "../../data/game/nodes.json" with { type: "json" };
 import techTreeJson from "../../data/game/tech-tree.json" with { type: "json" };
 import weaponsJson from "../../data/game/weapons.json" with { type: "json" };
@@ -16,10 +18,6 @@ interface WeaponRecord {
 	readonly id: string;
 	readonly family: string;
 	readonly energy: number;
-}
-interface TechRecord {
-	readonly id: string;
-	readonly effect: { readonly kind: string; readonly amount?: number };
 }
 interface ProgramNode {
 	readonly id: string;
@@ -40,22 +38,6 @@ const NODE_ENERGY = new Map<string, number>(
 const WEAPON_ENERGY = new Map<string, number>(
 	(weaponsJson as ReadonlyArray<WeaponRecord>).map((w) => [w.id, w.energy]),
 );
-const TREE_BY_ID = new Map<string, TechRecord>(
-	(techTreeJson as ReadonlyArray<TechRecord>).map((n) => [n.id, n]),
-);
-
-export const energyCapBase: number = manifestJson.energyCapBase;
-
-export function energyCapOf(ownedTechs: ReadonlyArray<string>): number {
-	let cap = energyCapBase;
-	for (const id of ownedTechs) {
-		const node = TREE_BY_ID.get(id);
-		if (node !== undefined && node.effect.kind === "raiseEnergyCap") {
-			cap += node.effect.amount ?? 0;
-		}
-	}
-	return cap;
-}
 
 function wiredWeapons(program: ProgramJson): Set<string> {
 	const byId = new Map(program.nodes.map((n) => [n.id, n.type]));
@@ -103,18 +85,18 @@ export interface TowerDraw {
 	readonly reserved: number;
 }
 
+export interface EnergyPool {
+	readonly live: number;
+	readonly reserved: number;
+	readonly draws: ReadonlyArray<TowerDraw>;
+}
+
 export function energyPool(
 	towers: ReadonlyArray<{
 		readonly programJson: string;
 		readonly pendingJson: string;
 	}>,
-	ownedTechs: ReadonlyArray<string>,
-): {
-	readonly live: number;
-	readonly reserved: number;
-	readonly cap: number;
-	readonly draws: ReadonlyArray<TowerDraw>;
-} {
+): EnergyPool {
 	let live = 0;
 	let reserved = 0;
 	const draws: Array<TowerDraw> = [];
@@ -126,7 +108,7 @@ export function energyPool(
 		reserved += towerReserved;
 		draws.push({ live: towerLive, reserved: towerReserved });
 	}
-	return { live, reserved, cap: energyCapOf(ownedTechs), draws };
+	return { live, reserved, draws };
 }
 
 /** Placement cost: base × exponent^(towers placed). */
@@ -134,14 +116,31 @@ export function placeCost(existing: number): number {
 	return economyJson.placementBase * economyJson.placementExponent ** existing;
 }
 
-/** The live tower cap: the base plus every owned raise. */
-export function towerCapOf(ownedTechs: ReadonlyArray<string>): number {
-	let cap = manifestJson.towerCapBase;
-	for (const id of ownedTechs) {
-		const node = TREE_BY_ID.get(id);
-		if (node !== undefined && node.effect.kind === "raiseTowerCap") {
-			cap += node.effect.amount ?? 0;
-		}
-	}
-	return cap;
+interface LadderNode {
+	readonly id: string;
+	readonly label: string;
+	readonly cost: number;
+	readonly ladder?: { readonly growth: number; readonly bound?: number };
+}
+
+/** The ladder's next tier as the door shows it: the label, the next
+ *  tier's price cost × growth^tiers held, the bound (027 R29 — the chain
+ *  closes at the bound; the caller reads `bound` to say `maxed`). */
+export function ladderOf(
+	nodeId: string,
+	tiers: number,
+): {
+	readonly label: string;
+	readonly cost: number;
+	readonly bound: number | null;
+} | null {
+	const node = (techTreeJson as ReadonlyArray<LadderNode>).find(
+		(n) => n.id === nodeId,
+	);
+	if (node === undefined || node.ladder === undefined) return null;
+	return {
+		label: node.label,
+		cost: node.cost * node.ladder.growth ** tiers,
+		bound: node.ladder.bound ?? null,
+	};
 }

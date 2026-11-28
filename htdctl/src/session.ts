@@ -10,6 +10,7 @@ import type {
 	DecideAnswer,
 	Enemy,
 	FeedRow,
+	Player,
 	Projectile,
 	Run,
 	Tower,
@@ -22,6 +23,7 @@ import type { Origin } from "./origin.js";
 
 const ALL_TABLES = [
 	tables.worlds,
+	tables.players,
 	tables.waveStates,
 	tables.runs,
 	tables.waveSplits,
@@ -30,6 +32,7 @@ const ALL_TABLES = [
 	tables.enemies,
 	tables.catalogEconomy,
 	tables.catalogEnemies,
+	tables.catalogBosses,
 	tables.catalogManifest,
 	tables.catalogNodes,
 	tables.catalogScorecard,
@@ -44,6 +47,7 @@ const ALL_TABLES = [
 export const CATALOG_NAMES = [
 	"manifest",
 	"enemies",
+	"bosses",
 	"squads",
 	"weapons",
 	"nodes",
@@ -68,6 +72,8 @@ interface CatalogTable {
 
 export class SessionCache {
 	world: World | null = null;
+	/** The roster (027 D6): every seat's id, name, colour, purse, caps. */
+	readonly players = new Map<number, Player>();
 	waveState: WaveState | null = null;
 	run: Run | null = null;
 	readonly splits = new Map<number, WaveSplit>();
@@ -159,6 +165,15 @@ function bindRows(conn: DbConnection, cache: SessionCache): void {
 	};
 	conn.db.worlds.onInsert((_c, row) => world(row));
 	conn.db.worlds.onUpdate((_c, _old, row) => world(row));
+	conn.db.players.onInsert((_c, row) => {
+		cache.players.set(row.id, row);
+	});
+	conn.db.players.onUpdate((_c, _old, row) => {
+		cache.players.set(row.id, row);
+	});
+	conn.db.players.onDelete((_c, row) => {
+		cache.players.delete(row.id);
+	});
 	conn.db.waveStates.onInsert((_c, row) => {
 		cache.waveState = row;
 	});
@@ -232,6 +247,10 @@ function bindRows(conn: DbConnection, cache: SessionCache): void {
 	enemies.onInsert((_c, row) => cache.setCatalog("enemies", row));
 	enemies.onUpdate((_c, _old, row) => cache.setCatalog("enemies", row));
 	enemies.onDelete((_c, row) => cache.removeCatalog("enemies", row.id));
+	const bosses = conn.db.catalogBosses as unknown as CatalogTable;
+	bosses.onInsert((_c, row) => cache.setCatalog("bosses", row));
+	bosses.onUpdate((_c, _old, row) => cache.setCatalog("bosses", row));
+	bosses.onDelete((_c, row) => cache.removeCatalog("bosses", row.id));
 	const squads = conn.db.catalogSquads as unknown as CatalogTable;
 	squads.onInsert((_c, row) => cache.setCatalog("squads", row));
 	squads.onUpdate((_c, _old, row) => cache.setCatalog("squads", row));

@@ -1,5 +1,5 @@
-00:15 you load_accepted · tower 1 · boot.json · 9/24 staged
+00:15 you load_accepted · tower 1 · boot · 7/34 staged
 00:45 world leak · 2 leaked · −10 health · 90 left
 01:00 world core_death · health depleted · wave 3 restarts · restart 1 this run
-01:03 you reset · world reset · run 2 · boot tower 1 @ (200, 0)
+01:03 vesper reset · world reset · run 2 · wave 1 · roster 2
 tick 2680 · 02:14 · 0.4s ago

@@ -23,9 +23,13 @@ export function normalizeOrigin(raw: string): string {
 export function resolveOrigin(
 	env: Readonly<Record<string, string | undefined>>,
 	flags: OriginFlags,
+	/** The credential's url (player.json): below the flag and the env. */
+	credentialUrl?: string,
 ): Origin {
 	return {
-		url: normalizeOrigin(flags.url ?? env.HTD_URL ?? DEFAULT_URL),
+		url: normalizeOrigin(
+			flags.url ?? env.HTD_URL ?? credentialUrl ?? DEFAULT_URL,
+		),
 		db: flags.db ?? env.HTD_DB ?? DEFAULT_DB,
 	};
 }

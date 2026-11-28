@@ -46,8 +46,10 @@ export function ensureDir(dir: string): void {
 }
 
 export class Memory {
-	readonly epochs: Array<Epoch> = [];
-	lastRead: Counters | null = null;
+	/** Per-actor load epochs and last read (027 D6: purses are per
+	 *  player; the deltas are too). */
+	private readonly epochs = new Map<number, Epoch[]>();
+	private readonly reads = new Map<number, Counters>();
 	private readonly tapePath: string;
 	private readonly rows = new Map<number, FeedRowData>();
 
@@ -77,18 +79,32 @@ export class Memory {
 	}
 
 	/** A reset starts the run boundary: the epochs and the last read belong
-	 *  to the old run. */
+	 *  to the old run — every player's. */
 	resetRun(): void {
-		this.epochs.length = 0;
-		this.lastRead = null;
+		this.epochs.clear();
+		this.reads.clear();
 	}
 
-	noteLoad(tick: number, counters: Counters): void {
-		this.epochs.push({ tick, counters });
-		while (this.epochs.length > 8) this.epochs.shift();
+	noteLoad(actor: number, tick: number, counters: Counters): void {
+		let list = this.epochs.get(actor);
+		if (list === undefined) {
+			list = [];
+			this.epochs.set(actor, list);
+		}
+		list.push({ tick, counters });
+		while (list.length > 8) list.shift();
 	}
 
-	noteRead(counters: Counters | null): void {
-		this.lastRead = counters;
+	noteRead(playerId: number, counters: Counters | null): void {
+		if (counters === null) return;
+		this.reads.set(playerId, counters);
+	}
+
+	epochsFor(playerId: number): ReadonlyArray<Epoch> {
+		return this.epochs.get(playerId) ?? [];
+	}
+
+	lastReadFor(playerId: number): Counters | null {
+		return this.reads.get(playerId) ?? null;
 	}
 }

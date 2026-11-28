@@ -1,60 +1,60 @@
 #!/usr/bin/env node
-// htdctl — the player's door (024 D1). Ten verbs plus the daemon, one
-// output contract: every
-// output ends with the stamp; exit 0 done, 1 refused or unmet, 2 usage or
-// transport, 3 daemon lost.
+// htdctl — the player's door (024 D1, 027 D13). The co-op verbs plus the
+// daemon, one output contract: every output ends with the stamp; exit 0
+// done, 1 refused or unmet, 2 usage or transport, 3 daemon lost.
 
-import { readFileSync } from "node:fs";
-import { basename } from "node:path";
-import {
-	callJson,
-	DoorError,
-	readState,
-	stopDaemon,
-	watchStream,
-} from "./client.js";
+import { callJson, DoorError, readState, stopDaemon } from "./client.js";
+import { readCredential } from "./credential.js";
 import { statePaths } from "./memory.js";
 import { resolveOrigin } from "./origin.js";
 import {
-	feedLine,
-	renderBoard,
-	renderCatalog,
-	renderFeed,
-	renderPrograms,
-	renderState,
-} from "./render.js";
-import { stampLine } from "./stamp.js";
-import type {
-	BoardData,
-	CatalogData,
-	FeedData,
-	FeedRowData,
-	LoadResult,
-	StateData,
-	WriteResult,
-} from "./types.js";
+	buyVerb,
+	catalogVerb,
+	feedVerb,
+	joinVerb,
+	loadVerb,
+	placeVerb,
+	postVerb,
+	removeVerb,
+	resetVerb,
+	startVerb,
+	stateVerb,
+} from "./verbs.js";
+import { runWatch } from "./watch.js";
 
 const HELP = `htdctl — play harness-td through its public /stdb door.
 
 Usage: htdctl <verb> [args] [--url <base>] [--db <name>]
 
 Verbs:
+  join <code> <name>        register a new seat in pregame; prints the
+                            minted id and colour (closes at start)
+  start                     the world starts; the roster locks
   state [--board] [--programs]
-                            counters, roster, tree, splits, modifier, last
-                            rows (and the arena, or the module programs)
-  catalog [<name> [<id>]]   the authored catalogs: manifest, enemies, squads,
-                            weapons, nodes, tech, waves, economy, scorecard
+                            the field, the roster, the ladders, the feed
+                            tail (and the arena, or the module programs)
+  catalog [<name> [<id>]]   the authored catalogs: manifest, enemies,
+                            bosses, squads, weapons, nodes, tech, waves,
+                            economy, scorecard
   feed [<n>] [--since <tick>]
-  load <tower> <file>       stage a program; the outcome is a feed row
+  load <file> --tower <id>  stage a program from a file; the outcome is a
+                            feed row
   place <x> <y>
   remove <tower>
-  buy <node>
+  buy <node>                the two cap ladders (energyTier, towerTier)
   post <text>
-  reset confirm             restore the boot state (the bare verb refuses)
+  reset confirm             a new run at once; the roster stays (the bare
+                            verb refuses)
   watch [--for <dur>] [--until <kind>]
+                            waits for start, then streams
   daemon status|stop
 
+Player verbs (join buys the seat; place, remove, load, buy, post, reset
+carry it) read player.json from this folder — "htd init" writes it. The
+system-shaped verbs (state, catalog, feed, watch) read without one.
+
 Env: HTD_URL (default http://127.0.0.1:8080/stdb/), HTD_DB (default htd),
+     HTD_PLAYER (an explicit player.json path),
      XDG_STATE_HOME (the daemon's state, log and feed tape live there).
 
 Every output ends with: tick N · mm:ss · age ago[ · tone]
@@ -118,23 +118,6 @@ const print = (text: string): void => {
 	process.stdout.write(`${text}\n`);
 };
 
-const requireArgs = (
-	args: ReadonlyArray<string>,
-	count: number,
-	usage: string,
-): void => {
-	if (args.length < count) {
-		throw new DoorError(`usage: ${usage}`, 2);
-	}
-};
-
-const parseNumber = (text: string | undefined, usage: string): number => {
-	if (text === undefined) throw new DoorError(`usage: ${usage}`, 2);
-	const value = Number(text);
-	if (!Number.isFinite(value)) throw new DoorError(`not a number: ${text}`, 2);
-	return value;
-};
-
 async function main(argv: ReadonlyArray<string>): Promise<number> {
 	const parsed = parse(argv);
 	if (
@@ -149,133 +132,49 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 		print("htdctl 0.1.0");
 		return 0;
 	}
-	const origin = resolveOrigin(process.env, {
-		url: flagText(parsed.flags, "--url"),
-		db: flagText(parsed.flags, "--db"),
-	});
+	const credential = readCredential(process.env);
+	const origin = resolveOrigin(
+		process.env,
+		{
+			url: flagText(parsed.flags, "--url"),
+			db: flagText(parsed.flags, "--db"),
+		},
+		credential?.url,
+	);
 	const paths = statePaths(origin, process.env);
 	const call = <T>(route: string, body?: unknown): Promise<T> =>
 		callJson<T>({ origin, paths, route, body });
+	const door = { call, credential, print };
 
 	switch (parsed.verb) {
-		case "state": {
-			if (parsed.flags.has("--programs")) {
-				const response = await call<{
-					programs: ReadonlyArray<{
-						id: number;
-						live: boolean;
-						staged: boolean;
-						program: string;
-						pending: string;
-					}>;
-					stamp: string;
-				}>("/programs");
-				print(renderPrograms(response.programs, response.stamp));
-				return 0;
-			}
-			const data = await call<StateData>("/state");
-			print(renderState(data));
-			if (parsed.flags.has("--board")) {
-				const board = await call<{ board: BoardData; stamp: string }>("/board");
-				print("");
-				print(renderBoard(board.board));
-				print(board.stamp);
-			}
-			return 0;
-		}
-		case "catalog": {
-			const response = await call<{ catalog: CatalogData; stamp: string }>(
-				"/catalog",
-				{ name: parsed.args[0], id: parsed.args[1] },
-			);
-			print(renderCatalog(response.catalog));
-			print(response.stamp);
-			return response.catalog.rows.length === 0 ? 1 : 0;
-		}
-		case "feed": {
-			const response = await call<{ feed: FeedData; stamp: string }>("/feed", {
-				n: parsed.args[0] === undefined ? undefined : Number(parsed.args[0]),
-				since: flagText(parsed.flags, "--since"),
-			});
-			print(renderFeed(response.feed, response.stamp));
-			return 0;
-		}
-		case "load": {
-			requireArgs(parsed.args, 2, "htdctl load <tower> <file>");
-			const towerId = parseNumber(parsed.args[0], "htdctl load <tower> <file>");
-			const file = parsed.args[1] ?? "";
-			const programJson = readFileSync(file, "utf8");
-			const response = await call<{ load: LoadResult; stamp: string }>(
-				"/load",
-				{
-					tower: towerId,
-					program: programJson,
-					label: basename(file),
-				},
-			);
-			const row = response.load.row;
-			print(
-				`${response.load.ok ? "accepted" : "refused"} · ${row === null ? `tower ${towerId}` : row.text}`,
-			);
-			print(response.stamp);
-			return response.load.ok ? 0 : 1;
-		}
-		case "place": {
-			requireArgs(parsed.args, 2, "htdctl place <x> <y>");
-			const x = parseNumber(parsed.args[0], "htdctl place <x> <y>");
-			const y = parseNumber(parsed.args[1], "htdctl place <x> <y>");
-			const response = await call<{ write: WriteResult; stamp: string }>(
-				"/place",
-				{
-					x,
-					y,
-				},
-			);
-			return reportWrite(response.write, response.stamp);
-		}
-		case "remove": {
-			requireArgs(parsed.args, 1, "htdctl remove <tower>");
-			const towerId = parseNumber(parsed.args[0], "htdctl remove <tower>");
-			const response = await call<{ write: WriteResult; stamp: string }>(
-				"/remove",
-				{
-					tower: towerId,
-				},
-			);
-			return reportWrite(response.write, response.stamp);
-		}
-		case "buy": {
-			requireArgs(parsed.args, 1, "htdctl buy <node>");
-			const response = await call<{ write: WriteResult; stamp: string }>(
-				"/buy",
-				{
-					node: parsed.args[0],
-				},
-			);
-			return reportWrite(response.write, response.stamp);
-		}
-		case "post": {
-			requireArgs(parsed.args, 1, "htdctl post <text>");
-			const response = await call<{ write: WriteResult; stamp: string }>(
-				"/post",
-				{
-					text: parsed.args.join(" "),
-				},
-			);
-			return reportWrite(response.write, response.stamp);
-		}
+		case "state":
+			return stateVerb(door, parsed.flags);
+		case "catalog":
+			return catalogVerb(door, parsed.args);
+		case "feed":
+			return feedVerb(door, parsed.args, parsed.flags);
+		case "join":
+			return joinVerb(door, parsed.args);
+		case "start":
+			return startVerb(door);
+		case "load":
+			return loadVerb(door, parsed.args, parsed.flags);
+		case "place":
+			return placeVerb(door, parsed.args);
+		case "remove":
+			return removeVerb(door, parsed.args);
+		case "buy":
+			return buyVerb(door, parsed.args);
+		case "post":
+			return postVerb(door, parsed.args);
 		case "reset": {
 			if (parsed.args[0] !== "confirm") {
 				throw new DoorError(
-					"reset restores the boot state: say `htdctl reset confirm`",
+					"reset starts a new run at once: say `htdctl reset confirm`",
 					2,
 				);
 			}
-			const response = await call<{ write: WriteResult; stamp: string }>(
-				"/reset",
-				{},
-			);
-			return reportWrite(response.write, response.stamp);
+			return resetVerb(door);
 		}
 		case "watch": {
 			const until = flagText(parsed.flags, "--until");
@@ -284,62 +183,18 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 			if (forText !== undefined && duration === null) {
 				throw new DoorError(`not a duration: ${forText}`, 2);
 			}
-			const info = await call<{
-				feed: FeedData & { cursor?: number };
-				stamp: string;
-			}>("/feed", { n: 0 });
-			const startTick = info.feed.runStartTick;
-			let timer: NodeJS.Timeout | undefined;
-			let closing = false;
-			const finish = (code: number): void => {
-				if (closing) return;
-				closing = true;
-				clearTimeout(timer);
-				stream.close();
-				// The watch's last read carries the stamp like every other
-				// verb: the tick and age the agent resumes from.
-				void (async () => {
-					try {
-						const data = await call<StateData>("/state");
-						print(stampLine(data.stamp));
-					} catch {
-						// The stream is gone; the exit code carries it.
-					}
-					// Drain stdout: process.exit would drop the rows in flight.
-					process.stdout.write("", () => process.exit(code));
-				})();
-			};
-			const stream = await watchStream(
-				{ origin, paths, since: info.feed.cursor ?? 0 },
-				(line) => {
-					try {
-						const row = JSON.parse(line) as FeedRowData;
-						print(feedLine(row, startTick));
-						if (until !== undefined && row.kind === until) finish(0);
-					} catch (error) {
-						process.stderr.write(
-							`watch row skipped: ${error instanceof Error ? error.message : String(error)}\n`,
-						);
-					}
-				},
-				(error) => {
-					if (error instanceof Error) print(`stream lost: ${error.message}`);
-					finish(error === undefined ? 0 : 3);
-				},
-			);
-			if (duration !== null) {
-				timer = setTimeout(() => {
-					if (until !== undefined) {
-						print(`--until ${until} not seen in ${forText ?? ""}`);
-					}
-					finish(until === undefined ? 0 : 1);
-				}, duration);
-			}
-			const stop = (): void => finish(0);
-			process.on("SIGINT", stop);
-			process.on("SIGTERM", stop);
-			await new Promise<void>(() => undefined);
-			return 0;
+			return runWatch({
+				origin,
+				paths,
+				...(until === undefined ? {} : { until }),
+				durationMs: duration,
+				...(credential === null || credential === undefined
+					? {}
+					: { me: credential.playerId }),
+				print,
+				stderr: (text) => process.stderr.write(text),
+				exit: (code) => process.exit(code),
+			});
 		}
 		case "daemon": {
 			const sub = parsed.args[0];
@@ -379,18 +234,6 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 			print(HELP);
 			return 2;
 	}
-}
-
-function reportWrite(write: WriteResult, stamp: string): number {
-	if (write.ok) {
-		print(write.row === null ? "ok" : `ok · ${write.row.text}`);
-	} else {
-		print(
-			`refused · ${write.code ?? "E_REFUSED"} · ${write.message ?? ""}`.trim(),
-		);
-	}
-	print(stamp);
-	return write.ok ? 0 : 1;
 }
 
 main(process.argv.slice(2)).then(

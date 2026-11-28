@@ -1,29 +1,69 @@
 // Text output. Every verb ends with the stamp line (024 D1); the formats
 // here are the door's contract, pinned by the golden tests.
 
+import economyJson from "../../data/game/economy.json" with { type: "json" };
 import { ageText, clockText, stampLine } from "./stamp.js";
 import type {
 	BoardData,
 	CatalogData,
 	FeedData,
 	FeedRowData,
+	JoinOutcome,
 	StateData,
+	WriteResult,
 } from "./types.js";
 
-export const VOICE_KINDS: Record<string, true> = {
-	leak: true,
-	core_death: true,
-	wave_clear: true,
-};
+/** The rate table the run's rate is fixed from at start (027 D6, R28):
+ *  one entry per seat, shown in pregame as the pending rate. */
+const RATE_TABLE = economyJson.rateByRosterSize as ReadonlyArray<number>;
 
-export function voiceTag(kind: string): "you" | "world" {
-	return VOICE_KINDS[kind] === true ? "world" : "you";
+const pendingRate = (rosterSize: number): string =>
+	`×${RATE_TABLE[rosterSize - 1] ?? RATE_TABLE[RATE_TABLE.length - 1]}`;
+
+/** The line's voice: the world's own rows carry actor 0, the reader's
+ *  rows say `you`, everyone else rides their roster name (027 R19). */
+export function voiceTag(
+	row: Pick<FeedRowData, "kind" | "actor">,
+	me?: number,
+	names?: Readonly<Record<string, string>>,
+): string {
+	const actor = typeof row.actor === "number" ? row.actor : 0;
+	if (actor === 0) return "world";
+	if (me !== undefined && actor === me) return "you";
+	return names?.[String(actor)] ?? `p${actor}`;
 }
 
 const pct = (value: number): string => `${Math.round(value)}%`;
 const credits = (value: number): string => `${Math.round(value)}`;
 const signed = (value: number): string =>
 	value >= 0 ? `+${Math.round(value)}` : `${Math.round(value)}`;
+
+export function feedLine(
+	row: FeedRowData,
+	runStartTick: number,
+	me?: number,
+	names?: Readonly<Record<string, string>>,
+): string {
+	return `${clockText(row.tick, runStartTick)} ${voiceTag(row, me, names)} ${row.kind} · ${row.text}`;
+}
+
+export function renderFeed(
+	data: FeedData,
+	stamp: string,
+	me?: number,
+	names?: Readonly<Record<string, string>>,
+): string {
+	const lines: Array<string> = [];
+	if (data.rows.length === 0) {
+		lines.push("no rows yet");
+	} else {
+		for (const row of data.rows) {
+			lines.push(feedLine(row, data.runStartTick, me, names));
+		}
+	}
+	lines.push(stamp);
+	return lines.join("\n");
+}
 
 export function renderState(data: StateData): string {
 	const lines: Array<string> = [];
@@ -33,30 +73,49 @@ export function renderState(data: StateData): string {
 		lines.push(stampLine(data.stamp));
 		return lines.join("\n");
 	}
-	lines.push(`wave ${w.wave} · run ${w.run} · ${w.clock} · best ${w.highest}`);
-	lines.push(
-		[
-			`budget ${w.budget ?? "—"}`,
-			`slots ${w.slots}`,
-			`approach ${w.approach === null ? "—" : `${w.approach}u`}`,
-		].join(" · "),
-	);
-	lines.push(
-		[
-			`health ${pct(w.health)}`,
-			`resource ${credits(w.resource)}`,
-			`income ${w.incomePerMin === null ? "—" : `+${w.incomePerMin}/min`}`,
-		].join(" · "),
-	);
-	lines.push(
-		[
-			`energy ${w.energyLive}/${w.energyCap}${
-				w.energyReserved > 0 ? ` (+${w.energyReserved} staged)` : ""
+	const names: Record<string, string> = {};
+	for (const seat of data.roster) names[String(seat.id)] = seat.name;
+	const me = data.you?.id;
+	if (w.phase === "pregame") {
+		lines.push("pregame · the world waits for start");
+		lines.push(
+			`htd start begins the run · roster ${data.roster.length}${
+				data.roster.length > 0
+					? ` · rate ${pendingRate(data.roster.length)}`
+					: ""
 			}`,
-			`towers ${w.towers}/${w.towerCap}`,
-			`next place ${credits(w.nextPlace)}`,
-		].join(" · "),
-	);
+		);
+	} else {
+		lines.push(
+			`wave ${w.wave} · run ${w.run} · ${w.clock} · best ${w.highest}${
+				w.boss ? " · boss round" : ""
+			}`,
+		);
+		lines.push(
+			[
+				`budget ${w.budget ?? "—"}`,
+				`slots ${w.slots}`,
+				`approach ${w.approach === null ? "—" : `${w.approach}u`}`,
+			].join(" · "),
+		);
+	}
+	const vitals = [`health ${pct(w.health)}`];
+	if (w.credits !== null) {
+		vitals.push(`credits ${credits(w.credits)}`);
+		if (w.incomePerMin !== null) vitals.push(`income +${w.incomePerMin}/min`);
+	}
+	lines.push(vitals.join(" · "));
+	if (data.you !== null) {
+		lines.push(
+			[
+				`energy ${w.energyLive}/${w.energyCap}${
+					w.energyReserved > 0 ? ` (+${w.energyReserved} staged)` : ""
+				}`,
+				`towers ${w.towers}/${w.towerCap}`,
+				`next place ${credits(w.nextPlace)}`,
+			].join(" · "),
+		);
+	}
 	lines.push(
 		[
 			`kills ${w.kills}`,
@@ -93,7 +152,7 @@ export function renderState(data: StateData): string {
 		kills: 0,
 		leaks: 0,
 		health: 100,
-		resource: data.epochs[0]?.counters.resource ?? 0,
+		credits: data.epochs[0]?.counters.credits ?? 0,
 	};
 	for (const epoch of data.epochs) {
 		const c = epoch.counters;
@@ -104,7 +163,7 @@ export function renderState(data: StateData): string {
 				`${signed(c.kills - previous.kills)} kills`,
 				`${signed(c.leaks - previous.leaks)} leaks`,
 				`${signed(c.health - previous.health)}% health`,
-				`${signed(c.resource - previous.resource)} resource`,
+				`${signed(c.credits - previous.credits)} credits`,
 			].join(" · "),
 		);
 		previous = c;
@@ -133,6 +192,18 @@ export function renderState(data: StateData): string {
 		);
 	}
 
+	lines.push(
+		`roster ${data.roster.length}${data.you === null ? "" : ` · you are ${data.you.name}`}`,
+	);
+	if (data.roster.length === 0) lines.push("  —");
+	for (const seat of data.roster) {
+		lines.push(
+			`  ${seat.id} ${seat.name} ${seat.colour} · ${credits(seat.credits)}c${
+				seat.id === me ? " · you" : ""
+			}`,
+		);
+	}
+
 	lines.push("towers");
 	if (data.towers.length === 0) lines.push("  —");
 	for (const m of data.towers) {
@@ -142,63 +213,33 @@ export function renderState(data: StateData): string {
 			...(m.staged ? ["staged"] : []),
 		].join(" · ");
 		lines.push(
-			`  ${m.id} ${mark} (${Math.round(m.x)}, ${Math.round(m.y)}) · ${state} · ${m.draw}e · ${
-				m.label ?? "—"
-			}${(m.node ?? "").length > 0 ? ` · node ${m.node}` : ""}`,
+			`  ${m.id} ${mark} (${Math.round(m.x)}, ${Math.round(m.y)}) · ${m.ownerName} ${m.ownerColour}${
+				m.mine ? " · yours" : ""
+			} · ${state} · ${m.draw}e · ${m.label ?? "—"}${
+				(m.node ?? "").length > 0 ? ` · node ${m.node}` : ""
+			}`,
 		);
 	}
 
-	const owned =
-		data.tree.owned.length <= 8
-			? data.tree.owned.join(" ")
-			: `${data.tree.owned.slice(0, 8).join(" ")} …`;
-	lines.push(
-		`tree ${data.tree.earnedNodes}/${data.tree.totalNodes}${owned.length > 0 ? ` · ${owned}` : ""}`,
-	);
+	if (data.ladders !== null) {
+		lines.push(
+			`ladders ${data.ladders
+				.map((ladder) => {
+					const next =
+						ladder.cost === null ? "maxed" : `next ${credits(ladder.cost)}c`;
+					return `${ladder.node.replace("Tier", "")} t${ladder.tier} · cap ${ladder.cap} · ${next}`;
+				})
+				.join(" · ")}`,
+		);
+	}
 
 	lines.push("feed");
 	if (data.feedTail.length === 0) lines.push("  —");
 	for (const row of data.feedTail) {
-		lines.push(`  ${feedLine(row, w.runStartTick)}`);
+		lines.push(`  ${feedLine(row, w.runStartTick, me, names)}`);
 	}
 	lines.push(stampLine(data.stamp));
 	return lines.join("\n");
-}
-
-export function feedLine(row: FeedRowData, runStartTick: number): string {
-	return `${clockText(row.tick, runStartTick)} ${voiceTag(row.kind)} ${row.kind} · ${row.text}`;
-}
-
-export function renderFeed(data: FeedData, stamp: string): string {
-	const lines: Array<string> = [];
-	if (data.rows.length === 0) {
-		lines.push("no rows yet");
-	} else {
-		for (const row of data.rows) lines.push(feedLine(row, data.runStartTick));
-	}
-	lines.push(stamp);
-	return lines.join("\n");
-}
-
-interface RowRecord {
-	readonly id?: unknown;
-	readonly label?: unknown;
-	readonly name?: unknown;
-	readonly family?: unknown;
-	readonly key?: unknown;
-}
-
-function rowLabel(json: string, id: string): string {
-	try {
-		const record = JSON.parse(json) as RowRecord;
-		for (const key of ["label", "name", "family", "key"] as const) {
-			const value = record[key];
-			if (typeof value === "string" && value.length > 0) return value;
-		}
-	} catch {
-		// A row the client cannot parse prints its id alone.
-	}
-	return id;
 }
 
 export function renderPrograms(
@@ -279,6 +320,48 @@ export function renderCatalog(data: CatalogData): string {
 	}
 	return lines.join("\n");
 }
+
+interface RowRecord {
+	readonly id?: unknown;
+	readonly label?: unknown;
+	readonly name?: unknown;
+	readonly family?: unknown;
+	readonly key?: unknown;
+}
+
+function rowLabel(json: string, id: string): string {
+	try {
+		const record = JSON.parse(json) as RowRecord;
+		for (const key of ["label", "name", "family", "key"] as const) {
+			const value = record[key];
+			if (typeof value === "string" && value.length > 0) return value;
+		}
+	} catch {
+		// A row the client cannot parse prints its id alone.
+	}
+	return id;
+}
+
+/** A write's two lines: the verdict and the stamp. */
+export function renderWrite(write: WriteResult, stamp: string): string {
+	const parts = write.ok
+		? ["ok", ...(write.row === null ? [] : [write.row.text])]
+		: [
+				"refused",
+				write.code ?? "E_REFUSED",
+				...(write.message === null ? [] : [write.message]),
+			];
+	return `${parts.filter((part) => part.length > 0).join(" · ")}\n${stamp}`;
+}
+
+/** The minted seat (027 R4): the id and colour `join` prints. */
+export function renderJoin(player: JoinOutcome, stamp: string): string {
+	return `joined · player ${player.id} · ${player.name} · ${player.colour}\n${stamp}`;
+}
+
+/** The watch's pregame line (027 D13): it blocks here, then streams. */
+export const WATCH_WAIT_LINE =
+	"pregame · the world waits for start · this watch streams when it runs";
 
 // ---- the text arena (024 P2.7) ----
 

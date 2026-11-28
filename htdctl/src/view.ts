@@ -1,9 +1,11 @@
 // The world as the door shows it: cache rows in, plain data out. Every
 // number here is a row value or a projection over authored data — nothing is
-// invented. The stamp is the daemon's, computed at the read.
+// invented. The stamp is the daemon's, computed at the read. Purses,
+// caps, and ladders belong to the reading player (027 D6); the field is
+// shared.
 
-import { energyPool, placeCost, towerCapOf } from "./energy.js";
-import type { IncomeTracker } from "./income.js";
+import { energyPool, ladderOf, placeCost } from "./energy.js";
+import type { Income } from "./income.js";
 import type { CatalogName, SessionCache } from "./session.js";
 import { clockText, stampOf } from "./stamp.js";
 import type {
@@ -12,8 +14,10 @@ import type {
 	Counters,
 	Epoch,
 	FeedRowData,
+	LadderView,
 	MindView,
 	ModifierView,
+	PlayerView,
 	SplitView,
 	StateData,
 	TowerProgram,
@@ -28,15 +32,23 @@ export interface MemoryView {
 
 const num = (value: bigint | number): number => Number(value);
 
-export function countersOf(cache: SessionCache): Counters | null {
+/** The reading player's id, when the verb carried a credential. */
+export type Viewer = { readonly playerId: number } | undefined;
+
+export function countersOf(
+	cache: SessionCache,
+	viewer: Viewer,
+): Counters | null {
 	const w = cache.world;
 	if (w === null) return null;
+	const me =
+		viewer === undefined ? undefined : cache.players.get(viewer.playerId);
 	return {
 		wave: w.wave,
 		kills: num(w.kills),
 		leaks: w.leaks,
 		health: w.health,
-		resource: w.resource,
+		credits: me?.credits ?? 0,
 	};
 }
 
@@ -55,31 +67,97 @@ function labelOf(cache: SessionCache, towerId: number): string | null {
 	return parts[1] ?? null;
 }
 
+/** The two cap ladders as the viewer's row and the authored tree carry
+ *  them (027 D8/R29); null without a credential. */
+function laddersOf(
+	cache: SessionCache,
+	playerId: number,
+): Array<LadderView> | null {
+	const me = cache.players.get(playerId);
+	if (me === undefined) return null;
+	const views: Array<LadderView> = [];
+	for (const [node, tier, cap] of [
+		["energyTier", me.energyTier, me.energyCap],
+		["towerTier", me.towerTier, me.towerCap],
+	] as const) {
+		const next = ladderOf(node, tier);
+		views.push({
+			node,
+			label: next?.label ?? node,
+			tier,
+			cap,
+			cost:
+				next === null || (next.bound !== null && tier >= next.bound)
+					? null
+					: next.cost,
+			bound: next?.bound ?? null,
+		});
+	}
+	return views;
+}
+
 export function stateData(
 	cache: SessionCache,
 	memory: MemoryView,
-	income: IncomeTracker,
+	income: Income,
 	now: number,
+	viewer: Viewer,
 ): StateData {
 	const w = cache.world;
+	const me =
+		viewer === undefined ? undefined : cache.players.get(viewer.playerId);
+	const myTowers = me
+		? [...cache.towers.values()].filter((t) => t.owner === me.id)
+		: [];
 	const towers = [...cache.towers.values()].sort((a, b) => a.id - b.id);
-	const pool = energyPool(
-		towers.map((m) => ({
+	// The pool is the ACTOR's (027 D6/R16): the live draw and the staged
+	// reservation sum over the viewer's own towers; the cap is the row's.
+	const myPool = energyPool(
+		myTowers.map((m) => ({
 			programJson: m.programJson,
 			pendingJson: m.pendingJson,
 		})),
-		w?.ownedTechs ?? [],
 	);
-	const towerViews: Array<TowerView> = towers.map((m, i) => ({
-		id: m.id,
-		x: m.x,
-		y: m.y,
-		live: m.programJson.length > 0,
-		staged: m.pendingJson.length > 0,
-		draw: pool.draws[i]?.live ?? 0,
-		label: labelOf(cache, m.id),
-		node: m.currentNode,
-	}));
+	// The pool's draws list runs in myTowers order; the shared tower list
+	// needs the draw keyed by id (other players' towers draw 0 here — their
+	// owners' caps price them, not the viewer's).
+	const drawsByTower = new Map<number, number>(
+		myTowers.map((m, i) => [m.id, myPool.draws[i]?.live ?? 0]),
+	);
+
+	const roster: Array<PlayerView> = [...cache.players.values()]
+		.sort((a, b) => a.id - b.id)
+		.map((p) => ({
+			id: p.id,
+			name: p.name,
+			colour: p.colour,
+			credits: p.credits,
+			energyCap: p.energyCap,
+			energyUsed: p.energyUsed,
+			towerCap: p.towerCap,
+			energyTier: p.energyTier,
+			towerTier: p.towerTier,
+		}));
+
+	const towerViews: Array<TowerView> = towers.map((m) => {
+		const owner = cache.players.get(m.owner);
+		return {
+			id: m.id,
+			x: m.x,
+			y: m.y,
+			owner: m.owner,
+			ownerName: owner?.name ?? `player ${m.owner}`,
+			ownerColour: owner?.colour ?? "",
+			mine: me !== undefined && m.owner === me.id,
+			kills: m.kills,
+			damage: m.damage,
+			live: m.programJson.length > 0,
+			staged: m.pendingJson.length > 0,
+			draw: drawsByTower.get(m.id) ?? 0,
+			label: labelOf(cache, m.id),
+			node: m.currentNode,
+		};
+	});
 
 	const nearest =
 		cache.enemies.size === 0
@@ -94,24 +172,26 @@ export function stateData(
 			tick: num(w.tickNo),
 			runStartTick: num(w.runStartTick),
 			clock: clockText(num(w.tickNo), num(w.runStartTick)),
+			phase: w.phase.tag === "Pregame" ? "pregame" : "running",
 			wave: w.wave,
 			highest: w.highestWave,
 			run: num(w.runOrdinal),
 			health: w.health,
-			resource: w.resource,
-			incomePerMin: income.perMinute(),
-			energyLive: pool.live,
-			energyReserved: pool.reserved,
-			energyCap: pool.cap,
-			towers: towers.length,
-			towerCap: towerCapOf(w.ownedTechs),
-			nextPlace: placeCost(towers.length),
+			boss: cache.waveState?.boss ?? false,
+			credits: me?.credits ?? null,
+			incomePerMin: me ? income.perMinute(me.id) : null,
+			energyLive: myPool.live,
+			energyReserved: myPool.reserved,
+			energyCap: me?.energyCap ?? 0,
+			towers: myTowers.length,
+			towerCap: me?.towerCap ?? 0,
+			nextPlace: placeCost(myTowers.length),
 			kills: num(w.kills),
 			waveKills: w.waveKills,
 			bountyLeft:
-				cache.waveState === null
+				me === undefined || cache.waveState === null
 					? 0
-					: Math.max(0, cache.waveState.budget / 2 - w.waveBountyPaid),
+					: Math.max(0, (cache.waveState.budget / 2) * w.rate - me.wavePaid),
 			leaks: w.leaks,
 			restarts: num(w.restarts),
 			approach: nearest === null ? null : Math.round(nearest),
@@ -170,15 +250,14 @@ export function stateData(
 		world,
 		splits,
 		modifier,
-		epochs: memory.epochs.slice(-2),
+		epochs: memory.epochs,
 		sinceLastRead: memory.lastRead,
 		mind,
 		towers: towerViews,
-		tree: {
-			owned: w?.ownedTechs ?? [],
-			earnedNodes: w?.ownedTechs.length ?? 0,
-			totalNodes: cache.catalog("tech").size,
-		},
+		roster,
+		you:
+			me === undefined ? null : { id: me.id, name: me.name, colour: me.colour },
+		ladders: viewer === undefined ? null : laddersOf(cache, viewer.playerId),
 		feedTail: tail,
 		stamp: stampOf({
 			tick: w === null ? 0 : num(w.tickNo),
@@ -199,13 +278,17 @@ export function toRowData(row: {
 	id: bigint;
 	tick: bigint;
 	kind: string;
+	actor?: number | bigint;
 	text: string;
+	details?: string;
 }): FeedRowData {
 	return {
 		id: num(row.id),
 		tick: num(row.tick),
 		kind: row.kind,
+		actor: row.actor === undefined ? 0 : num(row.actor),
 		text: row.text,
+		details: row.details ?? "",
 	};
 }
 
@@ -264,6 +347,5 @@ export function boardData(cache: SessionCache): BoardData {
 		})),
 		wave: w?.wave ?? 0,
 		health: w?.health ?? 0,
-		resource: w?.resource ?? 0,
 	};
 }

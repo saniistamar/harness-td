@@ -12,7 +12,7 @@ import {
 } from "node:http";
 import type { AddressInfo } from "node:net";
 import { Effect } from "effect";
-import { IncomeTracker } from "./income.js";
+import { Income } from "./income.js";
 import {
 	type DaemonState,
 	ensureDir,
@@ -29,7 +29,12 @@ import {
 	type SessionCache,
 } from "./session.js";
 import { stampLine, stampOf } from "./stamp.js";
-import type { FeedRowData, LoadResult, WriteResult } from "./types.js";
+import type {
+	FeedRowData,
+	JoinOutcome,
+	LoadResult,
+	WriteResult,
+} from "./types.js";
 import {
 	boardData,
 	catalogData,
@@ -115,7 +120,7 @@ export async function runDaemon(
 	ensureDir(paths.dir);
 	const token = randomBytes(32).toString("hex");
 	const memory = new Memory(paths.tapeFile);
-	const income = new IncomeTracker();
+	const income = new Income();
 	const streams = new Set<Stream>();
 	const runtime: Runtime = { session: null, rebuilds: 0, ready: false };
 	let lastActivity = Date.now();
@@ -136,8 +141,12 @@ export async function runDaemon(
 				if (!seen.has(Number(row.id))) memory.noteRow(toRowData(row));
 				seen.add(Number(row.id));
 			}
-			cache.worldListeners.add((world, now) => {
-				income.sample(world.resource, now);
+			cache.worldListeners.add((_world, now) => {
+				// Every seat's purse samples on the world row: income is per
+				// player (027 D6).
+				for (const player of cache.players.values()) {
+					income.sample(player.id, player.credits, now);
+				}
 			});
 		}
 		if (cache.feedBound) return;
@@ -148,8 +157,8 @@ export async function runDaemon(
 			seen.add(data.id);
 			memory.noteRow(data);
 			if (first && row.kind === "load_accepted") {
-				const counters = countersOf(cache);
-				if (counters !== null) memory.noteLoad(data.tick, counters);
+				const counters = countersOf(cache, { playerId: row.actor });
+				if (counters !== null) memory.noteLoad(row.actor, data.tick, counters);
 			}
 			if (first && row.kind === "reset") {
 				memory.resetRun();
@@ -291,6 +300,7 @@ export async function runDaemon(
 	const call = async (
 		kind: string,
 		fn: (session: Session) => Promise<void>,
+		actor?: number,
 	): Promise<WriteResult> => {
 		const session = await whenReady();
 		let cursor = latestId(session);
@@ -303,9 +313,28 @@ export async function runDaemon(
 			const message = error instanceof Error ? error.message : String(error);
 			return { ok: false, code: refusalCode(message), message, row: null };
 		}
-		// The ack is the verb's own row, after the call's cursor.
-		const row = await waitRow(session, cursor, (r) => r.kind === kind, 2000);
+		// The ack is the verb's own row, after the call's cursor — same kind
+		// and same actor, so another seat's row in the same tick never
+		// answers mine (027 R13: folds are per (kind, actor)).
+		const row = await waitRow(
+			session,
+			cursor,
+			(r) => r.kind === kind && (actor === undefined || r.actor === actor),
+			2000,
+		);
 		return { ok: true, code: null, message: null, row };
+	};
+
+	/** The credential every player reducer carries (027 D3): the route
+	 *  validates the shape, the sim validates the values. */
+	const credentialOf = (
+		body: Record<string, unknown>,
+	): { code: string; playerId: number } | null => {
+		const code = asString(body.code);
+		const playerId = asNumber(body.playerId);
+		return code !== undefined && playerId !== undefined
+			? { code, playerId }
+			: null;
 	};
 
 	const json = (res: ServerResponse, status: number, body: unknown): void => {
@@ -398,17 +427,23 @@ export async function runDaemon(
 
 		switch (route) {
 			case "/state": {
-				const before = memory.lastRead;
+				const playerId = asNumber(body.playerId);
+				const viewer = playerId === undefined ? undefined : { playerId };
+				const before = {
+					epochs: playerId === undefined ? [] : memory.epochsFor(playerId),
+					lastRead:
+						playerId === undefined ? null : memory.lastReadFor(playerId),
+				};
 				const data = stateData(
 					session.cache,
-					{
-						epochs: memory.epochs,
-						lastRead: before,
-					},
+					before,
 					income,
 					Date.now(),
+					viewer,
 				);
-				memory.noteRead(countersOf(session.cache));
+				if (playerId !== undefined) {
+					memory.noteRead(playerId, countersOf(session.cache, viewer));
+				}
 				json(res, 200, data);
 				return;
 			}
@@ -465,6 +500,10 @@ export async function runDaemon(
 				const trimmed = count <= 0 ? [] : rows.slice(-count);
 				const w = session.cache.world;
 				const cursor = rows.reduce((max, row) => Math.max(max, row.id), 0);
+				const names: Record<string, string> = {};
+				for (const player of session.cache.players.values()) {
+					names[String(player.id)] = player.name;
+				}
 				json(res, 200, {
 					feed: {
 						rows: trimmed,
@@ -473,15 +512,31 @@ export async function runDaemon(
 						cursor,
 					},
 					stamp: stamp(session),
+					// The roster's names for the feed lines' voices, and the
+					// phase the pregame watch waits on (027 D13).
+					names,
+					phase:
+						w === null
+							? null
+							: w.phase.tag === "Pregame"
+								? "pregame"
+								: "running",
 				});
 				return;
 			}
 			case "/load": {
+				const credential = credentialOf(body);
 				const towerId = asNumber(body.tower);
 				const programJson = asString(body.program);
 				const label = asString(body.label) ?? "";
-				if (towerId === undefined || programJson === undefined) {
-					json(res, 400, { error: "load needs tower and program" });
+				if (
+					credential === null ||
+					towerId === undefined ||
+					programJson === undefined
+				) {
+					json(res, 400, {
+						error: "load needs code, playerId, tower and program",
+					});
 					return;
 				}
 				const cursor = latestId(session);
@@ -489,7 +544,13 @@ export async function runDaemon(
 					await enqueue(() =>
 						withTimeout(
 							session.conn.reducers
-								.loadProgram({ towerId, programJson, label })
+								.loadProgram({
+									code: credential.code,
+									playerId: credential.playerId,
+									towerId,
+									programJson,
+									label,
+								})
 								.then(() => undefined),
 							CALL_TIMEOUT_MS,
 						),
@@ -505,6 +566,7 @@ export async function runDaemon(
 					cursor,
 					(r) =>
 						(r.kind === "load_accepted" || r.kind === "load_refused") &&
+						r.actor === credential.playerId &&
 						r.text.startsWith(`tower ${towerId} ·`),
 					LOAD_ROW_TIMEOUT_MS,
 				);
@@ -521,58 +583,134 @@ export async function runDaemon(
 				json(res, 200, { load: result, stamp: stamp(session) });
 				return;
 			}
-			case "/place": {
-				const x = asNumber(body.x);
-				const y = asNumber(body.y);
-				if (x === undefined || y === undefined) {
-					json(res, 400, { error: "place needs x and y" });
+			case "/join": {
+				const code = asString(body.code);
+				const name = asString(body.name);
+				if (code === undefined || name === undefined) {
+					json(res, 400, { error: "join needs code and name" });
 					return;
 				}
-				const result = await call("place", (s) =>
-					s.conn.reducers.placeTower({ x, y }),
+				const result = await call("join", (s) =>
+					s.conn.reducers.join({ code, name }),
+				);
+				// The minted seat: the players row keyed on the new id — the
+				// join's own feed row names it, the row carries the colour.
+				let player: JoinOutcome | null = null;
+				const deadline = Date.now() + 2000;
+				while (Date.now() < deadline) {
+					const seat = [...session.cache.players.values()].find(
+						(p) => p.name === name,
+					);
+					if (seat !== undefined) {
+						player = { id: seat.id, name: seat.name, colour: seat.colour };
+						break;
+					}
+					await sleep(20);
+				}
+				json(res, 200, { write: result, player, stamp: stamp(session) });
+				return;
+			}
+			case "/start": {
+				const result = await call("start", (s) => s.conn.reducers.start({}));
+				json(res, 200, { write: result, stamp: stamp(session) });
+				return;
+			}
+			case "/place": {
+				const credential = credentialOf(body);
+				const x = asNumber(body.x);
+				const y = asNumber(body.y);
+				if (credential === null || x === undefined || y === undefined) {
+					json(res, 400, { error: "place needs code, playerId, x and y" });
+					return;
+				}
+				const result = await call(
+					"place",
+					(s) =>
+						s.conn.reducers.placeTower({
+							code: credential.code,
+							playerId: credential.playerId,
+							x,
+							y,
+						}),
+					credential.playerId,
 				);
 				json(res, 200, { write: result, stamp: stamp(session) });
 				return;
 			}
 			case "/remove": {
+				const credential = credentialOf(body);
 				const towerId = asNumber(body.tower);
-				if (towerId === undefined) {
-					json(res, 400, { error: "remove needs tower" });
+				if (credential === null || towerId === undefined) {
+					json(res, 400, { error: "remove needs code, playerId and tower" });
 					return;
 				}
-				const result = await call("remove", (s) =>
-					s.conn.reducers.removeTower({ towerId }),
+				const result = await call(
+					"remove",
+					(s) =>
+						s.conn.reducers.removeTower({
+							code: credential.code,
+							playerId: credential.playerId,
+							towerId,
+						}),
+					credential.playerId,
 				);
 				json(res, 200, { write: result, stamp: stamp(session) });
 				return;
 			}
 			case "/buy": {
+				const credential = credentialOf(body);
 				const node = asString(body.node);
-				if (node === undefined) {
-					json(res, 400, { error: "buy needs node" });
+				if (credential === null || node === undefined) {
+					json(res, 400, { error: "buy needs code, playerId and node" });
 					return;
 				}
-				const result = await call("purchase", (s) =>
-					s.conn.reducers.buyTech({ nodeId: node }),
+				const result = await call(
+					"purchase",
+					(s) =>
+						s.conn.reducers.buyTech({
+							code: credential.code,
+							playerId: credential.playerId,
+							nodeId: node,
+						}),
+					credential.playerId,
 				);
 				json(res, 200, { write: result, stamp: stamp(session) });
 				return;
 			}
 			case "/post": {
+				const credential = credentialOf(body);
 				const text = asString(body.text);
-				if (text === undefined) {
-					json(res, 400, { error: "post needs text" });
+				if (credential === null || text === undefined) {
+					json(res, 400, { error: "post needs code, playerId and text" });
 					return;
 				}
-				const result = await call("agent", (s) =>
-					s.conn.reducers.postFeed({ text }),
+				const result = await call(
+					"agent",
+					(s) =>
+						s.conn.reducers.postFeed({
+							code: credential.code,
+							playerId: credential.playerId,
+							text,
+						}),
+					credential.playerId,
 				);
 				json(res, 200, { write: result, stamp: stamp(session) });
 				return;
 			}
 			case "/reset": {
-				const result = await call("reset", (s) =>
-					s.conn.reducers.resetWorld({}),
+				const credential = credentialOf(body);
+				if (credential === null) {
+					json(res, 400, { error: "reset needs code and playerId" });
+					return;
+				}
+				const result = await call(
+					"reset",
+					(s) =>
+						s.conn.reducers.resetWorld({
+							code: credential.code,
+							playerId: credential.playerId,
+						}),
+					credential.playerId,
 				);
 				// The world row lands a message after the reset's own row;
 				// do not answer until the cache reads the boot state.

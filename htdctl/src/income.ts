@@ -1,6 +1,7 @@
-// The rolling per-minute resource inflow, ported from the web's feed
+// The rolling per-minute credit inflow, ported from the web's feed
 // (024 D11): gains only over a window, null until the window holds two
-// samples. The daemon samples on every `worlds` row.
+// samples. One tracker per player (027 D6: purses are per player); the
+// daemon samples on every `worlds` row.
 
 const SAMPLE_MS = 1000;
 const WINDOW_MS = 60_000;
@@ -48,5 +49,29 @@ export class IncomeTracker {
 		let gains = 0;
 		for (const sample of this.samples) gains += sample.gain;
 		return Math.round(gains / dtMin);
+	}
+}
+
+/** One tracker per player (027 D6): the daemon samples every seat's
+ *  purse on each `worlds` row and answers `/state` with the reader's own
+ *  window. */
+export class Income {
+	private readonly trackers = new Map<number, IncomeTracker>();
+
+	reset(): void {
+		for (const tracker of this.trackers.values()) tracker.reset();
+	}
+
+	sample(playerId: number, credits: number, now: number): void {
+		let tracker = this.trackers.get(playerId);
+		if (tracker === undefined) {
+			tracker = new IncomeTracker();
+			this.trackers.set(playerId, tracker);
+		}
+		tracker.sample(credits, now);
+	}
+
+	perMinute(playerId: number): number | null {
+		return this.trackers.get(playerId)?.perMinute() ?? null;
 	}
 }

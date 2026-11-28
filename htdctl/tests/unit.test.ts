@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { energyCapOf, programDraw } from "../src/energy.js";
+import { ladderOf, placeCost, programDraw } from "../src/energy.js";
 import { normalizeOrigin, originKey, resolveOrigin } from "../src/origin.js";
-import { parseRefusals, refusalCode } from "../src/refusals.js";
+import { KNOWN_CODES, parseRefusals, refusalCode } from "../src/refusals.js";
 import { ageText, clockText, stampLine, stampOf } from "../src/stamp.js";
 
 describe("the origin", () => {
@@ -19,6 +20,24 @@ describe("the origin", () => {
 			url: "http://a/stdb/",
 			db: "w",
 		});
+	});
+
+	test("the credential's url sits under the flag and the env", () => {
+		expect(resolveOrigin({}, {}, "http://player.test/stdb/")).toEqual({
+			url: "http://player.test/stdb/",
+			db: "htd",
+		});
+		expect(
+			resolveOrigin(
+				{ HTD_URL: "https://s.test/stdb" },
+				{},
+				"http://player.test/stdb/",
+			),
+		).toEqual({ url: "https://s.test/stdb/", db: "htd" });
+		expect(
+			resolveOrigin({}, { url: "http://a/stdb/" }, "http://player.test/stdb/")
+				.url,
+		).toBe("http://a/stdb/");
 	});
 
 	test("keys one state file per origin", () => {
@@ -85,10 +104,21 @@ describe("refusals", () => {
 		expect(parseRefusals("transport closed")).toEqual([
 			{ code: "", text: "transport closed", validation: false },
 		]);
-		expect(refusalCode("E_TOWER: cannot place inside the tower keepout")).toBe(
-			"E_TOWER",
+		expect(refusalCode("E_CORE: cannot place inside the Core keepout")).toBe(
+			"E_CORE",
 		);
 		expect(refusalCode("naked")).toBe("E_REFUSED");
+	});
+
+	test("the vocabulary pins the snapshot's 43 codes exactly", () => {
+		const snapshot = JSON.parse(
+			readFileSync(
+				new URL("../../htd-web/src/rust_snapshot.json", import.meta.url),
+				"utf8",
+			),
+		) as { refusalCodes: string[] };
+		expect(KNOWN_CODES).toEqual(snapshot.refusalCodes);
+		expect(KNOWN_CODES).toHaveLength(43);
 	});
 });
 
@@ -110,11 +140,20 @@ describe("the energy projection", () => {
 		expect(programDraw("not json")).toBe(0);
 	});
 
-	test("the cap counts every owned raise", () => {
-		const base = energyCapOf([]);
-		expect(energyCapOf(["energyTier"])).toBeGreaterThan(base);
-		expect(energyCapOf(["energyTier", "energyTier"])).toBeGreaterThan(
-			energyCapOf(["energyTier"]),
-		);
+	test("the ladders price their next tier over the authored chain", () => {
+		const energy = ladderOf("energyTier", 0);
+		expect(energy?.cost).toBe(40);
+		expect(energy?.bound).toBeNull();
+		expect(ladderOf("energyTier", 2)?.cost).toBe(160);
+		const tower = ladderOf("towerTier", 1);
+		expect(tower?.cost).toBe(120);
+		expect(tower?.bound).toBe(4);
+		expect(ladderOf("notALadder", 0)).toBeNull();
+	});
+
+	test("placement prices the exponent", () => {
+		expect(placeCost(0)).toBe(10);
+		expect(placeCost(1)).toBe(20);
+		expect(placeCost(2)).toBe(40);
 	});
 });
