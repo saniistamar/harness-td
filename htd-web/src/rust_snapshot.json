@@ -1,6 +1,6 @@
 {
   "generatedFrom": "htd-spacetime",
-  "integrityMax": 100.0,
+  "healthMax": 100.0,
   "maxNodes": 256,
   "maxProgramBytes": 65536,
   "refusalCodes": [
@@ -20,10 +20,10 @@
     "E_CYCLE",
     "E_DIV_ZERO",
     "E_EVAL_BUDGET",
-    "E_NO_MODULE",
+    "E_NO_TOWER",
     "E_NO_WORLD",
-    "E_MODULE_CAP",
-    "E_TOWER",
+    "E_TOWER_CAP",
+    "E_CORE",
     "E_POOR",
     "E_ENERGY",
     "E_NO_TECH",
@@ -58,7 +58,7 @@
       ],
       "expectedId": 2,
       "mode": "strongest",
-      "module": {
+      "tower": {
         "x": 0.0,
         "y": 0.0
       }
@@ -80,7 +80,7 @@
       ],
       "expectedId": 3,
       "mode": "strongest",
-      "module": {
+      "tower": {
         "x": 0.0,
         "y": 0.0
       }
@@ -102,7 +102,7 @@
       ],
       "expectedId": 5,
       "mode": "advanced",
-      "module": {
+      "tower": {
         "x": 200.0,
         "y": 0.0
       }
@@ -124,7 +124,7 @@
       ],
       "expectedId": 7,
       "mode": "advanced",
-      "module": {
+      "tower": {
         "x": 200.0,
         "y": 0.0
       }
@@ -146,7 +146,7 @@
       ],
       "expectedId": 9,
       "mode": "nearest",
-      "module": {
+      "tower": {
         "x": 200.0,
         "y": 0.0
       }
@@ -168,7 +168,7 @@
       ],
       "expectedId": 11,
       "mode": "nearest",
-      "module": {
+      "tower": {
         "x": 200.0,
         "y": 0.0
       }
@@ -190,7 +190,7 @@
       ],
       "expectedId": 14,
       "mode": "whichever",
-      "module": {
+      "tower": {
         "x": 200.0,
         "y": 0.0
       }

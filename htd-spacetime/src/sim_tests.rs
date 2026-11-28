@@ -6,28 +6,28 @@
 
 use crate::programs;
 use crate::reducers::{
-    buy_tech, init, load_program, place_module, post_journal, remove_module, reset_world, tick,
-    JOURNAL_CAP, JOURNAL_MAX_BYTES,
+    buy_tech, init, load_program, place_tower, post_feed, remove_tower, reset_world, tick,
+    FEED_CAP, FEED_MAX_BYTES,
 };
 use crate::tables::{
     beams, catalog_economy, catalog_enemies, catalog_manifest, catalog_nodes, catalog_scorecard,
     catalog_squads, catalog_tech_tree, catalog_waves, catalog_weapons, decide_answers,
-    decide_requests, enemies, journal, modules, projectiles, rng_secrets, runs, system_auth,
+    decide_requests, enemies, feed, towers, projectiles, rng_secrets, runs, system_auth,
     tick_schedule, wave_plans, wave_spawns, wave_splits, wave_states, worlds, CatalogEconomy,
     CatalogEnemy, CatalogManifest, CatalogNode, CatalogScorecard, CatalogSquad, CatalogTech,
-    CatalogWave, CatalogWeapon, DecideAnswer, DecideAnswerTag, DecideRequest, Enemy, JournalRow,
-    Module, SystemAuth, TickSchedule, WavePlan, WaveSplit, World,
+    CatalogWave, CatalogWeapon, DecideAnswer, DecideAnswerTag, DecideRequest, Enemy, FeedRow,
+    Tower, SystemAuth, TickSchedule, WavePlan, WaveSplit, World,
 };
 use crate::world::{
-    SimConfig, SimState, DefenseProfile, WavePlan as CorePlan, expand_key_u64, plan_for,
-    run_elapsed, INTEGRITY_MAX,
+    SimConfig, SimState, DefenseProfile, WavePlan as SimPlan, expand_key_u64, plan_for,
+    run_elapsed, HEALTH_MAX,
 };
 use spacetimedb::test_utils::{TestAuth, TestContext};
 use spacetimedb::{ScheduleAt, Table, TimeDuration, Timestamp};
 use std::time::Duration;
 
 /// The fixed key tests publish with: exactly 64 hex chars, the shape the
-/// module demands of `HTD_SEED` at publish. Production seeds come from the
+/// sim demands of `HTD_SEED` at publish. Production seeds come from the
 /// host env; tests inject this one through `TestContext::set_env`.
 const DEV_SEED_HEX: &str = "a5f1c2d3e4b5968778695a4b3c2d1e0fa5f1c2d3e4b5968778695a4b3c2d1e0f";
 
@@ -37,7 +37,7 @@ const ALT_DEV_SEED_HEX: &str = "0f0e0d0c0b0a090807060504030201000f0e0d0c0b0a0908
 fn ctx() -> TestContext {
     let test = TestContext::new().expect("test context should initialize");
     test.set_env("HTD_SEED", DEV_SEED_HEX)
-        .expect("HTD_SEED is declared by the module's env struct");
+        .expect("HTD_SEED is declared by the sim's env struct");
     test
 }
 
@@ -114,50 +114,50 @@ fn raise_energy_cap(test: &TestContext, tiers: usize) {
     }
 }
 
-/// Replace the naive boot module with the flagship: free its draw, place a
-/// fresh module at the boot position, load GUARD there (019 P4.5 — the
+/// Replace the naive boot tower with the flagship: free its draw, place a
+/// fresh tower at the boot position, load GUARD there (019 P4.5 — the
 /// load is measured with the candidate in place, so the boot sweep must
 /// come out first).
 fn install_flagship(test: &TestContext) {
     raise_energy_cap(test, 2); // cap 30; GUARD draws 29
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        remove_module(ctx, 1)
+        remove_tower(ctx, 1)
     })
-    .expect("boot module removed");
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 200.0, 0.0))
-        .expect("fresh module placed");
+    .expect("boot tower removed");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 200.0, 0.0))
+        .expect("fresh tower placed");
     assert_eq!(world_row(test).resource, 850.0, "1000 − 140 ladder − 10 placement");
     push(test, programs::GUARD).expect("guard fits the raised pool");
     step(test, 1);
-    assert_eq!(module_rows(test)[0].program_json, programs::GUARD, "flagship active");
+    assert_eq!(tower_rows(test)[0].program_json, programs::GUARD, "flagship active");
 }
 
-fn module_rows(test: &TestContext) -> Vec<Module> {
+fn tower_rows(test: &TestContext) -> Vec<Tower> {
     let id = spacetimedb::Identity::ZERO;
-    let mut rows: Vec<Module> = test.db.modules().identity().filter(id).collect();
+    let mut rows: Vec<Tower> = test.db.towers().identity().filter(id).collect();
     rows.sort_by_key(|m| m.id);
     rows
 }
 
 fn push(test: &TestContext, program: &str) -> Result<(), String> {
-    push_to(test, module_rows(test)[0].id, program)
+    push_to(test, tower_rows(test)[0].id, program)
 }
 
-/// Load a program into a specific module under the test label. A refusal is
-/// a journal row and returns `Ok` (024 D2), so the call's outcome is read
+/// Load a program into a specific tower under the test label. A refusal is
+/// a feed row and returns `Ok` (024 D2), so the call's outcome is read
 /// from `last_row(test, "load_refused")`, not from the result.
-fn push_to(test: &TestContext, module_id: u32, program: &str) -> Result<(), String> {
+fn push_to(test: &TestContext, tower_id: u32, program: &str) -> Result<(), String> {
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        load_program(ctx, module_id, program.to_owned(), "test.json".to_owned())
+        load_program(ctx, tower_id, program.to_owned(), "test.json".to_owned())
     })
 }
 
-/// The last journal row of `kind` (system rows fold per kind per tick).
-fn last_row(test: &TestContext, kind: &str) -> Option<JournalRow> {
+/// The last feed row of `kind` (system rows fold per kind per tick).
+fn last_row(test: &TestContext, kind: &str) -> Option<FeedRow> {
     let id = spacetimedb::Identity::ZERO;
-    let mut rows: Vec<JournalRow> = test
+    let mut rows: Vec<FeedRow> = test
         .db
-        .journal()
+        .feed()
         .identity()
         .filter(id)
         .filter(|r| r.kind == kind)
@@ -173,13 +173,13 @@ fn init_issues_the_world_and_preloads_the_naive_program() {
     let w = world_row(&test);
     assert_eq!(w.wave, 1);
     assert_eq!(w.highest_wave, 1);
-    assert_eq!(w.integrity, crate::world::INTEGRITY_MAX);
+    assert_eq!(w.health, crate::world::HEALTH_MAX);
     assert_eq!(w.resource, crate::world::boot_resource());
     assert_eq!(w.kills, 0);
     assert_eq!(w.wave_kills, 0);
 
-    let rows = module_rows(&test);
-    assert_eq!(rows.len(), 1, "one naive boot module");
+    let rows = tower_rows(&test);
+    assert_eq!(rows.len(), 1, "one naive boot tower");
     assert_eq!(rows[0].program_json, programs::SWEEPER);
     assert_eq!(rows[0].x, 200.0);
     assert_eq!(rows[0].y, 0.0);
@@ -199,7 +199,7 @@ fn load_program_refuses_invalid_and_keeps_the_old_running() {
     let refused = last_row(&test, "load_refused").expect("the refusal row");
     assert!(refused.text.contains("E_MALFORMED"), "refusal: {}", refused.text);
     assert!(refused.text.contains("test.json"), "the row names the program: {}", refused.text);
-    let row = &module_rows(&test)[0];
+    let row = &tower_rows(&test)[0];
     assert_eq!(row.program_json, programs::SWEEPER, "old program keeps running");
     assert!(row.pending_json.is_empty(), "nothing staged");
 
@@ -207,10 +207,10 @@ fn load_program_refuses_invalid_and_keeps_the_old_running() {
     // SWEEPER re-staged over its own live copy: candidate 7 + live 7 fits
     // the boot pool (019 P4.5) — the flagship would need the ladder.
     push(&test, programs::SWEEPER).expect("valid program accepted");
-    let row = &module_rows(&test)[0];
+    let row = &tower_rows(&test)[0];
     assert_eq!(row.pending_json, programs::SWEEPER, "staged, not yet active");
     step(&test, 1);
-    let row = &module_rows(&test)[0];
+    let row = &tower_rows(&test)[0];
     assert_eq!(row.program_json, programs::SWEEPER, "applied");
     assert!(row.pending_json.is_empty(), "swap consumed");
     assert!(!row.current_node.is_empty(), "interpreter is running the new program");
@@ -230,25 +230,25 @@ fn the_live_branch_keeps_the_last_fired_weapon_across_a_wait_frame() {
     )
     .expect("a wave program fits the boot pool");
     step(&test, 20);
-    let row = &module_rows(&test)[0];
+    let row = &tower_rows(&test)[0];
     assert_eq!(row.frame_weapon, "wave", "the last fired weapon persists");
 }
 
 #[test]
-fn movement_changes_module_position_and_arms_the_latch() {
+fn movement_changes_tower_position_and_arms_the_latch() {
     let test = ctx();
     boot(&test);
     raise_energy_cap(&test, 2); // RELOCATE 15 + live sweep 7 fits cap 30
     push(&test, programs::RELOCATE).expect("relocate accepted");
     step(&test, 2);
-    let row = &module_rows(&test)[0];
+    let row = &tower_rows(&test)[0];
     assert!(
         row.program_json.contains("flow.move"),
         "relocate is the active program"
     );
     step(&test, 300);
-    let row = &module_rows(&test)[0];
-    assert!((row.x - (-300.0)).abs() < 1e-9, "module walked west: x = {}", row.x);
+    let row = &tower_rows(&test)[0];
+    assert!((row.x - (-300.0)).abs() < 1e-9, "tower walked west: x = {}", row.x);
     assert!(
         row.latch.contains("\"n2\""),
         "init latch fired once for this load: {}",
@@ -272,7 +272,7 @@ fn kill_income_and_placement_costs_rise() {
 fn placement_costs_rise_and_the_cap_holds() {
     let test = ctx();
     boot(&test);
-    // The boot module counts: the first player placement is module 2 and
+    // The boot tower counts: the first player placement is tower 2 and
     // costs 10·2¹ = 20.
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
@@ -282,14 +282,14 @@ fn placement_costs_rise_and_the_cap_holds() {
         Ok(())
     })
     .unwrap();
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 600.0, 0.0))
         .expect("first placement");
     assert_eq!(world_row(&test).resource, 80.0, "cost 20");
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 0.0, 400.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 0.0, 400.0))
         .expect("second placement");
     assert_eq!(world_row(&test).resource, 40.0, "cost 40");
-    // The boot kit's modules I raises the live cap to 5 (base 4 + 1, 019
-    // P3.3): refill, take the last two slots, refuse the sixth module.
+    // The boot kit's towers I raises the live cap to 5 (base 4 + 1, 019
+    // P3.3): refill, take the last two slots, refuse the sixth tower.
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
         let mut w = ctx.db.worlds().identity().find(id).unwrap();
@@ -298,15 +298,15 @@ fn placement_costs_rise_and_the_cap_holds() {
         Ok(())
     })
     .unwrap();
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -500.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, -500.0, 0.0))
         .expect("third placement");
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -300.0, 300.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, -300.0, 300.0))
         .expect("fourth placement fills the kit's cap");
     let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 300.0, 300.0))
+        .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 300.0, 300.0))
         .unwrap_err();
-    assert!(err.contains("E_MODULE_CAP"), "{err}");
-    assert_eq!(module_rows(&test).len(), 5);
+    assert!(err.contains("E_TOWER_CAP"), "{err}");
+    assert_eq!(tower_rows(&test).len(), 5);
 }
 
 #[test]
@@ -318,7 +318,7 @@ fn buy_tech_purchases_and_debits_the_wallet() {
     // The boot kit: the tree's free nodes, owned from init.
     let w = world_row(&test);
     assert!(w.owned_techs.iter().any(|t| t.as_str() == "energy1"));
-    assert!(w.owned_techs.iter().any(|t| t.as_str() == "mod1"));
+    assert!(w.owned_techs.iter().any(|t| t.as_str() == "tower1"));
     assert_eq!(w.owned_techs.len(), 7, "seven kit nodes authored free");
     fund(&test, 1_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "energy2".to_owned()))
@@ -364,30 +364,30 @@ fn buy_tech_refuses_locked_poor_and_unknown() {
 
 #[test]
 fn buy_tech_buys_ladder_tiers_until_the_bound() {
-    // 019 P3.3: a tier costs cost × growth^(tiers owned); the module ladder
-    // stops at its bound — and the module cap moves with the raises.
+    // 019 P3.3: a tier costs cost × growth^(tiers owned); the tower ladder
+    // stops at its bound — and the tower cap moves with the raises.
     let test = ctx();
     boot(&test);
     fund(&test, 10_000.0);
     for (expected_cost, expected_cap) in [(60.0, 6), (120.0, 7), (240.0, 8), (480.0, 9)] {
         let before = world_row(&test).resource;
         test.with_reducer_tx(TestAuth::internal(), |ctx| {
-            buy_tech(ctx, "moduleTier".to_owned())
+            buy_tech(ctx, "towerTier".to_owned())
         })
         .expect("the bounded ladder takes another tier");
         assert_eq!(world_row(&test).resource, before - expected_cost, "tier cost doubles");
-        let cap = crate::world::module_cap(&world_row(&test).owned_techs);
+        let cap = crate::world::tower_cap(&world_row(&test).owned_techs);
         assert_eq!(cap, expected_cap, "base 4 + the kit raise + the bought tiers");
     }
     let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "moduleTier".to_owned()))
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "towerTier".to_owned()))
         .unwrap_err();
     assert!(err.contains("E_MAXED"), "{err}");
     // The energy ladder is unbounded: no bound refuses it (the doubling
     // price is the wall, not a bound).
     test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "energyTier".to_owned()))
         .expect("the energy ladder's first tier");
-    assert_eq!(world_row(&test).resource, 10_000.0 - 40.0 - 900.0, "the four module tiers and one energy tier debited");
+    assert_eq!(world_row(&test).resource, 10_000.0 - 40.0 - 900.0, "the four tower tiers and one energy tier debited");
 }
 
 #[test]
@@ -399,11 +399,11 @@ fn the_tree_survives_a_death_and_a_reset_restores_the_kit() {
     fund(&test, 1_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "energy2".to_owned()))
         .expect("the purchase");
-    // A death restart: drain integrity and let a leak land.
+    // A death restart: drain health and let a leak land.
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
         let mut w = ctx.db.worlds().identity().find(id).unwrap();
-        w.integrity = 0.0;
+        w.health = 0.0;
         ctx.db.worlds().identity().update(w);
         Ok(())
     })
@@ -452,7 +452,7 @@ fn waves_advance_on_the_clear_and_highest_wave_persists() {
 }
 
 #[test]
-fn depleted_integrity_replans_the_wave_with_progress_kept() {
+fn depleted_health_replans_the_wave_with_progress_kept() {
     let test = ctx();
     boot(&test);
     install_flagship(&test);
@@ -466,13 +466,13 @@ fn depleted_integrity_replans_the_wave_with_progress_kept() {
         .expect("wave 1 planned on the first tick");
     let before = world_row(&test);
     let resource_before = before.resource;
-    let modules_before = module_rows(&test).len();
+    let towers_before = tower_rows(&test).len();
 
-    // Force a leak: pin integrity low and park an enemy on the leak ring.
+    // Force a leak: pin health low and park an enemy on the leak ring.
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
         let mut w = ctx.db.worlds().identity().find(id).unwrap();
-        w.integrity = 3.0;
+        w.health = 3.0;
         ctx.db.worlds().identity().update(w);
         let world = ctx.db.worlds().identity().find(id).unwrap();
         ctx.db.enemies().insert(Enemy {
@@ -495,11 +495,11 @@ fn depleted_integrity_replans_the_wave_with_progress_kept() {
     let after = world_row(&test);
     assert_eq!(before.restarts, 0, "no restarts before the leak");
     assert_eq!(after.restarts, 1, "the wave restart is visible on the world row");
-    assert_eq!(after.integrity, crate::world::INTEGRITY_MAX, "restart refills integrity");
+    assert_eq!(after.health, crate::world::HEALTH_MAX, "restart refills health");
     assert_eq!(after.wave, before.wave, "the wave number restarts, it does not reset");
     assert_eq!(after.highest_wave, before.highest_wave);
     assert_eq!(after.resource, resource_before, "resources kept");
-    assert_eq!(module_rows(&test).len(), modules_before, "modules kept");
+    assert_eq!(tower_rows(&test).len(), towers_before, "towers kept");
     let id = spacetimedb::Identity::ZERO;
     assert_eq!(test.db.enemies().identity().filter(id).count(), 0, "field cleared");
 
@@ -562,7 +562,7 @@ fn load_program_refuses_oversized_payloads_before_parsing() {
     push(&test, &payload).expect("a refusal is a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
     assert!(refused.text.contains("E_TOO_LARGE"), "byte cap refused first: {}", refused.text);
-    let row = &module_rows(&test)[0];
+    let row = &tower_rows(&test)[0];
     assert_eq!(row.program_json, programs::SWEEPER, "old program keeps running");
     assert!(row.pending_json.is_empty(), "nothing staged");
     // The same program under the cap compiles fine — size was the only fault.
@@ -576,8 +576,8 @@ fn load_program_refuses_oversized_payloads_before_parsing() {
 }
 
 #[test]
-fn the_refusal_order_is_no_module_malformed_too_large_compile_energy() {
-    // 019 P4.5's order: E_NO_MODULE → E_MALFORMED → E_TOO_LARGE → the
+fn the_refusal_order_is_no_tower_malformed_too_large_compile_energy() {
+    // 019 P4.5's order: E_NO_TOWER → E_MALFORMED → E_TOO_LARGE → the
     // compile codes → E_ENERGY → the stage. A program that fails compile
     // AND would break the pool reports the compile codes — energy is
     // measured only on a program that would run.
@@ -586,9 +586,9 @@ fn the_refusal_order_is_no_module_malformed_too_large_compile_energy() {
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         load_program(ctx, 99, programs::SWEEPER.to_owned(), "test.json".to_owned())
     })
-    .expect("E_NO_MODULE lands as a row");
+    .expect("E_NO_TOWER lands as a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_NO_MODULE"), "no such module first: {}", refused.text);
+    assert!(refused.text.contains("E_NO_TOWER"), "no such tower first: {}", refused.text);
     push(&test, "{oops").expect("a refusal is a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
     assert!(refused.text.contains("E_MALFORMED"), "malformed second: {}", refused.text);
@@ -605,16 +605,16 @@ fn the_refusal_order_is_no_module_malformed_too_large_compile_energy() {
     // Load outcomes never fold (024 R1): four refusals in one tick keep
     // four rows, in post order, each carrying its own code.
     let id = spacetimedb::Identity::ZERO;
-    let mut refused_rows: Vec<JournalRow> = test
+    let mut refused_rows: Vec<FeedRow> = test
         .db
-        .journal()
+        .feed()
         .identity()
         .filter(id)
         .filter(|r| r.kind == "load_refused")
         .collect();
     refused_rows.sort_by_key(|r| r.id);
     assert_eq!(refused_rows.len(), 4, "one row per refused load");
-    assert!(refused_rows[0].text.contains("E_NO_MODULE"), "no-module first");
+    assert!(refused_rows[0].text.contains("E_NO_TOWER"), "no-tower first");
     assert!(refused_rows[1].text.contains("E_MALFORMED"), "malformed second");
     assert!(refused_rows[2].text.contains("E_TOO_LARGE"), "too-large third");
     assert!(refused_rows[3].text.contains("E_START_COUNT"), "compile codes fourth");
@@ -634,54 +634,54 @@ fn two_staged_loads_cannot_overcommit_the_pool() {
     let test = ctx();
     boot(&test);
     raise_energy_cap(&test, 1); // cap 24
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
-        .expect("a second module placed");
-    let modules = module_rows(&test);
-    assert_eq!(modules.len(), 2, "boot module + one placement");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 600.0, 0.0))
+        .expect("a second tower placed");
+    let towers = tower_rows(&test);
+    assert_eq!(towers.len(), 2, "boot tower + one placement");
     // The boot sweep is live (7). Two grenade spinners at 9 each: the first
     // stages (7+9=16 ≤ 24), the second is measured with the first's
     // reservation in place (16+9=25 > 24) and refuses.
     let spinner = grenade_spinner_program();
-    let first = modules[0].id;
-    let second = modules[1].id;
+    let first = towers[0].id;
+    let second = towers[1].id;
     push_to(&test, first, &spinner).expect("the first staged load fits");
-    assert_eq!(&module_rows(&test)[0].pending_json, &spinner, "reserved");
+    assert_eq!(&tower_rows(&test)[0].pending_json, &spinner, "reserved");
     push_to(&test, second, &spinner).expect("the refusal lands as a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
     assert!(refused.text.contains("E_ENERGY"), "the second staged load overcommits: {}", refused.text);
-    assert!(&module_rows(&test)[1].pending_json.is_empty(), "nothing staged on the refusal");
+    assert!(&tower_rows(&test)[1].pending_json.is_empty(), "nothing staged on the refusal");
     // The old programs still run; after the swap lands the reservation
-    // releases and the freed draw covers the same program on module two.
+    // releases and the freed draw covers the same program on tower two.
     step(&test, 1);
-    assert_eq!(module_rows(&test)[0].program_json, spinner, "first swap applied");
-    assert!(module_rows(&test)[0].pending_json.is_empty(), "reservation released");
+    assert_eq!(tower_rows(&test)[0].program_json, spinner, "first swap applied");
+    assert!(tower_rows(&test)[0].pending_json.is_empty(), "reservation released");
     push_to(&test, second, &spinner).expect("the freed headroom covers the same program now");
-    assert_eq!(&module_rows(&test)[1].pending_json, &spinner, "staged on the freed pool");
+    assert_eq!(&tower_rows(&test)[1].pending_json, &spinner, "staged on the freed pool");
 }
 
 #[test]
-fn removing_a_module_frees_its_draw() {
+fn removing_a_tower_frees_its_draw() {
     // 015 D1: removal frees the draw. With the boot sweep live, a second
-    // staged spinner refuses; removing the boot module frees its live 7
+    // staged spinner refuses; removing the boot tower frees its live 7
     // and the same load fits.
     let test = ctx();
     boot(&test);
     fund(&test, 100.0);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
-        .expect("second module placed");
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -600.0, 0.0))
-        .expect("third module placed");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 600.0, 0.0))
+        .expect("second tower placed");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, -600.0, 0.0))
+        .expect("third tower placed");
     let spinner = grenade_spinner_program();
     push_to(&test, 2, &spinner).expect("first staged load reserves (7 live + 9 = 16 ≤ 20)");
     push_to(&test, 3, &spinner).expect("the refusal lands as a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
     assert!(refused.text.contains("E_ENERGY"), "overcommitted with the boot live: {}", refused.text);
-    // The boot module goes; its live 7 frees.
-    test.with_reducer_tx(TestAuth::internal(), |ctx| remove_module(ctx, 1))
-        .expect("boot module removed");
+    // The boot tower goes; its live 7 frees.
+    test.with_reducer_tx(TestAuth::internal(), |ctx| remove_tower(ctx, 1))
+        .expect("boot tower removed");
     push_to(&test, 3, &spinner).expect("the freed draw covers the same load");
     assert_eq!(
-        module_rows(&test)[1].pending_json, spinner,
+        tower_rows(&test)[1].pending_json, spinner,
         "staged on the freed pool"
     );
 }
@@ -705,7 +705,7 @@ fn grenade_spinner_program() -> String {
 fn reset_world_restores_boot_state_and_is_idempotent() {
     let test = ctx();
     boot(&test);
-    // Wreck the world: pressure on, mid-program module, live projectiles,
+    // Wreck the world: pressure on, mid-program tower, live projectiles,
     // an enemy parked on the leak ring.
     raise_energy_cap(&test, 2); // RELOCATE 15 + live sweep 7 fits cap 30
     push(&test, programs::RELOCATE).expect("relocate staged");
@@ -713,7 +713,7 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
         let mut w = ctx.db.worlds().identity().find(id).unwrap();
-        w.integrity = 3.0;
+        w.health = 3.0;
         w.wave = 9;
         w.highest_wave = 9;
         w.resource = 555.0;
@@ -741,7 +741,7 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
     let w = world_row(&test);
     assert_eq!(w.wave, 1);
     assert_eq!(w.highest_wave, 1);
-    assert_eq!(w.integrity, INTEGRITY_MAX);
+    assert_eq!(w.health, HEALTH_MAX);
     assert_eq!(w.resource, crate::world::boot_resource());
     assert_eq!(w.tick_no, 0);
     assert_eq!(w.restarts, 0);
@@ -752,8 +752,8 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
     assert_eq!(test.db.beams().identity().filter(id).count(), 0, "tracers cleared");
     assert_eq!(test.db.wave_plans().identity().filter(id).count(), 0, "plan history cleared");
     assert_eq!(test.db.wave_spawns().identity().filter(id).count(), 0, "fired rows cleared");
-    let rows = module_rows(&test);
-    assert_eq!(rows.len(), 1, "one boot module");
+    let rows = tower_rows(&test);
+    assert_eq!(rows.len(), 1, "one boot tower");
     assert_eq!(rows[0].program_json, programs::SWEEPER, "naive preload back");
     assert!(rows[0].pending_json.is_empty(), "staged swap cleared");
     assert_eq!(rows[0].x, 200.0);
@@ -771,15 +771,15 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
     let w2 = world_row(&test);
     assert_eq!(w2.wave, 1);
     assert_eq!(w2.restarts, 0);
-    assert_eq!(module_rows(&test)[0].program_json, programs::SWEEPER);
+    assert_eq!(tower_rows(&test)[0].program_json, programs::SWEEPER);
     assert_eq!(test.db.enemies().identity().filter(id).count(), 0);
 }
 
 #[test]
-fn reset_world_restarts_the_module_numbering() {
+fn reset_world_restarts_the_tower_numbering() {
     let test = ctx();
     boot(&test);
-    // Two placements push the counter past the boot module.
+    // Two placements push the counter past the boot tower.
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
         let mut w = ctx.db.worlds().identity().find(id).unwrap();
@@ -788,24 +788,24 @@ fn reset_world_restarts_the_module_numbering() {
         Ok(())
     })
     .unwrap();
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 600.0, 0.0))
         .expect("first placement");
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 0.0, 400.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 0.0, 400.0))
         .expect("second placement");
-    assert_eq!(module_rows(&test).iter().map(|m| m.id).max(), Some(3));
+    assert_eq!(tower_rows(&test).iter().map(|m| m.id).max(), Some(3));
 
     reset_world_tx(&test);
 
-    let rows = module_rows(&test);
-    assert_eq!(rows.len(), 1, "one boot module");
-    assert_eq!(rows[0].id, 1, "the boot module is module 1 again");
+    let rows = tower_rows(&test);
+    assert_eq!(rows.len(), 1, "one boot tower");
+    assert_eq!(rows[0].id, 1, "the boot tower is tower 1 again");
     // A placement after the reset continues from 2, without a collision.
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -500.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, -500.0, 0.0))
         .expect("placement after the reset");
-    assert_eq!(module_rows(&test).iter().map(|m| m.id).max(), Some(2));
-    // Idempotent: the second reset lands on module 1 again.
+    assert_eq!(tower_rows(&test).iter().map(|m| m.id).max(), Some(2));
+    // Idempotent: the second reset lands on tower 1 again.
     reset_world_tx(&test);
-    let rows = module_rows(&test);
+    let rows = tower_rows(&test);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, 1);
 }
@@ -870,8 +870,8 @@ fn tick_records_last_tick_at_and_the_gap_guard_recovers_from_a_pause() {
 #[test]
 fn live_window_holds_with_guard_at_seed_2026() {
     // The loop-proof contrast, pinned against tuning drift: the LIVE wave
-    // model (plan-driven squads from data, integrity on) with guard never
-    // leaks and never loses an integrity point while the run climbs by
+    // model (plan-driven squads from data, health on) with guard never
+    // leaks and never loses an health point while the run climbs by
     // clears (019 D1/D2).
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(2026), programs::GUARD);
     for _ in 0..7200 {
@@ -879,7 +879,7 @@ fn live_window_holds_with_guard_at_seed_2026() {
     }
     assert!(state.wave >= 4, "the run climbed past wave 3 by clears: {}", state.wave);
     assert_eq!(state.stats.leaks, 0, "no leaks in the live window");
-    assert_eq!(state.integrity, INTEGRITY_MAX, "the tower never took damage");
+    assert_eq!(state.health, HEALTH_MAX, "the Core never took damage");
     assert!(state.restarts == 0, "no deaths in the live window");
 }
 
@@ -916,17 +916,17 @@ fn kill_measurement_fields_track_the_kill_path() {
 fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
     // 019 P2.1: the shield's authored front arc (shieldArcDeg, 120) is the
     // beam rule. A shield approached inside its arc — the beam coming from
-    // the tower side it faces — shrugs every beam off: tracers draw, no
+    // the Core side it faces — shrugs every beam off: tracers draw, no
     // damage lands, no hit is credited. A beam from behind the shield's
     // facing lands like on any body.
     use crate::world::SimConfig;
     // The pure fixture: no waves, no plan — only the two injected shields.
     let mut state = SimState::new(
-        SimConfig { waves_enabled: false, integrity_enabled: false },
+        SimConfig { waves_enabled: false, health_enabled: false },
         expand_key_u64(5),
         programs::GUARD,
     );
-    // Front: parked east of the module, facing the tower (and the module).
+    // Front: parked east of the tower, facing the Core (and the tower).
     let mut front = crate::world::Enemy {
         id: 9_999,
         record: record("shield"),
@@ -938,7 +938,7 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
         spawn_wave: 8,
         elite: false,
     };
-    // Back: parked between the module and the tower — the module sits in
+    // Back: parked between the tower and the Core — the tower sits in
     // the shield's rear arc.
     let back = crate::world::Enemy {
         id: 9_998,
@@ -1028,7 +1028,7 @@ fn the_wave_pool_caps_the_payout_and_a_death_pays_the_remainder() {
     assert_eq!(pay_for(&mut state, record("tank")), 3.0);
     assert_eq!(state.wave_bounty_paid, 3.0);
     // A death restarts the wave; the paid counter survives it (D2 + D3).
-    state.integrity = 0.0;
+    state.health = 0.0;
     state.step();
     assert_eq!(state.restarts, 1, "the wave restarted");
     assert_eq!(state.wave, 3, "the same wave re-plans");
@@ -1089,18 +1089,18 @@ fn the_wave_clear_refills_the_pool() {
 fn wave_1_bites_the_naive_boot_program() {
     // M6/M7: the boot sweeper's bolts cannot stop a planned squad — wave 1
     // leaks through visibly while the trickle earns almost nothing, and the
-    // tower survives the bite.
+    // Core survives the bite.
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(2026), programs::SWEEPER);
     for _ in 0..1400 {
         state.step();
     }
     assert!(state.wave >= 1, "the run is live");
     assert!(
-        state.integrity < INTEGRITY_MAX,
-        "wave 1 got through: integrity {}",
-        state.integrity
+        state.health < HEALTH_MAX,
+        "wave 1 got through: health {}",
+        state.health
     );
-    assert!(state.integrity > 0.0, "the boot defense survives the bite");
+    assert!(state.health > 0.0, "the boot defense survives the bite");
     assert!(
         state.stats.kills <= 12,
         "the boot trickle at most: {} kills",
@@ -1234,7 +1234,7 @@ fn republish_with_the_same_seed_never_replays() {
     let rekeyed = {
         let test = ctx_at(CLOCK_A_MICROS);
         test.set_env("HTD_SEED", ALT_DEV_SEED_HEX)
-            .expect("HTD_SEED is declared by the module's env struct");
+            .expect("HTD_SEED is declared by the sim's env struct");
         boot(&test);
         test
     };
@@ -1316,7 +1316,7 @@ fn the_plan_row_lands_before_the_waves_first_spawn() {
 /// The plan constraints of 019 D1, asserted over one plan: the budget cap,
 /// the per-slot X-gaps with the ⌊s·X/S⌋ first-readies, one spawn per tick
 /// except the single pair, and every slot in play.
-fn assert_plan_constraints(wave: u32, profile: &DefenseProfile, nonce: u64) -> CorePlan {
+fn assert_plan_constraints(wave: u32, profile: &DefenseProfile, nonce: u64) -> SimPlan {
     let content = crate::content::Content::shared();
     let (budget, slots) = content.wave_params(wave);
     let x = content.cooldown_ticks();
@@ -1386,15 +1386,15 @@ fn a_plan_exists_for_every_wave_including_the_empty_profile() {
 
 #[test]
 fn the_boundary_constraints_hold_for_a_live_profile() {
-    // A beam-heavy single-module defense: the boot program's shape.
+    // A beam-heavy single-tower defense: the boot program's shape.
     let profile = DefenseProfile {
-        module_count: 1,
+        tower_count: 1,
         families: vec![crate::content::WeaponFamily::Beam],
         peak_energy: 12.0,
-        module_cap: 4,
+        tower_cap: 4,
         leaks: 3,
         kills: 9,
-        integrity: 88.0,
+        health: 88.0,
         node_types: vec!["flow.fire".into(), "flow.start".into()],
     };
     for wave in [1u32, 4, 7, 10, 14, 25] {
@@ -1408,13 +1408,13 @@ fn a_constructed_profile_scores_exactly_one_pair() {
     // top-band spawns onto one tick, at most once per wave. The beam-heavy
     // profile selects several squads; exactly one pair forms.
     let profile = DefenseProfile {
-        module_count: 1,
+        tower_count: 1,
         families: vec![crate::content::WeaponFamily::Beam],
         peak_energy: 12.0,
-        module_cap: 4,
+        tower_cap: 4,
         leaks: 0,
         kills: 0,
-        integrity: 100.0,
+        health: 100.0,
         node_types: vec!["flow.fire".into(), "flow.start".into()],
     };
     let content = crate::content::Content::shared();
@@ -1448,7 +1448,7 @@ fn a_delayed_squad_does_not_clear_until_its_members_walk_in() {
         .position(|s| s.id == "tank-column")
         .expect("the tank-column squad");
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(9), programs::SWEEPER);
-    state.plan = Some(CorePlan {
+    state.plan = Some(SimPlan {
         wave: 1,
         started_at: 0,
         nonce: 1,
@@ -1525,16 +1525,16 @@ fn a_missing_plan_row_holds_on_a_live_field() {
 
 #[test]
 fn the_profile_reads_the_live_cap_and_lifetime_leaks() {
-    // 019 R29: the profile's module cap is the live cap (the data base plus
+    // 019 R29: the profile's tower cap is the live cap (the data base plus
     // the owned raises), and its leaks read is the persistent lifetime
     // counter — not a tick-local residue.
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(21), programs::SWEEPER);
-    let base_cap = crate::world::module_cap(&state.owned_techs);
-    state.owned_techs.push("moduleTier".into());
-    state.owned_techs.push("moduleTier".into());
+    let base_cap = crate::world::tower_cap(&state.owned_techs);
+    state.owned_techs.push("towerTier".into());
+    state.owned_techs.push("towerTier".into());
     let profile = state.defense_profile();
     assert_eq!(
-        profile.module_cap,
+        profile.tower_cap,
         base_cap + 2,
         "the cap reads the owned raises, not the bare base"
     );
@@ -1573,7 +1573,7 @@ fn the_profile_peak_energy_is_the_allocation_with_staged_reservations() {
     assert_eq!(state.defense_profile().peak_energy, sweep, "the live allocation is the sweep's draw");
     // A staged hot swap reserves its draw on top of the live one until the
     // swap lands.
-    state.modules[0].rt.pending = Some(crate::world::compiled(programs::RELOCATE).unwrap());
+    state.towers[0].rt.pending = Some(crate::world::compiled(programs::RELOCATE).unwrap());
     let profile = state.defense_profile();
     assert_eq!(
         profile.peak_energy,
@@ -1586,8 +1586,8 @@ fn the_profile_peak_energy_is_the_allocation_with_staged_reservations() {
         profile.peak_energy
     );
     // The swap lands: the reservation frees, the draw replaces the sweep.
-    state.modules[0].rt.program = crate::world::compiled(programs::RELOCATE).unwrap();
-    state.modules[0].rt.pending = None;
+    state.towers[0].rt.program = crate::world::compiled(programs::RELOCATE).unwrap();
+    state.towers[0].rt.pending = None;
     assert_eq!(state.defense_profile().peak_energy, staged_draw);
 }
 
@@ -1598,13 +1598,13 @@ fn every_profile_field_feeds_a_score_feature() {
     use crate::content::{Content, WeaponFamily};
     use crate::world::squad_score;
     let base = DefenseProfile {
-        module_count: 3,
+        tower_count: 3,
         families: vec![WeaponFamily::Beam, WeaponFamily::Grenade],
         peak_energy: 24.0,
-        module_cap: 6,
+        tower_cap: 6,
         leaks: 4,
         kills: 9,
-        integrity: 90.0,
+        health: 90.0,
         node_types: vec![
             "flow.start".into(),
             "flow.fire".into(),
@@ -1617,13 +1617,13 @@ fn every_profile_field_feeds_a_score_feature() {
     };
     let base_scores = scores(&base);
     let flips: [(&str, DefenseProfile); 8] = [
-        ("module_count", DefenseProfile { module_count: 1, ..base.clone() }),
+        ("tower_count", DefenseProfile { tower_count: 1, ..base.clone() }),
         ("families", DefenseProfile { families: vec![WeaponFamily::Beam], ..base.clone() }),
         ("peak_energy", DefenseProfile { peak_energy: 0.0, ..base.clone() }),
-        ("module_cap", DefenseProfile { module_cap: 3, ..base.clone() }),
+        ("tower_cap", DefenseProfile { tower_cap: 3, ..base.clone() }),
         ("leaks", DefenseProfile { leaks: 0, ..base.clone() }),
         ("kills", DefenseProfile { kills: 0, ..base.clone() }),
-        ("integrity", DefenseProfile { integrity: 40.0, ..base.clone() }),
+        ("health", DefenseProfile { health: 40.0, ..base.clone() }),
         ("node_types", DefenseProfile { node_types: vec!["flow.start".into(), "flow.fire".into()], ..base.clone() }),
     ];
     for (name, flipped) in flips {
@@ -1642,13 +1642,13 @@ fn the_score_band_survives_a_beam_only_maxed_kit() {
     use crate::content::{Content, WeaponFamily};
     use crate::world::squad_score;
     let kit = DefenseProfile {
-        module_count: 5,
+        tower_count: 5,
         families: vec![WeaponFamily::Beam],
         peak_energy: 30.0,
-        module_cap: 5,
+        tower_cap: 5,
         leaks: 6,
         kills: 40,
-        integrity: 100.0,
+        health: 100.0,
         node_types: vec![
             "flow.start".into(),
             "flow.move".into(),
@@ -1771,7 +1771,7 @@ fn a_mid_wave_load_keeps_the_plan_in_flight_and_shapes_the_next_boundary() {
     let profile_before = state.defense_profile();
     // The load lands mid-wave: the sweeper (beam-only) becomes the mixed
     // program (beam + shell).
-    state.modules[0].rt.program =
+    state.towers[0].rt.program =
         crate::world::compiled(programs::MIXED).expect("the mixed program compiles");
     let mut boundary_profile = None;
     for _ in 0..4000 {
@@ -1837,7 +1837,7 @@ fn squads_spawn_their_formation_at_one_bearing_over_the_member_delays() {
     // The fire tick is wave-tick 1; the last member (delay 2.0 s) walks in
     // at wave-tick 41. Check right after the formation is complete: each
     // member stands at its authored offset minus the distance it walked
-    // toward the tower since it landed.
+    // toward the Core since it landed.
     let steps = 41usize;
     for _ in 0..steps {
         state.step();
@@ -2014,7 +2014,7 @@ fn module_bindings_never_see_the_private_tables() {
 
 /// The test's system token: tests claim with it and drive answers through
 /// `submit_answer` — the seeded fake oracle. No HTTP anywhere (the runner
-/// itself is P5; this is the module side of its contract).
+/// itself is P5; this is the sim side of its contract).
 const SYSTEM_TOKEN: &str = "3f2a1c9e8b7d6f5e4a3b2c1d0e9f8a7b3f2a1c9e8b7d6f5e4a3b2c1d0e9f8a7b";
 const OTHER_TOKEN: &str = "0102030405060708090a0b0c0d0e0f100102030405060708090a0b0c0d0e0f10";
 
@@ -2142,7 +2142,7 @@ fn decide_noul_round_trips_through_the_queue() {
     let rows = request_rows(&test);
     assert_eq!(rows.len(), 1, "one request row");
     let row = &rows[0];
-    assert_eq!(row.module_id, 1, "the boot module asked");
+    assert_eq!(row.tower_id, 1, "the boot tower asked");
     assert_eq!(row.node_id, "d");
     assert_eq!(row.question_kind, "noul");
     assert_eq!(row.instructions, "push now?");
@@ -2150,7 +2150,7 @@ fn decide_noul_round_trips_through_the_queue() {
     assert_eq!(row.state, "0,0", "unwired pins serialize their literal defaults");
     assert_eq!(row.requested_at, 1, "stamped with the capture tick");
     assert!(!row.dispatched && !row.answered);
-    assert_eq!(module_rows(&test)[0].frame_node, "d", "occupied-while-pending");
+    assert_eq!(tower_rows(&test)[0].frame_node, "d", "occupied-while-pending");
 
     // The runner's drain: oldest first, dispatched marked.
     let jobs = drain(&test, SYSTEM_TOKEN, 10).expect("drain with the claimed token");
@@ -2158,7 +2158,7 @@ fn decide_noul_round_trips_through_the_queue() {
     assert_eq!(jobs[0].digest, row.digest);
     assert_eq!(jobs[0].question_kind, "noul");
     assert_eq!(jobs[0].instructions, "push now?");
-    assert_eq!(jobs[0].module_id, 1);
+    assert_eq!(jobs[0].tower_id, 1);
     assert_eq!(request_rows(&test)[0].dispatched, true, "the drain marks dispatched");
     assert!(drain(&test, SYSTEM_TOKEN, 10).unwrap().is_empty(), "dispatched rows do not re-drain");
 
@@ -2175,12 +2175,12 @@ fn decide_noul_round_trips_through_the_queue() {
 
     // The next tick hydrates the answer; the frame consumes and routes true.
     step(&test, 1);
-    assert_eq!(module_rows(&test)[0].frame_node, "t", "the true branch is framed");
+    assert_eq!(tower_rows(&test)[0].frame_node, "t", "the true branch is framed");
     let answers = answer_rows(&test);
     assert_eq!(answers.len(), 1, "the row lingers for provenance");
     assert!(answers[0].consumed, "consumed during the tick's writes");
     step(&test, 8);
-    assert_eq!(module_rows(&test)[0].heading, 90.0, "the true branch ran");
+    assert_eq!(tower_rows(&test)[0].heading, 90.0, "the true branch ran");
 }
 
 #[test]
@@ -2193,7 +2193,7 @@ fn decide_duplicate_digest_dedups_while_pending() {
     let rows = request_rows(&test);
     assert_eq!(rows.len(), 1, "re-pends dedup onto the live unanswered row");
     assert_eq!(rows[0].requested_at, 1, "the original ask, not a re-stamp");
-    assert_eq!(module_rows(&test)[0].frame_occupied, 30, "the timeout clock persists");
+    assert_eq!(tower_rows(&test)[0].frame_occupied, 30, "the timeout clock persists");
 }
 
 #[test]
@@ -2225,7 +2225,7 @@ fn decide_timeout_falls_back_and_sets_degraded() {
     let digest = &request_rows(&test)[0].digest;
     let err = submit(&test, digest, DecideAnswerTag::Bool(true), "jev").unwrap_err();
     assert!(err.contains("E_ANSWERED"), "{err}");
-    assert!(module_rows(&test)[0].heading != 0.0, "the fallback answer routed a branch");
+    assert!(tower_rows(&test)[0].heading != 0.0, "the fallback answer routed a branch");
 }
 
 #[test]
@@ -2260,7 +2260,7 @@ fn jev_answer_clears_the_degraded_bit() {
     submit(&test, &digest_a, DecideAnswerTag::Bool(true), "jev").expect("fresh ask takes the answer");
     assert!(!world_row(&test).oracle_degraded, "a jev answer lands, the bit clears");
     step(&test, 1);
-    assert_eq!(module_rows(&test)[0].frame_node, "db", "the frame consumed and routed on");
+    assert_eq!(tower_rows(&test)[0].frame_node, "db", "the frame consumed and routed on");
 }
 
 #[test]
@@ -2268,7 +2268,7 @@ fn fallback_ingestion_raises_the_bit_and_a_later_jev_answer_clears_it() {
     // F1: the runner's fast-fallback paths (over budget, no gateway,
     // transport, give-up) submit source=fallback with no frame timeout in
     // sight — the degraded bit must rise on ANY fallback ingestion, not
-    // only the module's own timeout draw.
+    // only the tower's own timeout draw.
     let test = ctx();
     boot(&test);
     claim(&test).expect("claim");
@@ -2294,7 +2294,7 @@ fn fallback_ingestion_raises_the_bit_and_a_later_jev_answer_clears_it() {
     submit(&test, &digest_b, DecideAnswerTag::Bool(true), "jev").expect("jev answer accepted");
     assert!(!world_row(&test).oracle_degraded, "a later jev answer clears the bit");
     step(&test, 1);
-    assert_eq!(module_rows(&test)[0].frame_node, "t", "the jev answer routed the chain");
+    assert_eq!(tower_rows(&test)[0].frame_node, "t", "the jev answer routed the chain");
 }
 
 #[test]
@@ -2312,13 +2312,13 @@ fn decide_hot_swap_carries_the_frame_and_the_digest() {
     let rows = request_rows(&test);
     assert_eq!(rows.len(), 1, "the carried frame rides the same request");
     assert_eq!(rows[0].digest, digest, "same digest");
-    assert_eq!(module_rows(&test)[0].frame_node, "d", "still pending");
-    assert_eq!(module_rows(&test)[0].frame_digest, digest, "the poll state persisted");
-    assert_eq!(module_rows(&test)[0].program_json, DECIDE_NOUL_SWAPPED, "the swap consumed");
+    assert_eq!(tower_rows(&test)[0].frame_node, "d", "still pending");
+    assert_eq!(tower_rows(&test)[0].frame_digest, digest, "the poll state persisted");
+    assert_eq!(tower_rows(&test)[0].program_json, DECIDE_NOUL_SWAPPED, "the swap consumed");
 
     submit(&test, &digest, DecideAnswerTag::Bool(true), "jev").expect("answer accepted");
     step(&test, 9);
-    assert_eq!(module_rows(&test)[0].heading, 180.0, "routed through the NEW program's true out");
+    assert_eq!(tower_rows(&test)[0].heading, 180.0, "routed through the NEW program's true out");
 }
 
 #[test]
@@ -2337,7 +2337,7 @@ fn decide_late_answer_is_stored_unconsumed_then_reaped() {
     // timing out afterwards would refuse any later answer outright).
     push(&test, PLAIN_PROGRAM).expect("plain program staged");
     step(&test, 1);
-    assert_ne!(module_rows(&test)[0].frame_node, "d", "the decide frame is gone");
+    assert_ne!(tower_rows(&test)[0].frame_node, "d", "the decide frame is gone");
     assert_eq!(answer_rows(&test).len(), 1, "only the jev answer — no fallback ever drew");
     let stored = answer_rows(&test)[0].clone();
     assert!(!stored.consumed, "nobody consumed it");
@@ -2352,7 +2352,7 @@ fn decide_late_answer_is_stored_unconsumed_then_reaped() {
 }
 
 #[test]
-fn decide_remove_module_orphans_are_reaped_by_ttl() {
+fn decide_remove_tower_orphans_are_reaped_by_ttl() {
     let test = ctx();
     boot(&test);
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
@@ -2362,15 +2362,15 @@ fn decide_remove_module_orphans_are_reaped_by_ttl() {
         Ok(())
     })
     .unwrap();
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -300.0, 0.0))
-        .expect("second module placed");
-    let second = module_rows(&test).iter().find(|m| m.id == 2).expect("module 2").id;
-    push_to(&test, second, DECIDE_NOUL_PROGRAM).expect("decide program on module 2");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, -300.0, 0.0))
+        .expect("second tower placed");
+    let second = tower_rows(&test).iter().find(|m| m.id == 2).expect("tower 2").id;
+    push_to(&test, second, DECIDE_NOUL_PROGRAM).expect("decide program on tower 2");
     step(&test, 1);
     assert_eq!(request_rows(&test).len(), 1);
-    assert_eq!(request_rows(&test)[0].module_id, 2);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| remove_module(ctx, second))
-        .expect("module removed");
+    assert_eq!(request_rows(&test)[0].tower_id, 2);
+    test.with_reducer_tx(TestAuth::internal(), |ctx| remove_tower(ctx, second))
+        .expect("tower removed");
     step(&test, 620);
     assert!(request_rows(&test).is_empty(), "the orphaned request was reaped by TTL");
 }
@@ -2546,9 +2546,9 @@ fn decide_reask_within_ttl_consumes_the_cached_answer() {
     assert_eq!(jobs.len(), 1);
     submit(&test, &digest, DecideAnswerTag::Bool(true), "jev").expect("answer lands");
     step(&test, 1);
-    assert_eq!(module_rows(&test)[0].heading, 0.0, "the answer is consumed next tick");
+    assert_eq!(tower_rows(&test)[0].heading, 0.0, "the answer is consumed next tick");
     step(&test, 7);
-    assert_eq!(module_rows(&test)[0].heading, 90.0, "the first cycle routed true");
+    assert_eq!(tower_rows(&test)[0].heading, 90.0, "the first cycle routed true");
     // The looping program re-asks the same digest well inside the TTL
     // (006 R4): the re-ask is a cache hit — the stored answer re-hydrates
     // and feeds the frame again. No new row, no re-drain, no gateway
@@ -2556,7 +2556,7 @@ fn decide_reask_within_ttl_consumes_the_cached_answer() {
     // (16 ticks land exactly on the second cycle's rotate completion — one
     // more tick would be the third re-ask's cache-hit write-back.)
     step(&test, 7);
-    assert_eq!(module_rows(&test)[0].heading, 180.0, "the cached answer fed the second cycle");
+    assert_eq!(tower_rows(&test)[0].heading, 180.0, "the cached answer fed the second cycle");
     let rows = request_rows(&test);
     assert_eq!(rows.len(), 1, "one row — the cache hit wrote no fresh ask");
     assert!(rows[0].answered, "the answered row stays retired");
@@ -2583,7 +2583,7 @@ fn decide_hydrate_takes_the_newest_answer_and_supersedes_older_rows() {
     step(&test, 1);
     // The frame reads the NEWEST (highest row id): Bool(true) routes true.
     step(&test, 8);
-    assert_eq!(module_rows(&test)[0].heading, 90.0, "the newest answer fed the frame");
+    assert_eq!(tower_rows(&test)[0].heading, 90.0, "the newest answer fed the frame");
     let answers = answer_rows(&test);
     assert_eq!(answers.len(), 2);
     assert_eq!(answers[0].answer, DecideAnswerTag::Bool(false));
@@ -2597,7 +2597,7 @@ fn decide_hydrate_takes_the_newest_answer_and_supersedes_older_rows() {
     stage_answer(&test, &digest, DecideAnswerTag::Bool(false));
     stage_answer(&test, &digest, DecideAnswerTag::Bool(false));
     step(&test, 1);
-    assert_ne!(module_rows(&test)[0].frame_node, "d", "no frame polls the digest");
+    assert_ne!(tower_rows(&test)[0].frame_node, "d", "no frame polls the digest");
     let answers = answer_rows(&test);
     assert_eq!(answers.len(), 4);
     assert!(answers[2].consumed, "the superseded older row was consumed at write-back");
@@ -2624,7 +2624,7 @@ fn stage_answer(test: &TestContext, digest: &str, answer: DecideAnswerTag) {
     .expect("answer row staged");
 }
 
-// ---- the run, the journal, the rows and the snapshot (019 P5) ----
+// ---- the run, the feed, the rows and the snapshot (019 P5) ----
 
 /// P5.1: the stopwatch. init issues run 1 at tick 0; elapsed is
 /// `tick_no − run_start_tick`; a pause advances exactly one simulated tick
@@ -2707,7 +2707,7 @@ fn the_run_row_and_the_splits_track_the_run() {
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
         let mut w = ctx.db.worlds().identity().find(id).unwrap();
-        w.integrity = 0.0;
+        w.health = 0.0;
         ctx.db.worlds().identity().update(w);
         Ok(())
     })
@@ -2749,16 +2749,16 @@ fn the_run_row_and_the_splits_track_the_run() {
     assert!(splits.iter().all(|s| s.run == 1), "run 2 has cleared nothing yet");
 }
 
-/// P5.3: the journal. All ten system kinds land through the real reducer
-/// path; agent prose arrives through `post_journal`; the kind set has
+/// P5.3: the feed. All ten system kinds land through the real reducer
+/// path; agent prose arrives through `post_feed`; the kind set has
 /// nothing else in it (no spawn row, no AI voice, no reason).
 #[test]
-fn the_journal_carries_the_system_rows_and_the_prose() {
+fn the_feed_carries_the_system_rows_and_the_prose() {
     let test = ctx();
     boot(&test);
-    let journal_rows = |test: &TestContext| -> Vec<JournalRow> {
+    let feed_rows = |test: &TestContext| -> Vec<FeedRow> {
         let id = spacetimedb::Identity::ZERO;
-        let mut rows: Vec<JournalRow> = test.db.journal().identity().filter(id).collect();
+        let mut rows: Vec<FeedRow> = test.db.feed().identity().filter(id).collect();
         rows.sort_by_key(|r| r.id);
         rows
     };
@@ -2766,19 +2766,19 @@ fn the_journal_carries_the_system_rows_and_the_prose() {
     // The first squad walks in from the rim — the first leak lands inside
     // 900 ticks.
     step(&test, 900);
-    assert!(journal_rows(&test).iter().any(|r| r.kind == "leak" && r.text.contains("integrity")));
+    assert!(feed_rows(&test).iter().any(|r| r.kind == "leak" && r.text.contains("health")));
     // Purchase.
     fund(&test, 1_000.0);
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| buy_tech(ctx, "energy2".to_owned()))
         .expect("energy II affordable");
-    assert!(journal_rows(&test).iter().any(|r| r.kind == "purchase" && r.text.contains("energy2")));
+    assert!(feed_rows(&test).iter().any(|r| r.kind == "purchase" && r.text.contains("energy2")));
     // Place and remove.
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 600.0, 0.0))
         .expect("placed");
-    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| remove_module(ctx, 2))
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| remove_tower(ctx, 2))
         .expect("removed");
-    assert!(journal_rows(&test).iter().any(|r| r.kind == "place" && r.text.contains("module 2")));
-    assert!(journal_rows(&test).iter().any(|r| r.kind == "remove" && r.text.contains("module 2")));
+    assert!(feed_rows(&test).iter().any(|r| r.kind == "place" && r.text.contains("tower 2")));
+    assert!(feed_rows(&test).iter().any(|r| r.kind == "remove" && r.text.contains("tower 2")));
     // A refused load carries the codes it refused with, in a row that
     // survives (024 D2: the reducer has no refusal Err path); an accepted
     // one names the program and its draw.
@@ -2797,24 +2797,24 @@ fn the_journal_carries_the_system_rows_and_the_prose() {
     let accepted = last_row(&test, "load_accepted").expect("acceptance row");
     assert!(accepted.text.contains("test.json"), "the row names the program: {}", accepted.text);
     assert!(accepted.text.contains("staged"), "the row names the stage: {}", accepted.text);
-    // Movement is telemetry, not journal (024 D13): the relocate walks, and
+    // Movement is telemetry, not feed (024 D13): the relocate walks, and
     // no `move` row lands.
     step(&test, 300);
-    assert!(journal_rows(&test).iter().all(|r| r.kind != "move"), "no move row");
-    // Tower death: one event, one row carrying the restart count.
+    assert!(feed_rows(&test).iter().all(|r| r.kind != "move"), "no move row");
+    // Core death: one event, one row carrying the restart count.
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
         let mut w = ctx.db.worlds().identity().find(id).unwrap();
-        w.integrity = 0.0;
+        w.health = 0.0;
         ctx.db.worlds().identity().update(w);
         Ok(())
     })
     .unwrap();
     step(&test, 1);
-    assert!(world_row(&test).restarts >= 1, "the depleted tower died");
-    let death = last_row(&test, "tower_death").expect("the death row");
+    assert!(world_row(&test).restarts >= 1, "the depleted core died");
+    let death = last_row(&test, "core_death").expect("the death row");
     assert!(death.text.contains("restart"), "the row carries the restart count: {}", death.text);
-    assert!(journal_rows(&test).iter().all(|r| r.kind != "wave_restart"), "the pair is folded");
+    assert!(feed_rows(&test).iter().all(|r| r.kind != "wave_restart"), "the pair is folded");
     // The wave clear: hold the field with GUARD. RELOCATE (15) is live, so
     // the pool needs 44 — seven repeatable tiers lift the cap 30 to 44
     // (40·2^(t−1) each: 5080 credits for the set).
@@ -2829,7 +2829,7 @@ fn the_journal_carries_the_system_rows_and_the_prose() {
     step(&test, 4000);
     let w = world_row(&test);
     assert!(w.wave >= 2, "a wave cleared: {}", w.wave);
-    let rows_after_clear = journal_rows(&test);
+    let rows_after_clear = feed_rows(&test);
     let clear_row = rows_after_clear
         .iter()
         .find(|r| r.kind == "wave_clear")
@@ -2837,22 +2837,22 @@ fn the_journal_carries_the_system_rows_and_the_prose() {
     assert!(clear_row.text.contains("cleared") && clear_row.text.contains("×"), "{}", clear_row.text);
     // Agent prose, and the refusals.
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        post_journal(ctx, "switching to grenades next wave".to_owned())
+        post_feed(ctx, "switching to grenades next wave".to_owned())
     })
     .expect("prose accepted");
-    assert!(journal_rows(&test).iter().any(|r| r.kind == "agent"));
+    assert!(feed_rows(&test).iter().any(|r| r.kind == "agent"));
 
     // A reset closes the run: the player's boundary row lands (024 D13).
     reset_world_tx(&test);
     assert!(
-        journal_rows(&test).iter().any(|r| r.kind == "reset" && r.text.contains("run 2")),
+        feed_rows(&test).iter().any(|r| r.kind == "reset" && r.text.contains("run 2")),
         "the reset row names the new run"
     );
 
     // The row set: exactly the nine system kinds and the agent voice. No
     // spawn row, no move row, no AI voice, no reason row — the kinds name
     // the absence.
-    let mut kinds: Vec<String> = journal_rows(&test).into_iter().map(|r| r.kind).collect();
+    let mut kinds: Vec<String> = feed_rows(&test).into_iter().map(|r| r.kind).collect();
     kinds.sort();
     kinds.dedup();
     let mut expected = vec![
@@ -2864,42 +2864,42 @@ fn the_journal_carries_the_system_rows_and_the_prose() {
         "purchase",
         "remove",
         "reset",
-        "tower_death",
+        "core_death",
         "wave_clear",
     ];
     expected.sort_unstable();
-    assert_eq!(kinds, expected, "the journal carries the nine system kinds and the agent voice, nothing else");
+    assert_eq!(kinds, expected, "the feed carries the nine system kinds and the agent voice, nothing else");
 }
 
-/// P5.3: `post_journal` refuses empty (`E_MALFORMED`) and oversized prose
+/// P5.3: `post_feed` refuses empty (`E_MALFORMED`) and oversized prose
 /// (`E_TOO_LARGE` above 1 KiB), and the cap drops the oldest rows past 256.
 #[test]
-fn post_journal_refuses_bad_prose_and_caps_the_table() {
+fn post_feed_refuses_bad_prose_and_caps_the_table() {
     let test = ctx();
     boot(&test);
     let post = |test: &TestContext, text: &str| -> Result<(), String> {
-        test.with_reducer_tx(TestAuth::internal(), |ctx| post_journal(ctx, text.to_owned()))
+        test.with_reducer_tx(TestAuth::internal(), |ctx| post_feed(ctx, text.to_owned()))
     };
     post(&test, "").expect_err("empty prose refuses");
     // E_MALFORMED for the empty payload.
     let err = post(&test, "").unwrap_err();
     assert!(err.contains("E_MALFORMED"), "{err}");
     // E_TOO_LARGE above 1 KiB; exactly 1 KiB lands.
-    let err = post(&test, &"x".repeat(JOURNAL_MAX_BYTES + 1)).unwrap_err();
+    let err = post(&test, &"x".repeat(FEED_MAX_BYTES + 1)).unwrap_err();
     assert!(err.contains("E_TOO_LARGE"), "{err}");
-    post(&test, &"x".repeat(JOURNAL_MAX_BYTES)).expect("exactly 1 KiB lands");
+    post(&test, &"x".repeat(FEED_MAX_BYTES)).expect("exactly 1 KiB lands");
 
     // The cap: flood past 256 rows; the oldest drop, the newest stay.
-    for i in 0..(JOURNAL_CAP + 44) {
+    for i in 0..(FEED_CAP + 44) {
         post(&test, &format!("prose-{i:03}")).expect("prose accepted");
     }
     let id = spacetimedb::Identity::ZERO;
-    let mut rows: Vec<JournalRow> = test.db.journal().identity().filter(id).collect();
-    assert_eq!(rows.len(), JOURNAL_CAP, "the cap holds");
+    let mut rows: Vec<FeedRow> = test.db.feed().identity().filter(id).collect();
+    assert_eq!(rows.len(), FEED_CAP, "the cap holds");
     rows.sort_by_key(|r| r.id);
     assert!(rows.iter().all(|r| !r.text.contains("prose-000")), "the oldest dropped");
     assert!(
-        rows.last().map(|r| r.text.contains(&format!("prose-{:03}", JOURNAL_CAP + 43))) == Some(true),
+        rows.last().map(|r| r.text.contains(&format!("prose-{:03}", FEED_CAP + 43))) == Some(true),
         "the newest prose survives"
     );
 }
@@ -2911,32 +2911,32 @@ fn post_journal_refuses_bad_prose_and_caps_the_table() {
 fn the_system_rows_aggregate_per_kind_per_tick() {
     let test = ctx();
     boot(&test);
-    let journal_rows = |test: &TestContext, kind: &str| -> Vec<JournalRow> {
+    let feed_rows = |test: &TestContext, kind: &str| -> Vec<FeedRow> {
         let id = spacetimedb::Identity::ZERO;
-        let mut rows: Vec<JournalRow> = test.db.journal().identity().filter(id).collect();
+        let mut rows: Vec<FeedRow> = test.db.feed().identity().filter(id).collect();
         rows.retain(|r| r.kind == kind);
         rows.sort_by_key(|r| r.id);
         rows
     };
     // Two placements inside one tick window: one row, both texts joined.
     fund(&test, 1_000.0);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 600.0, 0.0))
         .expect("placed");
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, -600.0, 0.0))
         .expect("placed");
-    let place_rows = journal_rows(&test, "place");
+    let place_rows = feed_rows(&test, "place");
     assert_eq!(place_rows.len(), 1, "the tick's placements fold into one row");
     assert!(
-        place_rows[0].text.contains("module 2") && place_rows[0].text.contains("module 3"),
+        place_rows[0].text.contains("tower 2") && place_rows[0].text.contains("tower 3"),
         "the folded row carries both placements: {}",
         place_rows[0].text
     );
     // The leak row keeps its count-and-damage shape (the tick posts it
     // once, already aggregated).
     step(&test, 900);
-    let leaks = journal_rows(&test, "leak");
+    let leaks = feed_rows(&test, "leak");
     assert!(
-        leaks.iter().all(|r| r.text.contains("leaked") && r.text.contains("integrity")),
+        leaks.iter().all(|r| r.text.contains("leaked") && r.text.contains("health")),
         "leak rows carry the count and the damage: {:?}",
         leaks.iter().map(|r| r.text.clone()).collect::<Vec<_>>()
     );
@@ -2948,20 +2948,20 @@ fn the_system_rows_aggregate_per_kind_per_tick() {
     assert_eq!(ticks.len(), before, "one leak row per tick: {:?}", leaks.iter().map(|r| (r.tick, r.text.clone())).collect::<Vec<_>>());
     // Agent prose never folds: each post stays its own row.
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        post_journal(ctx, "first prose".to_owned())
+        post_feed(ctx, "first prose".to_owned())
     })
     .expect("prose accepted");
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        post_journal(ctx, "second prose".to_owned())
+        post_feed(ctx, "second prose".to_owned())
     })
     .expect("prose accepted");
-    let agent_rows = journal_rows(&test, "agent");
+    let agent_rows = feed_rows(&test, "agent");
     assert_eq!(agent_rows.len(), 2, "agent prose stays per-post");
 }
 
 /// P5.4: the public read surface. One catalog table per collection with one
 /// row per record whose JSON round-trips to the exact record; the wave row
-/// carries the budget, the slots and each slot's ready tick; the module row
+/// carries the budget, the slots and each slot's ready tick; the tower row
 /// is the execution-state row (the framed node and the weapon in force).
 /// The plan itself stays behind the private wall (the bindings freeze test
 /// scans the generated tree for `wave_plans`/`WavePlan`).
@@ -3078,9 +3078,9 @@ fn the_public_surface_carries_the_catalogs_and_the_wave_marks() {
     assert_eq!(ws.slot_ready, expected_marks(ws.slots), "the marks track every fire");
 
     // The execution-state row: the framed node and the weapon in force
-    // ride the module row (the boot sweeper's fire frame carries bolt).
+    // ride the tower row (the boot sweeper's fire frame carries bolt).
     step(&test, 10);
-    let m = &module_rows(&test)[0];
+    let m = &tower_rows(&test)[0];
     assert_eq!(m.frame_weapon, "bolt", "the fire frame's weapon in force");
     assert!(!m.frame_node.is_empty(), "the live node id rides the row");
 
@@ -3098,7 +3098,7 @@ fn the_public_surface_carries_the_catalogs_and_the_wave_marks() {
 }
 
 /// P5.5: the refusal vocabulary is covered where the codes are emitted.
-/// `E_MODULE_CAP` at placement, `E_POOR` at placement and purchase,
+/// `E_TOWER_CAP` at placement, `E_POOR` at placement and purchase,
 /// `E_NO_TECH`/`E_OWNED`/`E_LOCKED`/`E_MAXED` on the purchase path,
 /// `E_ENERGY` on the load path — and the scan test
 /// (`refusal_codes_are_complete`) proves the snapshot's vocabulary covers
@@ -3108,7 +3108,7 @@ fn the_public_surface_carries_the_catalogs_and_the_wave_marks() {
 fn the_refusal_codes_are_covered_at_their_gates() {
     let test = ctx();
     boot(&test);
-    // E_MODULE_CAP: the live cap gates placement (R45's home).
+    // E_TOWER_CAP: the live cap gates placement (R45's home).
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
         let mut w = ctx.db.worlds().identity().find(id).unwrap();
@@ -3117,22 +3117,22 @@ fn the_refusal_codes_are_covered_at_their_gates() {
         Ok(())
     })
     .unwrap();
-    // E_TOWER sits on the same path, below the cap gate — probe it while
+    // E_CORE sits on the same path, below the cap gate — probe it while
     // the world is below its cap.
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 600.0, 0.0))
         .expect("within the kit's cap");
     let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 0.0, 0.0))
+        .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 0.0, 0.0))
         .unwrap_err();
-    assert!(err.contains("E_TOWER"), "{err}");
+    assert!(err.contains("E_CORE"), "{err}");
     for pos in [(0.0, 400.0), (-500.0, 0.0), (-300.0, 300.0)] {
-        test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, pos.0, pos.1))
+        test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, pos.0, pos.1))
             .expect("within the kit's cap");
     }
     let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 300.0, 300.0))
+        .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, 300.0, 300.0))
         .unwrap_err();
-    assert!(err.contains("E_MODULE_CAP"), "{err}");
+    assert!(err.contains("E_TOWER_CAP"), "{err}");
     // E_NO_TECH / E_LOCKED / E_OWNED / E_MAXED / E_POOR on the purchase path.
     fund(&test, 10_000.0);
     let err = test
@@ -3155,12 +3155,12 @@ fn the_refusal_codes_are_covered_at_their_gates() {
     fund(&test, 10_000.0);
     for _ in 0..4 {
         test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-            buy_tech(ctx, "moduleTier".to_owned())
+            buy_tech(ctx, "towerTier".to_owned())
         })
         .expect("the bounded ladder takes another tier");
     }
     let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "moduleTier".to_owned()))
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "towerTier".to_owned()))
         .unwrap_err();
     assert!(err.contains("E_MAXED"), "{err}");
     // E_ENERGY: the load path's allocation refusal is a row, never an Err.

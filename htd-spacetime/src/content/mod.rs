@@ -1,7 +1,7 @@
 //! The authored content home (019 D7): the nine `data/game` collections,
 //! parsed once into the process-wide [`Content`] singleton. The
 //! hand-written schemas under `data/schema/` own the shape — these structs
-//! mirror them with `deny_unknown_fields` — and this module's constructor
+//! mirror them with `deny_unknown_fields` — and the content constructor
 //! owns the cross-file arithmetic the schema cannot express: the wave
 //! feasibility rule, the ranges, and every resolved reference. A
 //! data↔schema disagreement fixes the data; a struct↔schema disagreement
@@ -96,7 +96,7 @@ pub enum LeadBehavior {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum Branch {
     Energy,
-    Modules,
+    Towers,
     Weapons,
     Utility,
 }
@@ -109,7 +109,7 @@ pub enum Branch {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Effect {
     RaiseEnergyCap { amount: u32 },
-    RaiseModuleCap { amount: u32 },
+    RaiseTowerCap { amount: u32 },
     UnlockWeapon { weapon: String },
     UnlockNode { node: String },
 }
@@ -133,13 +133,13 @@ pub struct Enemy {
     /// stdb derives bit-identical spawn values.
     pub hp: f64,
     pub speed: f64,
-    /// Tower damage on leak.
+    /// Core damage on leak.
     pub leak: f64,
     /// Credits granted on kill, before the wave multiplier.
     pub bounty: f64,
     pub tags: Vec<Tag>,
     /// The shield's blocking front arc in degrees, centered on the facing
-    /// toward the tower. Authored on the shield; absent means 120.
+    /// toward the Core. Authored on the shield; absent means 120.
     pub shield_arc_deg: Option<f64>,
     pub note: String,
 }
@@ -193,7 +193,7 @@ pub struct Weapon {
     pub family: WeaponFamily,
     pub name: String,
     pub shape: WeaponShape,
-    /// The weapon's draw on the module's energy budget (wired or not).
+    /// The weapon's draw on the tower's energy budget (wired or not).
     pub energy: u32,
     /// The lead behavior and, for `Speed`, the authored distance factor.
     pub lead_behavior: LeadBehavior,
@@ -335,7 +335,7 @@ pub struct Scorecard {
 pub struct Manifest {
     pub version: u32,
     pub energy_cap_base: u32,
-    pub module_cap_base: u32,
+    pub tower_cap_base: u32,
 }
 
 /// The whole content home.
@@ -354,8 +354,8 @@ pub struct Content {
     /// The pre-kit energy base; the starting kit's energy I raises it to
     /// the boot cap (the 20 / 24 / 30 ladder).
     pub energy_cap_base: u32,
-    /// The module cap before the tree's module raises (4 → 5 → 6).
-    pub module_cap_base: u32,
+    /// The tower cap before the tree raises it (4 → 5 → 6).
+    pub tower_cap_base: u32,
 }
 
 impl Content {
@@ -367,7 +367,7 @@ impl Content {
         let content = Content {
             version: manifest.version,
             energy_cap_base: manifest.energy_cap_base,
-            module_cap_base: manifest.module_cap_base,
+            tower_cap_base: manifest.tower_cap_base,
             enemies: parse("enemies", include_str!("../../../data/game/enemies.json")),
             squads: parse("squads", include_str!("../../../data/game/squads.json")),
             weapons: parse("weapons", include_str!("../../../data/game/weapons.json")),
@@ -441,7 +441,7 @@ impl Content {
         crate::content::Manifest {
             version: self.version,
             energy_cap_base: self.energy_cap_base,
-            module_cap_base: self.module_cap_base,
+            tower_cap_base: self.tower_cap_base,
         }
     }
 
@@ -874,7 +874,7 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
                 );
             }
             match &node.effect {
-                Effect::RaiseEnergyCap { .. } | Effect::RaiseModuleCap { .. } => {}
+                Effect::RaiseEnergyCap { .. } | Effect::RaiseTowerCap { .. } => {}
                 Effect::UnlockWeapon { weapon } => assert!(
                     self.weapons.iter().any(|w| &w.id == weapon),
                     "data/game: {} unlocks unknown weapon {weapon}",
@@ -1020,7 +1020,7 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
     /// two repeatable raises of the same cap would race the sum.
     fn assert_cap_ladders(&self) {
         let mut energy_ladders = 0usize;
-        let mut module_ladders = 0usize;
+        let mut tower_ladders = 0usize;
         for node in &self.tech_tree {
             let Some(ladder) = &node.ladder else { continue };
             assert!(
@@ -1042,7 +1042,7 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
             }
             match &node.effect {
                 Effect::RaiseEnergyCap { .. } => energy_ladders += 1,
-                Effect::RaiseModuleCap { .. } => module_ladders += 1,
+                Effect::RaiseTowerCap { .. } => tower_ladders += 1,
                 other => panic!(
                     "data/game: ladder {} repeats a cap raise, not {other:?}",
                     node.id
@@ -1054,8 +1054,8 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
             "data/game: one repeatable energy-cap ladder at most"
         );
         assert!(
-            module_ladders <= 1,
-            "data/game: one repeatable module-cap ladder at most"
+            tower_ladders <= 1,
+            "data/game: one repeatable tower-cap ladder at most"
         );
     }
 

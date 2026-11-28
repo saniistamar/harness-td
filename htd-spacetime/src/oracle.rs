@@ -1,9 +1,9 @@
-//! The oracle queue's system surface (006 P4c/D4/D6): the module's ONLY
+//! The oracle queue's system surface (006 P4c/D4/D6): the sim's ONLY
 //! egress. Decide frames append private `decide_requests` rows from inside
-//! the tick; `htd-server` — holding the system role claimed here — is the
+//! the tick; `htd_service` — holding the system role claimed here — is the
 //! sole executor: it claims a token at boot, drains `pending_jobs` over
 //! `/call`, consults the TypeSafe gateway, and writes answers back through
-//! `submit_answer`. The module makes no external calls.
+//! `submit_answer`. The sim makes no external calls.
 //!
 //! RBAC is by token possession, never identity (D6): the role is a single
 //! capability — the first caller of `claim_system` deposits a token whose
@@ -46,7 +46,7 @@ pub struct OracleJob {
     pub max: f64,
     /// The captured value pins, serialized in declared-pin order.
     pub state: String,
-    pub module_id: u32,
+    pub tower_id: u32,
     pub node_id: String,
 }
 
@@ -149,7 +149,7 @@ pub fn pending_jobs(ctx: &mut ProcedureContext, token: String, limit: u32) -> Re
                 min: r.min,
                 max: r.max,
                 state: r.state,
-                module_id: r.module_id,
+                tower_id: r.tower_id,
                 node_id: r.node_id,
             })
             .collect())

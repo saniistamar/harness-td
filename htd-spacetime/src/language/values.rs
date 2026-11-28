@@ -7,7 +7,7 @@
 //! per-node results (diamond graphs evaluate every node once — cost linear in
 //! graph size, not in path count) and enforces a hard step budget. Budget
 //! exhaustion clamps the remaining values to 0 for the rest of that capture:
-//! deterministic, the module keeps running. Runtime never refuses — refusals
+//! deterministic, the tower keeps running. Runtime never refuses — refusals
 //! happen at compile.
 
 use super::registry::{enum_field, field_num};
@@ -71,7 +71,7 @@ pub struct EvalCtx {
     steps_left: u32,
     /// Set once the budget ran out mid-capture; every value afterwards reads 0.
     pub overrun: bool,
-    /// The module's last consumed decide answer (`value.decision`).
+    /// The tower's last consumed decide answer (`value.decision`).
     pub decision: f64,
 }
 
@@ -103,7 +103,7 @@ pub fn eval(
         return Ok(*v);
     }
     if ctx.steps_left == 0 {
-        // Deterministic clamp, not a refusal: the module keeps running.
+        // Deterministic clamp, not a refusal: the tower keeps running.
         ctx.overrun = true;
         return Ok(Value::Num(0.0));
     }

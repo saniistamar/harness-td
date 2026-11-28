@@ -447,7 +447,7 @@ fn move_clamps_its_destination_into_the_arena() {
 }
 
 #[test]
-fn target_node_sets_the_module_target_mode() {
+fn target_node_sets_the_tower_target_mode() {
     let mut tg = n("t", "flow.target", &[]);
     s_field(&mut tg, "mode", "strongest");
     let json = prog_json(
@@ -799,7 +799,7 @@ fn diamond_of_33_adds_compiles_ticks_fast_and_sums_correctly() {
 }
 
 #[test]
-fn eval_budget_exhaustion_clamps_and_the_module_keeps_ticking() {
+fn eval_budget_exhaustion_clamps_and_the_tower_keeps_ticking() {
     let mut rt = Runtime::new(compile_ok(&diamond(33)), 0.0, 0.0);
     rt.eval_budget = 4; // far below the graph's 33 nodes: force the clamp
     let mut world = TestReader::default();
@@ -807,7 +807,7 @@ fn eval_budget_exhaustion_clamps_and_the_module_keeps_ticking() {
     for i in 0..10 {
         tick_runtime(&mut rt, &mut world, &mut host);
         // No panic, no hang: the interpreter keeps advancing its program.
-        assert!(rt.frame.is_some() || rt.restarting, "module still runs on tick {i}");
+        assert!(rt.frame.is_some() || rt.restarting, "tower still runs on tick {i}");
     }
     let err = rt.error.as_deref().unwrap_or("");
     assert!(err.contains("E_EVAL_BUDGET"), "budget refusal visible: {err}");
@@ -1071,7 +1071,7 @@ fn refusals_are_sorted_deterministically() {
 // ---- keepout clamp on flow.move ----
 
 #[test]
-fn move_destination_clamps_out_of_the_tower_keepout() {
+fn move_destination_clamps_out_of_the_core_keepout() {
     // (10, 0) sits inside the leak ring; the destination clamps to the ring
     // edge (40, 0): 160 units from (200, 0) at 2/tick = 80 flight ticks.
     let json = prog_json(
@@ -1082,7 +1082,7 @@ fn move_destination_clamps_out_of_the_tower_keepout() {
     let mut world = TestReader::default();
     tick_n(&mut rt, 84, &mut world, &mut Recorder::default());
     assert!(
-        (rt.x - crate::geom::TOWER_KEEPOUT).abs() < 1e-9,
+        (rt.x - crate::geom::CORE_KEEPOUT).abs() < 1e-9,
         "parked at the ring edge: x = {}",
         rt.x
     );
@@ -1310,7 +1310,7 @@ fn decide_score_fallback_stays_in_scale() {
 #[test]
 fn decide_digests_dedup_identical_questions() {
     // The same question from the same node digests identically (the dedup
-    // key); a different module, a changed state, a different salt, or an
+    // key); a different tower, a changed state, a different salt, or an
     // edited question (instructions, scale bounds) digests differently.
     let d1 = decision_digest(&TEST_SALT, 1, "d", "noul", "7,90", &[], "", 0.0, 0.0);
     let d2 = decision_digest(&TEST_SALT, 1, "d", "noul", "7,90", &[], "", 0.0, 0.0);
@@ -1318,7 +1318,7 @@ fn decide_digests_dedup_identical_questions() {
     assert_ne!(
         d1,
         decision_digest(&TEST_SALT, 2, "d", "noul", "7,90", &[], "", 0.0, 0.0),
-        "module id separates modules"
+        "tower id separates towers"
     );
     assert_ne!(
         d1,
@@ -1430,7 +1430,7 @@ fn structural_restart_resets_the_consumed_decision() {
 #[test]
 fn re_entry_re_pends_on_the_same_live_digest() {
     // After the answer consumes and the program loops back to the decide
-    // node, the re-capture digests identically — the module side dedups
+    // node, the re-capture digests identically — the tower side dedups
     // onto the live unanswered row from this digest alone.
     let mut rt = Runtime::new(compile_ok(&noul_program()), 0.0, 0.0);
     let mut host = Recorder::default();

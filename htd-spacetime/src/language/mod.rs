@@ -1,6 +1,6 @@
 //! The turret-program language: a port of the 001 prototype engine
 //! (`prototype/src/engine/`) to Rust, plus the baseline extensions from
-//! journal harness-td/002 D1: `flow.move`, `flow.init` (per-load latch),
+//! harness-td/002 D1: `flow.move`, `flow.init` (per-load latch),
 //! `flow.target` (target-selection family), `value.resource`, structured
 //! refusal codes, and checked math.
 

@@ -1,5 +1,5 @@
 {
 	"version": 1,
 	"energyCapBase": 18,
-	"moduleCapBase": 4
+	"towerCapBase": 4
 }

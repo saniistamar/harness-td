@@ -1,13 +1,13 @@
-//! The world simulation core: circular arena, tower at center, plan-driven
+//! The world simulation: circular arena, the Core at the center, plan-driven
 //! waves (019 D1: budgeted squads arranged at the boundary from
-//! `data/game`), projectiles, modules, economy.
+//! `data/game`), projectiles, towers, economy.
 //!
 //! Pure over plain structs — no spacetime types. The tick reducer hydrates a
 //! `SimState` from the table rows, steps one tick, and writes back; the
 //! scorecard harness drives the same `step` headlessly for thousands of ticks.
 
 use crate::content::{Content, Effect, ProfileTag, WeaponFamily};
-use crate::geom::{ARENA_RADIUS, TOWER_RADIUS, dist};
+use crate::geom::{ARENA_RADIUS, CORE_RADIUS, dist};
 use crate::language::compile::compile;
 use crate::language::interpret::{Runtime, tick_runtime};
 use crate::language::types::{
@@ -23,8 +23,8 @@ use std::collections::HashMap;
 pub const TICK_MS: u64 = 50;
 /// Ticks per second (the squad member delays are authored in seconds).
 pub const TICKS_PER_SEC: u32 = (1000 / TICK_MS) as u32;
-/// Tower integrity; a depleted tower restarts the wave.
-pub const INTEGRITY_MAX: f64 = 100.0;
+/// Core health; a depleted Core restarts the wave.
+pub const HEALTH_MAX: f64 = 100.0;
 /// A wall gap between ticks longer than this many seconds is a pause (a
 /// sprite pause resumed): the resumed tick steps the sim once — never
 /// catch-up — and `world.pause_skips` counts it. The plan's wave-relative
@@ -39,7 +39,7 @@ pub fn run_elapsed(run_start_tick: u64, tick_no: u64) -> u64 {
     tick_no.saturating_sub(run_start_tick)
 }
 
-/// Placement cost: rises with the module count already placed (019 R28:
+/// Placement cost: rises with the tower count already placed (019 R28:
 /// the data's base × exponent^n).
 pub fn place_cost(existing: usize) -> f64 {
     place_cost_from(&Content::shared().economy, existing)
@@ -49,16 +49,16 @@ pub fn place_cost(existing: usize) -> f64 {
 pub(crate) fn place_cost_from(economy: &crate::content::Economy, existing: usize) -> f64 {
     economy.placement_base as f64 * (economy.placement_exponent as f64).powi(existing as i32)
 }
-/// The live module cap (019 P3.2/P3.3): the data's base plus every owned
-/// module-cap raise, repeatable ladder tiers included. `owned` is the
+/// The live tower cap (019 P3.2/P3.3): the data's base plus every owned
+/// tower-cap raise, repeatable ladder tiers included. `owned` is the
 /// world row's tech set — the reducer path reads it; tests drive the pure
 /// helper directly.
-pub fn module_cap(owned: &[String]) -> u32 {
+pub fn tower_cap(owned: &[String]) -> u32 {
     let content = Content::shared();
-    let mut cap = content.module_cap_base;
+    let mut cap = content.tower_cap_base;
     for id in owned {
         if let Some(node) = content.tech_tree.iter().find(|t| t.id == *id) {
-            if let Effect::RaiseModuleCap { amount } = node.effect {
+            if let Effect::RaiseTowerCap { amount } = node.effect {
                 cap += amount;
             }
         }
@@ -81,13 +81,13 @@ pub(crate) fn move_cost_from(economy: &crate::content::Economy, wave: u32) -> f6
 pub fn boot_resource() -> f64 {
     Content::shared().economy.wallet_start as f64
 }
-/// Where the boot module stands: east of the tower, 200 from it. The
+/// Where the boot tower stands: east of the Core, 200 from it. The
 /// walked approach to this point bottoms out at the leak ring — worst case
 /// √(200² + 65.6²) ≈ 265.5 on the far-side bearings — so a 300-range
 /// aimed weapon covers the whole rim from here; the cone's 236 does not.
-pub const BOOT_MODULE_POS: (f64, f64) = (200.0, 0.0);
+pub const BOOT_TOWER_POS: (f64, f64) = (200.0, 0.0);
 /// The headless runs' digest salt (006 R3): production worlds hydrate the
-/// per-world salt from the private `rng_secrets` row; the pure core's
+/// per-world salt from the private `rng_secrets` row; the pure sim's
 /// fixed-seam default pins one salt so headless digests stay stable.
 pub const HEADLESS_DIGEST_SALT: [u8; 32] = [0; 32];
 
@@ -136,7 +136,7 @@ pub const SHELL_TTL: u32 = 100;
 /// Beams one-shot wave-1 chasers and swarms, two-shot tanks.
 pub const BEAM_DMG: f64 = 4.0;
 /// Hitscan range 300: every enemy approach path passes within ~266 of the
-/// module (the walked approach bottoms out at the leak ring, worst case
+/// tower (the walked approach bottoms out at the leak ring, worst case
 /// √(200² + 65.6²) ≈ 265.5 on the far-side bearings), so an aimed beam can
 /// engage anything from the boot position. The cone (200 + hull ≈ 236)
 /// deliberately cannot: its blind hemisphere is the fold.
@@ -196,13 +196,13 @@ fn member_delay_ticks(delay: f64) -> u32 {
 }
 
 /// A squad member's world position: the formation offset (x lateral, y
-/// depth toward the tower; the formation is authored across x ∈ [55, 245],
+/// depth toward the Core; the formation is authored across x ∈ [55, 245],
 /// centered on 150) placed at the spawn's rim bearing — the plan's radians,
 /// passed through as drawn (019 D1: the boundary arranges squads around
 /// the rim).
 pub(crate) fn formation_position(bearing: f64, mx: f64, my: f64) -> (f64, f64) {
     let (c, s) = (bearing.cos(), bearing.sin());
-    let (fx, fy) = (-c, -s); // forward: toward the tower
+    let (fx, fy) = (-c, -s); // forward: toward the Core
     let (rx, ry) = (s, -c); // right: the formation's lateral axis
     let (ox, oy) = (mx - 150.0, my);
     let x = bearing.cos() * ARENA_RADIUS + rx * ox + fx * oy;
@@ -271,10 +271,10 @@ pub struct Beam {
     pub ttl: u32,
 }
 
-/// A player module: its interpreter runtime plus its id. Position, heading,
+/// A player tower: its interpreter runtime plus its id. Position, heading,
 /// frame, latch and target mode all live inside the runtime.
 #[derive(Debug, Clone)]
-pub struct ModuleUnit {
+pub struct TowerUnit {
     pub id: u32,
     pub rt: Runtime,
 }
@@ -283,47 +283,47 @@ pub struct ModuleUnit {
 pub struct SimConfig {
     /// Plan-driven wave progression. The live sim and the scorecard run the
     /// same planner (019 P4.7) over the same whole-squad roster; scorecard
-    /// runs only keep the tower alive (`integrity_enabled: false`) so
+    /// runs only keep the Core alive (`health_enabled: false`) so
     /// 3000-tick runs stay comparable.
     pub waves_enabled: bool,
-    /// Depleted integrity restarts the wave (scorecard runs disable this to
+    /// Depleted health restarts the wave (scorecard runs disable this to
     /// keep 3000-tick runs comparable, like the prototype's lives-free sim).
-    pub integrity_enabled: bool,
+    pub health_enabled: bool,
 }
 
 impl SimConfig {
     /// The live defaults: the wave is planned at the boundary from the
     /// records (019 D1) over the whole squad roster.
     pub fn live() -> Self {
-        SimConfig { waves_enabled: true, integrity_enabled: true }
+        SimConfig { waves_enabled: true, health_enabled: true }
     }
 
     /// The scorecard preset: live planner over the whole roster, immortal
-    /// tower so 3000-tick runs stay comparable.
+    /// Core so 3000-tick runs stay comparable.
     pub fn scorecard() -> Self {
-        SimConfig { waves_enabled: true, integrity_enabled: false }
+        SimConfig { waves_enabled: true, health_enabled: false }
     }
 }
 
 // ---- the wave plan (019 D1: the wave is arranged at the boundary) ----
 
 /// The typed defense profile (014 D8): the wave AI reads the defense's
-/// shape from public state — never a journal or program handle, and never
+/// shape from public state — never a feed or program handle, and never
 /// the aiming policy (016 D9: `target_mode` is not a feature).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DefenseProfile {
-    pub module_count: u32,
-    /// The distinct weapon families wired into any module's
+    pub tower_count: u32,
+    /// The distinct weapon families wired into any tower's
     /// `flow.fire` / `value.lead`, in catalog order.
     pub families: Vec<WeaponFamily>,
     /// The largest single program's energy draw.
     pub peak_energy: f64,
-    pub module_cap: u32,
+    pub tower_cap: u32,
     /// Leaks this run; kills this wave (the recent-read the profile
-    /// carries until P5's journal rows refine it).
+    /// carries until P5's feed rows refine it).
     pub leaks: u32,
     pub kills: u32,
-    pub integrity: f64,
+    pub health: f64,
     /// The distinct node type keys across every loaded program, sorted.
     pub node_types: Vec<String>,
 }
@@ -387,8 +387,8 @@ impl WavePlan {
 /// One hidden profile-tag weight: how strongly the tag's feature read
 /// lifts a squad's selection score (019 D1: the profiles are public, the
 /// scoring is not). The features consume the whole profile (019 R29) —
-/// module count, families, peak energy, module cap, leaks, kills,
-/// integrity and node types — so no field is dead and no single tag
+/// tower count, families, peak energy, tower cap, leaks, kills,
+/// health and node types — so no field is dead and no single tag
 /// stack runs the band away.
 fn tag_multiplier(tag: ProfileTag, profile: &DefenseProfile) -> f64 {
     let weight = PLAN_TAG_WEIGHTS
@@ -404,23 +404,23 @@ fn tag_multiplier(tag: ProfileTag, profile: &DefenseProfile) -> f64 {
         // punishes a beam-only program
         ProfileTag::ShieldFront | ProfileTag::TankBack => beam,
         // punish one static firing arc, or a narrow program vocabulary
-        ProfileTag::Pincer => profile.module_count <= 1,
+        ProfileTag::Pincer => profile.tower_count <= 1,
         ProfileTag::SplitArc => {
-            profile.module_count <= 1 || profile.node_types.len() < 4
+            profile.tower_count <= 1 || profile.node_types.len() < 4
         }
-        // punishes a defense with no burst, a thin draw, or a wounded tower
+        // punishes a defense with no burst, a thin draw, or a wounded Core
         ProfileTag::EliteEscort => {
-            !grenade || profile.peak_energy < 12.0 || profile.integrity <= 50.0
+            !grenade || profile.peak_energy < 12.0 || profile.health <= 50.0
         }
         // punishes a short-range cone, or a defense committed to its cap
         ProfileTag::TankColumn => {
             profile.families.contains(&WeaponFamily::Wave)
-                || profile.module_cap <= profile.module_count + 1
+                || profile.tower_cap <= profile.tower_count + 1
         }
         // punishes a slow splash
         ProfileTag::Fast => grenade,
         // punishes a mixed defense's split attention
-        ProfileTag::Saturation => profile.module_count >= 2,
+        ProfileTag::Saturation => profile.tower_count >= 2,
         // punishes a single-family answer, or an unproven defense
         ProfileTag::Mixed => profile.families.len() <= 1 || profile.kills == 0,
     };
@@ -596,7 +596,7 @@ pub fn plan_for(wave: u32, candidates: &[usize], profile: &DefenseProfile, nonce
 pub struct Stats {
     pub kills: u32,
     pub leaks: u32,
-    /// Integrity lost to leaks (the tick reducer posts it on the journal's
+    /// Health lost to leaks (the tick reducer posts it on the feed's
     /// leak row; the reducer hydrates Stats fresh each tick, so live worlds
     /// read this tick's damage).
     pub leak_damage: f64,
@@ -609,14 +609,14 @@ pub struct Stats {
 pub struct SimState {
     pub config: SimConfig,
     pub tick_no: u64,
-    pub integrity: f64,
+    pub health: f64,
     pub resource: f64,
     pub wave: u32,
     pub highest_wave: u32,
     /// The hidden stream's generator (006 D1): keyed ChaCha12, hydrated from
     /// the private `rng_secrets` row. Draws advance it; the reducer snapshots
     /// 32 fresh bytes after the tick as the next tick's seed. `step()` parks
-    /// it out of the field (`None`) for the module loop, so a draw spelled
+    /// it out of the field (`None`) for the tower loop, so a draw spelled
     /// `self.rng` there panics instead of silently reading a placeholder
     /// stream.
     pub rng: Option<ChaCha12Rng>,
@@ -630,8 +630,8 @@ pub struct SimState {
     /// with the dead attempt.
     pub plan_retired_wave: Option<u32>,
     pub next_id: u64,
-    pub next_module_id: u32,
-    /// Wave restarts on depleted integrity this run (R12 observability).
+    pub next_tower_id: u32,
+    /// Wave restarts on depleted health this run (R12 observability).
     pub restarts: u64,
     /// Lifetime kills across every wave this run (M1 measurement surface).
     pub kills_lifetime: u64,
@@ -640,7 +640,7 @@ pub struct SimState {
     /// wave-local read would price the planner on noise. Mirrored on the
     /// world row.
     pub leaks_lifetime: u32,
-    /// The owned tech tree (019 R29): the profile's module cap reads the
+    /// The owned tech tree (019 R29): the profile's tower cap reads the
     /// live cap — the data base plus the owned raises — so a maxed kit
     /// plans against the cap it actually has. Hydrated from the world row;
     /// the sim never buys, so it rides back unchanged.
@@ -666,13 +666,13 @@ pub struct SimState {
     /// The per-world digest salt (006 R3): production worlds hydrate it
     /// from the private `rng_secrets` row; the headless default is the
     /// fixed constant below. Decide digests are keyed with it through the
-    /// module readers.
+    /// tower readers.
     pub digest_salt: [u8; 32],
     /// Set by any fallback draw this run; cleared only by a `jev`-sourced
     /// answer landing (D4's degradation contract). The tick writes it back
     /// to `worlds.oracle_degraded`.
     pub oracle_degraded: bool,
-    pub modules: Vec<ModuleUnit>,
+    pub towers: Vec<TowerUnit>,
     pub enemies: Vec<Enemy>,
     pub projectiles: Vec<Projectile>,
     pub beams: Vec<Beam>,
@@ -686,8 +686,8 @@ pub struct SimState {
 }
 
 impl SimState {
-    /// A fresh world with its boot module. An unparseable program idles the
-    /// module (and records the refusal) instead of panicking.
+    /// A fresh world with its boot tower. An unparseable program idles the
+    /// tower (and records the refusal) instead of panicking.
     ///
     /// The fixed-seed seam (006 D7): tests inject fixed 32-byte keys through
     /// it; production seeds come from the private `rng_secrets` row.
@@ -695,7 +695,7 @@ impl SimState {
         let mut state = SimState {
             config,
             tick_no: 0,
-            integrity: INTEGRITY_MAX,
+            health: HEALTH_MAX,
             resource: boot_resource(),
             wave: 1,
             highest_wave: 1,
@@ -704,7 +704,7 @@ impl SimState {
             plan_dirty: false,
             plan_retired_wave: None,
             next_id: 1,
-            next_module_id: 1,
+            next_tower_id: 1,
             restarts: 0,
             kills_lifetime: 0,
             leaks_lifetime: 0,
@@ -717,32 +717,32 @@ impl SimState {
             decide_fallbacks: Vec::new(),
             digest_salt: HEADLESS_DIGEST_SALT,
             oracle_degraded: false,
-            modules: Vec::new(),
+            towers: Vec::new(),
             enemies: Vec::new(),
             projectiles: Vec::new(),
             beams: Vec::new(),
             stats: Stats::default(),
             squad_spawns: Vec::new(),
         };
-        let (x, y) = BOOT_MODULE_POS;
+        let (x, y) = BOOT_TOWER_POS;
         let (mut rt, error) = compile_or_idle(program_json, x, y);
         rt.error = error;
-        rt.module_id = state.next_module_id;
-        state.modules.push(ModuleUnit { id: state.next_module_id, rt });
-        state.next_module_id += 1;
+        rt.tower_id = state.next_tower_id;
+        state.towers.push(TowerUnit { id: state.next_tower_id, rt });
+        state.next_tower_id += 1;
         state
     }
 
-    pub fn add_module(&mut self, x: f64, y: f64, program_json: &str) {
+    pub fn add_tower(&mut self, x: f64, y: f64, program_json: &str) {
         let (mut rt, error) = compile_or_idle(program_json, x, y);
         rt.error = error;
-        rt.module_id = self.next_module_id;
-        self.modules.push(ModuleUnit { id: self.next_module_id, rt });
-        self.next_module_id += 1;
+        rt.tower_id = self.next_tower_id;
+        self.towers.push(TowerUnit { id: self.next_tower_id, rt });
+        self.next_tower_id += 1;
     }
 
     /// The typed defense profile the wave AI reads at the boundary (014
-    /// D8): module count, wired weapon families, the allocation's peak, cap,
+    /// D8): tower count, wired weapon families, the allocation's peak, cap,
     /// leaks/kills and loaded node types — the defense's shape, never the
     /// aiming policy. Crate-visible so the profile tests read it.
     pub(crate) fn defense_profile(&self) -> DefenseProfile {
@@ -759,8 +759,8 @@ impl SimState {
                 .unwrap_or(0.0)
         };
         let mut peak_energy = 0.0f64;
-        for module in &self.modules {
-            for node in module.rt.program.nodes.values() {
+        for tower in &self.towers {
+            for node in tower.rt.program.nodes.values() {
                 if !node_types.iter().any(|k| k == node.key) {
                     node_types.push(node.key.to_owned());
                 }
@@ -772,7 +772,7 @@ impl SimState {
                         .get("weapon")
                         .and_then(|b| b.wire.as_ref())
                     {
-                        if let Some(weapon) = module
+                        if let Some(weapon) = tower
                             .rt
                             .program
                             .nodes
@@ -790,24 +790,24 @@ impl SimState {
             // The active program's source JSON is the wire shape the client
             // pushed — converted once, priced by the one draw path. The
             // staged swap reserves its draw on top until it lands.
-            peak_energy += draw_of(&module.rt.program.source);
-            if let Some(pending) = &module.rt.pending {
+            peak_energy += draw_of(&tower.rt.program.source);
+            if let Some(pending) = &tower.rt.pending {
                 peak_energy += draw_of(&pending.source);
             }
         }
         node_types.sort();
         DefenseProfile {
-            module_count: self.modules.len() as u32,
+            tower_count: self.towers.len() as u32,
             families,
             peak_energy,
             // The live cap (019 R29): the data base plus the owned raises —
             // never the bare base.
-            module_cap: module_cap(&self.owned_techs),
+            tower_cap: tower_cap(&self.owned_techs),
             // The persistent lifetime counter (019 R29), not a per-tick or
             // per-wave residue.
             leaks: self.leaks_lifetime,
             kills: self.wave_kills,
-            integrity: self.integrity,
+            health: self.health,
             node_types,
         }
     }
@@ -815,13 +815,13 @@ impl SimState {
     /// Plan the current wave from the chain: one nonce draw, then the pure
     /// planner (019 D1). Live worlds and the scorecard field the whole
     /// roster — the planner reads the defense, not a pinned pool. Chain
-    /// draws spell the unparked field, so this runs outside the module loop
+    /// draws spell the unparked field, so this runs outside the tower loop
     /// only.
     fn plan_wave(&mut self) -> WavePlan {
         let nonce = self
             .rng
             .as_mut()
-            .expect("chain drawn while parked — a module-loop draw would read an agent-known stream")
+            .expect("chain drawn while parked — a tower-loop draw would read an agent-known stream")
             .next_u64();
         let profile = self.defense_profile();
         let candidates: Vec<usize> = (0..Content::shared().squads.len()).collect();
@@ -834,26 +834,26 @@ impl SimState {
     pub fn step(&mut self) {
         self.tick_no += 1;
 
-        // 1. Programs run. Modules tick in id order; each module reads the
+        // 1. Programs run. Towers tick in id order; each tower reads the
         //    world as of its own turn and its effects land before the next
-        //    module's interpreter runs — deterministic interleaving.
-        self.modules.sort_by_key(|m| m.id);
-        // The generator is not Copy: park it in a plain local for the module
+        //    tower's interpreter runs — deterministic interleaving.
+        self.towers.sort_by_key(|m| m.id);
+        // The generator is not Copy: park it in a plain local for the tower
         // loop — the field sits at None meanwhile, so an in-loop draw spelled
         // `self.rng` panics instead of silently reading a placeholder stream.
         let mut rng = self
             .rng
             .take()
             .expect("chain already parked — step must never reenter");
-        for i in 0..self.modules.len() {
+        for i in 0..self.towers.len() {
             let mut queue = SpawnQueue::default();
             {
-                let SimState { modules, enemies, tick_no, resource, decide_answers, decide_consumed, digest_salt, .. } = self;
-                let x = modules[i].rt.x;
-                let y = modules[i].rt.y;
-                let heading = modules[i].rt.heading;
-                let target_mode = modules[i].rt.target_mode;
-                let mut reader = ModuleReader {
+                let SimState { towers, enemies, tick_no, resource, decide_answers, decide_consumed, digest_salt, .. } = self;
+                let x = towers[i].rt.x;
+                let y = towers[i].rt.y;
+                let heading = towers[i].rt.heading;
+                let target_mode = towers[i].rt.target_mode;
+                let mut reader = TowerReader {
                     enemies: &*enemies,
                     tick_no: *tick_no,
                     resource: *resource,
@@ -866,9 +866,9 @@ impl SimState {
                     consumed: decide_consumed,
                     digest_salt: *digest_salt,
                 };
-                tick_runtime(&mut modules[i].rt, &mut reader, &mut queue);
+                tick_runtime(&mut towers[i].rt, &mut reader, &mut queue);
             }
-            let (x, y) = (self.modules[i].rt.x, self.modules[i].rt.y);
+            let (x, y) = (self.towers[i].rt.x, self.towers[i].rt.y);
             self.apply_queue(x, y, &queue);
             // Oracle queue drain (006 P4c): captured requests and fallback
             // answers ride the spawn queue out of the interpreter; the
@@ -946,12 +946,12 @@ impl SimState {
             }
         }
 
-        // 3. Enemies walk toward the tower; leaks hit integrity.
+        // 3. Enemies walk toward the Core; leaks hit health.
         let mut leaked_damage = 0.0;
         let mut leaks = 0u32;
         self.enemies.retain_mut(|e| {
             let d = dist(e.x, e.y, 0.0, 0.0);
-            if d <= TOWER_RADIUS + e.r {
+            if d <= CORE_RADIUS + e.r {
                 leaked_damage += e.record.leak;
                 leaks += 1;
                 return false;
@@ -963,8 +963,8 @@ impl SimState {
         self.stats.leaks += leaks;
         self.stats.leak_damage += leaked_damage;
         self.leaks_lifetime += leaks;
-        if self.config.integrity_enabled {
-            self.integrity -= leaked_damage;
+        if self.config.health_enabled {
+            self.health -= leaked_damage;
         }
 
         // 4. Projectiles.
@@ -979,10 +979,10 @@ impl SimState {
         // 6. Wave progression / restart — live worlds only. The wave ends
         //    when every planned spawn has fired, every member has arrived,
         //    and the field clears (019 R25: a fired spawn is not a
-        //    delivered squad); a depleted tower re-plans the same wave
+        //    delivered squad); a depleted Core re-plans the same wave
         //    with a fresh nonce (019 D1/D2).
         if self.config.waves_enabled {
-            let death = self.config.integrity_enabled && self.integrity <= 0.0;
+            let death = self.config.health_enabled && self.health <= 0.0;
             let clear = match self.plan.as_ref() {
                 Some(plan) => {
                     let all_fired = plan.fired == plan.spawns.len() as u32;
@@ -999,7 +999,7 @@ impl SimState {
                 // clears, the re-plan carries a fresh nonce; the clock
                 // keeps running.
                 self.restarts += 1;
-                self.integrity = INTEGRITY_MAX;
+                self.health = HEALTH_MAX;
                 self.enemies.clear();
                 self.projectiles.clear();
                 self.beams.clear();
@@ -1029,7 +1029,7 @@ impl SimState {
     }
 
     /// Spawn one squad member: record stats, hitbox radius, formation
-    /// offset walked in toward the tower at the spawn's rim bearing. The
+    /// offset walked in toward the Core at the spawn's rim bearing. The
     /// record lookup is a constructor-bound ref: an unknown member id is a
     /// data bug and refuses loudly, never a default archetype.
     fn spawn_member(&mut self, enemy_id: &str, bearing: f64, mx: f64, my: f64) {
@@ -1054,7 +1054,7 @@ impl SimState {
     /// Deliver one fired weapon: the sim's implemented shapes map from the
     /// weapon id — beam hitscan, bolt straight projectile, shell splash,
     /// wave cone. A weapon id outside the implemented vocabulary is an
-    /// honest no-op: the module spent its ticks, no shot is counted.
+    /// honest no-op: the tower spent its ticks, no shot is counted.
     fn apply_queue(&mut self, x: f64, y: f64, queue: &SpawnQueue) {
         for (weapon, heading) in &queue.spawns {
             let rad = heading.to_radians();
@@ -1156,7 +1156,7 @@ impl SimState {
             // 019 P2.1: the authored front arc blocks beams. A body whose
             // record authors `shieldArcDeg` (the shield) blocks inside it;
             // a record without an authored arc never blocks. The shield
-            // faces the tower (its approach); a beam approaching inside
+            // faces the Core (its approach); a beam approaching inside
             // `shieldArcDeg` splashes off — the tracer draws, no damage
             // lands, no hit is credited. Outside the arc the beam lands
             // like on any body.
@@ -1167,7 +1167,7 @@ impl SimState {
                     let d = dist(x, y, e.x, e.y).max(1e-9);
                     // approach: from the shield toward the beam's origin
                     let (ax, ay) = ((x - e.x) / d, (y - e.y) / d);
-                    // facing: from the shield toward the tower
+                    // facing: from the shield toward the Core
                     let m = dist(e.x, e.y, 0.0, 0.0).max(1e-9);
                     let (fx, fy) = (-e.x / m, -e.y / m);
                     let cos = (ax * fx + ay * fy).clamp(-1.0, 1.0);
@@ -1268,7 +1268,7 @@ impl SimState {
     }
 }
 
-/// Compile a program for a module; on refusal, fall back to a minimal idle
+/// Compile a program for a tower; on refusal, fall back to a minimal idle
 /// runtime and return the refusal text.
 pub fn compile_or_idle(program_json: &str, x: f64, y: f64) -> (Runtime, Option<String>) {
     match compile(program_json) {
@@ -1287,7 +1287,7 @@ pub fn compile_or_idle(program_json: &str, x: f64, y: f64) -> (Runtime, Option<S
     }
 }
 
-// ---- per-module reader and spawn queue ----
+// ---- per-tower reader and spawn queue ----
 
 #[derive(Default)]
 struct SpawnQueue {
@@ -1319,10 +1319,10 @@ impl Host for SpawnQueue {
     }
 }
 
-/// Snapshot of a module's runtime context at the start of its tick. The
-/// reader sees the world through it — enemies as of this module's turn,
+/// Snapshot of a tower's runtime context at the start of its tick. The
+/// reader sees the world through it — enemies as of this tower's turn,
 /// position/heading/mode as of tick start.
-struct ModuleReader<'a> {
+struct TowerReader<'a> {
     enemies: &'a [Enemy],
     tick_no: u64,
     resource: f64,
@@ -1341,7 +1341,7 @@ struct ModuleReader<'a> {
     digest_salt: [u8; 32],
 }
 
-impl<'a> ModuleReader<'a> {
+impl<'a> TowerReader<'a> {
     /// The selected enemy under the target mode (ties break on lower id).
     fn select(&self) -> Option<&'a Enemy> {
         match self.target_mode {
@@ -1374,7 +1374,7 @@ fn cmp_f64_desc(a: f64, b: f64) -> std::cmp::Ordering {
     b.partial_cmp(&a).unwrap_or(std::cmp::Ordering::Equal)
 }
 
-impl WorldReader for ModuleReader<'_> {
+impl WorldReader for TowerReader<'_> {
     fn heading(&self) -> f64 {
         self.heading
     }
@@ -1400,7 +1400,7 @@ impl WorldReader for ModuleReader<'_> {
         match weapon.lead_behavior {
             crate::content::LeadBehavior::Direct | crate::content::LeadBehavior::None => direct(),
             crate::content::LeadBehavior::Speed => {
-                let (vx, vy) = ModuleReader::enemy_velocity(&e);
+                let (vx, vy) = TowerReader::enemy_velocity(&e);
                 let s = weapon.lead_factor;
                 let rel_x = e.x - self.x;
                 let rel_y = e.y - self.y;
@@ -1616,8 +1616,8 @@ pub struct ScenarioRow {
 
 /// Run one reference program through the live planner (019 P4.7): the wave
 /// fields the WHOLE squad roster — the planner answers the program's
-/// defense profile with whatever squads score highest — and the tower
-/// stays up so 3000-tick runs stay comparable. Same pure sim core the
+/// defense profile with whatever squads score highest — and the Core
+/// stays up so 3000-tick runs stay comparable. Same pure sim the
 /// scheduled tick runs.
 pub fn run_scenario(
     program: &'static str,
@@ -1642,7 +1642,7 @@ pub fn run_scenario(
         shots: state.stats.shots,
         hits: state.stats.hits,
         first_kill_tick: state.stats.first_kill_tick,
-        error: state.modules.first().and_then(|m| m.rt.error.clone()),
+        error: state.towers.first().and_then(|m| m.rt.error.clone()),
     }
 }
 

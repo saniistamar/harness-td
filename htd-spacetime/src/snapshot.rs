@@ -4,19 +4,19 @@
 //!
 //! Re-emit after a schema/cap/code change:
 //! `cd htd-spacetime && HTD_UPDATE_SNAPSHOT=1 cargo test client_snapshot`
-//! and commit `htd-web/src/rust_snapshot.json` with the module change.
+//! and commit `htd-web/src/rust_snapshot.json` with the sim change.
 
 #[cfg(test)]
 use crate::language::types::MAX_NODES;
 #[cfg(test)]
 use crate::reducers::MAX_PROGRAM_BYTES;
 #[cfg(test)]
-use crate::world::{INTEGRITY_MAX, TICK_MS};
+use crate::world::{HEALTH_MAX, TICK_MS};
 
 #[cfg(test)]
 use serde_json::json;
 
-/// The refusal-code vocabulary the module can emit (compile.rs, interpret.rs,
+/// The refusal-code vocabulary the sim can emit (compile.rs, interpret.rs,
 /// reducers.rs). `refusal_codes_are_complete` proves this list covers every
 /// literal in the sources, so a new code without a snapshot entry is a red
 /// test.
@@ -38,10 +38,10 @@ pub const REFUSAL_CODES: &[&str] = &[
     "E_CYCLE",
     "E_DIV_ZERO",
     "E_EVAL_BUDGET",
-    "E_NO_MODULE",
+    "E_NO_TOWER",
     "E_NO_WORLD",
-    "E_MODULE_CAP",
-    "E_TOWER",
+    "E_TOWER_CAP",
+    "E_CORE",
     "E_POOR",
     // 019 P4.5 — the global energy pool (reducers.rs): the load path's
     // allocation refusal.
@@ -75,9 +75,9 @@ fn snapshot_json() -> serde_json::Value {
     // 019 D7: the snapshot keeps code constants only. The node catalog and
     // the enum vocabularies live in data/game/nodes.json and weapons.json —
     // the web reads them there (the editor registry test pins them).
-    // The selection vectors (008 P5 fix pass): (enemy set, mode, module
+    // The selection vectors (008 P5 fix pass): (enemy set, mode, tower
     // position) → expected target id, one or more cases per tie-break rule
-    // of `ModuleReader::select` (world.rs) — strongest hp, advanced
+    // of `TowerReader::select` (world.rs) — strongest hp, advanced
     // distance, nearest — each with its lower-id tie, plus an unknown mode
     // reading as nearest. The client's frame projection replays them
     // against its mirror, so a Rust-side selection change drifts loud on
@@ -87,7 +87,7 @@ fn snapshot_json() -> serde_json::Value {
         // strongest: the highest hp wins outright.
         json!({
             "mode": "strongest",
-            "module": { "x": 0.0, "y": 0.0 },
+            "tower": { "x": 0.0, "y": 0.0 },
             "enemies": [
                 { "id": 1, "x": 100.0, "y": 0.0, "hp": 5.0 },
                 { "id": 2, "x": 400.0, "y": 0.0, "hp": 9.0 }
@@ -97,17 +97,17 @@ fn snapshot_json() -> serde_json::Value {
         // strongest: an hp tie breaks on the lower id.
         json!({
             "mode": "strongest",
-            "module": { "x": 0.0, "y": 0.0 },
+            "tower": { "x": 0.0, "y": 0.0 },
             "enemies": [
                 { "id": 4, "x": 0.0, "y": 0.0, "hp": 7.0 },
                 { "id": 3, "x": 500.0, "y": 0.0, "hp": 7.0 }
             ],
             "expectedId": 3
         }),
-        // advanced: the enemy closest to the tower (0,0) wins.
+        // advanced: the enemy closest to the Core (0,0) wins.
         json!({
             "mode": "advanced",
-            "module": { "x": 200.0, "y": 0.0 },
+            "tower": { "x": 200.0, "y": 0.0 },
             "enemies": [
                 { "id": 6, "x": 400.0, "y": 0.0, "hp": 3.0 },
                 { "id": 5, "x": 100.0, "y": 0.0, "hp": 3.0 }
@@ -117,17 +117,17 @@ fn snapshot_json() -> serde_json::Value {
         // advanced: a distance tie breaks on the lower id.
         json!({
             "mode": "advanced",
-            "module": { "x": 200.0, "y": 0.0 },
+            "tower": { "x": 200.0, "y": 0.0 },
             "enemies": [
                 { "id": 8, "x": 0.0, "y": 100.0, "hp": 3.0 },
                 { "id": 7, "x": 100.0, "y": 0.0, "hp": 3.0 }
             ],
             "expectedId": 7
         }),
-        // nearest: the enemy closest to the MODULE wins.
+        // nearest: the enemy closest to the TOWER wins.
         json!({
             "mode": "nearest",
-            "module": { "x": 200.0, "y": 0.0 },
+            "tower": { "x": 200.0, "y": 0.0 },
             "enemies": [
                 { "id": 10, "x": 100.0, "y": 0.0, "hp": 3.0 },
                 { "id": 9, "x": 210.0, "y": 0.0, "hp": 3.0 }
@@ -137,7 +137,7 @@ fn snapshot_json() -> serde_json::Value {
         // nearest: a distance tie breaks on the lower id.
         json!({
             "mode": "nearest",
-            "module": { "x": 200.0, "y": 0.0 },
+            "tower": { "x": 200.0, "y": 0.0 },
             "enemies": [
                 { "id": 12, "x": 210.0, "y": 0.0, "hp": 3.0 },
                 { "id": 11, "x": 190.0, "y": 0.0, "hp": 3.0 }
@@ -147,7 +147,7 @@ fn snapshot_json() -> serde_json::Value {
         // An unknown mode reads as nearest.
         json!({
             "mode": "whichever",
-            "module": { "x": 200.0, "y": 0.0 },
+            "tower": { "x": 200.0, "y": 0.0 },
             "enemies": [
                 { "id": 13, "x": 400.0, "y": 0.0, "hp": 3.0 },
                 { "id": 14, "x": 150.0, "y": 0.0, "hp": 3.0 }
@@ -159,7 +159,7 @@ fn snapshot_json() -> serde_json::Value {
         "generatedFrom": "htd-spacetime",
         "maxNodes": MAX_NODES,
         "maxProgramBytes": MAX_PROGRAM_BYTES,
-        "integrityMax": INTEGRITY_MAX,
+        "healthMax": HEALTH_MAX,
         "tickMs": TICK_MS,
         "selectVectors": select_vectors,
         "refusalCodes": REFUSAL_CODES,
@@ -167,7 +167,7 @@ fn snapshot_json() -> serde_json::Value {
 }
 
 #[test]
-fn client_snapshot_matches_the_module() {
+fn client_snapshot_matches_the_sim() {
     let path = snapshot_path();
     let want = serde_json::to_string_pretty(&snapshot_json()).expect("snapshot serializes") + "\n";
     if std::env::var("HTD_UPDATE_SNAPSHOT").is_ok() {
@@ -184,7 +184,7 @@ fn client_snapshot_matches_the_module() {
 fn refusal_codes_are_complete() {
     // Every E_* literal anywhere in the reducer/language/world sources must
     // appear in REFUSAL_CODES — the snapshot's vocabulary cannot silently
-    // fall behind the module's.
+    // fall behind the sim's.
     let sources = [
         include_str!("language/compile.rs"),
         include_str!("language/interpret.rs"),

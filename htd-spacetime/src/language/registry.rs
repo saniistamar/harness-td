@@ -21,7 +21,7 @@ pub const DECIDE_NOUL: &str = "decide.noul";
 pub const DECIDE_CHOICE: &str = "decide.choice";
 pub const DECIDE_SCORE: &str = "decide.score";
 
-/// Tick cost of one decide consultation (2 s of module attention). A
+/// Tick cost of one decide consultation (2 s of tower attention). A
 /// pending frame re-pends on this cost each attempt; worst-case occupancy
 /// is the timeout — 200 ticks (10 s) — after which the frame falls back to
 /// a hidden-stream draw (see `interpret::DECIDE_TIMEOUT_TICKS`). The
@@ -35,9 +35,9 @@ pub const DECIDE_TICKS: u32 = 40;
 /// `weapons.json` record with that shape.
 pub const PROJECTILES: &[&str] = &["bolt", "shell", "beam", "wave"];
 
-/// The target-selection policies — the selectors `ModuleReader::select`
+/// The target-selection policies — the selectors `TowerReader::select`
 /// implements; `flow.target`'s authored options pin to this list, and the
-/// module default is the catalog's first mode (`default_target_mode`).
+/// tower default is the catalog's first mode (`default_target_mode`).
 pub const TARGET_MODES: &[&str] = &["nearest", "strongest", "advanced"];
 
 /// The node keys the interpreter implements — the canary record (019 P4.6).
@@ -86,7 +86,7 @@ pub const INTERPRETED: &[&str] = &[
     "weapon.grenade",
 ];
 
-/// The module's boot target mode: the catalog's first authored mode
+/// The tower's boot target mode: the catalog's first authored mode
 /// (019 P4.2 — the policy vocabulary and its default live in nodes.json).
 pub fn default_target_mode() -> &'static str {
     crate::content::Content::shared()

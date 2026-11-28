@@ -3,18 +3,18 @@
 
 /// Circular arena radius (units).
 pub const ARENA_RADIUS: f64 = 800.0;
-/// Modules and move destinations clamp to `ARENA_RADIUS - ARENA_PAD`.
+/// Towers and move destinations clamp to `ARENA_RADIUS - ARENA_PAD`.
 pub const ARENA_PAD: f64 = 40.0;
-/// The tower at the center; enemies leak when they reach this ring.
-pub const TOWER_RADIUS: f64 = 30.0;
-/// Modules cannot be placed inside the tower ring.
-pub const TOWER_KEEPOUT: f64 = TOWER_RADIUS + 10.0;
+/// The Core at the center; enemies leak when they reach this ring.
+pub const CORE_RADIUS: f64 = 30.0;
+/// Towers cannot be placed inside the Core ring.
+pub const CORE_KEEPOUT: f64 = CORE_RADIUS + 10.0;
 
 pub fn dist(x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
     ((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)).sqrt()
 }
 
-/// Clamp a point into the arena (inside the rim, outside the tower keepout is
+/// Clamp a point into the arena (inside the rim, outside the Core keepout is
 /// the caller's policy — this only enforces the rim).
 pub fn clamp_point(x: f64, y: f64) -> (f64, f64) {
     let max = ARENA_RADIUS - ARENA_PAD;
@@ -26,13 +26,13 @@ pub fn clamp_point(x: f64, y: f64) -> (f64, f64) {
     }
 }
 
-/// The tower keepout policy in one place: true when a rim-clamped point sits
-/// inside the leak ring (modules may not occupy it).
+/// The core keepout policy in one place: true when a rim-clamped point sits
+/// inside the leak ring (towers may not occupy it).
 pub fn in_keepout(x: f64, y: f64) -> bool {
-    dist(x, y, 0.0, 0.0) < TOWER_KEEPOUT
+    dist(x, y, 0.0, 0.0) < CORE_KEEPOUT
 }
 
-/// Clamp a point into the arena AND out of the tower keepout: points inside
+/// Clamp a point into the arena AND out of the Core keepout: points inside
 /// the ring push out to the ring edge (a (0,0) destination resolves to
 /// (+KEEPOUT, 0)). Shared by `flow.move` destinations; placement uses
 /// `in_keepout` to refuse instead.
@@ -41,7 +41,7 @@ pub fn clamp_keepout(x: f64, y: f64) -> (f64, f64) {
     if in_keepout(cx, cy) {
         let d = dist(cx, cy, 0.0, 0.0);
         let (nx, ny) = if d <= 1e-9 { (1.0, 0.0) } else { (cx / d, cy / d) };
-        return (nx * TOWER_KEEPOUT, ny * TOWER_KEEPOUT);
+        return (nx * CORE_KEEPOUT, ny * CORE_KEEPOUT);
     }
     (cx, cy)
 }

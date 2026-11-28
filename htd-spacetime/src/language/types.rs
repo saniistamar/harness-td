@@ -1,4 +1,4 @@
-//! The program data model: plain JSON the module validates, stores, and
+//! The program data model: plain JSON the sim validates, stores, and
 //! interprets. Wire shape matches the 001 prototype (`ProgramJson`) so the
 //! editor and the push API speak the same format.
 
@@ -209,7 +209,7 @@ impl DecisionKind {
 
 /// A decide answer, kind-tagged: noul answers bool, choice answers an option
 /// index, score answers a number. The row shape mirrors this (tables.rs
-/// `DecideAnswerTag`) — the pure core keeps no spacetime types.
+/// `DecideAnswerTag`) — the pure sim keeps no spacetime types.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum DecisionAnswer {
     Bool(bool),
@@ -236,11 +236,11 @@ impl DecisionAnswer {
 }
 
 /// A pending oracle question emitted by a decide frame at capture. The Host
-/// queues it; the module side writes the `decide_requests` row (dedup by
+/// queues it; the sim side writes the `decide_requests` row (dedup by
 /// digest happens there — the frame never sees rows).
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionRequest {
-    pub module_id: u32,
+    pub tower_id: u32,
     pub node_id: String,
     pub kind: DecisionKind,
     /// The node's captured value pins, serialized in declared-pin order.
@@ -250,7 +250,7 @@ pub struct DecisionRequest {
     /// `decide.score` scale bounds; 0/0 for the other kinds.
     pub min: f64,
     pub max: f64,
-    /// sha256 over the salted, question-complete tuple (module id, node id,
+    /// sha256 over the salted, question-complete tuple (tower id, node id,
     /// kind, state, options, instructions, scale bounds) — see
     /// `interpret::decision_digest`.
     pub digest: String,
@@ -258,7 +258,7 @@ pub struct DecisionRequest {
     pub requested_at: u64,
 }
 
-/// Read-only view of the world the value nodes sample, plus the module's
+/// Read-only view of the world the value nodes sample, plus the tower's
 /// target context (`flow.target` selects which enemy bearing/lead/distance
 /// read). `random` mutates the world's deterministic PRNG state, hence `&mut`.
 pub trait WorldReader {
@@ -287,19 +287,19 @@ pub trait WorldReader {
     fn digest_salt(&self) -> [u8; 32];
 }
 
-/// The module's effect interface into the world.
+/// The tower's effect interface into the world.
 pub trait Host {
     /// Projectile names are registry constants ("bolt"/"shell"/"beam").
     fn spawn(&mut self, weapon: &'static str, heading_deg: f64);
     /// Economy: a completed `flow.move` charges a wave-scaled cost.
     fn charge_move(&mut self);
     /// A decide frame captured its question: queue the request row (the
-    /// module side dedups by digest — a re-pend on a live request writes
+    /// sim side dedups by digest — a re-pend on a live request writes
     /// nothing).
     fn pend_decision(&mut self, request: DecisionRequest);
     /// A decide frame timed out and drew its fallback from the hidden
     /// stream (D5: the draw consumes the stream, never feeds it). The
-    /// module side writes the public fallback answer row and raises
+    /// sim side writes the public fallback answer row and raises
     /// `worlds.oracle_degraded`.
     fn fallback_decision(&mut self, digest: String, answer: DecisionAnswer);
 }
@@ -455,7 +455,7 @@ pub struct FieldDef {
 
 /// A node definition: one entry of the language catalogue. `ticks` is the
 /// intrinsic flow cost (`None` for dynamic-cost flow nodes and for value
-/// nodes, which are free); `energy` is the node's draw on the module's
+/// nodes, which are free); `energy` is the node's draw on the tower's
 /// energy budget.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

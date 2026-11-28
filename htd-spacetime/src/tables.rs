@@ -2,8 +2,8 @@
 //! reducer writes only what changed — entities that moved or died.
 //!
 //! Every world-scoped row carries its world's `identity` key: the future
-//! master partitions per-player worlds by it. Entity ids are core-assigned
-//! (`world.next_id` / `world.next_module_id`), not `#[auto_inc]`, so the
+//! master partitions per-player worlds by it. Entity ids are sim-assigned
+//! (`world.next_id` / `world.next_tower_id`), not `#[auto_inc]`, so the
 //! sim's id space round-trips through the rows without colliding with any
 //! database sequence.
 
@@ -15,13 +15,13 @@ use spacetimedb::{Identity, ScheduleAt, SpacetimeType, table};
 pub struct World {
     #[primary_key]
     pub identity: Identity,
-    pub integrity: f64,
+    pub health: f64,
     pub resource: f64,
     pub wave: u32,
     pub highest_wave: u32,
     pub tick_no: u64,
     pub next_id: u64,
-    pub next_module_id: u32,
+    pub next_tower_id: u32,
     /// The stopwatch's zero (019 D5/P5.1): the tick the run started on.
     /// Elapsed is `tick_no − run_start_tick`; init and `reset_world` start
     /// a run, and the tick counter advances only on simulated ticks, so
@@ -36,7 +36,7 @@ pub struct World {
     /// Resumed-after-pause ticks that reset the wave clock instead of
     /// attempting catch-up (gap guard, see `world::PAUSE_GAP_SECS`).
     pub pause_skips: u64,
-    /// Wave restarts on depleted integrity (R12: wave restarts, progress kept).
+    /// Wave restarts on depleted health (R12: wave restarts, progress kept).
     pub restarts: u64,
     /// Lifetime kills this world has paid out (M1 measurement surface).
     pub kills: u64,
@@ -85,8 +85,8 @@ pub struct RngSecret {
 }
 
 /// The boundary rolls of the wave in progress (006 D2), mirrored from
-/// `world::WaveModifier` (the pure core keeps no spacetime types — the
-/// reducer converts in `wave_modifier_row` / `wave_modifier_core`). The
+/// `world::WaveModifier` (the pure sim keeps no spacetime types — the
+/// reducer owns the row mirror). The
 /// elite *stats* are deliberately absent: they roll at spawn time, so the
 /// boundary view announces only the flag.
 #[derive(Debug, Clone, PartialEq, SpacetimeType)]
@@ -178,7 +178,7 @@ pub struct WavePlan {
 
 /// One fired spawn of a wave plan, PUBLIC (019 D1/P2.3): a spawn becomes a
 /// public row the moment the lane fires it — the plan's public trace, in
-/// fire order. A death re-plan retires the dead attempt's rows; the journal
+/// fire order. A death re-plan retires the dead attempt's rows; the feed
 /// (019 D6, P5) carries the restart history.
 #[table(accessor = wave_spawns, public)]
 #[derive(Debug, Clone, PartialEq)]
@@ -242,17 +242,17 @@ pub struct WaveSplit {
     pub restarts: u64,
 }
 
-/// One journal row (024 D13): the two voices share the table, and the
-/// journal spectates the player. **Player** — `load_accepted`,
+/// One feed row (024 D13): the two voices share the table, and the
+/// feed spectates the player. **Player** — `load_accepted`,
 /// `load_refused`, `place`, `remove`, `purchase`, `reset`, and the posted
-/// prose (`agent`). **World** — `leak`, `tower_death` (folded: the death
+/// prose (`agent`). **World** — `leak`, `core_death` (folded: the death
 /// and its restart count in one row), `wave_clear` (the clear's text
 /// carries the split and the wave's squad composition). Movement is
 /// telemetry and writes no row. No spawn row, no AI voice, no reason.
 /// Capped at 256 rows per world; the oldest drops.
-#[table(accessor = journal, public)]
+#[table(accessor = feed, public)]
 #[derive(Debug, Clone, PartialEq)]
-pub struct JournalRow {
+pub struct FeedRow {
     #[primary_key]
     #[auto_inc]
     pub id: u64,
@@ -271,7 +271,7 @@ pub struct JournalRow {
 /// record in the file's exact serde shape. The rows are authored data
 /// seeded at init; the hand-written schema under `data/schema/` stays the
 /// shape authority, and the JSON round-trips through the same parse the
-/// module runs.
+/// sim runs.
 #[table(accessor = catalog_manifest, public)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct CatalogManifest {
@@ -371,11 +371,11 @@ pub struct CatalogScorecard {
     pub json: String,
 }
 
-/// A defense module: position, heading, the active program, the staged hot
+/// A deployed tower: position, heading, the active program, the staged hot
 /// swap, and the interpreter frame (current node + captured inputs).
-#[table(accessor = modules, public)]
+#[table(accessor = towers, public)]
 #[derive(Debug, Clone, PartialEq)]
-pub struct Module {
+pub struct Tower {
     #[primary_key]
     pub id: u32,
     #[index(btree)]
@@ -385,7 +385,7 @@ pub struct Module {
     pub heading: f64,
     /// Target context for bearing/lead/distance: nearest | strongest | advanced.
     pub target_mode: String,
-    /// The active program JSON; empty string = idle module.
+    /// The active program JSON; empty string = idle tower.
     pub program_json: String,
     /// Staged hot swap (validated at push time); empty string = none.
     pub pending_json: String,
@@ -408,7 +408,7 @@ pub struct Module {
     pub frame_digest: String,
     pub frame_occupied: u32,
     /// The last consumed `decide.score` answer, exposed through
-    /// `value.decision` (the target_mode precedent — module-local context).
+    /// `value.decision` (the target_mode precedent — tower-local context).
     pub decision: f64,
     /// Dead-end idle flag.
     pub restarting: bool,
@@ -485,7 +485,7 @@ pub struct TickSchedule {
     pub scheduled_at: ScheduleAt,
 }
 
-// ---- the oracle queue (006 P4c/D4): the module's only egress ----
+// ---- the oracle queue (006 P4c/D4): the sim's only egress ----
 
 /// A pending oracle question, one per decide capture that found no live
 /// unanswered row with its digest. PRIVATE: state strings stay off the
@@ -498,7 +498,7 @@ pub struct DecideRequest {
     pub id: u64,
     #[index(btree)]
     pub identity: Identity,
-    pub module_id: u32,
+    pub tower_id: u32,
     pub node_id: String,
     /// noul | choice | score.
     pub question_kind: String,
@@ -510,7 +510,7 @@ pub struct DecideRequest {
     /// (the row is their only carrier between capture and drain).
     pub min: f64,
     pub max: f64,
-    /// sha256 over (module id, node id, kind, state, options) — the dedup
+    /// sha256 over (tower id, node id, kind, state, options) — the dedup
     /// key. Unique: a re-ask of an answered question replaces its row.
     #[unique]
     pub digest: String,
@@ -526,7 +526,7 @@ pub struct DecideRequest {
 }
 
 /// An answer kind: noul answers bool, choice an option index, score a
-/// number. Mirrors the core's `DecisionAnswer` (the row layer owns the
+/// number. Mirrors the sim's `DecisionAnswer` (the row layer owns the
 /// spacetime type).
 #[derive(Debug, Clone, Copy, PartialEq, SpacetimeType)]
 pub enum DecideAnswerTag {

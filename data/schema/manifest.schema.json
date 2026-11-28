@@ -5,7 +5,7 @@
 	"description": "Version and cap constants for the content home.",
 	"type": "object",
 	"additionalProperties": false,
-	"required": ["version", "energyCapBase", "moduleCapBase"],
+	"required": ["version", "energyCapBase", "towerCapBase"],
 	"properties": {
 		"version": {
 			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"
@@ -13,7 +13,7 @@
 		"energyCapBase": {
 			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"
 		},
-		"moduleCapBase": {
+		"towerCapBase": {
 			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"
 		}
 	}

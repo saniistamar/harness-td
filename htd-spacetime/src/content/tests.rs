@@ -194,7 +194,7 @@ fn the_formations_read_at_the_w10_density() {
     let present: Vec<&crate::content::Squad> =
         plan.spawns.iter().map(|s| &c.squads[s.squad]).collect();
     // At the beat the war coexists: every squad walks in fast (the delays,
-    // ≤ 3 s) and walks out slowly (the rim-to-tower walk at the record
+    // ≤ 3 s) and walks out slowly (the rim-to-Core walk at the record
     // speeds), so the whole roster shares the field for hundreds of ticks —
     // the read never thins, and the shapes must do the identifying.
     let mut walk_in_max = 0u32;
@@ -302,7 +302,7 @@ fn tech_effects_and_node_unlocks_resolve() {
     let c = content();
     for node in &c.tech_tree {
         match &node.effect {
-            Effect::RaiseEnergyCap { .. } | Effect::RaiseModuleCap { .. } => {}
+            Effect::RaiseEnergyCap { .. } | Effect::RaiseTowerCap { .. } => {}
             Effect::UnlockWeapon { weapon } => assert!(
                 c.weapons.iter().any(|w| &w.id == weapon),
                 "{} unlocks unknown weapon {weapon}",
@@ -852,7 +852,7 @@ fn income_by_the_first_tier_wave_covers_the_first_tier_cost() {
 /// defense that clears the wave earns exactly half its budget (019 D3). By
 /// wave 3 the wallet plus the paid pools covers the tree's cheapest
 /// purchasable node, and by wave 5 it covers the second and third
-/// placements (the boot module stands first) plus the cheapest purchasable
+/// placements (the boot tower stands first) plus the cheapest purchasable
 /// tier-2 node — the opening build the GDD promises.
 #[test]
 fn the_act_one_pool_funds_the_opening_build() {
@@ -871,7 +871,7 @@ fn the_act_one_pool_funds_the_opening_build() {
         "w3 pays out {} over the wallet: short of the cheapest node {cheapest}",
         wallet + pool_through(3)
     );
-    // Two placements past the boot module: the costs ride the economy
+    // Two placements past the boot tower: the costs ride the economy
     // record (10 · 2^count), so the pin moves with the data.
     let placements =
         crate::world::place_cost_from(&c.economy, 1) + crate::world::place_cost_from(&c.economy, 2);
@@ -911,8 +911,8 @@ fn no_one_off_cap_node_costs_more_than_the_ladder_tiers() {
         let (ladder_id, tiers, amount) = match &node.effect {
             // The energy tier buys +2 cap per purchase.
             Effect::RaiseEnergyCap { amount } => ("energyTier", (amount + 1) / 2, *amount),
-            // The module tier buys +1 cap per purchase.
-            Effect::RaiseModuleCap { amount } => ("moduleTier", *amount, *amount),
+            // The tower tier buys +1 cap per purchase.
+            Effect::RaiseTowerCap { amount } => ("towerTier", *amount, *amount),
             _ => continue,
         };
         let ladder = ladder_cost(ladder_id, tiers);
@@ -973,39 +973,39 @@ fn energy_cap_raises_build_the_20_24_30_ladder() {
     assert_eq!(&ladder[4..], &[32, 34, 36], "the ladder continues at +2 per tier");
 }
 
-/// The module-cap sums (019 P3.3): the static raises build 4 → 5 → 6 and
-/// the repeatable module tier adds +1 per purchase up to its authored
+/// The tower-cap sums (019 P3.3): the static raises build 4 → 5 → 6 and
+/// the repeatable tower tier adds +1 per purchase up to its authored
 /// bound — the bounded half of D3's ladder pair.
 #[test]
-fn module_cap_raises_build_the_4_5_6_ladder_and_bound_the_tiers() {
+fn tower_cap_raises_build_the_4_5_6_ladder_and_bound_the_tiers() {
     let c = content();
     let mut raises: Vec<(u32, u32)> = c
         .tech_tree
         .iter()
         .filter_map(|t| match &t.effect {
-            Effect::RaiseModuleCap { amount } if t.ladder.is_none() => Some((t.tier, *amount)),
+            Effect::RaiseTowerCap { amount } if t.ladder.is_none() => Some((t.tier, *amount)),
             _ => None,
         })
         .collect();
     raises.sort_by_key(|(tier, _)| *tier);
-    assert_eq!(raises.len(), 2, "two static module-cap raises (the kit and II)");
-    let mut cap = c.module_cap_base;
+    assert_eq!(raises.len(), 2, "two static tower-cap raises (the kit and II)");
+    let mut cap = c.tower_cap_base;
     let mut ladder = vec![cap];
     for (_, amount) in &raises {
         cap += amount;
         ladder.push(cap);
     }
-    assert_eq!(ladder, vec![4, 5, 6], "the module ladder");
+    assert_eq!(ladder, vec![4, 5, 6], "the tower ladder");
     // The repeatable tier: +1 per purchase, doubling in cost, bounded.
     let tier = c
         .tech_tree
         .iter()
-        .find(|t| t.ladder.is_some() && matches!(t.effect, Effect::RaiseModuleCap { .. }))
-        .expect("the repeatable module-cap ladder exists");
+        .find(|t| t.ladder.is_some() && matches!(t.effect, Effect::RaiseTowerCap { .. }))
+        .expect("the repeatable tower-cap ladder exists");
     let repeat = tier.ladder.as_ref().unwrap();
-    assert_eq!(repeat.growth, 2, "the module tier's cost doubles per tier");
-    let bound = repeat.bound.expect("the module ladder is bounded (019 D3)");
-    assert!(matches!(tier.effect, Effect::RaiseModuleCap { amount: 1 }));
+    assert_eq!(repeat.growth, 2, "the tower tier's cost doubles per tier");
+    let bound = repeat.bound.expect("the tower ladder is bounded (019 D3)");
+    assert!(matches!(tier.effect, Effect::RaiseTowerCap { amount: 1 }));
     for _ in 0..bound {
         cap += 1;
         ladder.push(cap);

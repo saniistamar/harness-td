@@ -27,21 +27,21 @@
 		"tier": 3
 	},
 	{
-		"id": "mod1",
-		"label": "modules I",
-		"branch": "modules",
-		"effect": { "kind": "raiseModuleCap", "amount": 1 },
+		"id": "tower1",
+		"label": "towers I",
+		"branch": "towers",
+		"effect": { "kind": "raiseTowerCap", "amount": 1 },
 		"cost": 0,
 		"prerequisites": [],
 		"tier": 1
 	},
 	{
-		"id": "mod2",
-		"label": "modules II",
-		"branch": "modules",
-		"effect": { "kind": "raiseModuleCap", "amount": 1 },
+		"id": "tower2",
+		"label": "towers II",
+		"branch": "towers",
+		"effect": { "kind": "raiseTowerCap", "amount": 1 },
 		"cost": 55,
-		"prerequisites": ["mod1"],
+		"prerequisites": ["tower1"],
 		"tier": 2
 	},
 	{
@@ -154,10 +154,10 @@
 		"ladder": { "growth": 2 }
 	},
 	{
-		"id": "moduleTier",
-		"label": "module cap tier",
-		"branch": "modules",
-		"effect": { "kind": "raiseModuleCap", "amount": 1 },
+		"id": "towerTier",
+		"label": "tower cap tier",
+		"branch": "towers",
+		"effect": { "kind": "raiseTowerCap", "amount": 1 },
 		"cost": 60,
 		"prerequisites": [],
 		"tier": 1,

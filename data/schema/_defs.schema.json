@@ -42,7 +42,7 @@
 			"enum": ["direct", "speed", "none"]
 		},
 		"branch": {
-			"enum": ["energy", "modules", "weapons", "utility"]
+			"enum": ["energy", "towers", "weapons", "utility"]
 		},
 		"group": {
 			"enum": ["flow", "value"]
@@ -205,7 +205,7 @@
 					"type": "number",
 					"exclusiveMinimum": 0,
 					"default": 120,
-					"description": "The shield's blocking front arc in degrees, centered on the facing toward the tower. Authored on the shield; absent means 120."
+					"description": "The shield's blocking front arc in degrees, centered on the facing toward the Core. Authored on the shield; absent means 120."
 				},
 				"note": {
 					"type": "string"
@@ -300,7 +300,7 @@
 				},
 				"energy": {
 					"$ref": "#/$defs/positiveInt",
-					"description": "The weapon's draw on the module's energy budget (wired or not)."
+					"description": "The weapon's draw on the tower's energy budget (wired or not)."
 				},
 				"leadBehavior": {
 					"$ref": "#/$defs/leadBehavior"
@@ -339,7 +339,7 @@
 					"required": ["kind", "amount"],
 					"properties": {
 						"kind": {
-							"const": "raiseModuleCap"
+							"const": "raiseTowerCap"
 						},
 						"amount": {
 							"$ref": "#/$defs/uint"

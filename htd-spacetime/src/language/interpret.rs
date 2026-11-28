@@ -1,14 +1,14 @@
 //! The tick-costed interpreter, ported from `prototype/src/engine/interpreter.ts`.
-//! One flow node runs at a time. A node with cost `c` occupies the module for
+//! One flow node runs at a time. A node with cost `c` occupies the tower for
 //! `c` ticks; on completion its effect lands and flow moves on in the same
 //! tick. Value inputs are read once, at node entry; the node completes with
-//! what it captured. An unwired exec pin dead-ends: the module idles one tick,
+//! what it captured. An unwired exec pin dead-ends: the tower idles one tick,
 //! then the program restarts at start — that is the loop construct.
 //!
 //! 002 additions: `flow.move` (distance-costed flight, position advances every
 //! tick in flight), `flow.init` (per-load latch: `next` fires once per load,
 //! `after` on later passes), `flow.target` (captures a target mode for the
-//! module's world reads).
+//! tower's world reads).
 
 use super::registry::{self, FIRE, INIT, MOVE, ROTATE, TARGET, WAIT};
 use super::types::{
@@ -55,7 +55,7 @@ pub struct Frame {
     pub answer: Option<DecisionAnswer>,
 }
 
-/// Stored on the module row when no frame is in flight.
+/// Stored on the tower row when no frame is in flight.
 pub const FRAME_EMPTY: &str = "";
 
 #[derive(Debug, Clone)]
@@ -67,15 +67,15 @@ pub struct Runtime {
     /// Dead-end idle: one tick of rest, then restart at start.
     pub restarting: bool,
     pub heading: f64,
-    /// Module position — moved by `flow.move` flight, clamped to the arena.
+    /// Tower position — moved by `flow.move` flight, clamped to the arena.
     pub x: f64,
     pub y: f64,
     /// Target context for bearing/lead/distance reads ("nearest" default).
     pub target_mode: &'static str,
-    /// The owning module's id (006 P4): rides every decide digest. Set by
-    /// whoever issues the runtime (rows and the sim's module loop); 0 in
+    /// The owning tower's id (006 P4): rides every decide digest. Set by
+    /// whoever issues the runtime (rows and the sim's tower loop); 0 in
     /// bare language tests.
-    pub module_id: u32,
+    pub tower_id: u32,
     /// The last consumed `decide.score` answer, exposed through
     /// `value.decision`. Reset on structural restart, carried across
     /// hot-swap frame carry — the target_mode precedent.
@@ -101,7 +101,7 @@ impl Runtime {
             x,
             y,
             target_mode: registry::default_target_mode(),
-            module_id: 0,
+            tower_id: 0,
             decision: 0.0,
             latch: HashSet::new(),
             error: None,
@@ -236,7 +236,7 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
         // onto it.
         frame.digest = decision_digest(
             &world.digest_salt(),
-            rt.module_id,
+            rt.tower_id,
             node_id,
             kind.as_str(),
             &frame.state,
@@ -255,8 +255,8 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
     match node.key {
         WAIT => frame.ticks_left = (frame.t.round() as i64).clamp(1, MOVE_MAX_TICKS as i64) as u32,
         MOVE => {
-            // Clamp the destination into the arena and out of the tower
-            // keepout (the leak ring stays module-free) before computing
+            // Clamp the destination into the arena and out of the Core
+            // keepout (the leak ring stays tower-free) before computing
             // flight time.
             let (tx, ty) = clamp_keepout(frame.tx, frame.ty);
             frame.tx = tx;
@@ -273,7 +273,7 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
     frame
 }
 
-/// sha256 over the per-world salt and the full question: (module id, node
+/// sha256 over the per-world salt and the full question: (tower id, node
 /// id, question kind, state string, options, instructions, score scale
 /// bounds), length-prefixed so no field boundary is ambiguous. Salted and
 /// question-complete (006 R3): without the salt the digest is a public
@@ -286,7 +286,7 @@ fn capture(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader) -> Fram
 /// request row's dedup keys on.
 pub fn decision_digest(
     salt: &[u8; 32],
-    module_id: u32,
+    tower_id: u32,
     node_id: &str,
     kind: &str,
     state: &str,
@@ -300,7 +300,7 @@ pub fn decision_digest(
     payload.extend_from_slice(format!("{}:", salt.len()).as_bytes());
     payload.extend_from_slice(salt);
     payload.push(b'\n');
-    payload.extend_from_slice(module_id.to_string().as_bytes());
+    payload.extend_from_slice(tower_id.to_string().as_bytes());
     payload.push(b'\n');
     payload.extend_from_slice(format!("{}:", node_id.len()).as_bytes());
     payload.extend_from_slice(node_id.as_bytes());
@@ -334,11 +334,11 @@ pub fn decision_digest(
 }
 
 /// Build the queued request for a captured decide frame (the payload the
-/// module side turns into the `decide_requests` row).
+/// sim side turns into the `decide_requests` row).
 fn decision_request(rt: &Runtime, frame: &Frame, world: &dyn WorldReader) -> DecisionRequest {
     let node = rt.program.nodes.get(&frame.node_id).expect("frame node exists");
     DecisionRequest {
-        module_id: rt.module_id,
+        tower_id: rt.tower_id,
         node_id: frame.node_id.clone(),
         kind: registry::decide_kind(frame.key).unwrap_or(DecisionKind::Noul),
         state: frame.state.clone(),
@@ -353,7 +353,7 @@ fn decision_request(rt: &Runtime, frame: &Frame, world: &dyn WorldReader) -> Dec
 
 fn begin(rt: &mut Runtime, node_id: &str, world: &mut dyn WorldReader, host: &mut dyn Host) {
     rt.frame = Some(capture(rt, node_id, world));
-    // A captured decide frame queues its question (006 D3). The module side
+    // A captured decide frame queues its question (006 D3). The sim side
     // dedups by digest — a re-pend on a live unanswered request writes no
     // new row, which is what makes re-entry, hot-swap carry and re-pends
     // ride the same request through its TTL.
@@ -459,7 +459,7 @@ fn apply_swap(rt: &mut Runtime) {
     }
 }
 
-/// Advance the module by one tick.
+/// Advance the tower by one tick.
 pub fn tick_runtime(rt: &mut Runtime, world: &mut dyn WorldReader, host: &mut dyn Host) {
     if rt.pending.is_some() {
         apply_swap(rt);

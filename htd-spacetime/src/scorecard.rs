@@ -2,7 +2,7 @@
 //! P4.7, the situation seam removed). The six reference programs of
 //! `data/game/scorecard.json` (in the 016 language: weapons ride descriptor
 //! values into `flow.fire` / `value.lead`) run through the same pure sim
-//! core the scheduled tick runs: 3000 ticks each, and every wave fields the
+//! the scheduled tick runs: 3000 ticks each, and every wave fields the
 //! WHOLE squad roster — the planner reads the program's defense profile at
 //! each boundary and answers with the squads its hidden weights score
 //! highest. The eight situations seed the eight runs of a program (seed =
@@ -59,7 +59,7 @@ fn pct(a: u32, b: u32) -> String {
 }
 
 /// Print test output through `stdout` directly — the spacetime CLI refuses
-/// module sources containing print macros, even in cfg(test) code.
+/// sources containing print macros, even in cfg(test) code.
 fn emit(s: &str) {
     use std::io::Write as _;
     let mut out = std::io::stdout().lock();
