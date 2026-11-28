@@ -11,5 +11,5 @@ import {
 } from "spacetimedb";
 
 export default {
-  moduleId: __t.u32(),
+  text: __t.string(),
 };

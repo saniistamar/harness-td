@@ -10,6 +10,9 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {
-  moduleId: __t.u32(),
-};
+export default __t.row({
+  id: __t.u64().primaryKey(),
+  identity: __t.identity(),
+  runStartTick: __t.u64().name("run_start_tick"),
+  restarts: __t.u64(),
+});

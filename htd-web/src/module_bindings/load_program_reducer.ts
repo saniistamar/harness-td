@@ -11,7 +11,7 @@ import {
 } from "spacetimedb";
 
 export default {
-  moduleId: __t.u32(),
+  towerId: __t.u32(),
   programJson: __t.string(),
   label: __t.string(),
 };

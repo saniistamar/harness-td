@@ -119,42 +119,14 @@ export const Enemy = __t.object("Enemy", {
 });
 export type Enemy = __Infer<typeof Enemy>;
 
-export const JournalRow = __t.object("JournalRow", {
+export const FeedRow = __t.object("FeedRow", {
   id: __t.u64(),
   identity: __t.identity(),
   tick: __t.u64(),
   kind: __t.string(),
   text: __t.string(),
 });
-export type JournalRow = __Infer<typeof JournalRow>;
-
-export const Module = __t.object("Module", {
-  id: __t.u32(),
-  identity: __t.identity(),
-  x: __t.f64(),
-  y: __t.f64(),
-  heading: __t.f64(),
-  targetMode: __t.string(),
-  programJson: __t.string(),
-  pendingJson: __t.string(),
-  frameNode: __t.string(),
-  frameKey: __t.string(),
-  frameTicks: __t.u32(),
-  frameDeg: __t.f64(),
-  frameT: __t.f64(),
-  frameCond: __t.bool(),
-  frameWeapon: __t.string(),
-  frameMode: __t.string(),
-  frameTx: __t.f64(),
-  frameTy: __t.f64(),
-  frameDigest: __t.string(),
-  frameOccupied: __t.u32(),
-  decision: __t.f64(),
-  restarting: __t.bool(),
-  latch: __t.string(),
-  currentNode: __t.string(),
-});
-export type Module = __Infer<typeof Module>;
+export type FeedRow = __Infer<typeof FeedRow>;
 
 export const OracleJob = __t.object("OracleJob", {
   digest: __t.string(),
@@ -164,7 +136,7 @@ export const OracleJob = __t.object("OracleJob", {
   min: __t.f64(),
   max: __t.f64(),
   state: __t.string(),
-  moduleId: __t.u32(),
+  towerId: __t.u32(),
   nodeId: __t.string(),
 });
 export type OracleJob = __Infer<typeof OracleJob>;
@@ -204,6 +176,34 @@ export const TickSchedule = __t.object("TickSchedule", {
   scheduledAt: __t.scheduleAt(),
 });
 export type TickSchedule = __Infer<typeof TickSchedule>;
+
+export const Tower = __t.object("Tower", {
+  id: __t.u32(),
+  identity: __t.identity(),
+  x: __t.f64(),
+  y: __t.f64(),
+  heading: __t.f64(),
+  targetMode: __t.string(),
+  programJson: __t.string(),
+  pendingJson: __t.string(),
+  frameNode: __t.string(),
+  frameKey: __t.string(),
+  frameTicks: __t.u32(),
+  frameDeg: __t.f64(),
+  frameT: __t.f64(),
+  frameCond: __t.bool(),
+  frameWeapon: __t.string(),
+  frameMode: __t.string(),
+  frameTx: __t.f64(),
+  frameTy: __t.f64(),
+  frameDigest: __t.string(),
+  frameOccupied: __t.u32(),
+  decision: __t.f64(),
+  restarting: __t.bool(),
+  latch: __t.string(),
+  currentNode: __t.string(),
+});
+export type Tower = __Infer<typeof Tower>;
 
 // The tagged union or sum type for the algebraic type `WaveEvent`.
 export const WaveEvent = __t.enum("WaveEvent", {
@@ -261,13 +261,13 @@ export type WaveState = __Infer<typeof WaveState>;
 
 export const World = __t.object("World", {
   identity: __t.identity(),
-  integrity: __t.f64(),
+  health: __t.f64(),
   resource: __t.f64(),
   wave: __t.u32(),
   highestWave: __t.u32(),
   tickNo: __t.u64(),
   nextId: __t.u64(),
-  nextModuleId: __t.u32(),
+  nextTowerId: __t.u32(),
   runStartTick: __t.u64(),
   runOrdinal: __t.u64(),
   lastTickAt: __t.timestamp(),

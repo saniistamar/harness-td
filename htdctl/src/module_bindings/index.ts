@@ -36,9 +36,9 @@ import {
 // Import all reducer arg schemas
 import BuyTechReducer from "./buy_tech_reducer.js";
 import LoadProgramReducer from "./load_program_reducer.js";
-import PlaceModuleReducer from "./place_module_reducer.js";
-import PostJournalReducer from "./post_journal_reducer.js";
-import RemoveModuleReducer from "./remove_module_reducer.js";
+import PlaceTowerReducer from "./place_tower_reducer.js";
+import PostFeedReducer from "./post_feed_reducer.js";
+import RemoveTowerReducer from "./remove_tower_reducer.js";
 import ResetWorldReducer from "./reset_world_reducer.js";
 import SubmitAnswerReducer from "./submit_answer_reducer.js";
 
@@ -60,10 +60,10 @@ import CatalogWavesRow from "./catalog_waves_table.js";
 import CatalogWeaponsRow from "./catalog_weapons_table.js";
 import DecideAnswersRow from "./decide_answers_table.js";
 import EnemiesRow from "./enemies_table.js";
-import JournalRow from "./journal_table.js";
-import ModulesRow from "./modules_table.js";
+import FeedRow from "./feed_table.js";
 import ProjectilesRow from "./projectiles_table.js";
 import RunsRow from "./runs_table.js";
+import TowersRow from "./towers_table.js";
 import WaveSpawnsRow from "./wave_spawns_table.js";
 import WaveSplitsRow from "./wave_splits_table.js";
 import WaveStatesRow from "./wave_states_table.js";
@@ -244,34 +244,20 @@ const tablesSchema = __schema({
       { name: 'enemies_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, EnemiesRow),
-  journal: __table({
-    name: 'journal',
+  feed: __table({
+    name: 'feed',
     indexes: [
-      { accessor: 'id', name: 'journal_id_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'id', name: 'feed_id_idx_btree', algorithm: 'btree', columns: [
         'id',
       ] },
-      { accessor: 'identity', name: 'journal_identity_idx_btree', algorithm: 'btree', columns: [
+      { accessor: 'identity', name: 'feed_identity_idx_btree', algorithm: 'btree', columns: [
         'identity',
       ] },
     ],
     constraints: [
-      { name: 'journal_id_key', constraint: 'unique', columns: ['id'] },
+      { name: 'feed_id_key', constraint: 'unique', columns: ['id'] },
     ],
-  }, JournalRow),
-  modules: __table({
-    name: 'modules',
-    indexes: [
-      { accessor: 'id', name: 'modules_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-      { accessor: 'identity', name: 'modules_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
-      ] },
-    ],
-    constraints: [
-      { name: 'modules_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, ModulesRow),
+  }, FeedRow),
   projectiles: __table({
     name: 'projectiles',
     indexes: [
@@ -300,6 +286,20 @@ const tablesSchema = __schema({
       { name: 'runs_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, RunsRow),
+  towers: __table({
+    name: 'towers',
+    indexes: [
+      { accessor: 'id', name: 'towers_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'towers_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'towers_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, TowersRow),
   waveSpawns: __table({
     name: 'wave_spawns',
     indexes: [
@@ -356,9 +356,9 @@ const tablesSchema = __schema({
 const reducersSchema = __reducers(
   __reducerSchema("buy_tech", BuyTechReducer),
   __reducerSchema("load_program", LoadProgramReducer),
-  __reducerSchema("place_module", PlaceModuleReducer),
-  __reducerSchema("post_journal", PostJournalReducer),
-  __reducerSchema("remove_module", RemoveModuleReducer),
+  __reducerSchema("place_tower", PlaceTowerReducer),
+  __reducerSchema("post_feed", PostFeedReducer),
+  __reducerSchema("remove_tower", RemoveTowerReducer),
   __reducerSchema("reset_world", ResetWorldReducer),
   __reducerSchema("submit_answer", SubmitAnswerReducer),
 );

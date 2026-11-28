@@ -12,13 +12,13 @@ import {
 
 export default __t.row({
   identity: __t.identity().primaryKey(),
-  integrity: __t.f64(),
+  health: __t.f64(),
   resource: __t.f64(),
   wave: __t.u32(),
   highestWave: __t.u32().name("highest_wave"),
   tickNo: __t.u64().name("tick_no"),
   nextId: __t.u64().name("next_id"),
-  nextModuleId: __t.u32().name("next_module_id"),
+  nextTowerId: __t.u32().name("next_tower_id"),
   runStartTick: __t.u64().name("run_start_tick"),
   runOrdinal: __t.u64().name("run_ordinal"),
   lastTickAt: __t.timestamp().name("last_tick_at"),
