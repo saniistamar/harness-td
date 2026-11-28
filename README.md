@@ -181,7 +181,8 @@ See `scripts/spacetime.json` for the generate config.
 
 `scripts/setup-sprite.sh` boots the whole game on a fresh fly.io sprite.
 The sprite runs no docker and no cargo unless a fallback fires, so the
-host builds the three payload artifacts first (x86_64 host and sprite):
+host builds the three payload artifacts and stages the static binaryen
+133 `wasm-opt` (x86_64 host and sprite):
 
 ```sh
 cd htd-spacetime && cargo build --release --target wasm32-unknown-unknown
@@ -189,15 +190,20 @@ cd ../htd-server && MIX_ENV=prod mise exec -- mix release --overwrite
 cd ../htd-web && VITE_DB_NAME=htd mise exec -- pnpm run build
 ```
 
-Publish with `wasm-opt` off PATH: the pinned SpacetimeDB CLI optimizes
-the module with `wasm-opt -all -g -O2` before upload when it finds the
-binary, and this host's binaryen produces output the CLI's schema
-inspector rejects (`failed to parse WebAssembly module`). The CLI's own
-fallback — not finding `wasm-opt` — publishes the raw cargo wasm and is
-the sanctioned path here (`env PATH=… mise run spacetime publish …`);
-pin a compatible binaryen if the optimized artifact is wanted
-(see `docs/architecture.md`). The deploy ships the RAW cargo wasm either
-way — never the `.opt.wasm` sibling.
+The pinned CLI optimizes with `wasm-opt -all -g -O2` when it finds the
+binary. Binaryen 133's `-all` enables compact imports; the 2.16.3 schema
+inspector rejects that encoding (`invalid leading byte (0x7f) for external
+kind`). The repo carries `scripts/wasm-opt`, which strips `-all` and
+forwards the rest. A host-side publish therefore runs:
+
+```sh
+PATH="$PWD/scripts:$PATH" mise run spacetime publish …
+```
+
+The deploy stages the host's static binaryen 133 `wasm-opt` and optimizes
+the raw wasm on the sprite with `-g -O2`, then publishes the optimized
+wasm. The raw wasm remains as provenance. If the sprite has no
+`wasm-opt`, the script falls back to the raw wasm and says so.
 
 Stage the payload and the script on the sprite, then run it:
 
@@ -205,6 +211,7 @@ Stage the payload and the script on the sprite, then run it:
 # /srv/htd/payload/  htd_spacetime.wasm      (htd-spacetime/target/wasm32-unknown-unknown/release/)
 #                    htd_server-0.1.0.tar.gz (htd-server/_build/prod/)
 #                    web-dist.tar.gz       (tar czf web-dist.tar.gz -C htd-web/dist .)
+#                    wasm-opt              (static binaryen 133, cp -L ~/.local/bin/wasm-opt)
 # /srv/htd/setup-sprite.sh
 bash /srv/htd/setup-sprite.sh
 ```

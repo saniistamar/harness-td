@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# wasm-opt wrapper for the pinned SpacetimeDB CLI.
+#
+# The CLI runs `wasm-opt -all -g -O2 …` before upload. Binaryen 133's
+# `-all` enables `--enable-compact-imports`; the 2.16.3 schema inspector
+# cannot parse that encoding and dies at `invalid leading byte (0x7f) for
+# external kind`. `-g -O2` without `-all` is valid. Strip only the
+# all-features flag and forward the rest to the real binary.
+#
+# Put this directory first in PATH for a host-side publish:
+#   PATH="$PWD/scripts:$PATH" mise run spacetime publish …
+set -euo pipefail
+
+self_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+clean_path=$(printf '%s' "$PATH" | tr ':' '\n' | grep -v -x "$self_dir" | paste -sd: -)
+real=$(PATH="$clean_path" command -v wasm-opt || true)
+if [[ -z "$real" ]]; then
+  printf 'wasm-opt wrapper: no real wasm-opt on PATH outside %s\n' "$self_dir" >&2
+  exit 127
+fi
+args=()
+for arg in "$@"; do
+  case "$arg" in
+    -all|--all-features|--enable-compact-imports) ;;
+    *) args+=("$arg") ;;
+  esac
+done
+exec "$real" "${args[@]}"

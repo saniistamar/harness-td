@@ -9,8 +9,9 @@
 # Stack it installs:
 #   - SpacetimeDB standalone v2.16.3 on 127.0.0.1:3000 (data: /srv/htd/stddb)
 #   - the htd-spacetime game module, published as database `htd`
-#     (prebuilt wasm from the host build — no cargo on the sprite unless
-#     the quarantine fallback fires; see SPACETIME FALLBACK below)
+#     (prebuilt wasm from the host build, optimized on the sprite with the
+#     staged static binaryen 133; no cargo on the sprite unless the
+#     quarantine fallback fires; see SPACETIME FALLBACK below)
 #   - the htd-server Phoenix release on :8080 (SPA + /stdb proxy),
 #     registered as the sprite service `htd-front` with --http-port 8080
 #   - the htd-web SPA dist at /srv/htd/web/dist
@@ -65,6 +66,9 @@ SPACETIME_SHA256="e2731e956a339d01a75500b164e7922fa3dd02a7315aecd35ed22d61a13fb3
 
 RELEASE_TAR=$PAYLOAD/htd_server-0.1.0.tar.gz
 WASM=$PAYLOAD/htd_spacetime.wasm
+OPT_WASM=$PAYLOAD/htd_spacetime.opt.wasm
+PUBLISH_WASM=$WASM
+WASM_OPT=$BIN/wasm-opt
 DIST_TAR=$PAYLOAD/web-dist.tar.gz
 
 log() { printf '[setup] %s\n' "$*"; }
@@ -245,6 +249,23 @@ ensure_secret HTD_SYSTEM_TOKEN
 grep -q '^HTD_SEED=' "$SECRETS" || die "HTD_SEED missing after the secrets step"
 grep -q '^HTD_SYSTEM_TOKEN=' "$SECRETS" || die "HTD_SYSTEM_TOKEN missing after the secrets step"
 
+# ---- step 3.5: optimize the module wasm on the sprite ---------------------
+# The payload carries the static binaryen 133 `wasm-opt`. Run it without
+# `-all`: that flag enables compact imports, which the 2.16.3 schema
+# inspector rejects (`invalid leading byte (0x7f) for external kind`).
+# The raw wasm stays as provenance; the optimized wasm is what publishes.
+if [[ -x "$PAYLOAD/wasm-opt" ]]; then
+  install -m 755 "$PAYLOAD/wasm-opt" "$WASM_OPT"
+fi
+if [[ -x "$WASM_OPT" ]]; then
+  log "optimizing module wasm ($("$WASM_OPT" --version | head -1))"
+  "$WASM_OPT" -g -O2 "$WASM" -o "$OPT_WASM" || die "wasm-opt failed"
+  PUBLISH_WASM=$OPT_WASM
+else
+  log "wasm-opt absent on the sprite — publishing the raw wasm"
+  PUBLISH_WASM=$WASM
+fi
+
 # ---- step 4: publish the module as database `htd` (hash-gated) ------------
 # Skip when the published module hash is unchanged: /srv/htd/module-hash
 # records the sha256 of the wasm that was last published. Recovery re-runs
@@ -256,7 +277,7 @@ grep -q '^HTD_SYSTEM_TOKEN=' "$SECRETS" || die "HTD_SYSTEM_TOKEN missing after t
 # F3: the block is a FUNCTION because step 5's claim recovery re-runs it —
 # after a `spacetime delete` the stale stamp must not keep the world dead.
 publish_module() {
-  MODULE_HASH=$(sha256sum "$WASM" | cut -d' ' -f1)
+  MODULE_HASH=$(sha256sum "$PUBLISH_WASM" | cut -d' ' -f1)
   if stamp_is "$ROOT/module-hash" "$MODULE_HASH"; then
     log "module hash unchanged ($MODULE_HASH) — publish skipped, world untouched"
   else
@@ -264,7 +285,7 @@ publish_module() {
     HTD_SEED="$(grep '^HTD_SEED=' "$SECRETS" | cut -d= -f2-)" \
     HOME="$HOME_OF_SPACETIME" \
       "$SPACETIME_CLI" publish "$STDDB_NAME" \
-      -b "$WASM" -s "$STDB_URL" --delete-data=on-conflict --yes \
+      -b "$PUBLISH_WASM" -s "$STDB_URL" --delete-data=on-conflict --yes \
       || die "publish failed — if 403, the owner identity in $HOME_OF_SPACETIME was lost; restore it or delete the database"
     printf '%s\n' "$MODULE_HASH" > "$ROOT/module-hash"
   fi
