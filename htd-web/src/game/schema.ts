@@ -1,15 +1,16 @@
 // The game database's declared schemas (008 P5.2). The subscribed public
 // tables mirror the sim's rows; `worlds` and `waveStates` are singletons
-// (one fixed row id each), `towers` are keyed by id, `enemies` and
-// `projectiles` by entity id, `beams` by id. Three derived tables ride
+// (one fixed row id each), `players` and `towers` are keyed by id, `enemies`
+// and `projectiles` by entity id, `beams` by id. Three derived tables ride
 // beside them: `motion` — one persistent segment per moving entity, keyed
 // with the entity key — `events`, the ring keyed by sequence, and
 // `enemyMeta`, the spawn-time mirror keyed with the entity key.
 //
 // Every cell holds what TinyBase holds: string, number, boolean, object,
-// array. The u64/bigint ids, the binary identities, and the timestamps are
-// encoded by the boundary codec (db/codec.ts) before they land here; row ids
-// carry the entity id, so no id cell is stored twice.
+// array. The u64/bigint ids, the binary identities, the timestamps, and the
+// sim's tagged enums (the session phase as its tag) are encoded by the
+// boundary codec (db/codec.ts) before they land here; row ids carry the
+// entity id, so no id cell is stored twice.
 
 import type { TablesSchema, ValuesSchema } from "tinybase/store";
 import type { WaveModifier } from "../module_bindings/types";
@@ -19,6 +20,7 @@ export const TABLES = {
 	worlds: "worlds",
 	waveStates: "waveStates",
 	runs: "runs",
+	players: "players",
 	waveSplits: "waveSplits",
 	feed: "feed",
 	towers: "towers",
@@ -49,12 +51,17 @@ export const ROSTER_QUERY = "hudRoster";
 // ---- encoded row shapes (what the codec stores) ----
 
 /** A world row as stored: u64 scalars are decimal strings, the identity is
- *  hex, the timestamp a millisecond number. 019 P6.1 (R50): the retired
- *  curve/timer columns are gone with their readers. */
+ *  hex, the timestamp a millisecond number, and the session phase rides as
+ *  its tag string (027 D4). */
 export interface EncodedWorld {
 	identity: string;
 	health: number;
-	resource: number;
+	/** The session phase's tag: `"Pregame"` or `"Running"`. */
+	phase: string;
+	/** The run's stored kill-reward rate (027 R28). */
+	rate: number;
+	/** The join counter (027 R33). */
+	nextPlayerId: number;
 	wave: number;
 	highestWave: number;
 	tickNo: string;
@@ -66,8 +73,6 @@ export interface EncodedWorld {
 	kills: string;
 	leaks: number;
 	waveKills: number;
-	waveBountyPaid: number;
-	ownedTechs: string[];
 	oracleDegraded: boolean;
 	/** The stopwatch's zero and the run ordinal (019 P5): u64 → decimal. */
 	runStartTick: string;
@@ -84,14 +89,36 @@ export interface EncodedWaveState {
 	budget: number;
 	slots: number;
 	slotReady: number[];
+	/** The live wave's boss flag (027 D9/R35) — the enabling datum the
+	 *  watch renders. */
+	boss: boolean;
 }
 
 /** A run row (019 D5/P5.2), keyed by decimal ordinal in the row id: the
- *  stopwatch's zero and the run's live restart count. */
+ *  stopwatch's zero, the run's live restart count, and 027 R23's roster
+ *  size + rate tags. */
 export interface EncodedRun {
 	identity: string;
 	runStartTick: string;
 	restarts: string;
+	roster: number;
+	rate: number;
+}
+
+/** A player row (027 D6), keyed by decimal id in the row id: the name and
+ *  minted colour, the purse, and the two ladder tiers. */
+export interface EncodedPlayer {
+	identity: string;
+	paletteIndex: number;
+	name: string;
+	colour: string;
+	credits: number;
+	energyCap: number;
+	energyUsed: number;
+	towerCap: number;
+	energyTier: number;
+	towerTier: number;
+	wavePaid: number;
 }
 
 /** A wave split (019 D5/P5.2), keyed by decimal id: the wave, the tick it
@@ -105,17 +132,25 @@ export interface EncodedWaveSplit {
 }
 
 /** A feed row (019 D6/P5.3), keyed by decimal id: the tick it landed
- *  on, a system kind or `agent`, and the text. */
+ *  on, a system kind or `agent`, the author (027 D11 — 0 is the system
+ *  voice), the text, and the structured details. */
 export interface EncodedFeedRow {
 	identity: string;
 	tick: string;
 	kind: string;
+	actor: number;
 	text: string;
+	details: string;
 }
 
 /** `towers`, keyed by decimal id in the row id (u32 fits a number). */
 export interface EncodedTower {
 	identity: string;
+	/** The owning player's id (027 D3/R12). */
+	owner: number;
+	placedCost: number;
+	kills: number;
+	damage: number;
 	x: number;
 	y: number;
 	heading: number;
@@ -151,11 +186,15 @@ export interface EncodedEnemy {
 	r: number;
 	speed: number;
 	elite: boolean;
+	/** The boss pool index (027 D9/R35) — absent on a plain body. */
+	boss?: number;
 }
 
 export interface EncodedProjectile {
 	identity: string;
 	kind: string;
+	/** The firing tower's id. */
+	tower: number;
 	x: number;
 	y: number;
 	vx: number;
@@ -240,23 +279,19 @@ export const TABLES_SCHEMA: TablesSchema = {
 	[TABLES.worlds]: {
 		identity: { type: "string" },
 		health: { type: "number" },
-		resource: { type: "number" },
+		phase: { type: "string" },
+		rate: { type: "number" },
 		wave: { type: "number" },
 		highestWave: { type: "number" },
 		tickNo: { type: "string" },
 		nextId: { type: "string" },
 		nextTowerId: { type: "number" },
-		spawnInterval: { type: "number" },
-		enemyHp: { type: "number" },
-		enemySpeed: { type: "number" },
 		lastTickAt: { type: "number" },
 		pauseSkips: { type: "string" },
 		restarts: { type: "string" },
 		kills: { type: "string" },
 		leaks: { type: "number" },
 		waveKills: { type: "number" },
-		waveBountyPaid: { type: "number" },
-		ownedTechs: { type: "array" },
 		oracleDegraded: { type: "boolean" },
 		runStartTick: { type: "string" },
 		runOrdinal: { type: "string" },
@@ -265,6 +300,21 @@ export const TABLES_SCHEMA: TablesSchema = {
 		identity: { type: "string" },
 		runStartTick: { type: "string" },
 		restarts: { type: "string" },
+		roster: { type: "number" },
+		rate: { type: "number" },
+	},
+	[TABLES.players]: {
+		identity: { type: "string" },
+		paletteIndex: { type: "number" },
+		name: { type: "string" },
+		colour: { type: "string" },
+		credits: { type: "number" },
+		energyCap: { type: "number" },
+		energyUsed: { type: "number" },
+		towerCap: { type: "number" },
+		energyTier: { type: "number" },
+		towerTier: { type: "number" },
+		wavePaid: { type: "number" },
 	},
 	[TABLES.waveSplits]: {
 		identity: { type: "string" },
@@ -277,7 +327,9 @@ export const TABLES_SCHEMA: TablesSchema = {
 		identity: { type: "string" },
 		tick: { type: "string" },
 		kind: { type: "string" },
+		actor: { type: "number" },
 		text: { type: "string" },
+		details: { type: "string" },
 	},
 	[TABLES.waveStates]: {
 		identity: { type: "string" },
@@ -286,9 +338,14 @@ export const TABLES_SCHEMA: TablesSchema = {
 		budget: { type: "number" },
 		slots: { type: "number" },
 		slotReady: { type: "array" },
+		boss: { type: "boolean" },
 	},
 	[TABLES.towers]: {
 		identity: { type: "string" },
+		owner: { type: "number" },
+		placedCost: { type: "number" },
+		kills: { type: "number" },
+		damage: { type: "number" },
 		x: { type: "number" },
 		y: { type: "number" },
 		heading: { type: "number" },
@@ -322,10 +379,12 @@ export const TABLES_SCHEMA: TablesSchema = {
 		r: { type: "number" },
 		speed: { type: "number" },
 		elite: { type: "boolean" },
+		boss: { type: "number" },
 	},
 	[TABLES.projectiles]: {
 		identity: { type: "string" },
 		kind: { type: "string" },
+		tower: { type: "number" },
 		x: { type: "number" },
 		y: { type: "number" },
 		vx: { type: "number" },

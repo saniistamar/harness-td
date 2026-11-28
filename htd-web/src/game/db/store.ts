@@ -6,10 +6,12 @@
 
 import { createQueries, type Queries } from "tinybase/queries";
 import { createStore, type Row, type Store } from "tinybase/store";
+import type { EnemyReadRow } from "../../message";
 import type {
 	Beam,
 	Enemy,
 	FeedRow,
+	Player,
 	Projectile,
 	Run,
 	Tower,
@@ -20,6 +22,7 @@ import type {
 import { EVENTS as TOKENS } from "../../tokens";
 import {
 	type EnemyMetaRow,
+	enemyKey,
 	type EventRow,
 	type MotionRow,
 	ROSTER_QUERY,
@@ -36,6 +39,7 @@ import {
 	decodeBeam,
 	decodeEnemy,
 	decodeFeedRow,
+	decodePlayer,
 	decodeProjectile,
 	decodeRun,
 	decodeTower,
@@ -45,6 +49,7 @@ import {
 	encodeBeam,
 	encodeEnemy,
 	encodeFeedRow,
+	encodePlayer,
 	encodeProjectile,
 	encodeRun,
 	encodeTower,
@@ -185,7 +190,7 @@ export function readBeams(db: GameStore): Beam[] {
 	return readRows(db, TABLES.beams, decodeBeam);
 }
 
-// ---- runs / waveSplits / feed (019 P6.1; row id = decimal id) ----
+// ---- runs / players / waveSplits / feed (019 P6.1; row id = decimal id) ----
 
 export function putRun(db: GameStore, r: Run): void {
 	db.store.setRow(TABLES.runs, r.id.toString(), { ...encodeRun(r) });
@@ -197,6 +202,45 @@ export function readRun(db: GameStore, ordinal: bigint): Run | null {
 	return db.store.hasRow(TABLES.runs, key)
 		? decodeRun(key, cellsOf(db.store.getRow(TABLES.runs, key)))
 		: null;
+}
+
+// ---- players (row id = decimal id) ----
+
+export function putPlayer(db: GameStore, p: Player): void {
+	db.store.setRow(TABLES.players, p.id.toString(), { ...encodePlayer(p) });
+}
+
+export function deletePlayer(db: GameStore, id: number): void {
+	db.store.delRow(TABLES.players, id.toString());
+}
+
+export function readPlayer(db: GameStore, id: number): Player | null {
+	const key = id.toString();
+	return db.store.hasRow(TABLES.players, key)
+		? decodePlayer(key, cellsOf(db.store.getRow(TABLES.players, key)))
+		: null;
+}
+
+/** Every player row, ascending by id (the roster reads in join order). */
+export function readPlayers(db: GameStore): Player[] {
+	return readRows(db, TABLES.players, decodePlayer).sort((a, b) => a.id - b.id);
+}
+
+/** The selected enemy's viewer read (027 R7): the glyph's kind, the health
+ *  pair, the boss pool index and the spawn wave. Null when the row is
+ *  gone — the selection clears on it. */
+export function readEnemyRead(db: GameStore, id: string): EnemyReadRow | null {
+	const enemyId = BigInt(id);
+	const row = readEnemy(db, enemyId);
+	if (row === null) return null;
+	const maxHp = readEnemyMeta(db, enemyKey(enemyId))?.maxHp ?? row.hp;
+	return {
+		kind: row.kind,
+		hp: row.hp,
+		maxHp,
+		boss: row.boss ?? null,
+		spawnWave: row.spawnWave,
+	};
 }
 
 export function putWaveSplit(db: GameStore, s: WaveSplit): void {

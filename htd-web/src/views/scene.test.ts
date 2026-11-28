@@ -1,16 +1,17 @@
-// The read-only screens' scene suite: the board and its records summary,
-// the inspector, the full feed and the full tree. The screens are pure
-// in the model; only the arena and the canvas mount.
+// The screens' scene suite (027 D12): the navbar's connection truth, the
+// Game screen — the feed rail, the wave line, the right column, the
+// selection's viewer and inspector — and the Pregame overlay. The screens
+// are pure in the model; the arena and the canvas are mounts.
 
 import { Option } from "effect";
 import { expect, given, Mount, scene, text } from "foldkit/scene";
-import { describe, test, expect as vexpect } from "vitest";
+import { describe, test } from "vitest";
 import { ArenaMount } from "../arena/mounts";
 import { InspectorCanvasMount } from "../canvas/mount";
+import { clockText } from "./game";
 import { init, update, view } from "../main";
 import type { HudSummaryRow } from "../message";
-import { Message } from "../message";
-import { clockCells } from "./board";
+import { Message } from "./../message";
 
 const base = init().model;
 
@@ -21,214 +22,363 @@ const rosterEntry = (
 	id,
 	x: 0,
 	y: 0,
-	targetMode: "nearest",
+	owner: 1,
 	restarting: false,
 	program,
-	refused: false,
-	draw: 4,
-	pendingDraw: 0,
-	bytes: 120,
-	frameTicks: 10,
-	currentNode: "n2",
-	frameWeapon: "beam",
-	frameMode: "nearest",
+	kills: 3,
+	damage: 240,
+});
+
+const playerRow = (
+	id: number,
+	name: string,
+	colour = "#40d0b0",
+): HudSummaryRow["players"][number] => ({
+	id,
+	name,
+	colour,
+	credits: 42,
+	energyCap: 30,
+	energyUsed: 9,
+	towerCap: 6,
+	energyTier: 1,
+	towerTier: 0,
 });
 
 const hud = (overrides: Partial<HudSummaryRow> = {}): HudSummaryRow => ({
 	...base.hud,
 	wave: 7,
 	tick: 400,
+	phase: "Running",
 	elapsedTicks: 320,
-	runOrdinal: 1,
-	budget: 60,
-	slots: 2,
-	slotReady: [0, 12],
 	roster: [rosterEntry(1), rosterEntry(2, "staged")],
-	counters: { health: 100, resource: 30, kills: 4, waveKills: 2 },
-	highest: 9,
-	energy: { live: 9, reserved: 4, cap: 24 },
-	ownedTechs: ["energyTier"],
+	players: [playerRow(1, "ada"), playerRow(2, "bo", "#3fc9ec")],
+	counters: { health: 100, kills: 4, deaths: 2, waveKills: 2 },
+	restarts: 1,
 	...overrides,
 });
 
-const modelAt = (
-	screen: "board" | "inspector" | "feed" | "tree",
-): typeof base => ({
+const modelAt = (overrides: Partial<typeof base> = {}): typeof base => ({
 	...base,
 	status: { _tag: "Connected", identity: "abc123def45678" },
-	screen,
-	selectedTower: Option.some(1),
 	hud: hud(),
 	feed: [
 		{
 			id: 1,
 			tick: 380,
 			kind: "load_accepted",
-			text: "tower 1 · boot.json · 9/24 staged",
+			actor: 1,
+			text: "tower 1 · boot.json live",
+			details: "tower: 1 · module: boot",
 		},
-		{ id: 2, tick: 390, kind: "leak", text: "1 leaked · −5 health" },
+		{
+			id: 2,
+			tick: 390,
+			kind: "agent",
+			actor: 2,
+			text: "the front arc eats the beam; switching.",
+			details: "",
+		},
 		{
 			id: 3,
 			tick: 400,
-			kind: "agent",
-			text: "the front arc eats the beam; switching.",
+			kind: "wave_clear",
+			actor: 0,
+			text: "wave 7 cleared · tick 400",
+			details: "wave: 7 · split: 16.0",
+		},
+		{
+			id: 4,
+			tick: 400,
+			kind: "leak",
+			actor: 0,
+			text: "1 leaked · −5 health",
+			details: "count: 1 · damage: 5 · health: 95",
 		},
 	],
-	splits: [
-		{ id: 1, run: 1, wave: 1, clearTick: 120, restarts: 0 },
-		{ id: 2, run: 1, wave: 2, clearTick: 260, restarts: 0 },
-	],
+	...overrides,
 });
 
-describe("the board clock", () => {
-	test("keeps four cells under an hour and adds the hours field after it", () => {
-		const under = { ...hud(), elapsedTicks: 72000 - 1 };
-		vexpect(clockCells(under)).toEqual(["5", "9", "5", "9"]);
-		vexpect(clockCells({ ...under, elapsedTicks: 72000 })).toEqual([
-			"0",
-			"1",
-			"0",
-			"0",
-			"0",
-			"0",
-		]);
-	});
-});
+// The arena's resolution is neutral: the arena is on every Game render;
+// ProcessDied changes no selection.
+const ARENA_NEUTRAL = [ArenaMount, Message.ProcessDied({ name: "arena" })] as const;
+const CANVAS = [InspectorCanvasMount, Message.ProcessDied({ name: "canvas" })] as const;
+const MOUNTS = [ARENA_NEUTRAL] as const;
 
-describe("the board screen", () => {
-	test("renders the global strip, the arena and a quiet run ladder", () => {
+describe("connection-truth-in-navbar", () => {
+	test("the navbar names online with its dot", () => {
 		scene(
 			{ update, view },
-			given(modelAt("board")),
-			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
-			expect(text("read only")).toExist(),
-			expect(text("13/24")).toExist(),
-			expect(text("2/6")).toExist(),
-			expect(text("feed · latest ↗")).toExist(),
-			expect(text("health")).toExist(),
-			expect(text(/tree \d+\/\d+ · next/)).toExist(),
-			expect(text("boot.json")).not.toExist(),
-			expect(text("n2 → beam → nearest")).not.toExist(),
-			expect(text("play — manual override")).not.toExist(),
+			given(modelAt()),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("harness-td")).toExist(),
+			expect(text("online")).toExist(),
+			expect(text("game")).toExist(),
+			expect(text("modules")).toExist(),
+			expect(text("upgrades")).toExist(),
 		);
 	});
 
-	test("leaks stay in the sim record, not the spectator feed", () => {
-		const filtered = {
-			...modelAt("board"),
-			feed: [
-				{ id: 1, tick: 380, kind: "leak", text: "1 leaked · −5 health" },
-				{ id: 2, tick: 390, kind: "leak", text: "1 leaked · −5 health" },
-				{
-					id: 3,
-					tick: 400,
-					kind: "agent",
-					text: "the front arc eats the beam; switching.",
-				},
-			],
+	test("connecting and offline name themselves", () => {
+		const connecting = { ...modelAt(), status: { _tag: "Connecting" } as const };
+		scene(
+			{ update, view },
+			given(connecting),
+			Mount.resolveAll(ARENA_NEUTRAL),
+			expect(text("connecting")).toExist(),
+			expect(text("online")).not.toExist(),
+		);
+		const offline = {
+			...modelAt(),
+			hud: hud({ stale: true }),
 		};
 		scene(
 			{ update, view },
-			given(filtered),
-			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
-			expect(text("1 leaked · −5 health")).not.toExist(),
-			expect(text(/leaks ×2/)).not.toExist(),
+			given(offline),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("offline")).toExist(),
+		);
+	});
+});
+
+describe("feed-rail-renders-actor-and-details", () => {
+	test("a player row carries the author, the text and the structured details", () => {
+		scene(
+			{ update, view },
+			given(modelAt()),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("ada")).toExist(),
+			expect(text("tower 1 · boot.json live")).toExist(),
+			expect(text("tower: 1 · module: boot")).toExist(),
+		);
+	});
+
+	test("a world row says world and the comment keeps its prose", () => {
+		scene(
+			{ update, view },
+			given(modelAt()),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("world")).toExist(),
 			expect(text("the front arc eats the beam; switching.")).toExist(),
+			expect(text("bo")).toExist(),
 		);
 	});
 
-	test("hover opens tower detail while the panel stays quiet", () => {
-		const previewing = {
-			...modelAt("board"),
-			previewTower: Option.some(2),
-			feed: [
-				...modelAt("board").feed,
-				{
-					id: 4,
-					tick: 410,
-					kind: "load_accepted",
-					text: "tower 2 · guard.json · 6/24 staged",
-				},
-			],
-		};
+	test("the spectator filter drops the per-tick leak", () => {
 		scene(
 			{ update, view },
-			given(previewing),
-			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
-			expect(text("tower 02 · 4e")).toExist(),
-			expect(text("guard.json")).toExist(),
+			given(modelAt()),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("1 leaked · −5 health")).not.toExist(),
 		);
+	});
+
+	test("the rail folds on the handle", () => {
+		const folded = { ...modelAt(), railOpen: false };
 		scene(
 			{ update, view },
-			given({ ...previewing, previewTower: Option.none() }),
-			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
-			expect(text("guard.json")).not.toExist(),
+			given(folded),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("feed")).toExist(),
 		);
 	});
 });
 
-describe("the inspector screen", () => {
-	test("renders the roster, the pool, the canvas, the ledger and the branch", () => {
+describe("the Game screen", () => {
+	test("the wave line, the time read, the stats row and the players show", () => {
 		scene(
 			{ update, view },
-			given(modelAt("inspector")),
-			Mount.resolveAll([
-				InspectorCanvasMount,
-				Message.ClickedRing({ angle: 0 }),
-			]),
-			expect(text("towers")).toExist(),
-			expect(text("energy · shared pool")).toExist(),
-			expect(text("13 / 24 — live 9 · reserved 4")).toExist(),
-			expect(text("ledger")).toExist(),
-			expect(text("4e")).toExist(),
-			expect(text("120 / 65,536")).toExist(),
-			expect(text("live branch")).toExist(),
-			expect(text("node · n2 · weapon · beam · target · nearest")).toExist(),
-			expect(text("feed · latest")).toExist(),
+			given(modelAt()),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("kills 4")).toExist(),
+			expect(text("deaths 2")).toExist(),
+			expect(text(`time ${clockText(hud())}`)).toExist(),
+			expect(text("health")).toExist(),
+			expect(text("4")).toExist(),
+			expect(text("time elapsed")).toExist(),
+			expect(text("players")).toExist(),
 		);
 	});
 
-	test("the empty tower read has a named empty state", () => {
+	test("an empty world renders the honest dashes", () => {
 		const empty = {
-			...modelAt("inspector"),
-			selectedTower: Option.none(),
-			hud: hud({ roster: [] }),
+			...modelAt(),
+			hud: hud({
+				wave: 0,
+				tick: 0,
+				roster: [],
+				players: [],
+				elapsedTicks: 0,
+				counters: { health: 0, kills: 0, deaths: 0, waveKills: 0 },
+			}),
 		};
 		scene(
 			{ update, view },
 			given(empty),
-			Mount.resolveAll([
-				InspectorCanvasMount,
-				Message.ClickedRing({ angle: 0 }),
-			]),
-			expect(text("no tower selected")).toExist(),
-			expect(text("no towers yet")).toExist(),
+			Mount.resolveAll(ARENA_NEUTRAL),
+			expect(text(`—`)).toExist(),
+			expect(text("no players yet")).toExist(),
 		);
 	});
 });
 
-describe("the full reading screens", () => {
-	test("the feed screen shows the lane and the splits", () => {
+describe("selection-viewer-by-kind", () => {
+	test("a tower shows the Module preview and its owner", () => {
+		const selecting = {
+			...modelAt(),
+			selection: Option.some({ tag: "tower" as const, id: 1 }),
+		};
 		scene(
 			{ update, view },
-			given(modelAt("feed")),
-			expect(text("splits")).toExist(),
-			expect(text("w1 · 00:02 · +0 restarts")).toExist(),
-			expect(text("the front arc eats the beam; switching.")).toExist(),
+			given(selecting),
+			Mount.resolveAll(ARENA_NEUTRAL, CANVAS),
+			expect(text("viewer")).toExist(),
+			expect(text("ada owns tower 1")).toExist(),
+			expect(text("inspector")).toExist(),
+			expect(text("owner")).toExist(),
+			expect(text("ada")).toExist(),
+			expect(text("kills")).toExist(),
+			expect(text("damage")).toExist(),
 		);
 	});
 
-	test("the tree screen shows the DAG and the selected-node detail", () => {
+	test("a player shows the name and colour; the inspector reads the purse", () => {
+		const selecting = {
+			...modelAt(),
+			selection: Option.some({ tag: "player" as const, id: 2 }),
+		};
 		scene(
 			{ update, view },
-			given(modelAt("tree")),
-			expect(text("selected · available")).toExist(),
-			expect(text("cap +1")).toExist(),
-			expect(
-				text(
-					"the agent buys · the browser reads · a refused purchase debits nothing",
-				),
-			).toExist(),
+			given(selecting),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("bo")).toExist(),
+			expect(text("credits")).toExist(),
+			expect(text("42")).toExist(),
+			expect(text("towers")).toExist(),
+			expect(text("energy")).toExist(),
+		);
+	});
+
+	test("an enemy shows its glyph and names its boss buff from the pool", () => {
+		const selecting = {
+			...modelAt(),
+			selection: Option.some({ tag: "enemy" as const, id: "9" }),
+			enemyRead: {
+				kind: "chaser",
+				hp: 2,
+				maxHp: 3,
+				boss: 0,
+				spawnWave: 10,
+			},
+		};
+		scene(
+			{ update, view },
+			given(selecting),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("chaser")).toExist(),
+			expect(text("extra health +50%")).toExist(),
+			expect(text("health")).toExist(),
+		);
+	});
+
+	test("nothing selected: the panels show their empty states", () => {
+		scene(
+			{ update, view },
+			given(modelAt()),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("nothing selected — click the arena")).toExist(),
+			expect(text("nothing selected — click a tower, a player or an enemy")).toExist(),
 		);
 	});
 });
+
+describe("pregame-overlay-shows-roster-and-rate", () => {
+	test("the overlay shows the roster, the live rate and the start button", () => {
+		const pregame = {
+			...modelAt(),
+			hud: hud({
+				phase: "Pregame",
+				wave: 0,
+				players: [playerRow(1, "ada"), playerRow(2, "bo", "#3fc9ec")],
+			}),
+		};
+		scene(
+			{ update, view },
+			given(pregame),
+			Mount.resolveAll(ARENA_NEUTRAL),
+			expect(text("harness-td")).toExist(),
+			expect(text("waiting for players…")).toExist(),
+			expect(text("ada")).toExist(),
+			expect(text("bo")).toExist(),
+			expect(text("kill reward ×0.75 at this roster")).toExist(),
+			expect(text("start")).toExist(),
+		);
+	});
+
+	test("the rate follows the roster and the button waits for the first join (R8)", () => {
+		const lone = {
+			...modelAt(),
+			hud: hud({
+				phase: "Pregame",
+				players: [playerRow(1, "ada")],
+			}),
+		};
+		scene(
+			{ update, view },
+			given(lone),
+			Mount.resolveAll(ARENA_NEUTRAL),
+			expect(text("kill reward ×1 at this roster")).toExist(),
+			expect(text("start")).toExist(),
+		);
+		const empty = {
+			...modelAt(),
+			hud: hud({ phase: "Pregame", players: [] }),
+		};
+		scene(
+			{ update, view },
+			given(empty),
+			Mount.resolveAll(ARENA_NEUTRAL),
+			expect(text("no players yet")).toExist(),
+			expect(text("kill reward ×1 at this roster")).toExist(),
+		);
+	});
+
+	test("the running world shows no overlay", () => {
+		scene(
+			{ update, view },
+			given(modelAt()),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("waiting for players…")).not.toExist(),
+			expect(text("kill reward ×0.75 at this roster")).not.toExist(),
+		);
+	});
+});
+
+describe("the read-only screens", () => {
+	test("the modules screen lists what runs, by player", () => {
+		const modules = { ...modelAt(), screen: "modules" as const };
+		scene(
+			{ update, view },
+			given(modules),
+			expect(text("modules")).toExist(),
+			expect(text("tower 1")).toExist(),
+			expect(text("live")).toExist(),
+			expect(text("staged")).toExist(),
+		);
+	});
+
+	test("the upgrades screen carries the two ladders per player", () => {
+		const upgrades = { ...modelAt(), screen: "upgrades" as const };
+		scene(
+			{ update, view },
+			given(upgrades),
+			expect(text("upgrades")).toExist(),
+			expect(text("ada")).toExist(),
+			expect(text("energy cap")).toExist(),
+			expect(text("tower cap")).toExist(),
+			expect(text("tier 1 · cap 30")).toExist(),
+		);
+	});
+});
+
+

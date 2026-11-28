@@ -1,9 +1,6 @@
-// The HUD projection (008 P5.4): wave, tick, modifier, roster, counters,
-// the highest wave, the degraded flag, the transport-stale flag, and the
-// restart count — a TinyBase query over worlds, waveStates, and towers.
-// Since 008 P7.3 the roster carries each tower's program state (staged
-// outranks live, idle announces itself) and the summary carries the world's
-// highest wave; the W14 income rides the change feed, not the projection.
+// The HUD projection (008 P5.4, the 027 wire): phase, boss, roster,
+// players, counters, the transport-stale flag, and the restart count — a
+// read over worlds, waveStates, players, and towers.
 
 import { describe, expect, test } from "vitest";
 import { MOTION } from "../../tokens";
@@ -13,6 +10,7 @@ import { createHandlers } from "../handlers";
 import {
 	flush,
 	neutralModifier,
+	playerRow,
 	scriptedClock,
 	towerRow,
 	waveState,
@@ -28,23 +26,23 @@ function rig() {
 }
 
 describe("an empty world", () => {
-	test("reads zeros and stale", () => {
+	test("reads zeros, pregame, and stale", () => {
 		const { db } = rig();
 		const hud = hudSummary(db, frameMs(0));
 		expect(hud).toMatchObject({
 			wave: 0,
 			tick: 0,
-			modifier: null,
+			phase: "Pregame",
+			boss: false,
 			roster: [],
-			highest: 0,
-			degraded: false,
+			players: [],
 			stale: true,
 			restarts: 0,
 		});
 		expect(hud.counters).toEqual({
 			health: 0,
-			resource: 0,
 			kills: 0,
+			deaths: 0,
 			waveKills: 0,
 		});
 	});
@@ -58,68 +56,78 @@ describe("a populated world", () => {
 		r.h.world(
 			worldRow(1234, {
 				wave: 7,
-				highestWave: 9,
+				phase: { tag: "Running" },
+				rate: 0.75,
 				restarts: 3n,
 				kills: 41n,
 				waveKills: 12,
 				health: 77,
-				resource: 42,
+				leaks: 5,
 				oracleDegraded: true,
 			}),
 		);
-		r.h.waveState(
-			waveState({ ...neutralModifier, event: { tag: "Surge" }, hpMult: 1.4 }),
+		r.h.waveState({ ...waveState(neutralModifier), boss: true });
+		r.h.playerUpserted(
+			playerRow(1, {
+				name: "ada",
+				colour: "#40d0b0",
+				credits: 42,
+				energyTier: 2,
+				towerTier: 1,
+			}),
 		);
-		r.h.towerUpserted(towerRow(1, 200, 0, { targetMode: "strongest" }));
+		r.h.towerUpserted(
+			towerRow(1, 200, 0, { owner: 1, kills: 9, damage: 350 }),
+		);
 		r.h.towerUpserted(towerRow(2, -300, 40, { restarting: true }));
 		await flush();
 
 		const hud = hudSummary(r.db, frameMs(5000));
 		expect(hud.wave).toBe(7);
 		expect(hud.tick).toBe(1234);
-		expect(hud.modifier?.event).toEqual({ tag: "Surge" });
-		expect(hud.degraded).toBe(true);
+		expect(hud.phase).toBe("Running");
+		expect(hud.boss).toBe(true);
 		expect(hud.restarts).toBe(3);
 		expect(hud.stale).toBe(false);
-		expect(hud.highest).toBe(9);
 		expect(hud.counters).toEqual({
 			health: 77,
-			resource: 42,
 			kills: 41,
+			deaths: 5,
 			waveKills: 12,
 		});
+		expect(hud.players).toEqual([
+			{
+				id: 1,
+				name: "ada",
+				colour: "#40d0b0",
+				credits: 42,
+				energyCap: 30,
+				energyUsed: 0,
+				towerCap: 6,
+				energyTier: 2,
+				towerTier: 1,
+			},
+		]);
 		expect(hud.roster).toEqual([
 			{
 				id: 1,
 				x: 200,
 				y: 0,
-				targetMode: "strongest",
+				owner: 1,
 				restarting: false,
 				program: "live",
-				refused: false,
-				draw: 0,
-				pendingDraw: 0,
-				bytes: 13,
-				frameTicks: 0,
-				currentNode: "",
-				frameWeapon: "bolt",
-				frameMode: "nearest",
+				kills: 9,
+				damage: 350,
 			},
 			{
 				id: 2,
 				x: -300,
 				y: 40,
-				targetMode: "nearest",
+				owner: 1,
 				restarting: true,
 				program: "live",
-				refused: false,
-				draw: 0,
-				pendingDraw: 0,
-				bytes: 13,
-				frameTicks: 0,
-				currentNode: "",
-				frameWeapon: "bolt",
-				frameMode: "nearest",
+				kills: 0,
+				damage: 0,
 			},
 		]);
 	});
@@ -138,56 +146,9 @@ describe("a populated world", () => {
 			}),
 		);
 		await flush();
-		expect(hudSummary(r.db, frameMs(1000)).roster).toEqual([
-			{
-				id: 1,
-				x: 0,
-				y: 0,
-				targetMode: "nearest",
-				restarting: false,
-				program: "idle",
-				refused: false,
-				draw: 0,
-				pendingDraw: 0,
-				bytes: 0,
-				frameTicks: 0,
-				currentNode: "",
-				frameWeapon: "bolt",
-				frameMode: "nearest",
-			},
-			{
-				id: 2,
-				x: 0,
-				y: 0,
-				targetMode: "nearest",
-				restarting: false,
-				program: "staged",
-				refused: false,
-				draw: 0,
-				pendingDraw: 0,
-				bytes: 13,
-				frameTicks: 0,
-				currentNode: "",
-				frameWeapon: "bolt",
-				frameMode: "nearest",
-			},
-			{
-				id: 3,
-				x: 0,
-				y: 0,
-				targetMode: "nearest",
-				restarting: false,
-				program: "staged",
-				refused: false,
-				draw: 0,
-				pendingDraw: 0,
-				bytes: 13,
-				frameTicks: 0,
-				currentNode: "",
-				frameWeapon: "bolt",
-				frameMode: "nearest",
-			},
-		]);
+		expect(hudSummary(r.db, frameMs(1000)).roster.map((m) => m.program)).toEqual(
+			["idle", "staged", "staged"],
+		);
 	});
 
 	test("the roster reads in id order, not insertion order", async () => {
@@ -202,6 +163,22 @@ describe("a populated world", () => {
 		// Insertion order would be [30, 2, 11]; string order ["11","2","30"].
 		expect(hudSummary(r.db, frameMs(5000)).roster.map((m) => m.id)).toEqual([
 			2, 11, 30,
+		]);
+	});
+
+	test("the players read in id order", async () => {
+		const r = rig();
+		r.h.markApplied();
+		r.setNow(1000);
+		r.h.world(worldRow(1));
+		r.h.playerUpserted(playerRow(3, { name: "grace" }));
+		r.h.playerUpserted(playerRow(1, { name: "ada" }));
+		r.h.playerUpserted(playerRow(2, { name: "bo" }));
+		await flush();
+		expect(hudSummary(r.db, frameMs(1000)).players.map((p) => p.name)).toEqual([
+			"ada",
+			"bo",
+			"grace",
 		]);
 	});
 

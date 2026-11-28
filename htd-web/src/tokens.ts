@@ -110,14 +110,6 @@ export const EVENTS = {
 	ringCap: 256,
 } as const;
 
-/** The Board's income window (W14, 008 P7.3): the rolling per-minute
- *  resource inflow samples over the window, at least one sample step apart —
- *  gains only, so spending is never negative income. */
-export const INCOME = {
-	windowMs: 30_000,
-	sampleMs: 1_000,
-} as const;
-
 /** Shell beat tokens (008 P6.3): the transient HUD beats live in the model
  *  and their timers are commands; these are the spans those commands sleep
  *  for. The banner's span is the fade-in plus the full-opacity hold the
@@ -129,9 +121,6 @@ export const SHELL = {
 	/** The banner's span is the fade-in plus the full-opacity hold the old
 	 *  client timed separately (300 + 2300, the F14 split). */
 	bannerMs: MOTION.bannerFadeMs + 2300,
-	toastMs: 6000,
-	lossFlashMs: 900,
-	pushDebounceMs: 300,
 	staleHeartbeatMs: 500,
 	arrivalArmMs: 1000,
 } as const;
@@ -153,12 +142,12 @@ export const BOARD = {
 	space: { xs: 4, sm: 8, md: 12, lg: 14 },
 } as const;
 
-/** The run-ladder rail's width. Separate from WORKSPACE.miniPx on purpose:
- *  widening the spectator rail must not resize the workspace miniature. */
+/** The feed rail's width (027 D12: the collapsible left column). Narrower
+ *  than the old spectator rail on purpose: the Feed is the second read. */
 export const RAIL = {
-	minPx: 460,
-	preferredVw: 34,
-	maxPx: 560,
+	minPx: 240,
+	preferredVw: 20,
+	maxPx: 340,
 } as const;
 
 /** The workspace's layout tokens (008 P9.4, the ruled layout): the
@@ -269,7 +258,6 @@ export const CSS_VARIABLES: Readonly<Record<string, string>> = {
 	"--htd-dur-flip": `${MOTION.flipMs}ms`,
 	"--htd-dur-flip-stagger": `${MOTION.flipStaggerMs}ms`,
 	"--htd-dur-banner-fade": `${MOTION.bannerFadeMs}ms`,
-	"--htd-dur-loss-flash": `${SHELL.lossFlashMs}ms`,
 	"--htd-dur-resume-fade": `${MOTION.resumeFadeMs}ms`,
 	"--htd-dur-refusal-fade": `${MOTION.refusalFadeMs}ms`,
 	"--htd-radius-sm": `${BOARD.radius.sm}px`,

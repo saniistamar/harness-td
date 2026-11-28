@@ -7,9 +7,14 @@ import { describe, expect, test } from "vitest";
 
 import { createGameStore } from "../game/db/store";
 import { createHandlers } from "../game/handlers";
-import { enemy, flush, scriptedClock, worldRow } from "../game/testing/rows";
+import {
+	enemy,
+	flush,
+	scriptedClock,
+	towerRow,
+	worldRow,
+} from "../game/testing/rows";
 import { Message } from "../message";
-import type { ArenaCommand } from "./channel";
 import { createArenaLoop, type LoopDeps } from "./mount";
 import { stubContext } from "./stub-context";
 
@@ -21,7 +26,6 @@ interface Rig {
 	/** The handles tick() canceled — pending = scheduled − canceled. */
 	canceled: unknown[];
 	emit: Message[];
-	inbound: ArenaCommand[];
 	clock: ReturnType<typeof scriptedClock>["clock"];
 	setClock: (ms: number) => void;
 	setHidden: (hidden: boolean) => void;
@@ -58,7 +62,6 @@ const rig = (options: { ctxThrowAt?: number } = {}): Rig => {
 	const requests: Array<(t: number) => void> = [];
 	const canceled: unknown[] = [];
 	const emit: Message[] = [];
-	const inbound: ArenaCommand[] = [];
 	let hidden = false;
 	const deps: LoopDeps = {
 		db,
@@ -77,8 +80,11 @@ const rig = (options: { ctxThrowAt?: number } = {}): Rig => {
 		dpr: () => 1,
 		ctx,
 		canvas: canvas as unknown as HTMLCanvasElement,
-		inboundDrain: () => inbound.shift(),
 		died: (name) => Message.ProcessDied({ name }),
+		picked: (pick) =>
+			pick.kind === "tower"
+				? Message.SelectedTower({ id: pick.id })
+				: Message.SelectedEnemy({ id: pick.id }),
 		emit: (message) => emit.push(message),
 	};
 	const loop = createArenaLoop(deps, "stage");
@@ -89,7 +95,6 @@ const rig = (options: { ctxThrowAt?: number } = {}): Rig => {
 		requests,
 		canceled,
 		emit,
-		inbound,
 		clock,
 		setClock: set,
 		setHidden: (value) => {
@@ -99,13 +104,15 @@ const rig = (options: { ctxThrowAt?: number } = {}): Rig => {
 	};
 };
 
-/** Seed a live world so the loop's reads have shape. */
-const seedWorld = async (r: Rig): Promise<void> => {
+/** Seed a live world so the loop's reads have shape; the handlers return
+ *  so a test can seed more rows on the same store. */
+const seedWorld = async (r: Rig): Promise<ReturnType<typeof createHandlers>> => {
 	const handlers = createHandlers(r.db, r.clock);
 	handlers.markApplied();
 	r.setClock(100 * 50);
 	handlers.world(worldRow(100));
 	await flush();
+	return handlers;
 };
 
 describe("the arena loop", () => {
@@ -216,37 +223,36 @@ describe("the arena loop", () => {
 		expect(r.canvas.height).toBe(900);
 	});
 
-	test("the click reads the ring angle only while placement is armed", async () => {
+	test("the click picks the nearest body under the cursor (027 R7)", async () => {
 		const r = rig();
-		await seedWorld(r);
-		r.loop.start();
-		// Disarmed: no angle.
-		expect(r.loop.click(1000, 300)).toBeNull();
-		// Armed through the downward channel (R7).
-		r.inbound.push({ tag: "armed" });
+		const handlers = await seedWorld(r);
 		r.setClock(100 * 50 + 16);
-		r.requests.at(-1)?.(0);
-		const angle = r.loop.click(1000, 300);
-		expect(angle).not.toBeNull();
-		// The click sits above the core's right: a positive, sub-π angle.
-		expect(angle ?? 0).toBeGreaterThan(0);
-		expect(angle ?? 0).toBeLessThan(Math.PI);
-		// Cleared: quiet again.
-		r.inbound.push({ tag: "cleared" });
-		r.requests.at(-1)?.(0);
-		expect(r.loop.click(1000, 300)).toBeNull();
+		handlers.towerUpserted(towerRow(1, 200, 0));
+		handlers.enemyUpserted(enemy(1, -200, 0));
+		await flush();
+		r.loop.start();
+		// One frame renders: the pick reads the last projection.
+		r.requests[0]?.(0);
+		// The tower at world (200, 0) sits right of the core on screen.
+		const vpScale = 900 / (2 * (800 + 110));
+		const towerX = 756 + 200 * vpScale;
+		expect(r.loop.click(towerX, 450)).toEqual({ kind: "tower", id: 1 });
+		// The enemy at world (-200, 0) sits left of the core.
+		const enemyX = 756 - 200 * vpScale;
+		expect(r.loop.click(enemyX, 450)).toEqual({ kind: "enemy", id: "1" });
+		// A click on nothing emits nothing — the selection stays.
+		expect(r.loop.click(10, 10)).toBeNull();
 	});
 
 	test("a dead loop's frozen canvas emits nothing (retune 3)", async () => {
 		const r = rig({ ctxThrowAt: 1 });
 		await seedWorld(r);
-		r.inbound.push({ tag: "armed" });
 		r.loop.start();
 		// The first frame dies on the poisoned context (R4).
 		r.setClock(100 * 50 + 16);
-		r.requests.at(-1)?.(0);
+		r.requests[0]?.(0);
 		expect(r.emit).toEqual([Message.ProcessDied({ name: "arena" })]);
-		// Armed or not, the frozen canvas never places.
-		expect(r.loop.click(1000, 300)).toBeNull();
+		// Dead or not, the frozen canvas never picks.
+		expect(r.loop.click(756, 450)).toBeNull();
 	});
 });

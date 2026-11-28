@@ -96,6 +96,10 @@ const towerRow = (
 ): Tower => ({
 	id,
 	identity: IDENTITY,
+	owner: 1,
+	placedCost: 10,
+	kills: 0,
+	damage: 0,
 	x,
 	y,
 	heading: 0,

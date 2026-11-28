@@ -185,7 +185,6 @@ describe("the perf seed", () => {
 		expect(health).toBe(baselineHealth - 8);
 		// The kill's payoff moved the Board with the mark (re-sit retune 5).
 		expect(readWorld(gameDb)?.kills).toBe(baselineKills + 1n);
-		expect(readWorld(gameDb)?.resource).toBe(260);
 	});
 
 	test("a live store is never re-seeded", async () => {

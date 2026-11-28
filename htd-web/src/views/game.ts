@@ -1,0 +1,211 @@
+// The Game screen (027 D12, PNG 1): the feed rail on the LEFT
+// (collapsible), the arena centre with its wave line, and the right
+// column — the time read, the stats row (Health, Kills, Deaths), the
+// players (name, colour, a click selects), the viewer and the inspector.
+// The arena mount point, the veil and the banner keep the stage
+// machinery; this is a shell restructure over it, not a renderer rewrite.
+
+import { Option } from "effect";
+import type { Html, HtmlBuilder } from "foldkit/html";
+import type { Model } from "../main";
+import type { HudSummaryRow } from "../message";
+import { Message } from "../message";
+import { RUST, WARNING } from "../tokens";
+import { flapCell } from "./flap";
+import { feedRailView } from "./feed-rail";
+import { bannerView } from "./overlays";
+import { inspectorView, playerChip, viewerView } from "./panels";
+import { ArenaMount } from "../arena/mounts";
+
+/** W7: wave 0 is the projection's no-world answer — the screen renders
+ *  "—" until a world row lands. */
+export const hasWorld = (hud: HudSummaryRow): boolean => hud.wave !== 0;
+
+/** The honest "—" (W7): a read renders it until the world exists. */
+export const DASH = "—";
+
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+
+/** The stopwatch text: mm:ss, with an hours field past the first hour. */
+export const clockText = (hud: HudSummaryRow): string => {
+	const secs = Math.max(0, Math.floor((hud.elapsedTicks * RUST.tickMs) / 1000));
+	const hours = Math.floor(secs / 3600);
+	const base = `${pad2(Math.floor((secs % 3600) / 60))}:${pad2(secs % 60)}`;
+	return hours > 0 ? `${pad2(hours)}:${base}` : base;
+};
+
+/** The stopwatch's flap digits: one cell per digit, the hours field joins
+ *  past the first hour. */
+export const clockCells = (hud: HudSummaryRow): Array<string> =>
+	hasWorld(hud) ? [...clockText(hud).replace(/:/g, "")] : [DASH, DASH, DASH, DASH];
+
+/** W1: the ONE threshold system — the Health read alone takes the bands,
+ *  off the mirrored maximum (R6: the bands survive, the flash does not). */
+export const healthClass = (health: number): string => {
+	const pct = (health / RUST.healthMax) * 100;
+	if (pct <= WARNING.danger) return "stat-danger";
+	if (pct <= WARNING.warn) return "stat-warn";
+	return "";
+};
+
+/** The wave line over the arena's top edge (PNG 1): the wave number as a
+ *  flap cell, then Kills, Deaths and Time as guarded plain text. */
+const waveLine = (model: Model, h: HtmlBuilder<Message>): Html => {
+	const world = hasWorld(model.hud);
+	return h.div(
+		[h.Class("wave-line")],
+		[
+			flapCell(h, {
+				value: world ? pad2(model.hud.wave) : DASH,
+				size: "md",
+				label: `wave ${world ? model.hud.wave : DASH}`,
+			}),
+			h.span([h.Class("wave-read")], [
+				`kills ${world ? model.hud.counters.kills : DASH}`,
+			]),
+			h.span([h.Class("wave-read")], [
+				`deaths ${world ? model.hud.counters.deaths : DASH}`,
+			]),
+			h.span(
+				[h.Class("wave-read")],
+				[`time ${world ? clockText(model.hud) : DASH}`],
+			),
+		],
+	);
+};
+
+/** The stage: the arena window, the veil, and the banner (the shared
+ *  cascade builder). Every overlay child is KEYED — an unkeyed sibling
+ *  list realigns by index, so a conditional sibling's unmount patched a
+ *  persistent overlay in place (008 P8.6 retune 19, live-probed). */
+const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
+	h.section(
+		[h.Class("stage")],
+		[
+			h.div(
+				[h.Class("stage-frame")],
+				[
+					h.div(
+						[
+							h.Key("arena"),
+							h.Class("arena-mount"),
+							h.Attribute("id", "arena-stage"),
+							h.OnMount(ArenaMount()),
+						],
+						[],
+					),
+					// The wave line rides over the frame's top edge.
+					h.div(
+						[h.Key("wave-line"), h.Class("wave-line-holder")],
+						[waveLine(model, h)],
+					),
+					// The resume veil (W8) renders persistently: the show class
+					// toggles, so the opacity transition fades BOTH ways.
+					h.div(
+						[
+							h.Key("veil"),
+							h.Class(
+								[
+									"stage-veil",
+									model.veil ? "veil-show" : "",
+									"motion-reduce:motion-still",
+								]
+									.filter(Boolean)
+									.join(" "),
+							),
+							h.AriaHidden(!model.veil),
+						],
+						["reconnecting — the watch holds"],
+					),
+					Option.isSome(model.banner)
+						? bannerView(model.banner.value, h)
+						: h.empty,
+				],
+			),
+		],
+	);
+
+/** The right column (PNG 1): the time read, the stats row, the players,
+ *  the viewer, the inspector. */
+const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
+	const world = hasWorld(model.hud);
+	const cells = clockCells(model.hud);
+	return h.aside(
+		[h.Class("game-column"), h.Attribute("aria-label", "game stats")],
+		[
+			h.div(
+				[h.Class("time-read")],
+				[
+					h.span([h.Class("rail-label")], ["time elapsed"]),
+					h.div(
+						[h.Class("clock-cells")],
+						cells.map((digit) =>
+							flapCell(h, { value: digit, size: "sm", label: `stopwatch ${digit}` }),
+						),
+					),
+				],
+			),
+			h.div(
+				[h.Class("stats-row")],
+				[
+					h.span(
+						[
+							h.Class(
+								["stat", healthClass(model.hud.counters.health)].filter(Boolean).join(" "),
+							),
+						],
+						[
+							h.b([h.Class("stat-label")], ["health"]),
+							h.span(
+								[h.Class("stat-value")],
+								[world ? `${Math.round(model.hud.counters.health)}` : DASH],
+							),
+						],
+					),
+					h.span(
+						[h.Class("stat")],
+						[
+							h.b([h.Class("stat-label")], ["kills"]),
+							h.span(
+								[h.Class("stat-value")],
+								[world ? `${model.hud.counters.kills}` : DASH],
+							),
+						],
+					),
+					h.span(
+						[h.Class("stat")],
+						[
+							h.b([h.Class("stat-label")], ["deaths"]),
+							h.span(
+								[h.Class("stat-value")],
+								[world ? `${model.hud.counters.deaths}` : DASH],
+							),
+						],
+					),
+				],
+			),
+			h.div(
+				[h.Class("players-row")],
+				[
+					h.div([h.Class("rail-label")], ["players"]),
+					model.hud.players.length === 0
+						? h.span([h.Class("panel-empty")], ["no players yet"])
+						: h.div(
+								[h.Class("player-chips")],
+								model.hud.players.map((player) => playerChip(model, player, h)),
+							),
+				],
+			),
+			viewerView(model, h),
+			inspectorView(model, h),
+		],
+	);
+};
+
+/** The Game screen: the three-column row at full remaining height. */
+export const gameView = (model: Model, h: HtmlBuilder<Message>): Html =>
+	h.keyed("div")(
+		"game",
+		[h.Class("rig")],
+		[feedRailView(model, h), stageView(model, h), columnView(model, h)],
+	);

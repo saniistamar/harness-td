@@ -3,15 +3,10 @@
 // delta clamp, the resize with the device pixel ratio, and the pause on
 // hidden. Each frame it renders through `render.ts` (whose `renderFrame`
 // runs the pure `advance` D6 step). It never
-// writes the store (R8: the handlers are the only writers). It emits
-// `ClickedRing` while placement is armed, and — R4 — it supervises itself:
-// a frame defect is caught inside the mount, one `ProcessDied` message is
-// emitted, the loop ends, no auto-restart.
-//
-// The downward channel (R7) is the queue the stream consumes: bindArena-
-// Channel hands armed/cleared commands over; the loop drains one per
-// frame. The stream also watches the view state: a Paused historical
-// render stops the loop; the resumed live view restarts it.
+// writes the store (R8: the handlers are the only writers). It emits a
+// selection pick (027 R7) for a click on a Tower or an enemy, and — R4 —
+// it supervises itself: a frame defect is caught inside the mount, one
+// `ProcessDied` message is emitted, the loop ends, no auto-restart.
 //
 // This module is the shared arena lib (019 P8.1): it imports no shell, no
 // app message union. Hosts bind both through `ArenaMountBindings` — the
@@ -34,26 +29,37 @@ import { projectileKey, towerKey } from "../game/schema";
 import { type Bearing, bearingAt } from "../game/views/motion";
 import type { Tower } from "../module_bindings/types";
 import { ARENA, RUST, FX as Tokens } from "../tokens";
-import { type ArenaCommand, bindArenaChannel } from "./channel";
 import { createFx, FX_PROFILES, type Fx } from "./fx/fx";
 import { createSprites } from "./fx/sprites";
 import { paint } from "./render";
 import { makeViewport, toWorld, type Viewport } from "./viewport";
 
-/** The upward contract every arena mount carries, structurally: the ring
- *  click while placement is armed and the death report (R4). Host apps bind
- *  their own message constructors of these exact tags through
+/** A click's pick (027 R7): the nearest Tower or enemy body under the
+ *  cursor. The tower's u32 id fits a number; the enemy's u64 rides as its
+ *  decimal string (the event ring's convention). */
+export type ArenaPick =
+	| { readonly kind: "tower"; readonly id: number }
+	| { readonly kind: "enemy"; readonly id: string };
+
+/** The upward contract every arena mount carries, structurally: the
+ *  selection pick's two tags (027 R7) and the death report (R4). Host apps
+ *  bind their own message constructors of these exact tags through
  *  `ArenaMountBindings` — the lib never imports an app's message union. */
 export type ArenaEmit =
-	| { readonly _tag: "ClickedRing"; readonly angle: number }
+	| { readonly _tag: "SelectedTower"; readonly id: number }
+	| { readonly _tag: "SelectedEnemy"; readonly id: string }
 	| { readonly _tag: "ProcessDied"; readonly name: string };
 
-/** The clickable and death-report constructors, structurally (foldkit
- *  callable tagged structs). */
-type ClickedCtor = CallableTaggedStruct<
-	"ClickedRing",
+type PickTowerCtor = CallableTaggedStruct<
+	"SelectedTower",
 	{
-		angle: typeof Schema.Number;
+		id: typeof Schema.Number;
+	}
+>;
+type PickEnemyCtor = CallableTaggedStruct<
+	"SelectedEnemy",
+	{
+		id: typeof Schema.String;
 	}
 >;
 type DiedCtor = CallableTaggedStruct<
@@ -151,9 +157,9 @@ const readWorldState = (db: GameStore): WorldState => {
 
 /** The loop's environment, injected so tests drive frames without a
  *  browser: the rAF pair, the visibility and reduced-motion seams, the
- *  canvas context, and the downward queue's drain. Generic in the host's
- *  emit message (the two arena tags above): the product passes its
- *  `Message` union, a dev showcase its own. */
+ *  canvas context, and the pick mapping. Generic in the host's emit
+ *  message (the death report above): the product passes its `Message`
+ *  union, a dev showcase its own. */
 export interface LoopDeps<E = ArenaEmit> {
 	readonly db: GameStore;
 	/** The process name the death report carries (008 P9: the loop is
@@ -168,11 +174,13 @@ export interface LoopDeps<E = ArenaEmit> {
 	readonly dpr: () => number;
 	readonly ctx: CanvasRenderingContext2D | null;
 	readonly canvas: HTMLCanvasElement;
-	/** Drain the downward queue (armed/cleared); undefined when empty. */
-	readonly inboundDrain: () => ArenaCommand | undefined;
 	/** The death report's constructor — the loop owns when it dies. */
 	readonly died: (name: string) => E;
-	/** The upward channel: mount messages (ClickedRing, ProcessDied). */
+	/** The selection pick's constructor (027 R7): the loop owns when a
+	 *  click lands on a body. */
+	readonly picked: (pick: ArenaPick) => E;
+	/** The upward channel: mount messages (ProcessDied, and the pick's
+	 *  host message through `picked`). */
 	readonly emit: (message: E) => void;
 }
 
@@ -185,9 +193,9 @@ export interface ArenaLoop {
 	/** The resize path: re-measure the element, apply the device pixel
 	 *  ratio to the canvas backing store. */
 	readonly resize: () => void;
-	/** The click path: the click's angle from the core in radians, or null
-	 *  when placement is not armed (W12: the guide ring gates the click). */
-	readonly click: (clientX: number, clientY: number) => number | null;
+	/** The click path (027 R7): the nearest Tower or enemy under the
+	 *  cursor, or null when the click landed on nothing. */
+	readonly click: (clientX: number, clientY: number) => ArenaPick | null;
 	/** The FX composer — the tests' window into the stage state. */
 	readonly fx: Fx;
 }
@@ -208,9 +216,9 @@ export const createArenaLoop = <E = ArenaEmit>(
 	let died = false;
 	let rafHandle: unknown = null;
 	let cursor = latestSeq(deps.db);
-	// The channel's armed state drives the showcase's ring click; the
-	// read-only watch never arms it (024 D7: no placement guide).
-	let placing = false;
+	// The last rendered frame (027 R7): the click pick reads the entities'
+	// rendered positions off it — the same projection the painter drew.
+	let lastFrame: Frame | null = null;
 	// The one fade-in (008 R15a): the canvas mounts at opacity 0; the
 	// first painted frame flips it once and the token's transition does
 	// the rest — both profiles, never per frame.
@@ -249,15 +257,12 @@ export const createArenaLoop = <E = ArenaEmit>(
 			const gap = lastNow === null ? 0 : now - lastNow;
 			lastNow = now;
 
-			// The downward channel (R7): the queue drains per frame.
-			const command = deps.inboundDrain();
-			if (command !== undefined) placing = command.tag === "armed";
-
 			// The world: the projection owns the advance (renderFrame runs
 			// the pure D6 step internally — a separate advance call built the
 			// positions Map twice per frame; P8.6 retune 2).
 			const t0 = deps.clock.now();
 			const projection = renderFrame(deps.db, now);
+			lastFrame = projection;
 			const world = readWorldState(deps.db);
 
 			// Bearings: the segment direction and speed per entity — the
@@ -339,13 +344,43 @@ export const createArenaLoop = <E = ArenaEmit>(
 		}
 	};
 
-	const click = (clientX: number, clientY: number): number | null => {
+	/** The grab radius in world units (027 R7): a comfortable target for
+	 *  the room's TV distance, floor-checked against the body's own radius
+	 *  in the pick. */
+	const GRAB_UNITS = 30;
+
+	const click = (clientX: number, clientY: number): ArenaPick | null => {
 		// A dead (or paused) loop's canvas is frozen: it emits nothing
-		// (008 P8.6 retune 3).
-		if (!placing || died || !running) return null;
+		// (008 P8.6 retune 3). No frame yet: nothing to pick.
+		if (died || !running || lastFrame === null) return null;
 		const rect = deps.canvas.getBoundingClientRect();
 		const world = toWorld(vp, clientX - rect.left, clientY - rect.top);
-		return Math.atan2(world.y, world.x);
+		let best: { pick: ArenaPick; dist: number; towerBias: number } | null =
+			null;
+		for (const entity of lastFrame.entities) {
+			if (entity.kind === "projectile") continue;
+			const dx = entity.x - world.x;
+			const dy = entity.y - world.y;
+			const dist = Math.hypot(dx, dy);
+			if (dist > Math.max(entity.glyph.radius, GRAB_UNITS)) continue;
+			// Towers win ties: the defence's body out-ranks the attacker's
+			// when both sit under the cursor.
+			const towerBias = entity.kind === "tower" ? -0.5 : 0;
+			if (
+				best === null ||
+				dist + towerBias < best.dist + best.towerBias
+			) {
+				best = {
+					pick:
+						entity.kind === "tower"
+							? { kind: "tower", id: Number(entity.key.split(":")[1]) }
+							: { kind: "enemy", id: entity.key.split(":")[1] ?? "" },
+					dist,
+					towerBias,
+				};
+			}
+		}
+		return best === null ? null : best.pick;
 	};
 
 	return { start, stop, frame, resize, click, fx };
@@ -366,11 +401,13 @@ const readWorldRow = (db: GameStore): WorldCells | null =>
 
 /** The host bindings every arena mount needs: the created-once game
  *  database service (the borrow seam, R8/P8 — the product hands
- *  `borrowGameDb`, a dev showcase hands its own) and the host's two
- *  message constructors of the arena's tags. */
+ *  `borrowGameDb`, a dev showcase hands its own) and the host's message
+ *  constructors — the selection pick's two tags (027 R7) and the death
+ *  report (R4). */
 export interface ArenaMountBindings {
 	readonly borrow: () => { readonly db: GameStore; readonly clock: Clock };
-	readonly clicked: ClickedCtor;
+	readonly pickedTower: PickTowerCtor;
+	readonly pickedEnemy: PickEnemyCtor;
 	readonly died: DiedCtor;
 }
 
@@ -385,7 +422,7 @@ export const arenaMount = (
 	bindings: ArenaMountBindings,
 ) =>
 	defineStream(processName, {
-		messages: [bindings.clicked, bindings.died],
+		messages: [bindings.pickedTower, bindings.pickedEnemy, bindings.died],
 		execute: ({ element, viewStateChanges }) =>
 			Stream.callback<ArenaEmit>((queue) =>
 				Effect.acquireRelease(
@@ -405,11 +442,12 @@ export const arenaMount = (
 						element.appendChild(canvas);
 						const ctx = canvas.getContext("2d");
 
-						// The downward channel (R7): the queue the loop drains.
-						const inbound: ArenaCommand[] = [];
-						const unbind = bindArenaChannel(element, (command) => {
-							inbound.push(command);
-						});
+						/** The pick's host message (027 R7): a Tower selects its id,
+						 *  an enemy its decimal string. */
+						const pickMessage = (pick: ArenaPick): ArenaEmit =>
+							pick.kind === "tower"
+								? bindings.pickedTower({ id: pick.id })
+								: bindings.pickedEnemy({ id: pick.id });
 
 						const loop = createArenaLoop(
 							{
@@ -428,18 +466,19 @@ export const arenaMount = (
 								dpr: () => window.devicePixelRatio || 1,
 								ctx,
 								canvas,
-								inboundDrain: () => inbound.shift(),
 								died: (name) => bindings.died({ name }),
+								picked: pickMessage,
 								emit: (message) => Queue.offerUnsafe(queue, message),
 							},
 							profile,
 						);
 
-						// Clicks: the click's angle, emitted only while armed (W12).
+						// Clicks pick the nearest body (027 R7); a click on nothing
+						// emits nothing — the selection stays.
 						const onClick = (event: MouseEvent): void => {
-							const angle = loop.click(event.clientX, event.clientY);
-							if (angle !== null) {
-								Queue.offerUnsafe(queue, bindings.clicked({ angle }));
+							const pick = loop.click(event.clientX, event.clientY);
+							if (pick !== null) {
+								Queue.offerUnsafe(queue, pickMessage(pick));
 							}
 						};
 						canvas.addEventListener("click", onClick);
@@ -475,7 +514,6 @@ export const arenaMount = (
 								observer.disconnect();
 								document.removeEventListener("visibilitychange", onVisibility);
 								canvas.removeEventListener("click", onClick);
-								unbind();
 								canvas.remove();
 							},
 						};

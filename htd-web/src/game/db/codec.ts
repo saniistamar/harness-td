@@ -13,6 +13,7 @@ import type {
 	Beam,
 	Enemy,
 	FeedRow,
+	Player,
 	Projectile,
 	Run,
 	Tower,
@@ -24,6 +25,7 @@ import type {
 	EncodedBeam,
 	EncodedEnemy,
 	EncodedFeedRow,
+	EncodedPlayer,
 	EncodedProjectile,
 	EncodedRun,
 	EncodedTower,
@@ -58,16 +60,23 @@ const str = (cells: Cells, key: string): string => cells[key] as string;
 const num = (cells: Cells, key: string): number => cells[key] as number;
 const bool = (cells: Cells, key: string): boolean => cells[key] as boolean;
 const obj = <T>(cells: Cells, key: string): T => cells[key] as T;
-/** Array cells (019 P5: ownedTechs, slotReady) ride verbatim. */
+/** Array cells (slotReady) ride verbatim. */
 const arr = <T>(cells: Cells, key: string): T[] => cells[key] as T[];
 
 // ---- worlds (singleton row) ----
+
+/** The session phase rides as its tag string (027 D4); decoding restores
+ *  the tagged union. */
+export const decodePhase = (cell: string): World["phase"] =>
+	cell === "Running" ? { tag: "Running" } : { tag: "Pregame" };
 
 export function encodeWorld(w: World): EncodedWorld {
 	return {
 		identity: encodeIdentity(w.identity),
 		health: w.health,
-		resource: w.resource,
+		phase: w.phase.tag,
+		rate: w.rate,
+		nextPlayerId: w.nextPlayerId,
 		wave: w.wave,
 		highestWave: w.highestWave,
 		tickNo: encodeU64(w.tickNo),
@@ -79,8 +88,6 @@ export function encodeWorld(w: World): EncodedWorld {
 		kills: encodeU64(w.kills),
 		leaks: w.leaks,
 		waveKills: w.waveKills,
-		waveBountyPaid: w.waveBountyPaid,
-		ownedTechs: [...w.ownedTechs],
 		oracleDegraded: w.oracleDegraded,
 		runStartTick: encodeU64(w.runStartTick),
 		runOrdinal: encodeU64(w.runOrdinal),
@@ -91,7 +98,9 @@ export function decodeWorld(cells: Cells): World {
 	return {
 		identity: decodeIdentity(str(cells, "identity")),
 		health: num(cells, "health"),
-		resource: num(cells, "resource"),
+		phase: decodePhase(str(cells, "phase")),
+		rate: num(cells, "rate"),
+		nextPlayerId: num(cells, "nextPlayerId"),
 		wave: num(cells, "wave"),
 		highestWave: num(cells, "highestWave"),
 		tickNo: decodeU64(str(cells, "tickNo")),
@@ -103,21 +112,21 @@ export function decodeWorld(cells: Cells): World {
 		kills: decodeU64(str(cells, "kills")),
 		leaks: num(cells, "leaks"),
 		waveKills: num(cells, "waveKills"),
-		waveBountyPaid: num(cells, "waveBountyPaid"),
-		ownedTechs: arr<string>(cells, "ownedTechs"),
 		oracleDegraded: bool(cells, "oracleDegraded"),
 		runStartTick: decodeU64(str(cells, "runStartTick")),
 		runOrdinal: decodeU64(str(cells, "runOrdinal")),
 	};
 }
 
-// ---- runs / waveSplits / feed (019 P6.1: id from the row id) ----
+// ---- runs / players / waveSplits / feed (019 P6.1: id from the row id) ----
 
 export function encodeRun(r: Run): EncodedRun {
 	return {
 		identity: encodeIdentity(r.identity),
 		runStartTick: encodeU64(r.runStartTick),
 		restarts: encodeU64(r.restarts),
+		roster: r.roster,
+		rate: r.rate,
 	};
 }
 
@@ -127,6 +136,41 @@ export function decodeRun(rowId: string, cells: Cells): Run {
 		identity: decodeIdentity(str(cells, "identity")),
 		runStartTick: decodeU64(str(cells, "runStartTick")),
 		restarts: decodeU64(str(cells, "restarts")),
+		roster: num(cells, "roster"),
+		rate: num(cells, "rate"),
+	};
+}
+
+export function encodePlayer(p: Player): EncodedPlayer {
+	return {
+		identity: encodeIdentity(p.identity),
+		paletteIndex: p.paletteIndex,
+		name: p.name,
+		colour: p.colour,
+		credits: p.credits,
+		energyCap: p.energyCap,
+		energyUsed: p.energyUsed,
+		towerCap: p.towerCap,
+		energyTier: p.energyTier,
+		towerTier: p.towerTier,
+		wavePaid: p.wavePaid,
+	};
+}
+
+export function decodePlayer(rowId: string, cells: Cells): Player {
+	return {
+		id: Number(rowId),
+		identity: decodeIdentity(str(cells, "identity")),
+		paletteIndex: num(cells, "paletteIndex"),
+		name: str(cells, "name"),
+		colour: str(cells, "colour"),
+		credits: num(cells, "credits"),
+		energyCap: num(cells, "energyCap"),
+		energyUsed: num(cells, "energyUsed"),
+		towerCap: num(cells, "towerCap"),
+		energyTier: num(cells, "energyTier"),
+		towerTier: num(cells, "towerTier"),
+		wavePaid: num(cells, "wavePaid"),
 	};
 }
 
@@ -156,7 +200,9 @@ export function encodeFeedRow(j: FeedRow): EncodedFeedRow {
 		identity: encodeIdentity(j.identity),
 		tick: encodeU64(j.tick),
 		kind: j.kind,
+		actor: j.actor,
 		text: j.text,
+		details: j.details,
 	};
 }
 
@@ -166,7 +212,9 @@ export function decodeFeedRow(rowId: string, cells: Cells): FeedRow {
 		identity: decodeIdentity(str(cells, "identity")),
 		tick: decodeU64(str(cells, "tick")),
 		kind: str(cells, "kind"),
+		actor: num(cells, "actor"),
 		text: str(cells, "text"),
+		details: str(cells, "details"),
 	};
 }
 
@@ -180,6 +228,7 @@ export function encodeWaveState(ws: WaveState): EncodedWaveState {
 		budget: ws.budget,
 		slots: ws.slots,
 		slotReady: [...ws.slotReady],
+		boss: ws.boss,
 	};
 }
 
@@ -191,6 +240,7 @@ export function decodeWaveState(cells: Cells): WaveState {
 		budget: num(cells, "budget"),
 		slots: num(cells, "slots"),
 		slotReady: arr<number>(cells, "slotReady"),
+		boss: bool(cells, "boss"),
 	};
 }
 
@@ -199,6 +249,10 @@ export function decodeWaveState(cells: Cells): WaveState {
 export function encodeTower(m: Tower): EncodedTower {
 	return {
 		identity: encodeIdentity(m.identity),
+		owner: m.owner,
+		placedCost: m.placedCost,
+		kills: m.kills,
+		damage: m.damage,
 		x: m.x,
 		y: m.y,
 		heading: m.heading,
@@ -228,6 +282,10 @@ export function decodeTower(rowId: string, cells: Cells): Tower {
 	return {
 		id: Number(rowId),
 		identity: decodeIdentity(str(cells, "identity")),
+		owner: num(cells, "owner"),
+		placedCost: num(cells, "placedCost"),
+		kills: num(cells, "kills"),
+		damage: num(cells, "damage"),
 		x: num(cells, "x"),
 		y: num(cells, "y"),
 		heading: num(cells, "heading"),
@@ -256,7 +314,7 @@ export function decodeTower(rowId: string, cells: Cells): Tower {
 // ---- enemies (u64 id from the row id) ----
 
 export function encodeEnemy(e: Enemy): EncodedEnemy {
-	return {
+	const row: EncodedEnemy = {
 		identity: encodeIdentity(e.identity),
 		kind: e.kind,
 		spawnWave: e.spawnWave,
@@ -267,6 +325,10 @@ export function encodeEnemy(e: Enemy): EncodedEnemy {
 		speed: e.speed,
 		elite: e.elite,
 	};
+	// The boss pool index is None on a plain body: the cell is absent,
+	// never a null (cells hold no null here).
+	if (e.boss !== undefined) row.boss = e.boss;
+	return row;
 }
 
 export function decodeEnemy(rowId: string, cells: Cells): Enemy {
@@ -281,6 +343,10 @@ export function decodeEnemy(rowId: string, cells: Cells): Enemy {
 		r: num(cells, "r"),
 		speed: num(cells, "speed"),
 		elite: bool(cells, "elite"),
+		boss:
+			cells.boss === undefined || cells.boss === null
+				? undefined
+				: num(cells, "boss"),
 	};
 }
 
@@ -290,6 +356,7 @@ export function encodeProjectile(p: Projectile): EncodedProjectile {
 	return {
 		identity: encodeIdentity(p.identity),
 		kind: p.kind,
+		tower: p.tower,
 		x: p.x,
 		y: p.y,
 		vx: p.vx,
@@ -306,6 +373,7 @@ export function decodeProjectile(rowId: string, cells: Cells): Projectile {
 		id: decodeU64(rowId),
 		identity: decodeIdentity(str(cells, "identity")),
 		kind: str(cells, "kind"),
+		tower: num(cells, "tower"),
 		x: num(cells, "x"),
 		y: num(cells, "y"),
 		vx: num(cells, "vx"),

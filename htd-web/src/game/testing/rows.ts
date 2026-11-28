@@ -7,6 +7,7 @@ import type {
 	Beam,
 	Enemy,
 	FeedRow,
+	Player,
 	Projectile,
 	Run,
 	Tower,
@@ -34,6 +35,7 @@ export function enemy(
 		r: 10,
 		speed: 0.6,
 		elite: false,
+		boss: undefined,
 		...overrides,
 	};
 }
@@ -48,6 +50,7 @@ export function projectile(
 		id: BigInt(id),
 		identity: new Identity(BigInt(id)),
 		kind: "bolt",
+		tower: 1,
 		x,
 		y,
 		vx: 1,
@@ -69,6 +72,10 @@ export function towerRow(
 	return {
 		id,
 		identity: new Identity(BigInt(id)),
+		owner: 1,
+		placedCost: 10,
+		kills: 0,
+		damage: 0,
 		x,
 		y,
 		heading: 0,
@@ -95,6 +102,24 @@ export function towerRow(
 	};
 }
 
+export function playerRow(id: number, overrides: Partial<Player> = {}): Player {
+	return {
+		id,
+		identity: new Identity(BigInt(id)),
+		paletteIndex: id - 1,
+		name: `player ${id}`,
+		colour: "#40d0b0",
+		credits: 30,
+		energyCap: 30,
+		energyUsed: 0,
+		towerCap: 6,
+		energyTier: 0,
+		towerTier: 0,
+		wavePaid: 0,
+		...overrides,
+	};
+}
+
 export function worldRow(
 	tickNo: number,
 	overrides: Partial<World> = {},
@@ -102,7 +127,9 @@ export function worldRow(
 	return {
 		identity: new Identity(1n),
 		health: 100,
-		resource: 30,
+		phase: { tag: "Pregame" },
+		rate: 1,
+		nextPlayerId: 1,
 		wave: 1,
 		highestWave: 1,
 		tickNo: BigInt(tickNo),
@@ -114,8 +141,6 @@ export function worldRow(
 		kills: 0n,
 		leaks: 0,
 		waveKills: 0,
-		waveBountyPaid: 0,
-		ownedTechs: [],
 		oracleDegraded: false,
 		runStartTick: 0n,
 		runOrdinal: 1n,
@@ -129,6 +154,8 @@ export function runRow(ordinal: number, overrides: Partial<Run> = {}): Run {
 		identity: new Identity(1n),
 		runStartTick: 0n,
 		restarts: 0n,
+		roster: 1,
+		rate: 1,
 		...overrides,
 	};
 }
@@ -161,7 +188,9 @@ export function feedRow(
 		identity: new Identity(1n),
 		tick: BigInt(tick),
 		kind,
+		actor: 0,
 		text,
+		details: "",
 		...overrides,
 	};
 }
@@ -194,6 +223,7 @@ export function waveState(modifier: WaveModifier): WaveState {
 		budget: 12,
 		slots: 2,
 		slotReady: [0, 20],
+		boss: false,
 	};
 }
 

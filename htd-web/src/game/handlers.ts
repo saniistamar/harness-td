@@ -27,6 +27,7 @@ import type {
 	Beam,
 	Enemy,
 	FeedRow,
+	Player,
 	Projectile,
 	Run,
 	Tower,
@@ -42,6 +43,7 @@ import {
 	deleteEnemy,
 	deleteEnemyMeta,
 	deleteMotion,
+	deletePlayer,
 	deleteProjectile,
 	deleteTower,
 	type GameStore,
@@ -52,6 +54,7 @@ import {
 	putEvent,
 	putFeedRow,
 	putMotion,
+	putPlayer,
 	putProjectile,
 	putRun,
 	putTower,
@@ -75,6 +78,10 @@ export interface Handlers {
 	/** The run row (019 D5/P5.2): the stopwatch's zero and the run's live
 	 *  restart count (P6.1 reads the run row). */
 	runUpserted(r: Run): void;
+	/** A player row (027 D6): the roster as players join, then the purse
+	 *  and ladder updates. */
+	playerUpserted(p: Player): void;
+	playerDeleted(p: Player): void;
 	/** A wave split (019 D5/P5.2): written once at the clear, never updated. */
 	waveSplitInserted(s: WaveSplit): void;
 	/** A feed row (019 D6/P5.3): written once, the cap drops the oldest. */
@@ -98,6 +105,7 @@ const ROW_TABLES = [
 	"worlds",
 	"waveStates",
 	"runs",
+	"players",
 	"waveSplits",
 	"feed",
 	"towers",
@@ -299,6 +307,26 @@ export function createHandlers(
 			try {
 				faults?.runs?.();
 				putRun(db, r);
+			} catch {
+				fail();
+			}
+		},
+
+		playerUpserted(p: Player): void {
+			begin();
+			try {
+				faults?.players?.();
+				putPlayer(db, p);
+			} catch {
+				fail();
+			}
+		},
+
+		playerDeleted(p: Player): void {
+			begin();
+			try {
+				faults?.players?.();
+				deletePlayer(db, p.id);
 			} catch {
 				fail();
 			}

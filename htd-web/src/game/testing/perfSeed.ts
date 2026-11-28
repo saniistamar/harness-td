@@ -69,7 +69,9 @@ const world = (
 ): World => ({
 	identity: IDENTITY,
 	health,
-	resource: 240,
+	phase: { tag: "Running" },
+	rate: 0.75,
+	nextPlayerId: 3,
 	wave: 9,
 	highestWave: 9,
 	tickNo: BigInt(Math.round(tick)),
@@ -81,8 +83,6 @@ const world = (
 	kills: 1387n,
 	leaks: 96,
 	waveKills: 214,
-	waveBountyPaid: 41.5,
-	ownedTechs: ["energyTier"],
 	oracleDegraded: false,
 	runStartTick: 0n,
 	runOrdinal: 1n,
@@ -94,6 +94,8 @@ const run = (ordinal: bigint, runStartTick: bigint): Run => ({
 	identity: IDENTITY,
 	runStartTick,
 	restarts: 1n,
+	roster: 2,
+	rate: 0.75,
 });
 
 const split = (wave: number, clearTick: number): WaveSplit => ({
@@ -115,7 +117,9 @@ const feed = (
 	identity: IDENTITY,
 	tick: BigInt(tick),
 	kind,
+	actor: 0,
 	text,
+	details: "",
 });
 
 /** The seeded wave: mid-arrival marks — slot 1 spent (it fires on the
@@ -135,6 +139,7 @@ const waveState = (): WaveState => ({
 	budget: 84,
 	slots: 5,
 	slotReady: [0, 24, 12, 28, 36],
+	boss: true,
 });
 
 const TOWER_SLOTS = 4;
@@ -142,6 +147,10 @@ const TOWER_SLOTS = 4;
 const towerAt = (id: number, angle: number, radius: number): Tower => ({
 	id,
 	identity: IDENTITY,
+	owner: 1,
+	placedCost: 40,
+	kills: 30,
+	damage: 4200,
 	x: Math.cos(angle) * radius,
 	y: Math.sin(angle) * radius,
 	heading: (angle * 180) / Math.PI,
@@ -304,6 +313,7 @@ export const ArenaSeed: ArenaSeed = {
 						r: chaserR,
 						speed: 42,
 						elite: false,
+						boss: undefined,
 					};
 					const leakVictim: Enemy = {
 						id: BigInt(Tokens.perfEntities + 2),
@@ -316,6 +326,7 @@ export const ArenaSeed: ArenaSeed = {
 						r: chaserR,
 						speed: 42,
 						elite: false,
+						boss: undefined,
 					};
 					/** The closers: uniform on ~ring 340, fast enough that
 					 *  their segments cross the final-approach ring mid-window
@@ -344,6 +355,7 @@ export const ArenaSeed: ArenaSeed = {
 							x: Math.cos(angle) * radius,
 							y: Math.sin(angle) * radius,
 							hp: 0,
+							boss: undefined,
 							r: hitboxRadius(record.hitbox),
 							speed: closer ? 120 : 42,
 							elite,
@@ -374,6 +386,7 @@ export const ArenaSeed: ArenaSeed = {
 							id: BigInt(i + 1),
 							identity: IDENTITY,
 							kind: shell ? "shell" : "bolt",
+							tower: (i % TOWER_SLOTS) + 1,
 							x,
 							y,
 							vx: (-x / radius) * speed,
@@ -464,7 +477,7 @@ export const ArenaSeed: ArenaSeed = {
 						let simTick = tick + travel;
 						const cadence = window.setInterval(() => {
 							simTick += Tokens.perfReissueTicks;
-							handlers.world(world(simTick, health, { kills, resource }));
+							handlers.world(world(simTick, health, { kills }));
 							handlers.waveState(waveState());
 							for (const enemy of enemies) {
 								if (enemy === killVictim || enemy === leakVictim) continue;
@@ -513,7 +526,7 @@ export const ArenaSeed: ArenaSeed = {
 							handlers.enemyDeleted(killVictim);
 							kills += 1n;
 							resource += 20;
-							handlers.world(world(simTick, health, { kills, resource }));
+							handlers.world(world(simTick, health, { kills }));
 						}, 600);
 						window.setTimeout(() => {
 							// The core takes 8 — the hit stays hit and the
@@ -521,7 +534,7 @@ export const ArenaSeed: ArenaSeed = {
 							// kill on camera; re-sit round 5, item 2) — and a
 							// hostile dies at the rim contact.
 							health -= 8;
-							handlers.world(world(simTick, health, { kills, resource }));
+							handlers.world(world(simTick, health, { kills }));
 							handlers.enemyDeleted(leakVictim);
 						}, 850);
 						window.setTimeout(() => {

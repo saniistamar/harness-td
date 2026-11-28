@@ -1,17 +1,19 @@
 // The change feed's R9 contracts (008 P6.2): one message per qualifying
-// transaction — summary plus the events since the cursor — with empty and
-// rolled-back transactions filtered, and a listener throw caught and counted
-// instead of escaping into the burst close. The counted burst is the
-// stale plate's proof: the burst is dropped, no summary ships, and the
-// plate keeps its current health.
+// transaction — summary plus the events since the cursor, the feed rows
+// past the cursor, the selected enemy's read — with empty and rolled-back
+// transactions filtered, and a listener throw caught and counted instead
+// of escaping into the burst close. The counted burst is the stale plate's
+// proof: the burst is dropped, no summary ships, and the plate keeps its
+// current health.
 
-import { Identity } from "spacetimedb";
+import { Option } from "effect";
 import { describe, expect, test } from "vitest";
 
 import { createGameStore } from "../game/db/store";
 import { createHandlers } from "../game/handlers";
 import {
 	enemy,
+	feedRow,
 	flush,
 	scriptedClock,
 	towerRow,
@@ -20,9 +22,17 @@ import {
 import type { Message as ShellMessage } from "../message";
 import { createChangeListener } from "./changes";
 
+type Selection = import("effect").Option.Option<
+	Extract<
+		{ tag: "tower"; id: number } | { tag: "player"; id: number } | { tag: "enemy"; id: string },
+		{ tag: "enemy" }
+	>
+>;
+
 function rig(
 	offer?: (message: ShellMessage) => void,
 	readFeedCursor: () => number = () => 0,
+	readSelection: () => Selection | null = () => null,
 ) {
 	const db = createGameStore();
 	const { clock, set } = scriptedClock();
@@ -37,6 +47,7 @@ function rig(
 				offers.push(message);
 			}),
 		readFeedCursor,
+		readSelection,
 	);
 	db.store.addDidFinishTransactionListener(changes.listener);
 	return {
@@ -51,26 +62,23 @@ function rig(
 	};
 }
 
-/** The nth offer's summary, if that offer was a game change. */
-function summaryOf(offers: Array<ShellMessage>, i: number) {
-	const message = offers[i];
-	return message?._tag === "GotGameChange" ? message.summary : undefined;
-}
-
 describe("the change feed", () => {
 	test("a live burst ships one message with the summary and events since the cursor", async () => {
 		const r = rig();
 		r.h.markApplied();
 		r.set(100);
-		r.h.world(worldRow(1));
+		r.h.world(worldRow(1, { kills: 7n, leaks: 2 }));
 		await flush();
 		expect(r.offers).toHaveLength(1);
 		const first = r.offers[0];
 		expect(first?._tag).toBe("GotGameChange");
 		expect(first?._tag === "GotGameChange" && first.summary.wave).toBe(1);
+		expect(first?._tag === "GotGameChange" && first.summary.counters.kills).toBe(
+			7,
+		);
 		expect(
-			first?._tag === "GotGameChange" && first.summary.counters.resource,
-		).toBe(30);
+			first?._tag === "GotGameChange" && first.summary.counters.deaths,
+		).toBe(2);
 
 		r.set(150);
 		r.h.enemyUpserted(enemy(1, 10, 10));
@@ -86,23 +94,27 @@ describe("the change feed", () => {
 		);
 	});
 
-	test("a same-tick feed fold re-ships the row past the cursor", async () => {
+	test("a same-tick feed fold re-ships the row past the cursor, actor and details riding", async () => {
 		const r = rig(undefined, () => 1);
 		r.h.markApplied();
-		const row = {
-			id: 1n,
-			identity: Identity.zero(),
-			tick: 5n,
-			kind: "leak",
-			text: "1 leaked",
-		};
-		r.h.feedInserted(row);
+		r.h.feedInserted(
+			feedRow(1, 5, "leak", "1 leaked", {
+				details: "count: 1 · damage: 5",
+			}),
+		);
 		await flush();
 		const first = r.offers.at(-1);
 		expect(
-			first?._tag === "GotGameChange" ? first.feed?.[0]?.text : undefined,
-		).toBe("1 leaked");
-		r.h.feedInserted({ ...row, text: "1 leaked · 2 leaked" });
+			first?._tag === "GotGameChange" ? first.feed?.[0]?.details : undefined,
+		).toBe("count: 1 · damage: 5");
+		expect(
+			first?._tag === "GotGameChange" ? first.feed?.[0]?.actor : undefined,
+		).toBe(0);
+		r.h.feedInserted(
+			feedRow(1, 5, "leak", "1 leaked · 2 leaked", {
+				details: "count: 2 · damage: 9",
+			}),
+		);
 		await flush();
 		const second = r.offers.at(-1);
 		expect(
@@ -110,57 +122,55 @@ describe("the change feed", () => {
 		).toBe("1 leaked · 2 leaked");
 	});
 
+	test("the selected enemy's read rides its transactions", async () => {
+		const db = createGameStore();
+		const { clock, set } = scriptedClock();
+		let selection: Selection | null = null;
+		const selectEnemy = Option.some({ tag: "enemy" as const, id: "3" });
+		const offers: Array<ShellMessage> = [];
+		const changes = createChangeListener(
+			db,
+			clock,
+			() => 0,
+			(message) => {
+				offers.push(message);
+			},
+			() => 0,
+			() => selection,
+		);
+		db.store.addDidFinishTransactionListener(changes.listener);
+		const h = createHandlers(db, clock);
+		h.markApplied();
+		set(100);
+		h.world(worldRow(1));
+		h.enemyUpserted(enemy(3, 10, 10, { kind: "shield", hp: 9 }));
+		await flush();
+		// No selection: no selected read.
+		expect(
+			offers.every(
+				(offer) => offer._tag !== "GotGameChange" || offer.selected === undefined,
+			),
+		).toBe(true);
+		// The selection names the enemy: the read ships (kind, health pair,
+		// plain body).
+		selection = selectEnemy;
+		set(150);
+		h.world(worldRow(2));
+		await flush();
+		const last = offers.at(-1);
+		expect(last?._tag === "GotGameChange" && last.selected).toEqual({
+			kind: "shield",
+			hp: 9,
+			maxHp: 9,
+			boss: null,
+			spawnWave: 1,
+		});
+	});
+
 	test("an empty transaction ships nothing", () => {
 		const r = rig();
 		r.db.store.transaction(() => {});
 		expect(r.offers).toHaveLength(0);
-	});
-
-	test("W14: the income window computes the rolling per-minute inflow", async () => {
-		const r = rig();
-		r.h.markApplied();
-		// First sample at t=0: the window holds one sample — null, the
-		// honest "—".
-		r.set(0);
-		r.h.world(worldRow(1, { resource: 0 }));
-		await flush();
-		expect(summaryOf(r.offers, 0)?.incomePerMin).toBeNull();
-		// 30 earned over 30 s: a 60/min projection.
-		r.set(30_000);
-		r.h.world(worldRow(2, { resource: 30 }));
-		await flush();
-		expect(summaryOf(r.offers, 1)?.incomePerMin).toBe(60);
-		// Spending within the step adds no sample; the next sample reads
-		// gains only — the counter measures what the defense earns. The
-		// first sample (t=0) is now past the 30 s window, so the rate reads
-		// the surviving pair: 30 gains over the last 1 s.
-		r.set(30_500);
-		r.h.world(worldRow(3, { resource: 20 }));
-		await flush();
-		r.set(31_000);
-		r.h.world(worldRow(4, { resource: 20 }));
-		await flush();
-		expect(summaryOf(r.offers, 3)?.incomePerMin).toBe(1800);
-		// Past the 30 s window the oldest samples drop out of the rate: the
-		// surviving window is t=31 s..61 s, 10 gains over 30 s.
-		r.set(61_000);
-		r.h.world(worldRow(5, { resource: 30 }));
-		await flush();
-		expect(summaryOf(r.offers, 4)?.incomePerMin).toBe(20);
-	});
-
-	test("W14: a sample inside the step changes nothing", async () => {
-		const r = rig();
-		r.h.markApplied();
-		r.set(0);
-		r.h.world(worldRow(1, { resource: 30 }));
-		await flush();
-		// 500 ms in: under the sample step — no second sample lands, so the
-		// window still holds one and the income stays null.
-		r.set(500);
-		r.h.world(worldRow(2, { resource: 40 }));
-		await flush();
-		expect(summaryOf(r.offers, 1)?.incomePerMin).toBeNull();
 	});
 
 	test("a counted burst ships nothing — the plate keeps its health (R9)", async () => {

@@ -44,80 +44,29 @@ const themeColors = Object.fromEntries(
 // Class names composed at run time, by interpolation site. A name here that
 // no rule generates is exactly what the safelist guard exists to catch.
 const COMPOSED = [
-	// flap sizes (views/flap.ts composes `flap-${size}` + the narrow steps)
+	// flap sizes (views/flap.ts composes `flap-${size}`)
 	"flap-xl",
 	"flap-md",
 	"flap-sm",
 	"flap-xs",
 	"flap-banner",
 	"flap-banner-compact",
-	"board-down:flap-xl-narrow",
-	"board-down:flap-md-narrow",
-	"board-down:flap-banner-narrow",
-	"board-down:rig-flow",
-	"board-down:ticker-rows",
-	"board-down:stage-clock-mobile",
-	"board-down:rail-towers",
-	"board-down:board-flow",
-	"board-down:records-flow",
-	"board-down:inspector-body-mobile",
-	"board-down:inspector-center-mobile",
-	"board-down:ledger-grid-mobile",
-	"board-down:feed-screen-body-mobile",
-	"board-down:screen-strip-mobile",
-	"board-down:strip-status-mobile",
-	// board.ts compositions
-	"roll-hot",
-	"roster-selected",
-	// 019 P6.2: the slot refill marks compose from the wave row's ready
-	// ticks — ready or refilling.
-	"slot-ready",
-	"slot-refilling",
-	// The 2026-11-28 composition: rail rows and the strip's hot read.
-	"rail",
-	"rail-vitals",
-	"rail-towers",
-	"rail-tower-chip",
-	"tower-peek",
-	"tower-peek-head",
-	"tower-peek-label",
-	"tower-peek-line",
-	"tower-peek-foot",
-	"tower-peek-refused",
-	"rail-ticker-section",
-	"rail-score",
-	"ticker-rows",
-	"ticker-beat",
-	"chat-world",
-	"chat-agent",
-	"stage-clock",
-	"stage-clock-label",
-	"strip-status-hot",
-	"ticker-prose",
-	// 024 D13: the feed's dividers and the refusal consequence mark.
-	"feed-divider",
-	"feed-divider-run",
-	"feed-consequence",
-	// 024 D13: the feed's two voices (player, world) and the danger row
-	// family.
-	"voice-player",
-	"voice-world",
-	"row-danger",
-	// 019 P6.4: the tree's owned/available/locked states compose from the
-	// owned set.
-	// 019 P6.5: the pool meter's segments compose from the allocation.
-	"pool-seg-live",
-	"pool-seg-reserved",
-	"counter-warn",
-	"counter-danger",
-	"plate-hot",
-	"plate-dead",
+	// The feed rail's three classes compose from the row kind (027 D11).
+	"feed-comment",
+	"feed-action",
+	"feed-event",
+	// The towers' program mark composes from the row state.
+	"tower-mark",
+	"mark-live",
+	"mark-staged",
+	"mark-idle",
+	// The read-only screens' shell (main.ts composes the screen switch).
+	"screen",
 	// stage.ts show states
 	"banner-show",
 	"veil-show",
-	"flash-show",
 	// The editor's runtime compositions (P9): the header family and the
-	// wire kinds are interpolated from data — the workspace's editor walk
+	// wire kinds are interpolated from data — the canvas render walk
 	// (uno-safelist.test.ts) proves them against the generator at build
 	// time. (wire-bool keeps its rule — the moved vocabulary — but composes
 	// on no wire today: every bool pin is an input, and a wire's kind reads
@@ -130,76 +79,6 @@ const COMPOSED = [
 	// rest of the kind family.
 	"wire-weapon",
 	"wire-any",
-	// The read-only screens' runtime compositions.
-	"tower-mark",
-	"mark-live",
-	"mark-staged",
-	"mark-idle",
-	"roster-state-label",
-	"counter-bar",
-	"counter-fill",
-	"records-head",
-	"screen",
-	"screen-strip",
-	"screen-nav",
-	"screen-nav-button",
-	"nav-active",
-	"strip-brand",
-	"strip-read",
-	"strip-readonly",
-	"strip-status",
-	"inspector-screen",
-	"inspector-body",
-	"inspector-left",
-	"inspector-center",
-	"inspector-right",
-	"inspector-towers",
-	"inspector-tower",
-	"inspector-tower-selected",
-	"inspector-draw",
-	"inspector-head",
-	"inspector-empty",
-	"inspector-canvas-head",
-	"canvas-host",
-	"canvas-empty",
-	"energy-panel",
-	"ledger",
-	"ledger-head",
-	"ledger-grid",
-	"ledger-cell",
-	"ledger-label",
-	"ledger-value",
-	"live-branch",
-	"live-branch-label",
-	"inspector-feed",
-	"feed-summary",
-	"feed-rows",
-	"feed-rows-full",
-	"feed-rows-inspector",
-	"feed-screen-view",
-	"feed-screen-main",
-	"feed-screen-body",
-	"feed-main",
-	"feed-side",
-	"tree-summary",
-	"tree-summary-row",
-	"tree-summary-branch",
-	"tree-summary-count",
-	"tree-summary-next",
-	"tree-screen-view",
-	"tree-screen-main",
-	"tree-canvas",
-	"tree-svg",
-	"tree-svg-node",
-	"tree-svg-selected",
-	"tree-detail",
-	"tree-detail-head",
-	"tree-detail-kicker",
-	"tree-detail-cost",
-	"tree-detail-title",
-	"tree-detail-body",
-	"tree-detail-note",
-	"board-wave-meta",
 ];
 
 /** The `board-down:` variant: the rig stacks at ≤ 900px (BOARD.breakpointPx).
@@ -290,6 +169,212 @@ export default defineConfig({
 			"counter-row":
 				"flex flex-col gap-[3px] border-b border-ring bg-transparent pb-[3px] text-ivory",
 		},
+		// ---- the navbar (027 D12): brand, doors, connection truth ----
+		{
+			navbar:
+				"flex flex-shrink-0 items-center gap-md border-b border-ring bg-panel px-lg py-[10px]",
+		},
+		{
+			"nav-brand":
+				"font-flap text-[13px] font-bold lowercase tracking-[0.22em] text-ivory",
+		},
+		{ "nav-doors": "flex gap-[2px] font-mono text-[12px]" },
+		{
+			"nav-door":
+				"cursor-pointer rounded-sm border border-transparent px-sm py-[3px] text-plate-grey lowercase hover:text-ivory",
+		},
+		{
+			"nav-active":
+				"border-ring-faint bg-surface text-amber hover:text-amber",
+		},
+		{ "nav-truth": "ml-auto flex items-center gap-sm font-mono text-[11px]" },
+		{ "nav-truth-text": "lowercase tracking-[0.14em] text-plate-grey" },
+		{
+			"nav-dot":
+				"inline-block size-[9px] rounded-full bg-[color-mix(in_srgb,var(--htd-sage-live)_70%,var(--htd-ring))]",
+		},
+		{ "nav-dot-hot": "bg-amber" },
+		// ---- the feed rail (027 D11/D12): the memory, on the left ----
+		{
+			"feed-rail": `relative flex min-h-0 flex-shrink-0 flex-col overflow-hidden border-r border-ring bg-panel w-[clamp(${RAIL.minPx}px,${RAIL.preferredVw}vw,${RAIL.maxPx}px)]`,
+		},
+		{
+			"feed-rail-closed": "w-[14px]",
+		},
+		{
+			"feed-scroll":
+				"flex min-h-0 flex-1 flex-col gap-[6px] overflow-y-auto px-sm py-sm",
+		},
+		{
+			"feed-head":
+				"font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-plate-grey",
+		},
+		{ "feed-rows": "flex flex-col gap-[6px]" },
+		{
+			"feed-row":
+				"flex flex-col gap-[2px] rounded-md border border-ring-faint bg-surface px-[8px] py-[6px]",
+		},
+		{ "feed-author": "flex items-center gap-[6px] font-mono text-[11px]" },
+		{ "feed-author-name": "lowercase tracking-[0.08em] text-ivory" },
+		{
+			"feed-chip":
+				"inline-block size-[9px] shrink-0 rounded-[2px] border border-[color-mix(in_srgb,var(--htd-ring)_60%,transparent)]",
+		},
+		{ "feed-text": "text-[13px] leading-snug text-ivory" },
+		{
+			"feed-details":
+				"font-mono text-[10.5px] leading-snug text-plate-grey [overflow-wrap:anywhere]",
+		},
+		{
+			"feed-tick":
+				"self-end font-mono text-[9px] tracking-[0.1em] text-plate-grey",
+		},
+		{ "feed-world": "text-plate-grey" },
+		{ "feed-player": "" },
+		{
+			"feed-comment": "font-[family-name:var(--htd-font-ui)]",
+		},
+		{ "feed-action": "font-mono" },
+		{ "feed-event": "font-mono" },
+		{
+			"row-danger":
+				"border-[color-mix(in_srgb,var(--htd-danger)_45%,var(--htd-ring-faint))]",
+		},
+		{
+			"feed-empty":
+				"font-mono text-[11px] lowercase tracking-[0.1em] text-plate-grey",
+		},
+		{
+			"rail-handle":
+				"absolute top-[18%] right-0 z-10 h-12 w-[10px] cursor-pointer rounded-md border border-ring bg-surface hover:border-amber",
+		},
+		// ---- the stage and its wave line (PNG 1) ----
+		{ "wave-line-holder": "absolute top-[10px] left-[14px] right-[14px] z-[4]" },
+		{ "wave-line": "flex items-center gap-md" },
+		{
+			"wave-read":
+				"font-mono text-[13px] tracking-[0.12em] text-ivory [font-variant-numeric:tabular-nums]",
+		},
+		// ---- the right column (PNG 1): time, stats, players, panels ----
+		{
+			"game-column":
+				"flex w-[clamp(280px,22vw,360px)] flex-shrink-0 flex-col gap-md overflow-y-auto border-l border-ring bg-panel px-sm py-sm",
+		},
+		{ "time-read": "flex flex-col gap-[4px]" },
+		{
+			"rail-label":
+				"font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-plate-grey",
+		},
+		{
+			"clock-cells": "flex items-center gap-[3px] [font-variant-numeric:tabular-nums]",
+		},
+		{
+			"stats-row":
+				"flex items-center justify-between gap-sm border-y border-ring py-sm",
+		},
+		{ stat: "flex items-baseline gap-[6px]" },
+		{
+			"stat-label":
+				"font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-plate-grey",
+		},
+		{
+			"stat-value":
+				"font-mono text-[20px] text-ivory [font-variant-numeric:tabular-nums]",
+		},
+		{ "stat-warn": "text-amber-deep" },
+		{ "stat-danger": "text-danger" },
+		{ "players-row": "flex flex-col gap-[4px]" },
+		{ "player-chips": "flex flex-wrap gap-[6px]" },
+		{
+			"player-chip":
+				"cursor-pointer rounded-sm border border-ring-faint bg-surface px-[8px] py-[3px] font-mono text-[12px] lowercase hover:border-ring",
+		},
+		{ "player-chip-selected": "border-amber" },
+		{
+			"player-chip-purse":
+				"ml-[4px] font-mono text-[10px] text-plate-grey [font-variant-numeric:tabular-nums]",
+		},
+		// ---- the viewer and the inspector (027 D12/R7) ----
+		{
+			viewer:
+				"flex min-h-[120px] flex-col gap-[8px] rounded-lg border border-ring bg-surface p-sm",
+		},
+		{
+			inspector:
+				"flex min-h-[140px] flex-col gap-[6px] rounded-lg border border-ring bg-surface p-sm",
+		},
+		{
+			"panel-head":
+				"font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-plate-grey",
+		},
+		{
+			"panel-empty":
+				"font-mono text-[11px] lowercase tracking-[0.08em] text-plate-grey",
+		},
+		{ "stat-row": "flex items-baseline justify-between gap-sm" },
+		{ "viewer-glyph": "flex h-[96px] items-center justify-center" },
+		{
+			"viewer-kind":
+				"font-mono text-[12px] lowercase tracking-[0.14em] text-ivory",
+		},
+		{ "viewer-player": "flex items-center gap-[8px]" },
+		{
+			"viewer-name":
+				"font-flap text-[20px] font-semibold lowercase tracking-[0.08em]",
+		},
+		{
+			"viewer-owner":
+				"font-mono text-[11px] lowercase tracking-[0.08em] text-plate-grey",
+		},
+		// ---- the pregame overlay (027 D4/D5) ----
+		{
+			pregame:
+				"absolute inset-0 z-20 flex items-center justify-center bg-[color-mix(in_srgb,var(--htd-cabinet)_78%,transparent)]",
+		},
+		{
+			"pregame-plate":
+				"flex w-[min(460px,88vw)] flex-col items-center gap-md rounded-lg border border-ring bg-panel p-lg shadow-[inset_0_1px_0_rgba(242,228,207,0.06)]",
+		},
+		{
+			"pregame-waiting":
+				"font-mono text-[12px] lowercase tracking-[0.18em] text-plate-grey",
+		},
+		{
+			"pregame-steps":
+				"flex w-full flex-col gap-[4px] font-mono text-[11px] leading-snug text-plate-grey",
+		},
+		{ "pregame-roster": "flex w-full flex-wrap gap-[6px]" },
+		{
+			"pregame-rate":
+				"font-mono text-[12px] lowercase tracking-[0.1em] text-amber",
+		},
+		{
+			"pregame-start":
+				"mt-sm w-full cursor-pointer rounded-md border border-[color-mix(in_srgb,var(--htd-amber)_45%,var(--htd-ring))] bg-surface px-md py-[10px] font-flap text-[16px] font-semibold uppercase tracking-[0.12em] text-amber hover:border-amber",
+		},
+		// ---- the read-only screens (modules, upgrades) ----
+		{
+			screen:
+				"flex min-h-0 flex-1 flex-col gap-sm overflow-y-auto px-lg py-md",
+		},
+		{
+			"screen-head":
+				"font-flap text-[28px] font-semibold lowercase tracking-[0.05em] text-ivory",
+		},
+		{ "screen-body": "flex flex-col gap-md" },
+		{
+			"modules-player":
+				"flex flex-col gap-[8px] rounded-md border border-ring-faint bg-panel p-sm",
+		},
+		{ "modules-list": "flex flex-col gap-[4px]" },
+		{
+			"modules-row":
+				"flex items-center gap-sm font-mono text-[12px] text-ivory",
+		},
+		{ "modules-tower": "lowercase tracking-[0.08em]" },
+		{ "modules-state": "lowercase tracking-[0.1em] text-plate-grey" },
+		{ ladders: "flex flex-col gap-sm rounded-md border border-ring-faint bg-panel p-sm" },
+		{ ladder: "flex items-baseline justify-between gap-sm" },
 	],
 	rules: [
 		// ---- the rig: stage + rail, one row until 1100px ----
@@ -1221,21 +1306,6 @@ export default defineConfig({
 			},
 		],
 		["veil-show", { opacity: "1" }],
-		[
-			"loss-flash",
-			{
-				// W10: a red beat across the stage when a wave restarts
-				position: "absolute",
-				inset: "0",
-				"box-shadow": `inset 0 0 60px color-mix(in srgb, ${v("danger")} 55%, transparent)`,
-				"border-radius": `${BOARD.radius.lg}px`,
-				opacity: "0",
-				transition: "opacity var(--htd-dur-loss-flash) ease-out",
-				"pointer-events": "none",
-				"z-index": "6",
-			},
-		],
-		["flash-show", { opacity: "1" }],
 
 		// ---- the compact Board strip (the workspace's one-line Board, D13) ----
 		[

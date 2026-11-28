@@ -1,8 +1,10 @@
-// The shell: model, update, view. The browser is a read-only spectator:
-// the model carries the connection, the HUD summary, the feed and splits,
-// and the reading screen. There is no editor, push, placement or world
-// control. The game world arrives as one GotGameChange message per
-// qualifying transaction; the change subscriptions own the reads.
+// The shell: model, update, view. The browser is a spectator (027 D5): the
+// model carries the connection, the HUD summary, the feed, the reading
+// screen, the selection, and the rail. The game world arrives as one
+// GotGameChange message per qualifying transaction; the change
+// subscriptions own the reads. The ONE mutation is the pregame start
+// (027 D5): SendStart calls the `start` reducer through the module
+// bindings connection and no other call exists in the tree.
 
 import {
 	Array as Arr,
@@ -10,7 +12,6 @@ import {
 	Effect,
 	Filter,
 	Option,
-	Order,
 	Result,
 	Schema,
 	Stream,
@@ -19,30 +20,39 @@ import { Command, type Runtime, Subscription, type Update } from "foldkit";
 import type { Document, HtmlBuilder } from "foldkit/html";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
-import { getLastWorldAtMs } from "./game/db/store";
-import { modifierLine } from "./game/grammar";
+import {
+	getLastWorldAtMs,
+	readEnemyRead,
+} from "./game/db/store";
 import {
 	FeedEntryRow,
 	type GameEventRow,
 	HudSummaryRow,
 	Message,
 	Screen,
+	EnemyReadRow,
+	Selection,
 	type HudSummaryRow as Summary,
-	WaveSplitRow,
 } from "./message";
+
+/** The selection's row type (the schema's inferred record). */
+type SelectionRow = typeof Selection.Type;
+/** The selected enemy's read row type. */
+type EnemyRead = typeof EnemyReadRow.Type;
+
 import { changeSubscriptions } from "./shell/changes";
+import { GameDb } from "./shell/db";
 import {
 	connectionSubscriptions,
+	GameConnectionTag,
 	type GameConnectionService,
 } from "./shell/connection";
-import { GameDb } from "./shell/db";
 import { MOTION, SHELL } from "./tokens";
-import { feedScreenView } from "./views/feed-screen";
-import { inspectorScreenView } from "./views/inspector-screen";
-import { railView } from "./views/rail";
-import { stageView } from "./views/stage";
-import { stripView } from "./views/strip";
-import { treeScreenView } from "./views/tree-screen";
+import { gameView } from "./views/game";
+import { modulesScreenView } from "./views/modules-screen";
+import { navbarView } from "./views/navbar";
+import { pregameView } from "./views/pregame";
+import { upgradesScreenView } from "./views/upgrades-screen";
 
 // MODEL
 
@@ -61,19 +71,21 @@ const BannerRow = Schema.Struct({ main: Schema.String, sub: Schema.String });
 
 export const Model = Schema.Struct({
 	status: ConnectionStatus,
-	/** The reading screen: board, inspector, full feed, full tree. */
+	/** The reading screen (027 D12): game, modules, upgrades. */
 	screen: Screen,
-	selectedTower: Schema.Option(Schema.Number),
-	/** The rail's transient program preview. Hover/focus may name a tower
-	 *  without taking the selection or leaving the board; the strip falls
-	 *  back to the selected tower, then the lowest live id. */
-	previewTower: Schema.Option(Schema.Number),
-	selectedTreeNode: Schema.Option(Schema.String),
+	/** The selection (027 R7): a Tower, a player or an enemy. */
+	selection: Schema.Option(Selection),
+	/** The selected enemy's store read — resolved at selection time and
+	 *  refreshed with every change while the selection holds. */
+	enemyRead: Schema.NullOr(EnemyReadRow),
+	/** The feed rail is collapsible (027 D12); open at boot. */
+	railOpen: Schema.Boolean,
+	/** The Upgrades screen's selected player (the tree read's selector). */
+	upgradePlayer: Schema.Option(Schema.Number),
 	banner: Schema.Option(BannerRow),
 	veil: Schema.Boolean,
 	/** The applied batch's arrival is waiting for its summary. */
 	arrivalPending: Schema.Boolean,
-	lossFlash: Schema.Boolean,
 	hud: HudSummaryRow,
 	cursor: Schema.Number,
 	/** The dead-process plate names every process that reported death — a
@@ -81,32 +93,24 @@ export const Model = Schema.Struct({
 	deadProcesses: Schema.Array(Schema.String),
 	/** The archetype debut is once per session — the gate lives here. */
 	shieldSeen: Schema.Boolean,
-	/** The feed and the splits, appended cursor-incrementally. */
+	/** The feed, appended cursor-incrementally. */
 	feed: Schema.Array(FeedEntryRow),
 	feedCursor: Schema.Number,
-	splits: Schema.Array(WaveSplitRow),
-	splitCursor: Schema.Number,
 });
 export type Model = typeof Model.Type;
 
 const emptySummary: Summary = {
 	wave: 0,
 	tick: 0,
-	modifier: null,
+	phase: "Pregame",
+	boss: false,
 	roster: [],
-	counters: { health: 0, resource: 0, kills: 0, waveKills: 0 },
-	highest: 0,
-	incomePerMin: null,
-	degraded: false,
+	players: [],
+	counters: { health: 0, kills: 0, deaths: 0, waveKills: 0 },
 	stale: false,
 	restarts: 0,
 	elapsedTicks: 0,
 	runOrdinal: 0,
-	budget: null,
-	slots: null,
-	slotReady: [],
-	ownedTechs: [],
-	energy: { live: 0, reserved: 0, cap: 0 },
 };
 
 // INIT
@@ -114,22 +118,20 @@ const emptySummary: Summary = {
 export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 	model: {
 		status: ConnectionStatus.Connecting(),
-		screen: "board",
-		selectedTower: Option.none(),
-		previewTower: Option.none(),
-		selectedTreeNode: Option.none(),
+		screen: "game",
+		selection: Option.none(),
+		enemyRead: null,
+		railOpen: true,
+		upgradePlayer: Option.none(),
 		banner: Option.none(),
 		veil: false,
 		arrivalPending: false,
-		lossFlash: false,
 		hud: emptySummary,
 		cursor: 0,
 		deadProcesses: [],
 		shieldSeen: false,
 		feed: [],
 		feedCursor: 0,
-		splits: [],
-		splitCursor: 0,
 	},
 });
 
@@ -144,13 +146,6 @@ export const HoldBanner = Command.define("HoldBanner", {
 		),
 });
 
-export const HoldLossFlash = Command.define("HoldLossFlash", {
-	messages: [Message.CompletedLossFlashHold],
-	execute: Effect.sleep(Duration.millis(SHELL.lossFlashMs)).pipe(
-		Effect.as(Message.CompletedLossFlashHold()),
-	),
-});
-
 /** The arrival arm outlives an applied batch by one beat: a replay over a
  *  frozen world fires applied with zero changed rows — no GotGameChange
  *  arrives to consume the arm, and this hold clears it instead. */
@@ -161,49 +156,90 @@ export const HoldArrivalArm = Command.define("HoldArrivalArm", {
 	),
 });
 
+// THE ONE MUTATION (027 D5)
+
+/** The pregame start: the browser's only reducer call. The button is
+ *  plainly ungated (the disabled-at-empty face is R8's); the reducer
+ *  refuses an empty roster and the phase flips on the world row. */
+export const SendStart = Command.define("SendStart", {
+	messages: [Message.StartSent],
+	execute: Effect.gen(function* () {
+		// The reducer refuses an empty roster (R8); the phase flip arrives
+		// on the world row. A connection not yet acquired sends nothing —
+		// the watch stays in pregame and the navbar truth says why.
+		const sent = yield* GameConnectionTag.get.pipe(
+			Effect.catchTag("ResourceNotAvailable", () => Effect.succeed(null)),
+		);
+		if (sent !== null) sent.conn.reducers.start({});
+		return Message.StartSent();
+	}),
+});
+
+// THE SELECTION'S STORE READ (027 R7)
+
+/** Resolves a fresh enemy selection's viewer fields off the store: the
+ *  glyph's kind, the health pair, the boss pool index and the spawn wave
+ *  (the tint and the magnitude resolve from the snapshot's pool). The
+ *  store's `readEnemyRead` answers; a dead row reads null and the
+ *  selection clears. */
+export const ResolveEnemy = Command.define("ResolveEnemy", {
+	args: { id: Schema.String },
+	messages: [Message.EnemyResolved],
+	execute: ({ id }) =>
+		Effect.gen(function* () {
+			const gameDb = yield* GameDb;
+			return Message.EnemyResolved({
+				read: readEnemyRead(gameDb.db, id),
+			});
+		}),
+});
+
 // UPDATE
 
-type UpdateReturn = Update.Return<Model, Message, GameConnectionService>;
+type UpdateReturn = Update.Return<Model, Message, GameConnectionService | GameDb>;
 
 const rosterIds = (summary: Summary): Array<number> =>
 	Arr.map(summary.roster, (tower) => tower.id);
 
-/** A valid selection is sticky: it survives every transaction untouched.
- *  An insert adopts the incoming tower only when the held selection is null
- *  or no longer live; a removal adopts the lowest live tower. */
-const keepSelected = (before: Model, after: Summary): Option.Option<number> => {
-	const afterIds = rosterIds(after);
-	const held = before.selectedTower;
-	if (Option.isSome(held) && Arr.contains(afterIds, held.value)) {
-		return held;
+/** A valid selection is sticky across transactions: a Tower survives while
+ *  its row lives, a player while its roster spot does. A dead enemy's
+ *  selection clears (the resolved read answers null). */
+const keepSelected = (
+	before: Model,
+	after: Summary,
+): {
+	selection: Option.Option<SelectionRow>;
+	enemyRead: EnemyRead | null;
+} => {
+	const held = before.selection;
+	if (Option.isNone(held)) return { selection: held, enemyRead: null };
+	const value = held.value;
+	if (value.tag === "tower") {
+		return Arr.contains(rosterIds(after), value.id)
+			? { selection: held, enemyRead: null }
+			: { selection: Option.none(), enemyRead: null };
 	}
-	const beforeIds = rosterIds(before.hud);
-	const inserted = Arr.filter(afterIds, (id) => !Arr.contains(beforeIds, id));
-	if (Option.isSome(held)) {
-		return Arr.head(Arr.sort(afterIds, Order.Number));
+	if (value.tag === "player") {
+		return Arr.some(after.players, (p) => p.id === value.id)
+			? { selection: held, enemyRead: null }
+			: { selection: Option.none(), enemyRead: null };
 	}
-	if (Arr.isReadonlyArrayNonEmpty(inserted)) {
-		return Arr.head(Arr.sort(inserted, Order.Number));
-	}
-	return Arr.head(Arr.sort(afterIds, Order.Number));
+	return {
+		selection: before.enemyRead === null ? Option.none() : held,
+		enemyRead: before.enemyRead,
+	};
 };
-
-const selectedOrFirst = (model: Model): Option.Option<number> =>
-	Option.isSome(model.selectedTower)
-		? model.selectedTower
-		: Arr.head(Arr.sort(rosterIds(model.hud), Order.Number));
 
 const gotGameChange = (
 	model: Model,
 	summary: Summary,
 	events: ReadonlyArray<GameEventRow>,
 	feed: ReadonlyArray<FeedEntryRow> = [],
-	splits: ReadonlyArray<WaveSplitRow> = [],
+	selectedEnemy: EnemyRead | null | undefined = undefined,
 ): UpdateReturn => {
 	const fresh = Arr.filter(events, (event) => event.seq > model.cursor);
 
 	let banner = model.banner;
-	let flash = false;
 	if (model.hud.wave !== 0 && summary.wave !== model.hud.wave) {
 		banner = Option.some({ main: `wave ${summary.wave}`, sub: "" });
 	}
@@ -212,7 +248,6 @@ const gotGameChange = (
 			main: "wave lost — the core rebuilds",
 			sub: `restarts: ${summary.restarts}`,
 		});
-		flash = true;
 	}
 	const swap = Arr.findLast(fresh, (event) => event.kind === "swapped");
 	if (Option.isSome(swap)) {
@@ -234,10 +269,9 @@ const gotGameChange = (
 		});
 	}
 	if (model.arrivalPending) {
-		const line = modifierLine(summary.modifier);
 		banner = Option.some({
 			main: `wave ${summary.wave}`,
-			sub: `${line ?? "steady"} · restarts ${summary.restarts}`,
+			sub: `restarts ${summary.restarts}`,
 		});
 	}
 
@@ -249,28 +283,28 @@ const gotGameChange = (
 		feedById.size === model.feed.length && feed.length === 0
 			? model.feed
 			: [...feedById.values()].sort((a, b) => a.id - b.id).slice(-256);
-	const freshSplits = Arr.filter(
-		splits,
-		(split) => !Arr.contains(model.splits, split),
-	);
-	const appendedSplits =
-		freshSplits.length > 0 ? [...model.splits, ...freshSplits] : model.splits;
+
+	const kept = keepSelected(model, summary);
+	const enemyHeld =
+		Option.isSome(model.selection) && model.selection.value.tag === "enemy";
+	// An absent read says nothing; an explicit null says the row is gone —
+	// the selection clears on it.
+	const enemyRead = enemyHeld
+		? selectedEnemy === undefined
+			? kept.enemyRead
+			: selectedEnemy
+		: null;
+	const enemyGone = enemyHeld && selectedEnemy === null;
 
 	return {
 		model: modifyFields(model, {
 			hud: () => summary,
 			banner: () => banner,
-			lossFlash: (was) => was || flash,
 			shieldSeen: () => shieldSeen,
 			arrivalPending: () => false,
-			selectedTower: () => keepSelected(model, summary),
-			previewTower: () => {
-				const previewId = Option.getOrUndefined(model.previewTower);
-				return previewId !== undefined &&
-					Arr.some(summary.roster, (m) => m.id === previewId)
-					? Option.some(previewId)
-					: Option.none();
-			},
+			selection: () =>
+				enemyGone ? Option.none() : kept.selection,
+			enemyRead: () => enemyRead,
 			cursor: (cursor) => {
 				const last = Arr.last(fresh);
 				return Option.isSome(last) ? last.value.seq : cursor;
@@ -280,14 +314,8 @@ const gotGameChange = (
 				const last = Arr.last(feed);
 				return Option.isSome(last) ? last.value.id : model.feedCursor;
 			},
-			splits: () => appendedSplits,
-			splitCursor: () => {
-				const last = Arr.last(splits);
-				return Option.isSome(last) ? last.value.id : model.splitCursor;
-			},
 		}),
 		commands: [
-			...(flash ? [HoldLossFlash()] : []),
 			...(Option.isSome(banner)
 				? [HoldBanner({ main: banner.value.main, sub: banner.value.sub })]
 				: []),
@@ -332,8 +360,8 @@ export const update = (model: Model, message: Message) =>
 			commands: [HoldArrivalArm()],
 		}),
 		ReleasedGameConnection: () => ({ model }),
-		GotGameChange: ({ summary, events, feed, splits }) =>
-			gotGameChange(model, summary, events, feed ?? [], splits ?? []),
+		GotGameChange: ({ summary, events, feed, selected }) =>
+			gotGameChange(model, summary, events, feed ?? [], selected),
 		StaleChanged: ({ stale }) => ({
 			model: modifyFields(model, {
 				hud: (hud) => ({ ...hud, stale }),
@@ -352,96 +380,92 @@ export const update = (model: Model, message: Message) =>
 					? modifyFields(model, { banner: () => Option.none() })
 					: model,
 		}),
-		CompletedLossFlashHold: () => ({
-			model: modifyFields(model, { lossFlash: () => false }),
-		}),
 		CompletedArrivalArmHold: () => ({
 			model: modifyFields(model, { arrivalPending: () => false }),
 		}),
 		Navigated: ({ screen }) => ({
-			model: modifyFields(model, {
-				screen: () => screen,
-				previewTower: () => Option.none(),
-				selectedTower: (current) =>
-					screen === "inspector" ? selectedOrFirst(model) : current,
-			}),
+			model: modifyFields(model, { screen: () => screen }),
 		}),
 		SelectedTower: ({ id }) => ({
 			model: modifyFields(model, {
-				selectedTower: () => Option.some(id),
-				previewTower: () => Option.none(),
-				screen: () => "inspector",
+				selection: () => Option.some({ tag: "tower" as const, id }),
+				enemyRead: () => null,
 			}),
 		}),
-		SelectedTreeNode: ({ id }) => ({
-			model: modifyFields(model, { selectedTreeNode: () => Option.some(id) }),
+		SelectedPlayer: ({ id }) => ({
+			model: modifyFields(model, {
+				selection: () => Option.some({ tag: "player" as const, id }),
+				enemyRead: () => null,
+			}),
 		}),
-		PreviewTower: ({ id }) => ({
-			model: modifyFields(model, { previewTower: () => Option.some(id) }),
+		SelectedEnemy: ({ id }) => ({
+			model: modifyFields(model, {
+				selection: () => Option.some({ tag: "enemy" as const, id }),
+				enemyRead: () => null,
+			}),
+			commands: [ResolveEnemy({ id })],
 		}),
-		ClearPreview: () => ({
-			model: modifyFields(model, { previewTower: () => Option.none() }),
+		SelectionCleared: () => ({
+			model: modifyFields(model, {
+				selection: () => Option.none(),
+				enemyRead: () => null,
+			}),
 		}),
-		ClickedRing: () => ({ model }),
+		EnemyResolved: ({ read }) => ({
+			model:
+				Option.isSome(model.selection) &&
+				model.selection.value.tag === "enemy"
+					? modifyFields(model, { enemyRead: () => read })
+					: model,
+		}),
+		RailToggled: () => ({
+			model: modifyFields(model, { railOpen: (open) => !open }),
+		}),
+		UpgradePlayerSelected: ({ id }) => ({
+			model: modifyFields(model, { upgradePlayer: () => Option.some(id) }),
+		}),
+		StartRequested: () => ({
+			model,
+			commands: [SendStart()],
+		}),
+		StartSent: () => ({ model }),
 	});
 
 // VIEW
 
-const screenLabel = (model: Model): string => {
-	if (model.screen === "inspector") {
-		return Option.isSome(model.selectedTower)
-			? `inspecting tower ${model.selectedTower.value}`
-			: "inspector";
-	}
-	return model.screen === "board"
-		? "spectating"
-		: model.screen === "feed"
-			? "feed"
-			: "tech tree";
-};
+const screenLabel = (model: Model): string =>
+	model.screen === "game"
+		? model.hud.phase === "Pregame"
+			? "pregame"
+			: "the game"
+		: model.screen;
 
 export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
-	title: `Harness TD — ${screenLabel(model)} (wave ${model.hud.wave})`,
+	title: `harness-td — ${screenLabel(model)}`,
 	body: h.main(
 		[
-			h.OnKeyDownPreventDefault((key) =>
-				key === "Escape" && model.screen !== "board"
-					? Option.some(Message.Navigated({ screen: "board" }))
-					: Option.none(),
-			),
+			h.OnKeyDownPreventDefault((key) => {
+				if (key !== "Escape") return Option.none();
+				// Escape returns to the Game screen and clears the selection
+				// (027 D12, DESIGN.md).
+				return Option.some(
+					model.screen !== "game"
+						? Message.Navigated({ screen: "game" })
+						: Message.SelectionCleared(),
+				);
+			}),
 		],
-		model.screen === "board"
-			? [
-					stripView(model, h, true),
-					h.keyed("div")(
-						"spectate",
-						[h.Class("rig board-down:rig-stacked board-down:rig-flow")],
-						[stageView(model, h), railView(model, h)],
-					),
-				]
-			: model.screen === "inspector"
-				? [
-						h.keyed("div")(
-							"inspector-screen",
-							[h.Class("screen")],
-							[inspectorScreenView(model, h)],
-						),
-					]
-				: model.screen === "feed"
-					? [
-							h.keyed("div")(
-								"feed-screen",
-								[h.Class("screen")],
-								[feedScreenView(model, h)],
-							),
-						]
-					: [
-							h.keyed("div")(
-								"tree-screen",
-								[h.Class("screen")],
-								[treeScreenView(model, h)],
-							),
-						],
+		[
+			navbarView(model, h),
+			model.screen === "game"
+				? gameView(model, h)
+				: model.screen === "modules"
+					? modulesScreenView(model, h)
+					: upgradesScreenView(model, h),
+			model.screen === "game" && model.hud.phase === "Pregame"
+				? pregameView(model, h)
+				: h.empty,
+		],
 	),
 });
 

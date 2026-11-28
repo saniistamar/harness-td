@@ -1,18 +1,21 @@
 // The shell's story suite: the connection truth, the change feed's model
-// writes, the reading navigation, and the timer beats. No edit command
-// exists; the shell is a read-only spectator.
+// writes, the selection rules, the navigation and the timer beats. The
+// shell is a spectator: its one mutation is the pregame start.
 
 import { Option } from "effect";
+import { execSync } from "node:child_process";
+import { join } from "node:path";
 import { Command, given, message, model, story } from "foldkit/story";
 import { describe, expect, test } from "vitest";
 import {
 	HoldArrivalArm,
 	HoldBanner,
-	HoldLossFlash,
 	init,
+	ResolveEnemy,
+	SendStart,
 	update,
 } from "./main";
-import type { HudSummaryRow } from "./message";
+import type { HudSummaryRow, Selection } from "./message";
 import { Message } from "./message";
 
 const initial = init().model;
@@ -24,38 +27,38 @@ const rosterEntry = (
 	id,
 	x: 0,
 	y: 0,
-	targetMode: "nearest",
+	owner: 1,
 	restarting: false,
 	program,
-	refused: false,
-	draw: 4,
-	pendingDraw: 0,
-	bytes: 120,
-	frameTicks: 10,
-	currentNode: "n2",
-	frameWeapon: "beam",
-	frameMode: "nearest",
+	kills: 0,
+	damage: 0,
+});
+
+const player = (id: number, name: string): HudSummaryRow["players"][number] => ({
+	id,
+	name,
+	colour: "#40d0b0",
+	credits: 30,
+	energyCap: 30,
+	energyUsed: 0,
+	towerCap: 6,
+	energyTier: 0,
+	towerTier: 0,
 });
 
 function summary(overrides: Partial<HudSummaryRow> = {}): HudSummaryRow {
 	return {
 		wave: 1,
 		tick: 10,
-		modifier: null,
+		phase: "Running",
+		boss: false,
 		roster: [],
-		counters: { health: 100, resource: 30, kills: 0, waveKills: 0 },
-		highest: 1,
-		incomePerMin: null,
-		degraded: false,
+		players: [player(1, "ada")],
+		counters: { health: 100, kills: 0, deaths: 0, waveKills: 0 },
 		stale: false,
 		restarts: 0,
 		elapsedTicks: 10,
 		runOrdinal: 1,
-		budget: 12,
-		slots: 2,
-		slotReady: [0, 0],
-		ownedTechs: [],
-		energy: { live: 0, reserved: 0, cap: 20 },
 		...overrides,
 	};
 }
@@ -63,8 +66,8 @@ function summary(overrides: Partial<HudSummaryRow> = {}): HudSummaryRow {
 const bannerMain = (next: typeof initial): string =>
 	next.banner._tag === "Some" ? next.banner.value.main : "";
 
-const selectedId = (next: typeof initial): number | null =>
-	next.selectedTower._tag === "Some" ? next.selectedTower.value : null;
+const selectionOf = (next: typeof initial): Selection | null =>
+	next.selection._tag === "Some" ? next.selection.value : null;
 
 describe("the connection status", () => {
 	test("Connected lands the identity", () => {
@@ -120,114 +123,35 @@ describe("the connection status", () => {
 });
 
 describe("the change feed", () => {
-	test("lands the summary and selects the lowest live tower", () => {
+	test("a wave change announces itself", () => {
+		const running = { ...initial, hud: summary({ wave: 1 }) };
 		story(
 			update,
-			given(initial),
+			given(running),
 			message(
-				Message.GotGameChange({
-					summary: summary({ roster: [rosterEntry(2), rosterEntry(1)] }),
-					events: [],
-				}),
+				Message.GotGameChange({ summary: summary({ wave: 2, tick: 400 }), events: [] }),
 			),
 			model((next) => {
-				expect(next.hud.roster).toHaveLength(2);
-				expect(selectedId(next)).toBe(1);
-			}),
-		);
-	});
-
-	test("appends feed rows and splits past the cursor", () => {
-		const row = {
-			id: 3,
-			tick: 12,
-			kind: "leak",
-			text: "1 leaked · −5 health",
-		};
-		const split = {
-			id: 4,
-			run: 1,
-			wave: 1,
-			clearTick: 12,
-			restarts: 0,
-		};
-		story(
-			update,
-			given(initial),
-			message(
-				Message.GotGameChange({
-					summary: summary(),
-					events: [],
-					feed: [row],
-					splits: [split],
-				}),
-			),
-			model((next) => {
-				expect(next.feed).toEqual([row]);
-				expect(next.splits).toEqual([split]);
-				expect(next.feedCursor).toBe(3);
-				expect(next.splitCursor).toBe(4);
-			}),
-		);
-	});
-
-	test("a same-tick fold replaces the row by id", () => {
-		const row = {
-			id: 3,
-			tick: 12,
-			kind: "leak",
-			text: "1 leaked · −3 health",
-		};
-		story(
-			update,
-			given({ ...initial, feed: [row], feedCursor: 3 }),
-			message(
-				Message.GotGameChange({
-					summary: summary(),
-					events: [],
-					feed: [{ ...row, text: "2 leaked · −6 health" }],
-				}),
-			),
-			model((next) => {
-				expect(next.feed).toHaveLength(1);
-				expect(next.feed[0]?.text).toBe("2 leaked · −6 health");
-			}),
-		);
-	});
-
-	test("a wave change raises the wave banner", () => {
-		story(
-			update,
-			given({ ...initial, hud: summary({ wave: 1, tick: 10 }) }),
-			message(
-				Message.GotGameChange({
-					summary: summary({ wave: 2, tick: 20 }),
-					events: [],
-				}),
-			),
-			model((next) => {
+				expect(next.hud.wave).toBe(2);
 				expect(bannerMain(next)).toBe("wave 2");
 			}),
-			Command.resolve(
-				HoldBanner,
-				Message.CompletedBannerHold({ main: "wave 2", sub: "" }),
-			),
+			Command.resolve(HoldBanner, Message.CompletedBannerHold({ main: "wave 2", sub: "" })),
 		);
 	});
 
-	test("a restart raises the lost banner and the loss flash", () => {
+	test("a restart announces the rebuild", () => {
+		const running = { ...initial, hud: summary({ restarts: 1, wave: 3 }) };
 		story(
 			update,
-			given({ ...initial, hud: summary({ restarts: 1 }) }),
+			given(running),
 			message(
 				Message.GotGameChange({
-					summary: summary({ restarts: 2 }),
+					summary: summary({ wave: 3, restarts: 2 }),
 					events: [],
 				}),
 			),
 			model((next) => {
 				expect(bannerMain(next)).toBe("wave lost — the core rebuilds");
-				expect(next.lossFlash).toBe(true);
 			}),
 			Command.resolve(
 				HoldBanner,
@@ -236,184 +160,275 @@ describe("the change feed", () => {
 					sub: "restarts: 2",
 				}),
 			),
-			Command.resolve(HoldLossFlash, Message.CompletedLossFlashHold()),
 		);
 	});
 
-	test("the first shield debut is once per session", () => {
-		const event = {
-			seq: 1,
-			kind: "spawned",
-			id: "1",
-			enemyKind: "shield",
-			x: 0,
-			y: 0,
-			tick: 10,
-			at: 500,
-			healthDelta: 0,
+	test("the feed merges by id and keeps the cap", () => {
+		const seeded = {
+			...initial,
+			feed: [
+				{ id: 1, tick: 5, kind: "leak", actor: 0, text: "1 leaked", details: "" },
+			],
+			feedCursor: 1,
 		};
 		story(
 			update,
-			given(initial),
+			given(seeded),
 			message(
 				Message.GotGameChange({
 					summary: summary(),
-					events: [event],
+					events: [],
+					feed: [
+						{
+							id: 2,
+							tick: 6,
+							kind: "agent",
+							actor: 1,
+							text: "holding the rim",
+							details: "",
+						},
+					],
 				}),
 			),
 			model((next) => {
-				expect(next.shieldSeen).toBe(true);
-				expect(bannerMain(next)).toBe("new archetype: shield");
+				expect(next.feed).toHaveLength(2);
+				expect(next.feed[1]?.actor).toBe(1);
+				expect(next.feedCursor).toBe(2);
 			}),
-			Command.resolve(
-				HoldBanner,
-				Message.CompletedBannerHold({
-					main: "new archetype: shield",
-					sub: "beams splash off it — shells bite",
+		);
+	});
+
+	test("a fold re-ship merges the row in place", () => {
+		const seeded = {
+			...initial,
+			feed: [
+				{ id: 1, tick: 5, kind: "leak", actor: 0, text: "1 leaked", details: "" },
+			],
+			feedCursor: 1,
+		};
+		story(
+			update,
+			given(seeded),
+			message(
+				Message.GotGameChange({
+					summary: summary(),
+					events: [],
+					feed: [
+						{
+							id: 1,
+							tick: 5,
+							kind: "leak",
+							actor: 0,
+							text: "1 leaked · 2 leaked",
+							details: "",
+						},
+					],
 				}),
 			),
+			model((next) => {
+				expect(next.feed).toHaveLength(1);
+				expect(next.feed[0]?.text).toBe("1 leaked · 2 leaked");
+			}),
 		);
 	});
 });
 
-describe("the reading navigation", () => {
-	test("Navigated opens a screen and keeps the board selection", () => {
+describe("the selection (027 R7)", () => {
+	test("a tower selection survives while the row lives", () => {
+		const started = {
+			...initial,
+			selection: Option.some({ tag: "tower" as const, id: 7 }),
+			hud: summary({ roster: [rosterEntry(7)] }),
+		};
 		story(
 			update,
-			given({ ...initial, selectedTower: Option.some(2) }),
-			message(Message.Navigated({ screen: "feed" })),
+			given(started),
+			message(
+				Message.GotGameChange({
+					summary: summary({ roster: [rosterEntry(7)] }),
+					events: [],
+				}),
+			),
 			model((next) => {
-				expect(next.screen).toBe("feed");
-				expect(selectedId(next)).toBe(2);
+				expect(selectionOf(next)).toEqual({ tag: "tower", id: 7 });
 			}),
 		);
 	});
 
-	test("SelectedTower opens the inspector", () => {
+	test("a tower selection clears when the row dies", () => {
+		const started = {
+			...initial,
+			selection: Option.some({ tag: "tower" as const, id: 7 }),
+			hud: summary({ roster: [rosterEntry(7)] }),
+		};
+		story(
+			update,
+			given(started),
+			message(Message.GotGameChange({ summary: summary(), events: [] })),
+			model((next) => {
+				expect(selectionOf(next)).toBeNull();
+			}),
+		);
+	});
+
+	test("an enemy selection clears when its read answers gone", () => {
+		const started = {
+			...initial,
+			selection: Option.some({ tag: "enemy" as const, id: "12" }),
+			enemyRead: {
+				kind: "chaser",
+				hp: 3,
+				maxHp: 3,
+				boss: null,
+				spawnWave: 1,
+			},
+		};
+		story(
+			update,
+			given(started),
+			message(
+				Message.GotGameChange({
+					summary: summary(),
+					events: [],
+					selected: null,
+				}),
+			),
+			model((next) => {
+				expect(selectionOf(next)).toBeNull();
+				expect(next.enemyRead).toBeNull();
+			}),
+		);
+	});
+
+	test("an enemy selection refreshes its read from the change", () => {
+		const started = {
+			...initial,
+			selection: Option.some({ tag: "enemy" as const, id: "12" }),
+		};
+		story(
+			update,
+			given(started),
+			message(
+				Message.GotGameChange({
+					summary: summary(),
+					events: [],
+					selected: {
+						kind: "chaser",
+						hp: 1,
+						maxHp: 3,
+						boss: 0,
+						spawnWave: 10,
+					},
+				}),
+			),
+			model((next) => {
+				expect(next.enemyRead).toEqual({
+					kind: "chaser",
+					hp: 1,
+					maxHp: 3,
+					boss: 0,
+					spawnWave: 10,
+				});
+			}),
+		);
+	});
+
+	test("SelectedEnemy opens the read resolution", () => {
 		story(
 			update,
 			given(initial),
-			message(Message.SelectedTower({ id: 3 })),
+			message(Message.SelectedEnemy({ id: "12" })),
 			model((next) => {
-				expect(next.screen).toBe("inspector");
-				expect(selectedId(next)).toBe(3);
+				expect(selectionOf(next)).toEqual({ tag: "enemy", id: "12" });
+			}),
+			Command.expectExact(ResolveEnemy),
+			Command.resolve(ResolveEnemy, Message.EnemyResolved({ read: null })),
+		);
+	});
+});
+
+describe("the navigation and the rail", () => {
+	test("Navigated moves the screen", () => {
+		story(
+			update,
+			given(initial),
+			message(Message.Navigated({ screen: "modules" })),
+			model((next) => {
+				expect(next.screen).toBe("modules");
 			}),
 		);
 	});
 
-	test("a removed selection adopts the lowest live tower", () => {
+	test("RailToggled folds the rail and back", () => {
 		story(
 			update,
-			given({
-				...initial,
-				selectedTower: Option.some(2),
-				hud: summary({ roster: [rosterEntry(1), rosterEntry(2)] }),
-			}),
-			message(
-				Message.GotGameChange({
-					summary: summary({ roster: [rosterEntry(1)] }),
-					events: [],
-				}),
-			),
+			given(initial),
+			message(Message.RailToggled()),
 			model((next) => {
-				expect(selectedId(next)).toBe(1);
+				expect(next.railOpen).toBe(false);
+			}),
+			message(Message.RailToggled()),
+			model((next) => {
+				expect(next.railOpen).toBe(true);
 			}),
 		);
 	});
 
-	test("a removal wins over an insert in the same batch", () => {
+	test("UpgradePlayerSelected pins the selector", () => {
 		story(
 			update,
-			given({
-				...initial,
-				selectedTower: Option.some(2),
-				hud: summary({ roster: [rosterEntry(1), rosterEntry(2)] }),
-			}),
-			message(
-				Message.GotGameChange({
-					summary: summary({ roster: [rosterEntry(1), rosterEntry(3)] }),
-					events: [],
-				}),
-			),
+			given(initial),
+			message(Message.UpgradePlayerSelected({ id: 2 })),
 			model((next) => {
-				expect(selectedId(next)).toBe(1);
-			}),
-		);
-	});
-
-	test("an empty roster drops the selection", () => {
-		story(
-			update,
-			given({
-				...initial,
-				selectedTower: Option.some(2),
-				hud: summary({ roster: [rosterEntry(2)] }),
-			}),
-			message(
-				Message.GotGameChange({
-					summary: summary({ roster: [] }),
-					events: [],
-				}),
-			),
-			model((next) => {
-				expect(selectedId(next)).toBeNull();
-			}),
-		);
-	});
-
-	test("the inspector adopts the lowest tower when none is held", () => {
-		story(
-			update,
-			given({
-				...initial,
-				hud: summary({ roster: [rosterEntry(2), rosterEntry(1)] }),
-			}),
-			message(Message.Navigated({ screen: "inspector" })),
-			model((next) => {
-				expect(next.screen).toBe("inspector");
-				expect(selectedId(next)).toBe(1);
+				expect(next.upgradePlayer._tag).toBe("Some");
 			}),
 		);
 	});
 });
 
-describe("the timer beats", () => {
-	test("a banner hold clears only the banner it timed", () => {
+describe("the start (027 D5)", () => {
+	test("start-button-calls-start-once: the request opens exactly one SendStart", () => {
 		story(
 			update,
-			given({
-				...initial,
-				banner: Option.some({ main: "wave 2", sub: "" }),
-			}),
-			message(Message.CompletedBannerHold({ main: "wave 2", sub: "" })),
+			given(initial),
+			message(Message.StartRequested()),
 			model((next) => {
-				expect(next.banner._tag).toBe("None");
+				// The model waits for the world row: the phase flips there.
+				expect(next.hud.phase).toBe("Pregame");
 			}),
+			Command.expectExact(SendStart),
+			Command.resolve(SendStart, Message.StartSent()),
 		);
 	});
 
-	test("a stale banner hold leaves a younger banner", () => {
-		story(
-			update,
-			given({
-				...initial,
-				banner: Option.some({ main: "wave 3", sub: "" }),
-			}),
-			message(Message.CompletedBannerHold({ main: "wave 2", sub: "" })),
-			model((next) => {
-				expect(bannerMain(next)).toBe("wave 3");
-			}),
-		);
+	test("start-button-calls-start-once: the tree carries exactly one reducer call", () => {
+		// The browser's ONLY mutation (027 D5): exactly one `.reducers.`
+		// call site lives under src — SendStart's. The scan is the guard.
+		const root = join(import.meta.dirname, "..");
+		const files = execSync(`grep -rl "\\.reducers\\." src --include='*.ts'`, {
+			cwd: root,
+			encoding: "utf8",
+		})
+			.trim()
+			.split("\n")
+			.filter((line) => line.length > 0 && !line.includes(".test.ts"));
+		expect(files).toEqual(["src/main.ts"]);
+		const calls = execSync(`grep -c "reducers\\.start(" src/main.ts`, {
+			cwd: root,
+			encoding: "utf8",
+		}).trim();
+		expect(calls).toBe("1");
 	});
 
-	test("the loss flash hold clears the flash", () => {
+	test("StartSent leaves the model alone", () => {
 		story(
 			update,
-			given({ ...initial, lossFlash: true }),
-			message(Message.CompletedLossFlashHold()),
+			given(initial),
+			message(Message.StartSent()),
 			model((next) => {
-				expect(next.lossFlash).toBe(false);
+				expect(next).toEqual(initial);
 			}),
+			Command.expectNone(),
 		);
 	});
 });

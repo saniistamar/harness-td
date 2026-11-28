@@ -1,7 +1,8 @@
-// The shell's message union. The browser is a read-only spectator: the
-// union carries the SDK connection, the change feed, the stale heartbeat,
-// a mounted process's death report, the timers, and the reading navigation.
-// No edit, push, placement or library message exists.
+// The shell's message union. The browser is a spectator: the union carries
+// the SDK connection, the change feed, the stale heartbeat, a mounted
+// process's death report, the timers, the reading navigation, the
+// selection, and the one mutation — the pregame start (027 D5). No edit,
+// push, placement or world control exists.
 
 import { Schema } from "effect";
 import { defineMessageUnion } from "foldkit/message";
@@ -24,101 +25,97 @@ export const GameEventRow = Schema.Struct({
 });
 export type GameEventRow = typeof GameEventRow.Type;
 
-/** One feed row off the store: the two voices share the table — a
- *  system kind or `agent` prose. No AI voice, no reason row. */
+/** One feed row off the store: a system kind or `agent` prose, the author
+ *  (027 D11 — 0 is the system voice), and the structured details. No AI
+ *  voice, no reason row. */
 export const FeedEntryRow = Schema.Struct({
 	id: Schema.Number,
 	tick: Schema.Number,
 	kind: Schema.String,
+	actor: Schema.Number,
 	text: Schema.String,
+	details: Schema.String,
 });
 export type FeedEntryRow = typeof FeedEntryRow.Type;
 
-/** One wave split: the wave, the tick it cleared on, and the run ordinal +
- *  restart count as of the clear. */
-export const WaveSplitRow = Schema.Struct({
+/** One player off the players table (027 D6): the roster identity, the
+ *  purse, and the two ladder tiers. */
+export const HudPlayerRow = Schema.Struct({
 	id: Schema.Number,
-	run: Schema.Number,
-	wave: Schema.Number,
-	clearTick: Schema.Number,
-	restarts: Schema.Number,
+	name: Schema.String,
+	colour: Schema.String,
+	credits: Schema.Number,
+	energyCap: Schema.Number,
+	energyUsed: Schema.Number,
+	towerCap: Schema.Number,
+	energyTier: Schema.Number,
+	towerTier: Schema.Number,
 });
-export type WaveSplitRow = typeof WaveSplitRow.Type;
 
-/** The wave's boundary roll, verbatim off the waveStates singleton. */
-export const HudModifierRow = Schema.Struct({
-	event: Schema.Struct({
-		tag: Schema.Literals(["None", "Surge", "Armored", "Swarm"]),
-	}),
-	spawnIntervalMult: Schema.Number,
-	hpMult: Schema.Number,
-	speedMult: Schema.Number,
-	mixShift: Schema.Array(Schema.Number),
-	elites: Schema.Boolean,
-});
-export type HudModifierRow = typeof HudModifierRow.Type;
-
-/** One roster entry: the tower's id and place, its program state, and the
- *  reading fields the board, roster, inspector and ledger draw. The values
- *  are projections of the tower row — no program text rides the model. */
+/** One roster entry: the tower's id and place, its owner and program state,
+ *  and the attributed counters. The values are projections of the tower
+ *  row — no program text rides the model. */
 const HudRosterEntryRow = Schema.Struct({
 	id: Schema.Number,
 	x: Schema.Number,
 	y: Schema.Number,
-	targetMode: Schema.String,
+	owner: Schema.Number,
 	restarting: Schema.Boolean,
 	program: Schema.Literals(["live", "staged", "idle"]),
-	/** The latest load attempt was refused (024 D7): a row state, never a
-	 *  fourth program state — the old program still runs. */
-	refused: Schema.Boolean,
-	/** The committed program's draw on the shared energy pool. */
-	draw: Schema.Number,
-	/** A staged program's reservation. */
-	pendingDraw: Schema.Number,
-	/** The committed program's JSON byte count (the 65,536 cap). */
-	bytes: Schema.Number,
-	/** The in-flight frame's ticks left (`frame_ticks`), the ledger's live read. */
-	frameTicks: Schema.Number,
-	/** The live branch: the executing node and the weapon/mode in force. */
-	currentNode: Schema.String,
-	frameWeapon: Schema.String,
-	frameMode: Schema.String,
+	kills: Schema.Number,
+	damage: Schema.Number,
 });
 
 export const HudSummaryRow = Schema.Struct({
 	wave: Schema.Number,
 	tick: Schema.Number,
-	modifier: Schema.NullOr(HudModifierRow),
+	/** The session phase (027 D4): the pregame overlay's gate. */
+	phase: Schema.Literals(["Pregame", "Running"]),
+	/** The live wave's boss flag (027 D9/R35) — the enabling datum. */
+	boss: Schema.Boolean,
 	roster: Schema.Array(HudRosterEntryRow),
+	players: Schema.Array(HudPlayerRow),
 	counters: Schema.Struct({
 		health: Schema.Number,
-		resource: Schema.Number,
 		kills: Schema.Number,
+		/** The wave's deaths: the enemies that leaked past. */
+		deaths: Schema.Number,
 		waveKills: Schema.Number,
 	}),
-	highest: Schema.Number,
-	incomePerMin: Schema.NullOr(Schema.Number),
-	degraded: Schema.Boolean,
 	stale: Schema.Boolean,
 	restarts: Schema.Number,
 	elapsedTicks: Schema.Number,
 	runOrdinal: Schema.Number,
-	budget: Schema.NullOr(Schema.Number),
-	slots: Schema.NullOr(Schema.Number),
-	slotReady: Schema.Array(Schema.Number),
-	ownedTechs: Schema.Array(Schema.String),
-	energy: Schema.Struct({
-		live: Schema.Number,
-		reserved: Schema.Number,
-		cap: Schema.Number,
-	}),
 });
 export type HudSummaryRow = typeof HudSummaryRow.Type;
+export type HudPlayer = typeof HudPlayerRow.Type;
+export type HudTower = typeof HudRosterEntryRow.Type;
 
-/** The reading screens: the board, the tower inspector, the full feed,
- *  the full tech tree. */
-export const Screen = Schema.Literals(["board", "inspector", "feed", "tree"]);
+/** The screens (027 D12): the Game, the Modules, the Upgrades. */
+export const Screen = Schema.Literals(["game", "modules", "upgrades"]);
 export type Screen = typeof Screen.Type;
+
+/** The selection (027 D12/R7): a Tower, a player or an enemy. The enemy's
+ *  u64 id rides as its decimal string (the event ring's convention). */
+export const Selection = Schema.Union([
+	Schema.Struct({ tag: Schema.Literals(["tower"]), id: Schema.Number }),
+	Schema.Struct({ tag: Schema.Literals(["player"]), id: Schema.Number }),
+	Schema.Struct({ tag: Schema.Literals(["enemy"]), id: Schema.String }),
+]);
+export type Selection = typeof Selection.Type;
+
+/** The selected enemy's read, resolved off the store at selection time and
+ *  shipped with every change while it stays selected: the viewer draws the
+ *  glyph from the record and names the buff from the snapshot pool. */
+export const EnemyReadRow = Schema.Struct({
+	kind: Schema.String,
+	hp: Schema.Number,
+	maxHp: Schema.Number,
+	/** The boss pool index, null on a plain body (027 R35). */
+	boss: Schema.NullOr(Schema.Number),
+	spawnWave: Schema.Number,
+});
+export type EnemyReadRow = typeof EnemyReadRow.Type;
 
 // MESSAGE
 
@@ -132,12 +129,14 @@ export const Message = defineMessageUnion({
 	CannotReach: { reason: Schema.String },
 	ReleasedGameConnection: {},
 
-	// The change feed: one message per qualifying transaction.
+	// The change feed: one message per qualifying transaction. `selected`
+	// rides when the selection is an enemy (the per-transaction refresh of
+	// its store read; null once the row is gone), absent otherwise.
 	GotGameChange: {
 		summary: HudSummaryRow,
 		events: Schema.Array(GameEventRow),
 		feed: Schema.optional(Schema.Array(FeedEntryRow)),
-		splits: Schema.optional(Schema.Array(WaveSplitRow)),
+		selected: Schema.optional(Schema.NullOr(EnemyReadRow)),
 	},
 
 	// The stale heartbeat: the stale flag is a time predicate.
@@ -149,19 +148,31 @@ export const Message = defineMessageUnion({
 	// The timers: each completion carries what it timed, so a stale beat
 	// cannot clear a younger banner.
 	CompletedBannerHold: { main: Schema.String, sub: Schema.String },
-	CompletedLossFlashHold: {},
 	CompletedArrivalArmHold: {},
 
-	// The reader.
+	// The reading navigation (027 D12: three screens; Escape returns).
 	Navigated: { screen: Screen },
+
+	// The selection (027 D12/R7): the arena picks a Tower or an enemy; a
+	// player chip picks its player; Escape clears.
 	SelectedTower: { id: Schema.Number },
-	SelectedTreeNode: { id: Schema.String },
-	// The rail's program preview: hover/focus names the tower whose program
-	// the strip shows; the selection still owns the click-through door.
-	PreviewTower: { id: Schema.Number },
-	ClearPreview: {},
-	// The arena's upward channel keeps its read-only click; nothing is
-	// armed, so the shell ignores it.
-	ClickedRing: { angle: Schema.Number },
+	SelectedEnemy: { id: Schema.String },
+	SelectedPlayer: { id: Schema.Number },
+	SelectionCleared: {},
+	/** The store read behind a fresh enemy selection; the command answers
+	 *  with the row's viewer fields. */
+	EnemyResolved: { read: Schema.NullOr(EnemyReadRow) },
+
+	// The feed rail's handle (027 D12: collapsible).
+	RailToggled: {},
+
+	// The Upgrades screen's player selector (the tree's read, moved).
+	UpgradePlayerSelected: { id: Schema.Number },
+
+	// The pregame start (027 D5): the browser's ONLY mutation. The request
+	// opens the command; the sent record closes it (the phase flips on the
+	// world row the reducer writes).
+	StartRequested: {},
+	StartSent: {},
 });
 export type Message = typeof Message.Type;
