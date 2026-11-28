@@ -20,26 +20,11 @@ const W = 176;
 const H = 52;
 
 /** The design deck's authored DAG layout, one position per node. A new node
- *  falls back to its tier/branch slot; the data still owns the edges. */
+ *  falls back to its tier/branch slot; the data still owns the edges. The
+ *  folded tree (027 D8) carries the two ladders only. */
 const LAYOUT: Record<string, { x: number; y: number }> = {
-	energy1: { x: 170, y: 24 },
-	energy2: { x: 430, y: 24 },
-	energy3: { x: 690, y: 24 },
-	energyTier: { x: 950, y: 24 },
-	tower1: { x: 170, y: 104 },
-	tower2: { x: 430, y: 104 },
-	towerTier: { x: 950, y: 104 },
-	beam: { x: 170, y: 196 },
-	beam2: { x: 430, y: 196 },
-	bullet: { x: 170, y: 276 },
-	bullet2: { x: 430, y: 276 },
-	wave: { x: 690, y: 196 },
-	wave2: { x: 950, y: 196 },
-	grenade: { x: 690, y: 276 },
-	grenade2: { x: 950, y: 276 },
-	if: { x: 170, y: 370 },
-	target: { x: 430, y: 370 },
-	decide: { x: 690, y: 370 },
+	energyTier: { x: 170, y: 24 },
+	towerTier: { x: 170, y: 104 },
 };
 
 const branchRow = (branch: string): number =>

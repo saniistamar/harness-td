@@ -38,15 +38,21 @@ describe("rust snapshot pins", () => {
 
 	it("carries the code constants only (019 P6.1)", () => {
 		// The snapshot is the D7 surface: generatedFrom, the two caps, the
-		// health max, the tick length, the selection vectors, and the
-		// refusal vocabulary. The wave's curve params live in data/game —
-		// a frozen scalar here would let a reader predict the wave again.
+		// health max, the tick length, the selection vectors, the refusal
+		// vocabulary — and 027's data mirrors the watch resolves from the
+		// snapshot, never constants: the boss cadence, the boss pool (D9)
+		// and the join palette (R34). The wave's curve params live in
+		// data/game — a frozen scalar here would let a reader predict the
+		// wave again.
 		expect(Object.keys(snap).sort()).toEqual(
 			[
+				"bossPool",
+				"bossWaveEvery",
 				"generatedFrom",
 				"healthMax",
 				"maxNodes",
 				"maxProgramBytes",
+				"playerPalette",
 				"refusalCodes",
 				"selectVectors",
 				"tickMs",

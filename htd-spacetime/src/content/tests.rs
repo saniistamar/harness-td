@@ -22,13 +22,14 @@ fn content_parses_with_the_authored_counts() {
     assert_eq!(c.enemies.len(), 4);
     assert_eq!(c.squads.len(), 8);
     assert_eq!(c.weapons.len(), 4);
-    assert_eq!(c.tech_tree.len(), 18, "16 authored nodes + the two cap ladders");
+    assert_eq!(c.tech_tree.len(), 2, "the two cap ladders (027 D8)");
     assert_eq!(c.waves.anchors.len(), 5);
     assert_eq!(c.cooldown_ticks(), 40, "the one global slot cooldown X");
     assert_eq!(c.nodes.len(), 38, "34 language nodes + the four weapon descriptors");
     assert_eq!(c.scorecard.situations.len(), 8);
     assert_eq!(c.scorecard.programs.len(), 6);
-    assert_eq!(c.energy_cap_base, 18);
+    assert_eq!(c.energy_cap_base, 30, "the folded boot cap (027 R22)");
+    assert_eq!(c.tower_cap_base, 6, "the folded boot cap (027 R22)");
     assert_eq!(c.economy.wallet_start, 30);
     assert_eq!(c.economy.post_budget_per_tick, 4, "R20's post budget lands with the key");
     assert_eq!(c.bosses.len(), 3, "the pool is one entry per modifier kind (D9)");
@@ -303,32 +304,29 @@ fn tech_prerequisites_resolve_and_the_graph_is_acyclic() {
 }
 
 #[test]
-fn tech_effects_and_node_unlocks_resolve() {
+fn tech_effects_are_cap_raises_and_unlocks_are_inert() {
     let c = content();
+    // 027 D8/R29: the tree scales only — the two ladders, one per cap
+    // kind, nothing unlock-shaped.
+    let mut energy_ladders = 0;
+    let mut tower_ladders = 0;
     for node in &c.tech_tree {
         match &node.effect {
-            Effect::RaiseEnergyCap { .. } | Effect::RaiseTowerCap { .. } => {}
-            Effect::UnlockWeapon { weapon } => assert!(
-                c.weapons.iter().any(|w| &w.id == weapon),
-                "{} unlocks unknown weapon {weapon}",
-                node.id
-            ),
-            Effect::UnlockNode { node: key } => assert!(
-                c.node_def(key).is_some(),
-                "{} unlocks unknown node {key}",
-                node.id
-            ),
+            Effect::RaiseEnergyCap { .. } => energy_ladders += 1,
+            Effect::RaiseTowerCap { .. } => tower_ladders += 1,
         }
     }
-    for def in &c.nodes {
-        if let Some(unlock) = &def.unlock {
-            assert!(
-                c.tech_tree.iter().any(|t| &t.id == unlock),
-                "{} unlocked by unknown tech node {unlock}",
-                def.key
-            );
-        }
-    }
+    assert_eq!(energy_ladders, 1, "one energy-cap ladder");
+    assert_eq!(tower_ladders, 1, "one tower-cap ladder");
+    // The retired unlock ids survive as inert fields on the items they
+    // gated — the data carries them, nothing resolves them.
+    assert!(c.weapons.iter().all(|w| !w.unlock.is_empty()));
+    assert!(c
+        .nodes
+        .iter()
+        .filter(|d| d.unlock.is_some())
+        .count()
+        >= 1);
 }
 
 #[test]
@@ -657,18 +655,9 @@ fn reference_program_draws_fit_the_energy_cap() {
         ("mixed", 9.0 + 6.0 + 5.0),
         ("boot", 2.0),
     ];
-    // A fresh purse's first energyTier tier: the data base plus the energy
-    // ladder's raise (027 D6/R29; the R22 data pass folds it into the
-    // base). mixed draws 20 — it needs the one tier.
-    let first_tier_cap = c.energy_cap_base
-        + c.tech_tree
-            .iter()
-            .filter(|t| t.ladder.is_some())
-            .find_map(|t| match t.effect {
-                crate::content::Effect::RaiseEnergyCap { amount } => Some(amount),
-                _ => None,
-            })
-            .expect("data/game: the energy ladder authors a cap raise");
+    // The boot cap (027 D6/R29; R22 folded the raises into the base):
+    // every fixture loads with no purchase.
+    let boot_cap = c.energy_cap_base;
     for reference in &c.scorecard.programs {
         let draw = c.program_energy_draw(&reference.program);
         let want = expected.iter().find(|(n, _)| *n == reference.name).unwrap().1;
@@ -678,8 +667,8 @@ fn reference_program_draws_fit_the_energy_cap() {
             reference.name
         );
         assert!(
-            draw <= first_tier_cap as f64,
-            "{} draws {draw} over a fresh purse's first ladder tier {first_tier_cap}",
+            draw <= boot_cap as f64,
+            "{} draws {draw} over the boot cap {boot_cap}",
             reference.name,
         );
     }
@@ -867,9 +856,10 @@ fn income_by_the_first_tier_wave_covers_the_first_tier_cost() {
 /// The act-1 pacing (019 P7.2): the wave pool is the economy's payout — a
 /// defense that clears the wave earns exactly half its budget (019 D3). By
 /// wave 3 the wallet plus the paid pools covers the tree's cheapest
-/// purchasable node, and by wave 5 it covers the second and third
-/// placements (the boot tower stands first) plus the cheapest purchasable
-/// tier-2 node — the opening build the GDD promises.
+/// purchasable node, by wave 5 it covers the second and third placements
+/// (the boot tower stands first) plus the ladder's first tier, and by
+/// wave 8 the ladder's second tier (027 R29: cost × growth per held
+/// tier) — the opening build the GDD promises.
 #[test]
 fn the_act_one_pool_funds_the_opening_build() {
     let c = content();
@@ -891,83 +881,46 @@ fn the_act_one_pool_funds_the_opening_build() {
     // record (10 · 2^count), so the pin moves with the data.
     let placements =
         crate::world::place_cost_from(&c.economy, 1) + crate::world::place_cost_from(&c.economy, 2);
+    // The ladder's second tier — cost × growth (027 R29: the chain
+    // doubles the price per held tier).
     let tier2 = c
         .tech_tree
         .iter()
-        .filter(|t| t.cost > 0 && t.tier == 2)
-        .map(|t| t.cost)
-        .min()
-        .expect("the tree has purchasable tier-2 nodes") as f64;
-    let bank = wallet + pool_through(5);
+        .filter_map(|t| t.ladder.as_ref().map(|l| (t.cost as f64) * (l.growth as f64)))
+        .fold(f64::INFINITY, f64::min);
+    assert!(tier2.is_finite(), "the tree carries the two cap ladders");
+    // 027 R22: the fold raises the cheapest ladder tier to 40 and its
+    // second tier to 80 — the opening build's second tier lands by w8.
+    let bank5 = wallet + pool_through(5);
     assert!(
-        bank >= placements + tier2,
-        "w5 pays out {bank} over the wallet: short of two placements ({placements}) plus a tier-2 node ({tier2})"
+        bank5 >= placements + cheapest,
+        "w5 pays out {bank5} over the wallet: short of two placements ({placements}) plus the ladder's first tier ({cheapest})"
     );
-}
-
-/// The dominance pin (019 P7.2): a one-off cap raise never costs more than
-/// the repeatable ladder tiers that buy the same cap — the ladder is the
-/// rational repeatable buy (019 D3), and a pricier one-off would strand it.
-#[test]
-fn no_one_off_cap_node_costs_more_than_the_ladder_tiers() {
-    let c = content();
-    let ladder_cost = |id: &str, tiers: u32| -> f64 {
-        let node = c
-            .tech_tree
-            .iter()
-            .find(|t| t.id == id)
-            .unwrap_or_else(|| panic!("data/game: the {id} ladder exists"));
-        let growth = node.ladder.as_ref().expect("a ladder record").growth as f64;
-        (0..tiers).map(|t| node.cost as f64 * growth.powi(t as i32)).sum()
-    };
-    for node in &c.tech_tree {
-        if node.ladder.is_some() {
-            continue;
-        }
-        let (ladder_id, tiers, amount) = match &node.effect {
-            // The energy tier buys +2 cap per purchase.
-            Effect::RaiseEnergyCap { amount } => ("energyTier", (amount + 1) / 2, *amount),
-            // The tower tier buys +1 cap per purchase.
-            Effect::RaiseTowerCap { amount } => ("towerTier", *amount, *amount),
-            _ => continue,
-        };
-        let ladder = ladder_cost(ladder_id, tiers);
-        assert!(
-            node.cost as f64 <= ladder,
-            "{} prices its +{amount} cap at {} over the {tiers} {ladder_id} tier(s) that buy the same cap ({ladder})",
-            node.id,
-            node.cost
-        );
-    }
+    let bank8 = wallet + pool_through(8);
+    assert!(
+        bank8 >= placements + tier2,
+        "w8 pays out {bank8} over the wallet: short of two placements ({placements}) plus the ladder's second tier ({tier2})"
+    );
 }
 
 // ---- energy ladder ----
 
-/// The cap-raise sums (019 P3.3): the static raises build the authored
-/// 18 → 20 → 24 → 30 ladder, and the repeatable energy tier continues it
-/// at +2 per purchase, geometrically priced, unbounded (D3).
+/// The folded cap (027 R22): the one-off raises live in the 30 base and
+/// the repeatable energy tier continues the ladder at +2 per purchase,
+/// geometrically priced, unbounded (019 D3).
 #[test]
-fn energy_cap_raises_build_the_20_24_30_ladder() {
+fn energy_cap_raises_build_the_30_base_and_climb_by_ladder() {
     let c = content();
-    let mut raises: Vec<(u32, u32)> = c
-        .tech_tree
-        .iter()
-        .filter_map(|t| match &t.effect {
-            Effect::RaiseEnergyCap { amount } if t.ladder.is_none() => Some((t.tier, *amount)),
-            _ => None,
-        })
-        .collect();
-    raises.sort_by_key(|(tier, _)| *tier);
-    assert_eq!(raises.len(), 3, "three static energy-cap raises");
-    let mut cap = c.energy_cap_base;
-    let mut ladder = vec![cap];
-    for (_, amount) in &raises {
-        cap += amount;
-        ladder.push(cap);
-    }
-    assert_eq!(ladder, vec![18, 20, 24, 30], "the energy ladder");
-    // The repeatable tier (019 P3.3): +2 per purchase, doubling in cost,
-    // no bound — the geometric wall against linear income is intended.
+    assert_eq!(
+        c.tech_tree
+            .iter()
+            .filter(|t| t.ladder.is_none())
+            .count(),
+        0,
+        "the fold deletes every one-off raise (027 R22)"
+    );
+    // The repeatable tier: +2 per purchase, doubling in cost, no bound —
+    // the geometric wall against linear income is intended.
     let tier = c
         .tech_tree
         .iter()
@@ -977,6 +930,8 @@ fn energy_cap_raises_build_the_20_24_30_ladder() {
     assert_eq!(repeat.growth, 2, "the energy tier's cost doubles per tier");
     assert_eq!(repeat.bound, None, "the energy ladder is unbounded");
     assert!(matches!(tier.effect, Effect::RaiseEnergyCap { amount: 2 }));
+    let mut cap = c.energy_cap_base;
+    let mut ladder = vec![cap];
     for step in 1..=3 {
         cap += 2;
         ladder.push(cap);
@@ -986,32 +941,15 @@ fn energy_cap_raises_build_the_20_24_30_ladder() {
             "tier {step} costs {tier_cost}: geometric costs wall the ladder"
         );
     }
-    assert_eq!(&ladder[4..], &[32, 34, 36], "the ladder continues at +2 per tier");
+    assert_eq!(ladder, &[30, 32, 34, 36], "the ladder climbs at +2 per tier");
 }
 
-/// The tower-cap sums (019 P3.3): the static raises build 4 → 5 → 6 and
+/// The folded cap (027 R22): the one-off raises live in the 6 base and
 /// the repeatable tower tier adds +1 per purchase up to its authored
 /// bound — the bounded half of D3's ladder pair.
 #[test]
-fn tower_cap_raises_build_the_4_5_6_ladder_and_bound_the_tiers() {
+fn tower_cap_raises_build_the_6_base_and_bound_the_tiers() {
     let c = content();
-    let mut raises: Vec<(u32, u32)> = c
-        .tech_tree
-        .iter()
-        .filter_map(|t| match &t.effect {
-            Effect::RaiseTowerCap { amount } if t.ladder.is_none() => Some((t.tier, *amount)),
-            _ => None,
-        })
-        .collect();
-    raises.sort_by_key(|(tier, _)| *tier);
-    assert_eq!(raises.len(), 2, "two static tower-cap raises (the kit and II)");
-    let mut cap = c.tower_cap_base;
-    let mut ladder = vec![cap];
-    for (_, amount) in &raises {
-        cap += amount;
-        ladder.push(cap);
-    }
-    assert_eq!(ladder, vec![4, 5, 6], "the tower ladder");
     // The repeatable tier: +1 per purchase, doubling in cost, bounded.
     let tier = c
         .tech_tree
@@ -1022,9 +960,11 @@ fn tower_cap_raises_build_the_4_5_6_ladder_and_bound_the_tiers() {
     assert_eq!(repeat.growth, 2, "the tower tier's cost doubles per tier");
     let bound = repeat.bound.expect("the tower ladder is bounded (019 D3)");
     assert!(matches!(tier.effect, Effect::RaiseTowerCap { amount: 1 }));
+    let mut cap = c.tower_cap_base;
+    let mut ladder = vec![cap];
     for _ in 0..bound {
         cap += 1;
         ladder.push(cap);
     }
-    assert_eq!(ladder.last(), Some(&(6 + bound)), "the bounded ladder tops out");
+    assert_eq!(ladder, &[6, 7, 8, 9, 10], "the bounded ladder tops out");
 }

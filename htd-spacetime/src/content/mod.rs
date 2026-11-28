@@ -101,17 +101,16 @@ pub enum Branch {
     Utility,
 }
 
-/// What buying a tech node does. Every reference (weapon id, node key)
-/// must resolve — the constructor asserts it. (`deny_unknown_fields` does
-/// not bind on serde's internally-tagged enums; the schema's
+/// What buying a tech node does. The tree scales only (027 D8): the two
+/// cap ladders, nothing else — the retired unlock ids survive as inert
+/// fields on the items they gated. (`deny_unknown_fields` does not bind
+/// on serde's internally-tagged enums; the schema's
 /// `additionalProperties: false` per arm is the authority.)
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Effect {
     RaiseEnergyCap { amount: u32 },
     RaiseTowerCap { amount: u32 },
-    UnlockWeapon { weapon: String },
-    UnlockNode { node: String },
 }
 
 // ---- records ----
@@ -290,15 +289,6 @@ pub struct Economy {
     /// nth placement (10 · 2^n).
     pub placement_base: u32,
     pub placement_exponent: u32,
-    /// Move cost: `move_base + (wave − 1) / move_divisor` (integer
-    /// division), 019 R28 — the numeric fields, not the prose rule.
-    pub move_base: u32,
-    pub move_divisor: u32,
-    /// The move-cost rule, as the GDD writes it (a note; the numeric
-    /// fields above are the rule).
-    pub move_cost_note: String,
-    /// The kill payout rule, as the GDD writes it (019 D3: flat, pool-capped).
-    pub payout_rule: String,
     /// The wave AI's spending rule, as the GDD writes it.
     pub wave_buy_rule: String,
     /// The per-tick post budget (027 R20): the (budget+1)th `post_feed`
@@ -463,10 +453,11 @@ pub struct Content {
     pub scorecard: Scorecard,
     /// The boss pool (027 D9): exactly three entries, one per modifier kind.
     pub bosses: Vec<Boss>,
-    /// The pre-kit energy base; the starting kit's energy I raises it to
-    /// the boot cap (the 20 / 24 / 30 ladder).
+    /// The boot energy cap (027 R22): the folded base — the one-off
+    /// raises live in here; the energy ladder scales it at +2 per tier.
     pub energy_cap_base: u32,
-    /// The tower cap before the tree raises it (4 → 5 → 6).
+    /// The boot Tower cap (027 R22): the folded base — the tower ladder
+    /// scales it at +1 per tier.
     pub tower_cap_base: u32,
     /// The boss cadence, the carrier step and the carrier cap (027 D9's
     /// count rule), mirrored from the manifest.
@@ -1102,10 +1093,10 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
     }
 
     /// Every cross-file reference resolves: squad members to enemy ids,
-    /// situations to squad ids, tech prerequisites (with the acyclicity
-    /// tier rule), tech effects to weapon ids and node keys, node unlocks
-    /// to tech ids, and the scorecard programs' type keys, enum values and
-    /// edge endpoints.
+    /// situations to squad ids, and tech prerequisites (with the acyclicity
+    /// tier rule), plus the scorecard programs' type keys, enum values and
+    /// edge endpoints. The retired unlock ids on weapons and nodes are
+    /// inert metadata (027 D8) — nothing resolves them.
     fn assert_references(&self) {
         for squad in &self.squads {
             for member in &squad.members {
@@ -1149,28 +1140,6 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
                     node.tier,
                     prereq,
                     p.tier
-                );
-            }
-            match &node.effect {
-                Effect::RaiseEnergyCap { .. } | Effect::RaiseTowerCap { .. } => {}
-                Effect::UnlockWeapon { weapon } => assert!(
-                    self.weapons.iter().any(|w| &w.id == weapon),
-                    "data/game: {} unlocks unknown weapon {weapon}",
-                    node.id
-                ),
-                Effect::UnlockNode { node: key } => assert!(
-                    self.node_def(key).is_some(),
-                    "data/game: {} unlocks unknown node {key}",
-                    node.id
-                ),
-            }
-        }
-        for def in &self.nodes {
-            if let Some(unlock) = &def.unlock {
-                assert!(
-                    self.tech_tree.iter().any(|t| &t.id == unlock),
-                    "data/game: {} unlocked by unknown tech node {unlock}",
-                    def.key
                 );
             }
         }
@@ -1321,10 +1290,6 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
             match &node.effect {
                 Effect::RaiseEnergyCap { .. } => energy_ladders += 1,
                 Effect::RaiseTowerCap { .. } => tower_ladders += 1,
-                other => panic!(
-                    "data/game: ladder {} repeats a cap raise, not {other:?}",
-                    node.id
-                ),
             }
         }
         assert!(
@@ -1409,25 +1374,14 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         }
     }
 
-    /// Every reference program's draw fits a fresh purse's first ladder
-    /// tier (the data base plus the energy ladder's raise) — a new player
-    /// can load every fixture after one `energyTier` buy (027 D6/R29).
-    /// Mid-sequence the raises still sit in the tree; the R22 data pass
-    /// folds them into the base and this bound tightens to the base. The
-    /// cap sums over `self` — the constructor runs inside the
-    /// `Content::shared()` LazyLock, so the world-level helpers (which
-    /// re-enter the singleton) are off-limits here.
+    /// Every reference program's draw fits the boot cap — the R22 base
+    /// (30): the folded data boots every fixture with no purchase (027
+    /// D6/R29; the ladder scales past it). The cap reads `self` — the
+    /// constructor runs inside the `Content::shared()` LazyLock, so the
+    /// world-level helpers (which re-enter the singleton) are off-limits
+    /// here.
     fn assert_program_draws(&self) {
-        let mut boot_cap = self.energy_cap_base;
-        for node in &self.tech_tree {
-            if node.ladder.is_some() {
-                if let Effect::RaiseEnergyCap { amount } = node.effect {
-                    boot_cap += amount;
-                    break;
-                }
-            }
-        }
-        let boot_cap = boot_cap as f64;
+        let boot_cap = self.energy_cap_base as f64;
         for reference in &self.scorecard.programs {
             let draw = self.program_energy_draw(&reference.program);
             assert!(

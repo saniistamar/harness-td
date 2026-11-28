@@ -1,7 +1,7 @@
 {
 	"version": 1,
-	"energyCapBase": 18,
-	"towerCapBase": 4,
+	"energyCapBase": 30,
+	"towerCapBase": 6,
 	"bossWaveEvery": 10,
 	"carrierStep": 20,
 	"carrierCap": 6,

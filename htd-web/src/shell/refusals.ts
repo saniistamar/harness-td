@@ -79,10 +79,11 @@ export const KNOWN_CODES: Record<string, true> = {
 	E_POOR: true,
 	// 019 P4.5 — the global energy pool (the load path's allocation refusal).
 	E_ENERGY: true,
-	// 019 P3 — the tech purchase path.
+	// 019 P3 — the tech purchase path. 027 R29: purchases are the two cap
+	// ladders only — the one-off raises and unlock-effect nodes deleted
+	// from the tree (E_OWNED/E_LOCKED retired with them).
 	E_NO_TECH: true,
-	E_OWNED: true,
-	E_LOCKED: true,
+	E_NOT_LADDER: true,
 	E_MAXED: true,
 	// 006 — the decide grammar and the oracle queue's system surface.
 	E_DECIDE_OPTIONS: true,
@@ -94,6 +95,18 @@ export const KNOWN_CODES: Record<string, true> = {
 	E_ANSWERED: true,
 	E_BAD_SOURCE: true,
 	E_BAD_MATERIAL: true,
+	// 027 P1 — the session: the credential and the phase gates
+	// (D3/D4/D5, R8, R11, R32).
+	E_CODE: true,
+	E_NO_PLAYER: true,
+	E_STARTED: true,
+	E_ROSTER_FULL: true,
+	E_DUP_NAME: true,
+	E_RUNNING: true,
+	E_EMPTY_ROSTER: true,
+	E_PREGAME: true,
+	// 027 R20 — the per-tick post budget (the feed's post path).
+	E_POST_BUDGET: true,
 };
 
 /** One display line per refusal: badge code + service text (+ node id when

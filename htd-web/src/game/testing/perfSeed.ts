@@ -82,7 +82,7 @@ const world = (
 	leaks: 96,
 	waveKills: 214,
 	waveBountyPaid: 41.5,
-	ownedTechs: ["energy1", "tower1", "beam", "grenade", "energyTier"],
+	ownedTechs: ["energyTier"],
 	oracleDegraded: false,
 	runStartTick: 0n,
 	runOrdinal: 1n,

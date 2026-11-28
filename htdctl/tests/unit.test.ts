@@ -112,9 +112,9 @@ describe("the energy projection", () => {
 
 	test("the cap counts every owned raise", () => {
 		const base = energyCapOf([]);
-		expect(energyCapOf(["energy1"])).toBeGreaterThan(base);
-		expect(energyCapOf(["energy1", "energy2", "energy1"])).toBeGreaterThan(
-			energyCapOf(["energy1"]),
+		expect(energyCapOf(["energyTier"])).toBeGreaterThan(base);
+		expect(energyCapOf(["energyTier", "energyTier"])).toBeGreaterThan(
+			energyCapOf(["energyTier"]),
 		);
 	});
 });

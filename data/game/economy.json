@@ -2,10 +2,6 @@
 	"walletStart": 30,
 	"placementBase": 10,
 	"placementExponent": 2,
-	"moveBase": 1,
-	"moveDivisor": 3,
-	"moveCostNote": "moveBase + floor((wave-1)/moveDivisor)",
-	"payoutRule": "flat: a kill pays the enemy's bounty (points / 2), capped by the wave pool: paid += min(bounty, budget/2 − paidThisWave); the counter survives a death restart and resets at the clear",
 	"waveBuyRule": "planned: at the boundary the AI selects a multiset of squads within the budget by score and orders them cheapest-first; every spawn spends a slot; leftover budget is lost",
 	"postBudgetPerTick": 4,
 	"rateByRosterSize": [1.0, 0.75, 0.6, 0.5, 0.45, 0.4]

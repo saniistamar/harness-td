@@ -139,7 +139,7 @@ export function towerCapOf(ownedTechs: ReadonlyArray<string>): number {
 	let cap = manifestJson.towerCapBase;
 	for (const id of ownedTechs) {
 		const node = TREE_BY_ID.get(id);
-		if (node !== undefined && node.effect.kind === "raiseModuleCap") {
+		if (node !== undefined && node.effect.kind === "raiseTowerCap") {
 			cap += node.effect.amount ?? 0;
 		}
 	}

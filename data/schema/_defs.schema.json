@@ -310,7 +310,7 @@
 				},
 				"unlock": {
 					"$ref": "#/$defs/id",
-					"description": "The tech node that unlocks the family."
+					"description": "The retired unlock node's id, inert metadata (027 D8): the tree scales only and every weapon is available from the first tick."
 				},
 				"note": {
 					"type": "string"
@@ -345,34 +345,9 @@
 							"$ref": "#/$defs/uint"
 						}
 					}
-				},
-				{
-					"type": "object",
-					"additionalProperties": false,
-					"required": ["kind", "weapon"],
-					"properties": {
-						"kind": {
-							"const": "unlockWeapon"
-						},
-						"weapon": {
-							"$ref": "#/$defs/id"
-						}
-					}
-				},
-				{
-					"type": "object",
-					"additionalProperties": false,
-					"required": ["kind", "node"],
-					"properties": {
-						"kind": {
-							"const": "unlockNode"
-						},
-						"node": {
-							"$ref": "#/$defs/id"
-						}
-					}
 				}
-			]
+			],
+			"description": "Cap raises only (027 D8): the tree scales, it never unlocks — weapon and node unlock ids survive as inert fields on the items they gate."
 		},
 		"techNode": {
 			"type": "object",
@@ -470,10 +445,6 @@
 				"walletStart",
 				"placementBase",
 				"placementExponent",
-				"moveBase",
-				"moveDivisor",
-				"moveCostNote",
-				"payoutRule",
 				"waveBuyRule",
 				"postBudgetPerTick",
 				"rateByRosterSize"
@@ -487,20 +458,6 @@
 				},
 				"placementExponent": {
 					"$ref": "#/$defs/positiveInt"
-				},
-				"moveBase": {
-					"$ref": "#/$defs/positiveInt"
-				},
-				"moveDivisor": {
-					"$ref": "#/$defs/positiveInt"
-				},
-				"moveCostNote": {
-					"type": "string",
-					"description": "The move-cost rule, as the GDD writes it."
-				},
-				"payoutRule": {
-					"type": "string",
-					"description": "The kill payout rule, as the GDD writes it."
 				},
 				"waveBuyRule": {
 					"type": "string",

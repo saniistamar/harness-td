@@ -47,7 +47,7 @@ const hud = (overrides: Partial<HudSummaryRow> = {}): HudSummaryRow => ({
 	counters: { health: 100, resource: 30, kills: 4, waveKills: 2 },
 	highest: 9,
 	energy: { live: 9, reserved: 4, cap: 24 },
-	ownedTechs: ["energy1", "tower1", "beam", "bullet", "wave", "target"],
+	ownedTechs: ["energyTier"],
 	...overrides,
 });
 
@@ -103,7 +103,7 @@ describe("the board screen", () => {
 			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
 			expect(text("read only")).toExist(),
 			expect(text("13/24")).toExist(),
-			expect(text("2/5")).toExist(),
+			expect(text("2/6")).toExist(),
 			expect(text("feed · latest ↗")).toExist(),
 			expect(text("health")).toExist(),
 			expect(text(/tree \d+\/\d+ · next/)).toExist(),
@@ -223,7 +223,7 @@ describe("the full reading screens", () => {
 			{ update, view },
 			given(modelAt("tree")),
 			expect(text("selected · available")).toExist(),
-			expect(text("cap +4")).toExist(),
+			expect(text("cap +1")).toExist(),
 			expect(
 				text(
 					"the agent buys · the browser reads · a refused purchase debits nothing",

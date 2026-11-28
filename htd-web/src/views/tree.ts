@@ -38,7 +38,7 @@ export const ladderCostText = (node: TechRecord): string => {
 export const effectText = (node: TechRecord): string => {
 	if (node.effect.kind === "raiseEnergyCap")
 		return `cap +${node.effect.amount}`;
-	if (node.effect.kind === "raiseModuleCap")
+	if (node.effect.kind === "raiseTowerCap")
 		return `cap +${node.effect.amount}`;
 	if (node.effect.kind === "unlockWeapon")
 		return `unlock ${node.effect.weapon}`;

@@ -188,7 +188,7 @@ fn fund(test: &TestContext, amount: f64) {
 
 /// Buy energy-ladder tiers so a heavy program fits the player's pool
 /// (027 D6/R29: a purchase moves the player's own cap, never the
-/// allocation). Six tiers take the boot cap 18 to 30 (GUARD draws 29).
+/// allocation). One tier lifts the boot cap 30 to 32.
 fn raise_energy_cap(test: &TestContext, tiers: usize) {
     fund(test, 1_000_000.0);
     for _ in 0..tiers {
@@ -202,19 +202,20 @@ fn raise_energy_cap(test: &TestContext, tiers: usize) {
 /// Replace the naive boot tower with the flagship: place a fresh tower at
 /// the boot position and load GUARD there (019 P4.5 — the load is measured
 /// with the candidate in place). 027: no boot tower exists — the flagship
-/// is tower 1, placed fresh; the cap is the player's own (six tiers).
+/// is tower 1, placed fresh; the cap is the player's own, and the R22
+/// folded base 30 carries GUARD's draw 29 with no purchase.
 fn install_flagship(test: &TestContext) {
-    raise_energy_cap(test, 6); // cap 30; GUARD draws 29
+    fund(test, 1_000_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0)
     })
     .expect("fresh tower placed");
     assert_eq!(
         player_rows(test)[0].credits,
-        1_000_000.0 - 2520.0 - 10.0,
-        "six ladder tiers at 40·2ⁿ and one placement, debited"
+        1_000_000.0 - 10.0,
+        "one placement, debited"
     );
-    push(test, programs::GUARD).expect("guard fits the raised pool");
+    push(test, programs::GUARD).expect("guard fits the boot pool");
     step(test, 1);
     assert_eq!(tower_rows(test)[0].program_json, programs::GUARD, "flagship active");
 }
@@ -370,7 +371,7 @@ fn movement_changes_tower_position_and_arms_the_latch() {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0)
     })
     .expect("a tower placed");
-    // RELOCATE draws 15, inside the boot purse's cap 18 (027 D6: caps are
+    // RELOCATE draws 15, inside the boot purse's cap 30 (027 D6: caps are
     // the player's own).
     push(&test, programs::RELOCATE).expect("relocate accepted");
     step(&test, 2);
@@ -399,7 +400,7 @@ fn kill_income_and_placement_costs_rise() {
     step(&test, 1500);
     let players = player_rows(&test);
     assert!(
-        players[0].credits > 1_000_000.0 - 2520.0 - 10.0,
+        players[0].credits > 1_000_000.0 - 10.0,
         "kills paid the purse: {}",
         players[0].credits
     );
@@ -422,8 +423,8 @@ fn placement_costs_rise_and_the_cap_holds() {
     })
     .expect("second placement");
     assert_eq!(player_rows(&test)[0].credits, 70.0, "cost 20 — the count is the player's own");
-    // The own cap is 4 (the manifest base; the raise folds in at the data
-    // pass, R22): refill, take the last slots, refuse the fifth tower.
+    // The own cap is 6 (the manifest base; R22 folded the raises in):
+    // refill, take the last slots, refuse the seventh tower.
     fund(&test, 1_000_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, 0.0)
@@ -432,14 +433,22 @@ fn placement_costs_rise_and_the_cap_holds() {
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, -300.0, 300.0)
     })
-    .expect("fourth placement fills the own cap");
+    .expect("fourth placement");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, -400.0)
+    })
+    .expect("fifth placement");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, -400.0)
+    })
+    .expect("sixth placement fills the own cap");
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| {
             place_tower(ctx, PLAYER_CODE.to_owned(), 1, 300.0, 300.0)
         })
         .unwrap_err();
     assert!(err.contains("E_TOWER_CAP"), "{err}");
-    assert_eq!(tower_rows(&test).len(), 4);
+    assert_eq!(tower_rows(&test).len(), 6);
 }
 
 #[test]
@@ -456,7 +465,7 @@ fn buy_tech_purchases_and_debits_the_purse() {
     let players = player_rows(&test);
     assert_eq!(players[0].credits, 960.0, "the first tier costs 40");
     assert_eq!(players[0].energy_tier, 1, "the chain advanced");
-    assert_eq!(players[0].energy_cap, 20, "base 18 + the tier's raise 2");
+    assert_eq!(players[0].energy_cap, 32, "base 30 + the tier's raise 2");
     fund(&test, 79.0);
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
@@ -467,29 +476,28 @@ fn buy_tech_purchases_and_debits_the_purse() {
         .expect("tier two buys with tier one held (R29)");
     let players = player_rows(&test);
     assert_eq!(players[0].energy_tier, 2);
-    assert_eq!(players[0].energy_cap, 22, "the cap moves with the chain");
+    assert_eq!(players[0].energy_cap, 34, "the cap moves with the chain");
     assert_eq!(players[0].tower_tier, 0, "the other ladder untouched");
     assert_eq!(players[0].tower_cap, crate::content::Content::shared().tower_cap_base);
 }
 
 #[test]
-fn buy_tech_refuses_non_ladder_unknown_and_poor() {
-    // 027 D8/R29: scaling only — a non-ladder node (a one-off raise, an
-    // unlock-effect node still in the tree until the data pass) refuses;
-    // unknown ids refuse; a thin purse refuses.
+fn buy_tech_refuses_retired_ids_unknown_and_poor() {
+    // 027 D8/R29: scaling only — the one-off raises and unlock-effect
+    // nodes deleted from the tree, so their retired ids refuse like any
+    // unknown id; a thin purse refuses.
     let test = ctx();
     lobby(&test);
-    // One-off raise node: refuses even though its cost is 0 and its
-    // prerequisite (none) trivially holds — the ladders are the only buys.
+    // A retired one-off raise id: gone from the tree.
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energy2".to_owned()))
         .unwrap_err();
-    assert!(err.contains("E_NOT_LADDER"), "{err}");
-    // An unlock-effect node refuses the same way.
+    assert!(err.contains("E_NO_TECH"), "{err}");
+    // A retired unlock-effect id refuses the same way.
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "beam".to_owned()))
         .unwrap_err();
-    assert!(err.contains("E_NOT_LADDER"), "{err}");
+    assert!(err.contains("E_NO_TECH"), "{err}");
     // Unknown id.
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "nope".to_owned()))
@@ -511,7 +519,7 @@ fn buy_tech_buys_ladder_tiers_until_the_bound() {
     let test = ctx();
     lobby(&test);
     fund(&test, 10_000.0);
-    for (expected_cost, expected_cap) in [(60.0, 5), (120.0, 6), (240.0, 7), (480.0, 8)] {
+    for (expected_cost, expected_cap) in [(60.0, 7), (120.0, 8), (240.0, 9), (480.0, 10)] {
         let before = player_rows(&test)[0].credits;
         test.with_reducer_tx(TestAuth::internal(), |ctx| {
             buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned())
@@ -519,8 +527,8 @@ fn buy_tech_buys_ladder_tiers_until_the_bound() {
         .expect("the bounded ladder takes another tier");
         let players = player_rows(&test);
         assert_eq!(players[0].credits, before - expected_cost, "tier cost doubles");
-        assert_eq!(players[0].tower_cap, expected_cap, "base 4 + the bought tiers");
-        assert_eq!(players[0].tower_tier, (expected_cap - 4) as u32, "the chain counts the tiers");
+        assert_eq!(players[0].tower_cap, expected_cap, "base 6 + the bought tiers");
+        assert_eq!(players[0].tower_tier, (expected_cap - 6) as u32, "the chain counts the tiers");
     }
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
@@ -559,7 +567,7 @@ fn the_ladder_tiers_survive_a_death_and_a_reset_restores_the_bases() {
     assert_eq!(world_row(&test).restarts, 1, "the wave restarted");
     let players = player_rows(&test);
     assert_eq!(players[0].energy_tier, 1, "the tiers survive the death");
-    assert_eq!(players[0].energy_cap, 20, "the cap survives the death");
+    assert_eq!(players[0].energy_cap, 32, "the cap survives the death");
     reset_world_tx(&test);
     let players = player_rows(&test);
     assert_eq!(players[0].energy_tier, 0, "the tiers reset to the bases");
@@ -782,12 +790,12 @@ fn the_refusal_order_is_no_tower_malformed_too_large_compile_energy() {
 }
 
 #[test]
-fn two_staged_loads_cannot_overcommit_the_pool() {
+fn staged_loads_cannot_overcommit_the_pool() {
     // 015 D1: a staged load reserves its candidate draw until the swap
-    // lands — the second pending load is measured against the first's
-    // reservation and refuses E_ENERGY; the old programs keep running and
-    // nothing stages. After the swap lands the reservation releases and
-    // the same program fits.
+    // lands — the third pending load is measured against the live draw
+    // and the earlier reservations and refuses E_ENERGY; the old programs
+    // keep running and nothing stages. After the swap lands the
+    // reservation releases and the same program fits.
     let test = ctx();
     session(&test);
     fund(&test, 1_000.0);
@@ -799,31 +807,39 @@ fn two_staged_loads_cannot_overcommit_the_pool() {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0)
     })
     .expect("a second tower placed");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0)
+    })
+    .expect("a third tower placed");
     let towers = tower_rows(&test);
-    assert_eq!(towers.len(), 2, "two placements");
-    // The sweep lands live on tower one (7). Two grenade spinners at 9
-    // each: the first stages (7+9=16 ≤ the own cap 18), the second is
-    // measured with the first's reservation in place (16+9=25 > 18) and
-    // refuses — the pool is the player's own (027 D6/R16).
+    assert_eq!(towers.len(), 3, "three placements");
+    // The sweep lands live on tower one (7). Three grenade spinners at 9
+    // each: the first stages (7+9=16 ≤ the own cap 30), the second too
+    // (16+9=25 ≤ 30), the third is measured with both reservations in
+    // place (25+9=34 > 30) and refuses — the pool is the player's own
+    // (027 D6/R16).
     let spinner = grenade_spinner_program();
     let first = towers[0].id;
     let second = towers[1].id;
+    let third = towers[2].id;
     push_to(&test, first, programs::SWEEPER).expect("the sweep stages");
     step(&test, 1);
     assert_eq!(tower_rows(&test)[0].program_json, programs::SWEEPER, "the sweep is live");
     push_to(&test, first, &spinner).expect("the first staged load fits");
     assert_eq!(&tower_rows(&test)[0].pending_json, &spinner, "reserved");
-    push_to(&test, second, &spinner).expect("the refusal lands as a row");
+    push_to(&test, second, &spinner).expect("the second staged load fits");
+    assert_eq!(&tower_rows(&test)[1].pending_json, &spinner, "reserved");
+    push_to(&test, third, &spinner).expect("the refusal lands as a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_ENERGY"), "the second staged load overcommits: {}", refused.text);
-    assert!(&tower_rows(&test)[1].pending_json.is_empty(), "nothing staged on the refusal");
+    assert!(refused.text.contains("E_ENERGY"), "the third staged load overcommits: {}", refused.text);
+    assert!(&tower_rows(&test)[2].pending_json.is_empty(), "nothing staged on the refusal");
     // The old programs still run; after the swap lands the reservation
-    // releases and the freed draw covers the same program on tower two.
+    // releases and the freed draw covers the same program on tower three.
     step(&test, 1);
     assert_eq!(tower_rows(&test)[0].program_json, spinner, "first swap applied");
     assert!(tower_rows(&test)[0].pending_json.is_empty(), "reservation released");
-    push_to(&test, second, &spinner).expect("the freed headroom covers the same program now");
-    assert_eq!(&tower_rows(&test)[1].pending_json, &spinner, "staged on the freed pool");
+    push_to(&test, third, &spinner).expect("the freed headroom covers the same program now");
+    assert_eq!(&tower_rows(&test)[2].pending_json, &spinner, "staged on the freed pool");
 }
 
 #[test]
@@ -833,7 +849,7 @@ fn removing_a_tower_frees_its_draw() {
     // and the same load fits.
     let test = ctx();
     session(&test);
-    fund(&test, 100.0);
+    fund(&test, 300.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0)
     })
@@ -846,18 +862,23 @@ fn removing_a_tower_frees_its_draw() {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0)
     })
     .expect("third tower placed");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, -400.0)
+    })
+    .expect("fourth tower placed");
     let spinner = grenade_spinner_program();
     push_to(&test, 1, programs::SWEEPER).expect("the sweep stages");
     step(&test, 1);
     assert_eq!(tower_rows(&test)[0].program_json, programs::SWEEPER, "the sweep is live");
-    push_to(&test, 2, &spinner).expect("first staged load reserves (7 live + 9 = 16 ≤ 20)");
-    push_to(&test, 3, &spinner).expect("the refusal lands as a row");
+    push_to(&test, 2, &spinner).expect("first staged load reserves (7 live + 9 = 16 ≤ 30)");
+    push_to(&test, 3, &spinner).expect("second staged load reserves (16 + 9 = 25 ≤ 30)");
+    push_to(&test, 4, &spinner).expect("the refusal lands as a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
     assert!(refused.text.contains("E_ENERGY"), "overcommitted with the sweep live: {}", refused.text);
     // Tower one goes; its live 7 frees.
     test.with_reducer_tx(TestAuth::internal(), |ctx| remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1))
         .expect("tower one removed");
-    push_to(&test, 3, &spinner).expect("the freed draw covers the same load");
+    push_to(&test, 4, &spinner).expect("the freed draw covers the same load");
     assert_eq!(
         tower_rows(&test)[1].pending_json, spinner,
         "staged on the freed pool"
@@ -1933,10 +1954,6 @@ fn the_economy_data_drives_the_wallet_and_the_costs() {
         wallet_start: 50,
         placement_base: 7,
         placement_exponent: 3,
-        move_base: 2,
-        move_divisor: 4,
-        move_cost_note: "2 + floor((wave-1)/4)".into(),
-        payout_rule: "test".into(),
         wave_buy_rule: "test".into(),
         post_budget_per_tick: 4,
         rate_by_roster_size: vec![1.0],
@@ -3099,10 +3116,10 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
     assert!(death.text.contains("restart"), "the row carries the restart count: {}", death.text);
     assert!(feed_rows(&test).iter().all(|r| r.kind != "wave_restart"), "the pair is folded");
     // The wave clear: hold the field with GUARD. RELOCATE (15) is live, so
-    // the pool needs 44 — thirteen more tiers lift the cap 18 to 48 (the
-    // test bought two earlier; 40·2^(t−1) each — the doubling is the wall).
+    // the pool needs 44 — the test bought two tiers earlier (34), five
+    // more lift it to 44 (40·2^(t−1) each — the doubling is the wall).
     fund(&test, 10_000_000.0);
-    for _ in 0..13 {
+    for _ in 0..5 {
         test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
             buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
         })
@@ -3664,11 +3681,12 @@ fn the_public_surface_carries_the_catalogs_and_the_wave_marks() {
 
 /// P5.5: the refusal vocabulary is covered where the codes are emitted.
 /// `E_TOWER_CAP` at placement, `E_POOR` at placement and purchase,
-/// `E_NO_TECH`/`E_OWNED`/`E_LOCKED`/`E_MAXED` on the purchase path,
-/// `E_ENERGY` on the load path — and the scan test
-/// (`refusal_codes_are_complete`) proves the snapshot's vocabulary covers
-/// every literal in the sources, with `KNOWN_CODES` pinned to it on the
-/// client (`htd-web/tests/rust-snapshot.test.ts`).
+/// `E_NO_TECH` on the purchase path (the retired one-off and unlock ids
+/// refuse the same way), `E_MAXED` at the ladder bound, `E_ENERGY` on the
+/// load path — and the scan test (`refusal_codes_are_complete`) proves
+/// the snapshot's vocabulary covers every literal in the sources, with
+/// `KNOWN_CODES` pinned to it on the client
+/// (`htd-web/tests/rust-snapshot.test.ts`).
 #[test]
 fn the_refusal_codes_are_covered_at_their_gates() {
     let test = ctx();
@@ -3683,7 +3701,7 @@ fn the_refusal_codes_are_covered_at_their_gates() {
         .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 0.0))
         .unwrap_err();
     assert!(err.contains("E_CORE"), "{err}");
-    for pos in [(0.0, 400.0), (-500.0, 0.0), (-300.0, 300.0)] {
+    for pos in [(0.0, 400.0), (-500.0, 0.0), (-300.0, 300.0), (-500.0, -400.0), (300.0, -400.0)] {
         test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, pos.0, pos.1))
             .expect("within the own cap");
     }
@@ -3691,7 +3709,7 @@ fn the_refusal_codes_are_covered_at_their_gates() {
         .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, -300.0))
         .unwrap_err();
     assert!(err.contains("E_TOWER_CAP"), "{err}");
-    assert_eq!(tower_rows(&test).len(), 4, "the own cap 4");
+    assert_eq!(tower_rows(&test).len(), 6, "the own cap 6");
     // The session gates (027): E_CODE, E_NO_PLAYER, E_STARTED,
     // E_ROSTER_FULL, E_DUP_NAME, E_RUNNING, E_EMPTY_ROSTER and E_PREGAME
     // carry their own named tests below.
@@ -3705,11 +3723,11 @@ fn the_refusal_codes_are_covered_at_their_gates() {
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "grenade2".to_owned()))
         .unwrap_err();
-    assert!(err.contains("E_NOT_LADDER"), "{err}");
+    assert!(err.contains("E_NO_TECH"), "{err}");
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "beam".to_owned()))
         .unwrap_err();
-    assert!(err.contains("E_NOT_LADDER"), "{err}");
+    assert!(err.contains("E_NO_TECH"), "{err}");
     fund(&test, 5.0);
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
@@ -3726,8 +3744,13 @@ fn the_refusal_codes_are_covered_at_their_gates() {
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
         .unwrap_err();
     assert!(err.contains("E_MAXED"), "{err}");
-    // E_ENERGY: the load path's allocation refusal is a row, never an Err.
-    push(&test, programs::GUARD).expect("a refusal is a row");
+    // E_ENERGY: the load path's allocation refusal is a row, never an
+    // Err. Pregame never steps (R9), so the probe rides a staged
+    // reservation: the sweeper's 7 plus GUARD's 29 overcommits the boot
+    // cap 30 on the second tower.
+    push(&test, programs::SWEEPER).expect("the sweeper stages");
+    let second = tower_rows(&test)[1].id;
+    push_to(&test, second, programs::GUARD).expect("a refusal is a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
     assert!(refused.text.contains("E_ENERGY"), "{}", refused.text);
     // E_TOO_LARGE sits on the same load path.
@@ -4169,13 +4192,13 @@ fn placement_charges_actor_counts_own_towers() {
         })
         .unwrap_err();
     assert!(err.contains("E_POOR"), "{err}");
-    // grace can afford the rest and her own cap 4 gates the act.
+    // grace can afford the rest and her own cap 6 gates the act.
     fund_as(&test, 2, 1_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 2, 0.0, -400.0)
     })
     .expect("grace's second tower");
-    for pos in [(-500.0, -400.0), (-300.0, 400.0)] {
+    for pos in [(-500.0, -400.0), (-300.0, 400.0), (300.0, -400.0), (-300.0, -400.0)] {
         test.with_reducer_tx(TestAuth::internal(), |ctx| {
             place_tower(ctx, PLAYER_CODE.to_owned(), 2, pos.0, pos.1)
         })
@@ -4208,9 +4231,9 @@ fn cross_player_act_reowns_and_prices() {
     assert!(last_row(&test, "load_accepted")
         .expect("the acceptance row")
         .text
-        .contains("7/18"), "grace's own cap priced the load");
+        .contains("7/30"), "grace's own cap priced the load");
     // The refusal path keeps the owner and the running program: GUARD
-    // draws 29 over grace's free 18 — ada still owns the tower.
+    // draws 29 over grace's free 30 − 7 — ada still owns the tower.
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0)
     })
@@ -4272,7 +4295,7 @@ fn overcap_load_refuses_keeps_program() {
     push(&test, programs::SWEEPER).expect("the sweeper stages");
     step(&test, 1);
     assert_eq!(tower_rows(&test)[0].program_json, programs::SWEEPER, "the sweeper is live");
-    // GUARD draws 29 over the free cap 18 − 7: refused, the sweeper keeps
+    // GUARD draws 29 over the free cap 30 − 7: refused, the sweeper keeps
     // running, nothing stages.
     push(&test, programs::GUARD).expect("the refusal is a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
@@ -4280,11 +4303,11 @@ fn overcap_load_refuses_keeps_program() {
     let row = &tower_rows(&test)[0];
     assert_eq!(row.program_json, programs::SWEEPER, "the previous program stays loaded");
     assert!(row.pending_json.is_empty(), "nothing staged");
-    // The ladder moves the player's own cap; the same load lands on a
-    // clear allocation (the sweeper's live 7 would still overcommit 36
-    // over 30 — the gate counts the live draw). Remove and re-place, then
-    // the raised pool takes GUARD.
-    raise_energy_cap(&test, 6); // cap 30
+    // The ladder moves the player's own cap; the same load still refuses
+    // while the sweeper runs (the live 7 overcommits 36 over 32 — the
+    // gate counts the live draw). Remove and re-place, then the raised
+    // pool takes GUARD.
+    raise_energy_cap(&test, 1); // cap 32
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1)
     })
@@ -4303,16 +4326,17 @@ fn overcap_load_refuses_keeps_program() {
 fn buy_tier_refuses_until_predecessor() {
     // 027 R29: each ladder is a chain — the tier counter is the chain, so
     // tiers only advance in order (the cap climbs one raise per tier), a
-    // non-ladder node refuses outright, and the bound refuses past
+    // retired id refuses like any unknown one, and the bound refuses past
     // itself.
     let test = ctx();
     lobby(&test);
     fund(&test, 10_000.0);
-    // A non-ladder node (a chained one-off raise) refuses at any tier.
+    // A retired one-off raise id is gone from the tree — it refuses like
+    // any unknown id (027 R22).
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energy3".to_owned()))
         .unwrap_err();
-    assert!(err.contains("E_NOT_LADDER"), "{err}");
+    assert!(err.contains("E_NO_TECH"), "{err}");
     // The ladder walks its chain one tier at a time.
     for tier in 1..=3u32 {
         test.with_reducer_tx(TestAuth::internal(), |ctx| {
@@ -4321,7 +4345,7 @@ fn buy_tier_refuses_until_predecessor() {
         .expect("the next tier buys with its predecessor held");
         let players = player_rows(&test);
         assert_eq!(players[0].energy_tier, tier, "the chain advanced by one");
-        assert_eq!(players[0].energy_cap, 18 + 2 * tier, "the cap climbed one raise");
+        assert_eq!(players[0].energy_cap, 30 + 2 * tier, "the cap climbed one raise");
     }
     // The tower ladder's bound: 4 tiers then refuse.
     for _ in 0..4 {

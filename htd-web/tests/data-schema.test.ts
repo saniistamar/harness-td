@@ -19,6 +19,7 @@ const GAME_FILES = [
 	"economy",
 	"nodes",
 	"scorecard",
+	"bosses",
 ] as const;
 
 const read = (path: string): string => readFileSync(path, "utf8");
