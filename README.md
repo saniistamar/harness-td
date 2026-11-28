@@ -258,22 +258,30 @@ build script.
 
 ### Regenerating client bindings
 
-`htd-web/src/module_bindings/` and `scripts/module_bindings/` are
-generated from the sim's schema. After a schema change, run
-`mise run spacetime generate` against the sim. Two post-steps are
-required.
+`htdctl/src/module_bindings/`, `htd-web/src/module_bindings/` and
+`scripts/module_bindings/` are generated from the sim's schema. After
+a schema change: publish the sim to a local server, then generate once
+per out-dir.
 
-- Strip the private row types. The generator emits the schema type of
-  every table, including the private `rng_secrets`, `decide_requests`,
-  and `system_auth` rows. Nothing generated references them. Run
+- The local publish needs `scripts/wasm-opt` on PATH:
+  `PATH="$PWD/scripts:$PATH"`. Without it the publish fails schema
+  inspection.
+- `mise run spacetime` executes its task from the repo root, which
+  breaks the config-relative `--module-path`. Run the CLI with cwd
+  `scripts/` so `spacetime.json` resolves.
+- Generate into `htdctl` with `--import-extension js` (its NodeNext
+  tsconfig loads `.js` specifiers); into `htd-web` and `scripts` with
+  the default extensionless specifiers (Vite resolves them).
+- Strip the private row types from all three trees. The generator
+  emits the schema type of every table, including the private
+  `rng_secrets`, `decide_requests`, and `system_auth` rows. Nothing
+  generated references them. Run
   `node scripts/strip-private-bindings.mjs htd-web/src/module_bindings
-  scripts/module_bindings`. It is idempotent and exits non-zero when a
-  private type survives. The sim's freeze test scans the web tree for
-  the same names.
-- Patch the script tree's imports to `.ts` suffixes. Node cannot load the
-  generated extensionless specifiers, and `spacetime generate` accepts no
-  import-extension flag. The web tree keeps its extensionless imports;
-  Vite resolves them.
+  htdctl/src/module_bindings scripts/module_bindings`. It is idempotent
+  and exits non-zero when a private type survives. The sim's freeze
+  test scans the web tree for the same names.
+- Patch the script tree's imports to `.ts` suffixes. Node cannot load
+  the generated extensionless specifiers there.
 
 See `scripts/spacetime.json` for the generate config.
 
