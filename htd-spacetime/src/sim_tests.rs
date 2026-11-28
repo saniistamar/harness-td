@@ -165,42 +165,45 @@ fn record(id: &str) -> &'static crate::content::Enemy {
         .unwrap_or_else(|| panic!("data/game: {id} has a record"))
 }
 
-/// Pin the wallet directly — purchases and placements read the row.
+/// Pin a purse directly — purchases and placements read the row (027 D6).
 fn fund(test: &TestContext, amount: f64) {
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
-        let id = ctx.database_identity();
-        let mut w = ctx.db.worlds().identity().find(id).unwrap();
-        w.resource = amount;
-        ctx.db.worlds().identity().update(w);
+        let mut p = ctx.db.players().id().find(1).unwrap();
+        p.credits = amount;
+        ctx.db.players().id().update(p);
         Ok(())
     })
     .unwrap();
 }
 
-/// Buy energy-ladder tiers so a heavy program fits the pool (019 P4.5: a
-/// purchase moves the cap, never the allocation). Two tiers take the boot
-/// cap 20 to 30.
+/// Buy energy-ladder tiers so a heavy program fits the player's pool
+/// (027 D6/R29: a purchase moves the player's own cap, never the
+/// allocation). Six tiers take the boot cap 18 to 30 (GUARD draws 29).
 fn raise_energy_cap(test: &TestContext, tiers: usize) {
-    fund(test, 1_000.0);
-    for id in ["energy2", "energy3"].into_iter().take(tiers) {
+    fund(test, 1_000_000.0);
+    for _ in 0..tiers {
         test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-            buy_tech(ctx, PLAYER_CODE.to_owned(), 1, id.to_owned())
+            buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
         })
-        .expect("tier affordable and unlocked");
+        .expect("tier affordable and in chain");
     }
 }
 
 /// Replace the naive boot tower with the flagship: place a fresh tower at
 /// the boot position and load GUARD there (019 P4.5 — the load is measured
 /// with the candidate in place). 027: no boot tower exists — the flagship
-/// is tower 1, placed fresh.
+/// is tower 1, placed fresh; the cap is the player's own (six tiers).
 fn install_flagship(test: &TestContext) {
-    raise_energy_cap(test, 2); // cap 30; GUARD draws 29
+    raise_energy_cap(test, 6); // cap 30; GUARD draws 29
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0)
     })
     .expect("fresh tower placed");
-    assert_eq!(world_row(test).resource, 850.0, "1000 − 140 ladder − 10 placement");
+    assert_eq!(
+        player_rows(test)[0].credits,
+        1_000_000.0 - 2520.0 - 10.0,
+        "six ladder tiers at 40·2ⁿ and one placement, debited"
+    );
     push(test, programs::GUARD).expect("guard fits the raised pool");
     step(test, 1);
     assert_eq!(tower_rows(test)[0].program_json, programs::GUARD, "flagship active");
@@ -221,16 +224,32 @@ fn push(test: &TestContext, program: &str) -> Result<(), String> {
 /// a feed row and returns `Ok` (024 D2), so the call's outcome is read
 /// from `last_row(test, "load_refused")`, not from the result.
 fn push_to(test: &TestContext, tower_id: u32, program: &str) -> Result<(), String> {
+    push_to_as(test, 1, tower_id, program)
+}
+
+/// Load as a specific actor (027 R12): a cross-player act re-owns.
+fn push_to_as(test: &TestContext, player_id: u32, tower_id: u32, program: &str) -> Result<(), String> {
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         load_program(
             ctx,
             PLAYER_CODE.to_owned(),
-            1,
+            player_id,
             tower_id,
             program.to_owned(),
             "test.json".to_owned(),
         )
     })
+}
+
+/// Set one player's purse directly (027 D6).
+fn fund_as(test: &TestContext, player_id: u32, amount: f64) {
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let mut p = ctx.db.players().id().find(player_id).unwrap();
+        p.credits = amount;
+        ctx.db.players().id().update(p);
+        Ok(())
+    })
+    .unwrap();
 }
 
 /// The last feed row of `kind` (system rows fold per kind per tick).
@@ -255,7 +274,6 @@ fn init_issues_the_pregame_world() {
     assert_eq!(w.wave, 1);
     assert_eq!(w.highest_wave, 1);
     assert_eq!(w.health, crate::world::HEALTH_MAX);
-    assert_eq!(w.resource, crate::world::boot_resource());
     assert_eq!(w.kills, 0);
     assert_eq!(w.wave_kills, 0);
     // The session (027 D4): pregame, no run, no roster, no tick.
@@ -342,7 +360,8 @@ fn movement_changes_tower_position_and_arms_the_latch() {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0)
     })
     .expect("a tower placed");
-    raise_energy_cap(&test, 2); // RELOCATE 15 fits cap 30
+    // RELOCATE draws 15, inside the boot purse's cap 18 (027 D6: caps are
+    // the player's own).
     push(&test, programs::RELOCATE).expect("relocate accepted");
     step(&test, 2);
     let row = &tower_rows(&test)[0];
@@ -368,44 +387,34 @@ fn kill_income_and_placement_costs_rise() {
     // Enemies take ~900 ticks to reach guard's gated range from the rim, so
     // the income ramps late in the first wave.
     step(&test, 1500);
-    let w = world_row(&test);
-    assert!(w.resource > crate::world::boot_resource(), "kills paid: {}", w.resource);
+    let players = player_rows(&test);
+    assert!(
+        players[0].credits > 1_000_000.0 - 2520.0 - 10.0,
+        "kills paid the purse: {}",
+        players[0].credits
+    );
 }
 
 #[test]
 fn placement_costs_rise_and_the_cap_holds() {
     let test = ctx();
     lobby(&test);
-    // No boot tower (027 D4): the first player placement is tower 1 and
-    // costs 10·2⁰ = 10.
-    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
-        let id = ctx.database_identity();
-        let mut w = ctx.db.worlds().identity().find(id).unwrap();
-        w.resource = 100.0;
-        ctx.db.worlds().identity().update(w);
-        Ok(())
-    })
-    .unwrap();
+    // No boot tower (027 D4): the first placement is tower 1 and costs
+    // 10·2⁰ = 10, charged to the player's own purse (D6).
+    fund(&test, 100.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0)
     })
     .expect("first placement");
-    assert_eq!(world_row(&test).resource, 90.0, "cost 10");
+    assert_eq!(player_rows(&test)[0].credits, 90.0, "cost 10");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0)
     })
     .expect("second placement");
-    assert_eq!(world_row(&test).resource, 70.0, "cost 20");
-    // The boot kit's towers I raises the live cap to 5 (base 4 + 1, 019
-    // P3.3): refill, take the last three slots, refuse the sixth tower.
-    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
-        let id = ctx.database_identity();
-        let mut w = ctx.db.worlds().identity().find(id).unwrap();
-        w.resource = 1_000_000.0;
-        ctx.db.worlds().identity().update(w);
-        Ok(())
-    })
-    .unwrap();
+    assert_eq!(player_rows(&test)[0].credits, 70.0, "cost 20 — the count is the player's own");
+    // The own cap is 4 (the manifest base; the raise folds in at the data
+    // pass, R22): refill, take the last slots, refuse the fifth tower.
+    fund(&test, 1_000_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, 0.0)
     })
@@ -413,90 +422,95 @@ fn placement_costs_rise_and_the_cap_holds() {
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, -300.0, 300.0)
     })
-    .expect("fourth placement fills the kit's cap");
-    test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, -300.0)
-    })
-    .expect("fifth placement fills the raised cap");
+    .expect("fourth placement fills the own cap");
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| {
             place_tower(ctx, PLAYER_CODE.to_owned(), 1, 300.0, 300.0)
         })
         .unwrap_err();
     assert!(err.contains("E_TOWER_CAP"), "{err}");
-    assert_eq!(tower_rows(&test).len(), 5);
+    assert_eq!(tower_rows(&test).len(), 4);
 }
 
 #[test]
-fn buy_tech_purchases_and_debits_the_wallet() {
-    // 019 P3.2: the purchase path — prerequisites owned, not already owned,
-    // enough credits — with the world row's wallet as the sink. Pregame is
-    // live rows (027 R9): the purchase works before start.
+fn buy_tech_purchases_and_debits_the_purse() {
+    // 027 D6/R29: the purchase path — a ladder tier buys with its
+    // predecessor held, enough credits, and the charge lands on the
+    // actor's purse with the actor's own cap. Pregame is live rows
+    // (027 R9): the purchase works before start.
     let test = ctx();
     lobby(&test);
-    // The boot kit: the tree's free nodes, owned from init.
-    let w = world_row(&test);
-    assert!(w.owned_techs.iter().any(|t| t.as_str() == "energy1"));
-    assert!(w.owned_techs.iter().any(|t| t.as_str() == "tower1"));
-    assert_eq!(w.owned_techs.len(), 7, "seven kit nodes authored free");
     fund(&test, 1_000.0);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energy2".to_owned()))
-        .expect("energy II is purchasable");
-    assert_eq!(world_row(&test).resource, 965.0, "energy II costs 35");
-    assert!(
-        world_row(&test).owned_techs.iter().any(|t| t.as_str() == "energy2"),
-        "the purchase rides the world row"
-    );
+    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
+        .expect("the ladder's first tier is purchasable");
+    let players = player_rows(&test);
+    assert_eq!(players[0].credits, 960.0, "the first tier costs 40");
+    assert_eq!(players[0].energy_tier, 1, "the chain advanced");
+    assert_eq!(players[0].energy_cap, 20, "base 18 + the tier's raise 2");
+    fund(&test, 79.0);
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_POOR"), "the second tier costs 80 — {err}");
+    fund(&test, 80.0);
+    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
+        .expect("tier two buys with tier one held (R29)");
+    let players = player_rows(&test);
+    assert_eq!(players[0].energy_tier, 2);
+    assert_eq!(players[0].energy_cap, 22, "the cap moves with the chain");
+    assert_eq!(players[0].tower_tier, 0, "the other ladder untouched");
+    assert_eq!(players[0].tower_cap, crate::content::Content::shared().tower_cap_base);
+}
+
+#[test]
+fn buy_tech_refuses_non_ladder_unknown_and_poor() {
+    // 027 D8/R29: scaling only — a non-ladder node (a one-off raise, an
+    // unlock-effect node still in the tree until the data pass) refuses;
+    // unknown ids refuse; a thin purse refuses.
+    let test = ctx();
+    lobby(&test);
+    // One-off raise node: refuses even though its cost is 0 and its
+    // prerequisite (none) trivially holds — the ladders are the only buys.
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energy2".to_owned()))
         .unwrap_err();
-    assert!(err.contains("E_OWNED"), "{err}");
-}
-
-#[test]
-fn buy_tech_refuses_locked_poor_and_unknown() {
-    let test = ctx();
-    lobby(&test);
-    fund(&test, 10_000.0);
-    // Locked: grenade II requires grenade.
+    assert!(err.contains("E_NOT_LADDER"), "{err}");
+    // An unlock-effect node refuses the same way.
     let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "grenade2".to_owned()))
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "beam".to_owned()))
         .unwrap_err();
-    assert!(err.contains("E_LOCKED"), "{err}");
-    // Poor: the utility if-node costs 120.
-    fund(&test, 5.0);
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "if".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_POOR"), "{err}");
+    assert!(err.contains("E_NOT_LADDER"), "{err}");
     // Unknown id.
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "nope".to_owned()))
         .unwrap_err();
     assert!(err.contains("E_NO_TECH"), "{err}");
-    // Kit nodes are owned, never purchasable.
+    // Poor: the tower ladder's first tier costs 60.
+    fund(&test, 5.0);
     let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "beam".to_owned()))
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
         .unwrap_err();
-    assert!(err.contains("E_OWNED"), "{err}");
+    assert!(err.contains("E_POOR"), "{err}");
 }
 
 #[test]
 fn buy_tech_buys_ladder_tiers_until_the_bound() {
-    // 019 P3.3: a tier costs cost × growth^(tiers owned); the tower ladder
-    // stops at its bound — and the tower cap moves with the raises.
+    // 029's chain and bound: a tier costs cost × growth^(tiers held); the
+    // tower ladder stops at its bound — and the player's own tower cap
+    // moves with the raises (D6).
     let test = ctx();
     lobby(&test);
     fund(&test, 10_000.0);
-    for (expected_cost, expected_cap) in [(60.0, 6), (120.0, 7), (240.0, 8), (480.0, 9)] {
-        let before = world_row(&test).resource;
+    for (expected_cost, expected_cap) in [(60.0, 5), (120.0, 6), (240.0, 7), (480.0, 8)] {
+        let before = player_rows(&test)[0].credits;
         test.with_reducer_tx(TestAuth::internal(), |ctx| {
             buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned())
         })
         .expect("the bounded ladder takes another tier");
-        assert_eq!(world_row(&test).resource, before - expected_cost, "tier cost doubles");
-        let cap = crate::world::tower_cap(&world_row(&test).owned_techs);
-        assert_eq!(cap, expected_cap, "base 4 + the kit raise + the bought tiers");
+        let players = player_rows(&test);
+        assert_eq!(players[0].credits, before - expected_cost, "tier cost doubles");
+        assert_eq!(players[0].tower_cap, expected_cap, "base 4 + the bought tiers");
+        assert_eq!(players[0].tower_tier, (expected_cap - 4) as u32, "the chain counts the tiers");
     }
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
@@ -506,17 +520,21 @@ fn buy_tech_buys_ladder_tiers_until_the_bound() {
     // price is the wall, not a bound).
     test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
         .expect("the energy ladder's first tier");
-    assert_eq!(world_row(&test).resource, 10_000.0 - 40.0 - 900.0, "the four tower tiers and one energy tier debited");
+    assert_eq!(
+        player_rows(&test)[0].credits,
+        10_000.0 - 900.0 - 40.0,
+        "the four tower tiers and one energy tier debited"
+    );
 }
 
 #[test]
-fn the_tree_survives_a_death_and_a_reset_restores_the_kit() {
-    // 019 D2/D3: purchases persist across wave clears and death restarts;
-    // a reset restores the starting kit.
+fn the_ladder_tiers_survive_a_death_and_a_reset_restores_the_bases() {
+    // 027 D2/R10: tier purchases persist across wave clears and death
+    // restarts; a reset restores the manifest bases.
     let test = ctx();
     session(&test);
     fund(&test, 1_000.0);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energy2".to_owned()))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
         .expect("the purchase");
     // A death restart: drain health and let a leak land.
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
@@ -529,16 +547,21 @@ fn the_tree_survives_a_death_and_a_reset_restores_the_kit() {
     .unwrap();
     step(&test, 1);
     assert_eq!(world_row(&test).restarts, 1, "the wave restarted");
-    assert!(
-        world_row(&test).owned_techs.iter().any(|t| t.as_str() == "energy2"),
-        "the tree survives the death"
-    );
+    let players = player_rows(&test);
+    assert_eq!(players[0].energy_tier, 1, "the tiers survive the death");
+    assert_eq!(players[0].energy_cap, 20, "the cap survives the death");
     reset_world_tx(&test);
-    let w = world_row(&test);
-    assert_eq!(w.owned_techs.len(), 7, "the kit is owned again");
-    assert!(
-        !w.owned_techs.iter().any(|t| t == "energy2"),
-        "the purchase did not survive the reset"
+    let players = player_rows(&test);
+    assert_eq!(players[0].energy_tier, 0, "the tiers reset to the bases");
+    assert_eq!(
+        players[0].energy_cap,
+        crate::content::Content::shared().energy_cap_base,
+        "the cap resets to the base"
+    );
+    assert_eq!(
+        players[0].credits,
+        crate::world::boot_resource(),
+        "the purse resets to walletStart"
     );
 }
 
@@ -584,7 +607,7 @@ fn depleted_health_replans_the_wave_with_progress_kept() {
         .find(|p| p.wave == 1)
         .expect("wave 1 planned on the first tick");
     let before = world_row(&test);
-    let resource_before = before.resource;
+    let purse_before = player_rows(&test)[0].credits;
     let towers_before = tower_rows(&test).len();
 
     // Force a leak: pin health low and park an enemy on the leak ring.
@@ -617,7 +640,7 @@ fn depleted_health_replans_the_wave_with_progress_kept() {
     assert_eq!(after.health, crate::world::HEALTH_MAX, "restart refills health");
     assert_eq!(after.wave, before.wave, "the wave number restarts, it does not reset");
     assert_eq!(after.highest_wave, before.highest_wave);
-    assert_eq!(after.resource, resource_before, "resources kept");
+    assert_eq!(player_rows(&test)[0].credits, purse_before, "purses kept");
     assert_eq!(tower_rows(&test).len(), towers_before, "towers kept");
     let id = spacetimedb::Identity::ZERO;
     assert_eq!(test.db.enemies().identity().filter(id).count(), 0, "field cleared");
@@ -767,10 +790,10 @@ fn two_staged_loads_cannot_overcommit_the_pool() {
     .expect("a second tower placed");
     let towers = tower_rows(&test);
     assert_eq!(towers.len(), 2, "two placements");
-    raise_energy_cap(&test, 1); // cap 24
     // The sweep lands live on tower one (7). Two grenade spinners at 9
-    // each: the first stages (7+9=16 ≤ 24), the second is measured with
-    // the first's reservation in place (16+9=25 > 24) and refuses.
+    // each: the first stages (7+9=16 ≤ the own cap 18), the second is
+    // measured with the first's reservation in place (16+9=25 > 18) and
+    // refuses — the pool is the player's own (027 D6/R16).
     let spinner = grenade_spinner_program();
     let first = towers[0].id;
     let second = towers[1].id;
@@ -851,7 +874,7 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
     session(&test);
     // Wreck the world: pressure on, mid-program tower, live projectiles,
     // an enemy parked on the leak ring.
-    raise_energy_cap(&test, 2); // RELOCATE 15 fits cap 30
+    fund(&test, 1_000.0);
     place_one(&test);
     push(&test, programs::RELOCATE).expect("relocate staged");
     step(&test, 60);
@@ -861,7 +884,6 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
         w.health = 3.0;
         w.wave = 9;
         w.highest_wave = 9;
-        w.resource = 555.0;
         w.restarts = 4;
         ctx.db.worlds().identity().update(w);
         let world = ctx.db.worlds().identity().find(id).unwrap();
@@ -887,7 +909,6 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
     assert_eq!(w.wave, 1);
     assert_eq!(w.highest_wave, 1);
     assert_eq!(w.health, HEALTH_MAX);
-    assert_eq!(w.resource, crate::world::boot_resource());
     assert_eq!(w.tick_no, 0);
     assert_eq!(w.restarts, 0);
     assert_eq!(w.pause_skips, 0);
@@ -940,14 +961,7 @@ fn reset_world_keeps_tower_ids_monotonic() {
     // id reuse, ever (027: no boot tower re-issues tower 1).
     let test = ctx();
     session(&test);
-    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
-        let id = ctx.database_identity();
-        let mut w = ctx.db.worlds().identity().find(id).unwrap();
-        w.resource = 1_000_000.0;
-        ctx.db.worlds().identity().update(w);
-        Ok(())
-    })
-    .unwrap();
+    fund(&test, 1_000_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
         place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0)
     })
@@ -1103,6 +1117,7 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
         speed: 0.0,
         spawn_wave: 8,
         elite: false,
+        last_hit_by: 0,
     };
     // Back: parked between the tower and the Core — the tower sits in
     // the shield's rear arc.
@@ -1116,6 +1131,7 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
         speed: 0.0,
         spawn_wave: 8,
         elite: false,
+        last_hit_by: 0,
     };
     state.enemies.push(front);
     state.enemies.push(back);
@@ -1135,12 +1151,18 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
 }
 
 #[test]
-fn kills_pay_the_flat_bounty() {
-    // 019 D3: a kill pays the record bounty (points / 2) — no wave
-    // multiplier. The same record pays the same at wave 1 and wave 9.
+fn kill_pays_every_player_at_rate() {
+    // 027 D6/R28: a kill pays the record bounty (points / 2, no wave
+    // multiplier) scaled by the STORED rate into EVERY player's purse —
+    // two purses at rate 0.75 each take 0.75 of a chaser's bounty, at
+    // wave 1 and wave 9 alike.
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(11), programs::SWEEPER);
+    state.rate = 0.75;
+    state.players = vec![
+        crate::world::SimPlayer { id: 1, credits: 0.0, wave_paid: 0.0, tower_cap: 4 },
+        crate::world::SimPlayer { id: 2, credits: 0.0, wave_paid: 0.0, tower_cap: 4 },
+    ];
     let pay_for = |state: &mut SimState, enemy: &'static crate::content::Enemy| -> f64 {
-        let before = state.resource;
         state.enemies.push(crate::world::Enemy {
             id: state.next_id,
             record: enemy,
@@ -1151,29 +1173,47 @@ fn kills_pay_the_flat_bounty() {
             speed: 0.0,
             spawn_wave: state.wave,
             elite: false,
+            last_hit_by: 0,
         });
         state.next_id += 1;
         let last = state.enemies.len() - 1;
-        state.damage(last, 10.0);
-        state.resource - before
+        let before: Vec<f64> = state.players.iter().map(|p| p.credits).collect();
+        state.damage(last, 10.0, 1);
+        let deltas: Vec<f64> = state
+            .players
+            .iter()
+            .zip(&before)
+            .map(|(p, b)| p.credits - b)
+            .collect();
+        assert_eq!(deltas[0], deltas[1], "every purse is paid the same");
+        deltas[0]
     };
     state.wave = 1;
-    assert_eq!(pay_for(&mut state, record("chaser")), 1.0);
+    assert_eq!(pay_for(&mut state, record("chaser")), 0.75, "bounty 1.0 × rate 0.75");
     state.wave = 9;
-    assert_eq!(pay_for(&mut state, record("chaser")), 1.0, "no wave multiplier");
-    assert_eq!(pay_for(&mut state, record("swarm")), 0.5, "swarm is points / 2");
-    assert_eq!(pay_for(&mut state, record("tank")), 3.0);
-    assert_eq!(pay_for(&mut state, record("shield")), 4.0);
+    assert_eq!(pay_for(&mut state, record("chaser")), 0.75, "no wave multiplier");
+    assert_eq!(pay_for(&mut state, record("swarm")), 0.375, "swarm is points / 2, scaled");
+    assert_eq!(pay_for(&mut state, record("tank")), 2.25);
+    assert_eq!(pay_for(&mut state, record("shield")), 3.0);
+    let paid: Vec<f64> = state.players.iter().map(|p| p.wave_paid).collect();
+    assert_eq!(paid, vec![7.125, 7.125], "each purse's own counter tracks its pay");
 }
 
 #[test]
-fn the_wave_pool_caps_the_payout_and_a_death_pays_the_remainder() {
-    // 019 D3: the wave pays out at most half its budget; a death restart
-    // keeps the paid counter (the re-attempt only fills the unearned
-    // remainder), and an exhausted pool pays nothing.
+fn per_player_ceiling_scales() {
+    // 027 D6/R28: the per-wave ceiling is (budget/2) × rate on EACH
+    // player's own paid counter — the budget stays a function of wave
+    // only; the scale is the stored rate. Wave 3's budget is 24, so the
+    // pool is 12; at rate 0.5 each purse tops at 6.0 and pays nothing
+    // past it.
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(12), programs::SWEEPER);
+    state.rate = 0.5;
+    state.players = vec![
+        crate::world::SimPlayer { id: 1, credits: 0.0, wave_paid: 0.0, tower_cap: 4 },
+        crate::world::SimPlayer { id: 2, credits: 50.0, wave_paid: 0.0, tower_cap: 4 },
+    ];
+    state.wave = 3;
     let pay_for = |state: &mut SimState, enemy: &'static crate::content::Enemy| -> f64 {
-        let before = state.resource;
         state.enemies.push(crate::world::Enemy {
             id: state.next_id,
             record: enemy,
@@ -1184,42 +1224,73 @@ fn the_wave_pool_caps_the_payout_and_a_death_pays_the_remainder() {
             speed: 0.0,
             spawn_wave: state.wave,
             elite: false,
+            last_hit_by: 0,
         });
         state.next_id += 1;
         let last = state.enemies.len() - 1;
-        state.damage(last, 10.0);
-        state.resource - before
+        state.damage(last, 10.0, 1);
+        state.players[0].credits
     };
-    state.wave = 3; // budget 24 → the pool is 12
+    // A tank pays 1.5 per kill (bounty 3.0 × 0.5): four fill the ceiling.
+    assert_eq!(pay_for(&mut state, record("tank")), 1.5);
     assert_eq!(pay_for(&mut state, record("tank")), 3.0);
-    assert_eq!(state.wave_bounty_paid, 3.0);
-    // A death restarts the wave; the paid counter survives it (D2 + D3).
+    assert_eq!(pay_for(&mut state, record("tank")), 4.5);
+    assert_eq!(pay_for(&mut state, record("tank")), 6.0, "the scaled ceiling lands exactly");
+    assert_eq!(pay_for(&mut state, record("tank")), 6.0, "nothing past the ceiling");
+    assert_eq!(pay_for(&mut state, record("shield")), 6.0);
+    let paid: Vec<f64> = state.players.iter().map(|p| p.wave_paid).collect();
+    assert_eq!(paid, vec![6.0, 6.0], "each purse's counter caps independently");
+    let credits: Vec<f64> = state.players.iter().map(|p| p.credits).collect();
+    assert_eq!(credits, vec![6.0, 56.0], "the second purse started flush — the cap is per purse");
+}
+
+#[test]
+fn paid_counter_resets_on_death_and_clear() {
+    // 027 R16: the per-wave paid counters turn when the wave restarts on
+    // death AND at the clear — the ceilings refill; the credits stay.
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(12), programs::SWEEPER);
+    state.wave = 3; // budget 24 → the pool is 12 per purse
+    let pay_for = |state: &mut SimState| -> f64 {
+        state.enemies.push(crate::world::Enemy {
+            id: state.next_id,
+            record: record("tank"),
+            x: 400.0,
+            y: 0.0,
+            hp: 1.0,
+            r: 16.0,
+            speed: 0.0,
+            spawn_wave: state.wave,
+            elite: false,
+            last_hit_by: 0,
+        });
+        state.next_id += 1;
+        let last = state.enemies.len() - 1;
+        state.damage(last, 10.0, 1);
+        state.players[0].wave_paid
+    };
+    assert_eq!(pay_for(&mut state), 3.0);
+    assert_eq!(pay_for(&mut state), 6.0);
+    assert_eq!(pay_for(&mut state), 9.0);
+    assert_eq!(pay_for(&mut state), 12.0, "the pool is spent");
+    assert_eq!(pay_for(&mut state), 12.0, "nothing past the pool");
+
+    // A death restarts the wave; the paid counters TURN (R16 — the old
+    // remainder rule is dead), the credits stay.
+    let credits_before = state.players[0].credits;
     state.health = 0.0;
     state.step();
     assert_eq!(state.restarts, 1, "the wave restarted");
     assert_eq!(state.wave, 3, "the same wave re-plans");
-    assert_eq!(state.wave_bounty_paid, 3.0, "the pool survives the death");
-    // The re-attempt only fills the unearned remainder: 9.0 more tops the
-    // pool at 12, and everything past it pays nothing.
-    assert_eq!(pay_for(&mut state, record("tank")), 3.0);
-    assert_eq!(pay_for(&mut state, record("tank")), 3.0);
-    assert_eq!(pay_for(&mut state, record("tank")), 3.0);
-    assert_eq!(state.wave_bounty_paid, 12.0, "the pool is spent");
-    assert_eq!(pay_for(&mut state, record("tank")), 0.0, "nothing past the pool");
-    assert_eq!(pay_for(&mut state, record("shield")), 0.0);
-}
+    assert_eq!(state.players[0].wave_paid, 0.0, "the counter turned on the death");
+    assert_eq!(state.players[0].credits, credits_before, "credits never roll back");
+    assert_eq!(pay_for(&mut state), 3.0, "the refilled ceiling pays again");
 
-#[test]
-fn the_wave_clear_refills_the_pool() {
-    // 019 D3: the paid counter is per-wave — the clear refills the pool.
-    // The boot sweeper leaks the field clear, so the run advances on its
-    // own; injected tanks keep the pool exercised along the way.
-    let mut state = SimState::new(SimConfig::live(), expand_key_u64(13), programs::SWEEPER);
-    let mut paid_seen = 0.0f64;
+    // The clear turns the counters too: park the sweeper where the wave
+    // clears on its own, then ride the boundary.
     let wave = state.wave;
     let mut cleared = false;
     for _ in 0..4000 {
-        if state.enemies.len() < 3 {
+        if state.enemies.len() < 3 && state.players[0].wave_paid < 6.0 {
             state.enemies.push(crate::world::Enemy {
                 id: state.next_id,
                 record: record("tank"),
@@ -1230,25 +1301,23 @@ fn the_wave_clear_refills_the_pool() {
                 speed: 0.0,
                 spawn_wave: state.wave,
                 elite: false,
+                last_hit_by: 0,
             });
             state.next_id += 1;
             let last = state.enemies.len() - 1;
-            state.damage(last, 10.0);
+            state.damage(last, 10.0, 1);
         }
         state.step();
         if state.wave != wave {
             assert_eq!(
-                state.wave_bounty_paid, 0.0,
-                "w{wave} cleared with its pool refilled"
+                state.players[0].wave_paid, 0.0,
+                "the clear turned the counter"
             );
             cleared = true;
             break;
-        } else {
-            paid_seen = paid_seen.max(state.wave_bounty_paid);
         }
     }
     assert!(cleared, "the run cleared a wave");
-    assert!(paid_seen > 0.0, "kills paid {paid_seen} during a wave");
 }
 
 #[test]
@@ -1482,12 +1551,12 @@ fn the_plan_row_lands_before_the_waves_first_spawn() {
 /// The plan constraints of 019 D1, asserted over one plan: the budget cap,
 /// the per-slot X-gaps with the ⌊s·X/S⌋ first-readies, one spawn per tick
 /// except the single pair, and every slot in play.
-fn assert_plan_constraints(wave: u32, profile: &DefenseProfile, nonce: u64) -> SimPlan {
+fn assert_plan_constraints(wave: u32, profiles: &[DefenseProfile], nonce: u64) -> SimPlan {
     let content = crate::content::Content::shared();
     let (budget, slots) = content.wave_params(wave);
     let x = content.cooldown_ticks();
     let candidates: Vec<usize> = (0..content.squads.len()).collect();
-    let plan = plan_for(wave, &candidates, profile, nonce);
+    let plan = plan_for(wave, &candidates, profiles, nonce);
     assert!(!plan.spawns.is_empty(), "w{wave}: the plan buys within the budget");
 
     // The budget cap: the multiset's cost never exceeds P; leftover lost.
@@ -1546,7 +1615,7 @@ fn assert_plan_constraints(wave: u32, profile: &DefenseProfile, nonce: u64) -> S
 #[test]
 fn a_plan_exists_for_every_wave_including_the_empty_profile() {
     for wave in 1..=30u32 {
-        assert_plan_constraints(wave, &DefenseProfile::default(), 0xABCD);
+        assert_plan_constraints(wave, &[DefenseProfile::default()], 0xABCD);
     }
 }
 
@@ -1564,7 +1633,7 @@ fn the_boundary_constraints_hold_for_a_live_profile() {
         node_types: vec!["flow.fire".into(), "flow.start".into()],
     };
     for wave in [1u32, 4, 7, 10, 14, 25] {
-        assert_plan_constraints(wave, &profile, 7);
+        assert_plan_constraints(wave, &[profile.clone()], 7);
     }
 }
 
@@ -1585,7 +1654,7 @@ fn a_constructed_profile_scores_exactly_one_pair() {
     };
     let content = crate::content::Content::shared();
     let (_, slots) = content.wave_params(10);
-    let plan = plan_for(10, &(0..crate::content::Content::shared().squads.len()).collect::<Vec<_>>(), &profile, 2026);
+    let plan = plan_for(10, &(0..crate::content::Content::shared().squads.len()).collect::<Vec<_>>(), &[profile], 2026);
     assert!(
         plan.spawns.len() >= slots as usize,
         "the wave bought several squads: {}", plan.spawns.len()
@@ -1634,7 +1703,7 @@ fn a_delayed_squad_does_not_clear_until_its_members_walk_in() {
         state.step();
         if tick == 1 {
             assert_eq!(state.enemies.len(), 1, "the delay-0 member walked in on the fire tick");
-            state.damage(0, 1000.0);
+            state.damage(0, 1000.0, 1);
             assert!(state.enemies.is_empty(), "the field is empty with members pending");
             killed_zero = true;
         }
@@ -1671,6 +1740,7 @@ fn a_missing_plan_row_holds_on_a_live_field() {
         speed: 0.0,
         spawn_wave: 1,
         elite: false,
+        last_hit_by: 0,
     });
     state.next_id += 1;
     for _ in 0..40 {
@@ -1681,7 +1751,7 @@ fn a_missing_plan_row_holds_on_a_live_field() {
     assert_eq!(state.enemies.len(), 1, "the held field spawns nothing");
     // The field clears: the wave plans from the emptied field, same wave.
     let last = state.enemies.len() - 1;
-    state.damage(last, 20_000.0);
+    state.damage(last, 20_000.0, 1);
     state.step();
     let plan = state.plan.as_ref().expect("the hold released at the clear");
     assert_eq!(plan.wave, 1, "the held wave plans; it does not advance");
@@ -1690,19 +1760,17 @@ fn a_missing_plan_row_holds_on_a_live_field() {
 }
 
 #[test]
-fn the_profile_reads_the_live_cap_and_lifetime_leaks() {
-    // 019 R29: the profile's tower cap is the live cap (the data base plus
-    // the owned raises), and its leaks read is the persistent lifetime
-    // counter — not a tick-local residue.
+fn the_profile_reads_the_player_cap_and_lifetime_leaks() {
+    // 027 R24: the profile's tower cap is the PLAYER's own cap, and its
+    // leaks read is the persistent lifetime counter — not a tick-local
+    // residue.
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(21), programs::SWEEPER);
-    let base_cap = crate::world::tower_cap(&state.owned_techs);
-    state.owned_techs.push("towerTier".into());
-    state.owned_techs.push("towerTier".into());
-    let profile = state.defense_profile();
+    state.players[0].tower_cap += 2;
+    let profile = state.defense_profiles().remove(0);
     assert_eq!(
         profile.tower_cap,
-        base_cap + 2,
-        "the cap reads the owned raises, not the bare base"
+        state.players[0].tower_cap,
+        "the cap reads the player's own counter, not a shared base"
     );
     // A body parked on the leak ring leaks on the next tick; the counter
     // (and the profile's read) carries it.
@@ -1716,12 +1784,13 @@ fn the_profile_reads_the_live_cap_and_lifetime_leaks() {
         speed: 0.0,
         spawn_wave: 1,
         elite: false,
+        last_hit_by: 0,
     });
     state.next_id += 1;
     state.step();
     assert!(state.leaks_lifetime >= 1, "the leak landed");
     assert_eq!(
-        state.defense_profile().leaks,
+        state.defense_profiles()[0].leaks,
         state.leaks_lifetime,
         "the profile reads the lifetime counter"
     );
@@ -1736,11 +1805,11 @@ fn the_profile_peak_energy_is_the_allocation_with_staged_reservations() {
     let sweep = crate::world::program_draw(programs::SWEEPER).unwrap();
     let staged_draw = crate::world::program_draw(programs::RELOCATE).unwrap();
     assert!(staged_draw > sweep, "the staged fixture outdraws the sweep");
-    assert_eq!(state.defense_profile().peak_energy, sweep, "the live allocation is the sweep's draw");
+    assert_eq!(state.defense_profiles()[0].peak_energy, sweep, "the live allocation is the sweep's draw");
     // A staged hot swap reserves its draw on top of the live one until the
     // swap lands.
     state.towers[0].rt.pending = Some(crate::world::compiled(programs::RELOCATE).unwrap());
-    let profile = state.defense_profile();
+    let profile = state.defense_profiles().remove(0);
     assert_eq!(
         profile.peak_energy,
         sweep + staged_draw,
@@ -1754,7 +1823,7 @@ fn the_profile_peak_energy_is_the_allocation_with_staged_reservations() {
     // The swap lands: the reservation frees, the draw replaces the sweep.
     state.towers[0].rt.program = crate::world::compiled(programs::RELOCATE).unwrap();
     state.towers[0].rt.pending = None;
-    assert_eq!(state.defense_profile().peak_energy, staged_draw);
+    assert_eq!(state.defense_profiles()[0].peak_energy, staged_draw);
 }
 
 #[test]
@@ -1778,10 +1847,10 @@ fn every_profile_field_feeds_a_score_feature() {
             "flow.move".into(),
         ],
     };
-    let scores = |p: &DefenseProfile| -> Vec<f64> {
+    let scores = |p: &[DefenseProfile]| -> Vec<f64> {
         Content::shared().squads.iter().map(|s| squad_score(s, p)).collect()
     };
-    let base_scores = scores(&base);
+    let base_scores = scores(&[base.clone()]);
     let flips: [(&str, DefenseProfile); 8] = [
         ("tower_count", DefenseProfile { tower_count: 1, ..base.clone() }),
         ("families", DefenseProfile { families: vec![WeaponFamily::Beam], ..base.clone() }),
@@ -1794,7 +1863,7 @@ fn every_profile_field_feeds_a_score_feature() {
     ];
     for (name, flipped) in flips {
         assert_ne!(
-            scores(&flipped),
+            scores(&[flipped]),
             base_scores,
             "{name} is dead: flipping it moved no squad's score"
         );
@@ -1823,7 +1892,7 @@ fn the_score_band_survives_a_beam_only_maxed_kit() {
             "flow.wait".into(),
         ],
     };
-    let scores: Vec<f64> = Content::shared().squads.iter().map(|s| squad_score(s, &kit)).collect();
+    let scores: Vec<f64> = Content::shared().squads.iter().map(|s| squad_score(s, &[kit.clone()])).collect();
     let top = scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
     let floor = top * (1.0 - 0.25);
     let in_band = scores.iter().filter(|s| **s >= floor).count();
@@ -1832,11 +1901,12 @@ fn the_score_band_survives_a_beam_only_maxed_kit() {
 
 #[test]
 fn the_economy_data_drives_the_wallet_and_the_costs() {
-    // 019 R28: the wallet start, the placement cost and the move cost are
-    // the data's numbers — an edited economy record changes the rules the
-    // pure helpers apply, and the sim reads the singleton record and
-    // nothing else.
-    use crate::world::{boot_resource, move_cost, move_cost_from, place_cost, place_cost_from};
+    // 019 R28 as carried by 027: the wallet start and the placement cost
+    // are the data's numbers — an edited economy record changes the rules
+    // the pure helpers apply, and the sim reads the singleton record and
+    // nothing else. (The move cost is dead text: 027 R15 — no move verb
+    // exists anywhere in the door or the sim.)
+    use crate::world::{boot_resource, place_cost, place_cost_from};
     let economy = crate::content::Economy {
         wallet_start: 50,
         placement_base: 7,
@@ -1850,17 +1920,17 @@ fn the_economy_data_drives_the_wallet_and_the_costs() {
     };
     assert_eq!(place_cost_from(&economy, 0), 7.0);
     assert_eq!(place_cost_from(&economy, 2), 63.0, "7 · 3²");
-    assert_eq!(move_cost_from(&economy, 1), 2.0);
-    assert_eq!(move_cost_from(&economy, 9), 4.0, "2 + ⌊8/4⌋");
     // The sim's accessors derive from the authored record — no copies.
     let authored = &crate::content::Content::shared().economy;
     assert_eq!(place_cost(0), place_cost_from(authored, 0));
     assert_eq!(place_cost(3), place_cost_from(authored, 3));
-    assert_eq!(move_cost(1), move_cost_from(authored, 1));
-    assert_eq!(move_cost(25), move_cost_from(authored, 25));
     assert_eq!(boot_resource(), authored.wallet_start as f64);
     let state = SimState::new(SimConfig::live(), expand_key_u64(0), programs::SWEEPER);
-    assert_eq!(state.resource, authored.wallet_start as f64, "the boot wallet is the data's start");
+    assert_eq!(
+        state.players[0].credits,
+        authored.wallet_start as f64,
+        "the boot purse is the data's start"
+    );
 }
 
 #[test]
@@ -1935,7 +2005,7 @@ fn a_mid_wave_load_keeps_the_plan_in_flight_and_shapes_the_next_boundary() {
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(17), programs::SWEEPER);
     state.step();
     let before = state.plan.clone().expect("wave 1 planned on the first tick");
-    let profile_before = state.defense_profile();
+    let profile_before = state.defense_profiles()[0].clone();
     // The load lands mid-wave: the sweeper (beam-only) becomes the mixed
     // program (beam + shell).
     state.towers[0].rt.program =
@@ -1944,7 +2014,7 @@ fn a_mid_wave_load_keeps_the_plan_in_flight_and_shapes_the_next_boundary() {
     for _ in 0..4000 {
         state.step();
         if state.wave != 1 {
-            boundary_profile = Some(state.defense_profile());
+            boundary_profile = Some(state.defense_profiles()[0].clone());
             break;
         }
         let plan = state.plan.as_ref().expect("planned");
@@ -1965,7 +2035,7 @@ fn a_mid_wave_load_keeps_the_plan_in_flight_and_shapes_the_next_boundary() {
     let expected = plan_for(
         2,
         &(0..crate::content::Content::shared().squads.len()).collect::<Vec<_>>(),
-        &profile_after,
+        &[profile_after],
         plan2.nonce,
     );
     assert_eq!(
@@ -2130,6 +2200,7 @@ fn enemy_field(test: &TestContext) -> SimState {
             speed: r.speed,
             spawn_wave: r.spawn_wave,
             elite: r.elite,
+            last_hit_by: 0,
         })
         .collect();
     state
@@ -2531,13 +2602,7 @@ fn decide_late_answer_is_stored_unconsumed_then_reaped() {
 fn decide_remove_tower_orphans_are_reaped_by_ttl() {
     let test = ctx();
     session(&test);
-    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
-        let mut w = ctx.db.worlds().identity().find(ctx.database_identity()).unwrap();
-        w.resource = 1_000.0;
-        ctx.db.worlds().identity().update(w);
-        Ok(())
-    })
-    .unwrap();
+    fund(&test, 1_000.0);
     place_one(&test);
     test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, -300.0, 0.0))
         .expect("second tower placed");
@@ -2955,9 +3020,9 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
     assert!(feed_rows(&test).iter().any(|r| r.kind == "leak" && r.text.contains("health")));
     // Purchase.
     fund(&test, 1_000.0);
-    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energy2".to_owned()))
-        .expect("energy II affordable");
-    assert!(feed_rows(&test).iter().any(|r| r.kind == "purchase" && r.text.contains("energy2")));
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
+        .expect("the ladder tier affordable");
+    assert!(feed_rows(&test).iter().any(|r| r.kind == "purchase" && r.text.contains("energyTier")));
     // Place and remove.
     test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0))
         .expect("placed");
@@ -2977,10 +3042,10 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
         last_row(&test, "load_refused").expect("refusal row").text.contains("E_START_COUNT"),
         "the refusal carries its codes"
     );
-    // energy3 lifts the pool for RELOCATE (15) over the live draw.
+    // A ladder tier lifts the pool for RELOCATE (15) over the live draw.
     fund(&test, 1_000.0);
-    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energy3".to_owned()))
-        .expect("energy III affordable and unlocked");
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
+        .expect("the ladder tier affordable");
     push(&test, programs::RELOCATE).expect("relocate staged");
     let accepted = last_row(&test, "load_accepted").expect("acceptance row");
     assert!(accepted.text.contains("test.json"), "the row names the program: {}", accepted.text);
@@ -3004,10 +3069,10 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
     assert!(death.text.contains("restart"), "the row carries the restart count: {}", death.text);
     assert!(feed_rows(&test).iter().all(|r| r.kind != "wave_restart"), "the pair is folded");
     // The wave clear: hold the field with GUARD. RELOCATE (15) is live, so
-    // the pool needs 44 — seven repeatable tiers lift the cap 30 to 44
-    // (40·2^(t−1) each: 5080 credits for the set).
-    fund(&test, 10_000.0);
-    for _ in 0..7 {
+    // the pool needs 44 — thirteen more tiers lift the cap 18 to 48 (the
+    // test bought two earlier; 40·2^(t−1) each — the doubling is the wall).
+    fund(&test, 10_000_000.0);
+    for _ in 0..13 {
         test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
             buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
         })
@@ -3301,35 +3366,30 @@ fn the_public_surface_carries_the_catalogs_and_the_wave_marks() {
 fn the_refusal_codes_are_covered_at_their_gates() {
     let test = ctx();
     lobby(&test);
-    // E_TOWER_CAP: the live cap gates placement (R45's home).
-    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
-        let id = ctx.database_identity();
-        let mut w = ctx.db.worlds().identity().find(id).unwrap();
-        w.resource = 1_000_000.0;
-        ctx.db.worlds().identity().update(w);
-        Ok(())
-    })
-    .unwrap();
+    // E_TOWER_CAP: the player's own cap gates placement (027 D6).
+    fund(&test, 1_000_000.0);
     // E_CORE sits on the same path, below the cap gate — probe it while
     // the world is below its cap.
     test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0))
-        .expect("within the kit's cap");
+        .expect("within the own cap");
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 0.0))
         .unwrap_err();
     assert!(err.contains("E_CORE"), "{err}");
-    for pos in [(0.0, 400.0), (-500.0, 0.0), (-300.0, 300.0), (-600.0, -300.0)] {
+    for pos in [(0.0, 400.0), (-500.0, 0.0), (-300.0, 300.0)] {
         test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, pos.0, pos.1))
-            .expect("within the kit's cap");
+            .expect("within the own cap");
     }
     let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 300.0, 300.0))
+        .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, -300.0))
         .unwrap_err();
     assert!(err.contains("E_TOWER_CAP"), "{err}");
+    assert_eq!(tower_rows(&test).len(), 4, "the own cap 4");
     // The session gates (027): E_CODE, E_NO_PLAYER, E_STARTED,
     // E_ROSTER_FULL, E_DUP_NAME, E_RUNNING, E_EMPTY_ROSTER and E_PREGAME
     // carry their own named tests below.
-    // E_NO_TECH / E_LOCKED / E_OWNED / E_MAXED / E_POOR on the purchase path.
+    // E_NO_TECH / E_NOT_LADDER / E_MAXED / E_POOR on the purchase path
+    // (027 R29 — the ladders are the only buys).
     fund(&test, 10_000.0);
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "nope".to_owned()))
@@ -3338,14 +3398,14 @@ fn the_refusal_codes_are_covered_at_their_gates() {
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "grenade2".to_owned()))
         .unwrap_err();
-    assert!(err.contains("E_LOCKED"), "{err}");
+    assert!(err.contains("E_NOT_LADDER"), "{err}");
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "beam".to_owned()))
         .unwrap_err();
-    assert!(err.contains("E_OWNED"), "{err}");
+    assert!(err.contains("E_NOT_LADDER"), "{err}");
     fund(&test, 5.0);
     let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "if".to_owned()))
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
         .unwrap_err();
     assert!(err.contains("E_POOR"), "{err}");
     fund(&test, 10_000.0);
@@ -3549,7 +3609,13 @@ fn bad_code_and_player_refuse() {
         .unwrap_err();
     assert!(err.contains("E_NO_PLAYER"), "{err}");
     assert_eq!(tower_rows(&test).len(), 1, "the refused place never minted");
-    assert_eq!(world_row(&test).owned_techs.len(), 7, "the refused buy never minted");
+    let players = player_rows(&test);
+    assert_eq!(players[0].energy_tier, 0, "the refused buy never minted");
+    assert_eq!(
+        players[0].credits,
+        20.0,
+        "the refused buy never debited — the placement's 10 is the only spend"
+    );
     // The unset code matches nothing: before the host mints, everything
     // refuses E_CODE.
     let fresh = ctx();
@@ -3683,9 +3749,9 @@ fn pregame_place_loads_are_live() {
     let test = ctx();
     lobby(&test);
     assert_eq!(world_row(&test).tick_no, 0, "the tick is gated");
-    // Place: charged at the act (R9), wallet 30 → 20.
+    // Place: charged at the act (R9), the purse 30 → 20 (D6).
     place_one(&test);
-    assert_eq!(world_row(&test).resource, 20.0, "the placement charged");
+    assert_eq!(player_rows(&test)[0].credits, 20.0, "the placement charged");
     // Load: stages against the real pool, acceptance row lands.
     push(&test, programs::SWEEPER).expect("the load stages");
     assert_eq!(tower_rows(&test)[0].pending_json, programs::SWEEPER, "staged live");
@@ -3693,7 +3759,7 @@ fn pregame_place_loads_are_live() {
     // Buy and post: both live in pregame.
     fund(&test, 1_000.0);
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energy2".to_owned())
+        buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
     })
     .expect("the purchase lands");
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
@@ -3749,3 +3815,405 @@ fn mints_never_touch_rng_secrets() {
 
 
 
+
+// ---- the ledgers (027 P1: per-player purses, the rate, the planner) ----
+
+/// The two-player lobby, started: ids 1 and 2 (rate 0.75, R28).
+fn session_two(test: &TestContext) -> (u32, u32) {
+    boot(test);
+    set_code(test).expect("the code mints");
+    let a = join_named(test, "ada").expect("the first join");
+    let b = join_named(test, "grace").expect("the second join");
+    start_tx(test).expect("start");
+    (a, b)
+}
+
+#[test]
+fn placement_charges_actor_counts_own_towers() {
+    // 027 D6/R12: placement prices the ACTOR's purse and counts the
+    // ACTOR's own towers — a second player's first tower costs the base,
+    // never the board's count; the own cap gates the act.
+    let test = ctx();
+    let (_a, _b) = session_two(&test);
+    fund(&test, 35.0); // ada's purse
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0)
+    })
+    .expect("ada's first tower");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0)
+    })
+    .expect("ada's second tower");
+    let players = player_rows(&test);
+    assert_eq!(players[0].credits, 5.0, "10 + 20 debited from ada");
+    assert_eq!(players[1].credits, crate::world::boot_resource(), "grace untouched");
+    // grace's FIRST tower costs 10 — the count is her own, not the board's.
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 2, -600.0, 0.0)
+    })
+    .expect("grace's first tower at the base price");
+    let players = player_rows(&test);
+    assert_eq!(players[1].credits, 20.0, "the base price, counting her own towers");
+    assert_eq!(tower_rows(&test).iter().find(|m| m.owner == 2).map(|m| m.placed_cost), Some(10.0));
+    // ada is poor now: her third tower (40) refuses on the purse.
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| {
+            place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, 0.0)
+        })
+        .unwrap_err();
+    assert!(err.contains("E_POOR"), "{err}");
+    // grace can afford the rest and her own cap 4 gates the act.
+    fund_as(&test, 2, 1_000.0);
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 2, 0.0, -400.0)
+    })
+    .expect("grace's second tower");
+    for pos in [(-500.0, -400.0), (-300.0, 400.0)] {
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            place_tower(ctx, PLAYER_CODE.to_owned(), 2, pos.0, pos.1)
+        })
+        .expect("grace fills her own cap");
+    }
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| {
+            place_tower(ctx, PLAYER_CODE.to_owned(), 2, 300.0, 300.0)
+        })
+        .unwrap_err();
+    assert!(err.contains("E_TOWER_CAP"), "{err}");
+}
+
+#[test]
+fn cross_player_act_reowns_and_prices() {
+    // 027 R12: a mutating act on another player's Tower re-owns it to the
+    // actor and prices the actor; a refusal changes nothing (R16).
+    let test = ctx();
+    let (_a, _b) = session_two(&test);
+    fund(&test, 100.0);
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0)
+    })
+    .expect("ada's tower");
+    // grace loads into ada's tower: the act re-owns and prices her cap.
+    push_to_as(&test, 2, 1, programs::SWEEPER).expect("grace's load lands");
+    let row = &tower_rows(&test)[0];
+    assert_eq!(row.owner, 2, "the tower re-owned to the actor");
+    assert_eq!(row.program_json, "", "staged, not yet live");
+    assert!(last_row(&test, "load_accepted")
+        .expect("the acceptance row")
+        .text
+        .contains("7/18"), "grace's own cap priced the load");
+    // The refusal path keeps the owner and the running program: GUARD
+    // draws 29 over grace's free 18 — ada still owns the tower.
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0)
+    })
+    .expect("ada's second tower");
+    push_to_as(&test, 2, 2, programs::GUARD).expect("the over-cap load refuses as a row");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
+    assert!(refused.text.contains("E_ENERGY"), "{}", refused.text);
+    let row = tower_rows(&test).into_iter().find(|m| m.id == 2).expect("ada's tower");
+    assert_eq!(row.owner, 1, "a refused act never re-owns");
+    assert!(row.pending_json.is_empty(), "a refused act never stages");
+    // grace removes ada's tower: the re-own prices the refund to grace.
+    let purse_before = player_rows(&test);
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        remove_tower(ctx, PLAYER_CODE.to_owned(), 2, 1)
+    })
+    .expect("grace removes ada's tower");
+    let players = player_rows(&test);
+    assert_eq!(players[0].credits, purse_before[0].credits, "ada is not refunded");
+    assert_eq!(players[1].credits, purse_before[1].credits + 10.0, "the refund prices the actor");
+}
+
+#[test]
+fn remove_refunds_and_deallocates() {
+    // 027 R15: removal refunds the placement price IN FULL and
+    // deallocates the Tower's energy; remove-and-replace prices the same
+    // as the first placement (the count is the player's own).
+    let test = ctx();
+    session(&test);
+    fund(&test, 100.0);
+    place_one(&test);
+    assert_eq!(player_rows(&test)[0].credits, 90.0, "the placement debited 10");
+    push(&test, programs::SWEEPER).expect("the sweeper stages");
+    step(&test, 1);
+    assert_eq!(tower_rows(&test)[0].program_json, programs::SWEEPER, "live");
+    assert_eq!(player_rows(&test)[0].energy_used, 7.0, "the live draw rides the allocation");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1)
+    })
+    .expect("the tower removed");
+    let players = player_rows(&test);
+    assert_eq!(players[0].credits, 100.0, "the full refund landed");
+    assert_eq!(players[0].energy_used, 0.0, "the energy deallocated");
+    assert_eq!(tower_rows(&test).len(), 0);
+    // Replace: the own count is back to 0, so the price is 10 again.
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0)
+    })
+    .expect("the replacement places at the base price");
+    assert_eq!(player_rows(&test)[0].credits, 90.0, "remove-and-replace costs nothing net");
+}
+
+#[test]
+fn overcap_load_refuses_keeps_program() {
+    // 027 R16: a load that would overdraw the OWNER's free cap refuses
+    // with the over-cap code and leaves the previous program loaded.
+    let test = ctx();
+    session(&test);
+    place_one(&test);
+    push(&test, programs::SWEEPER).expect("the sweeper stages");
+    step(&test, 1);
+    assert_eq!(tower_rows(&test)[0].program_json, programs::SWEEPER, "the sweeper is live");
+    // GUARD draws 29 over the free cap 18 − 7: refused, the sweeper keeps
+    // running, nothing stages.
+    push(&test, programs::GUARD).expect("the refusal is a row");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
+    assert!(refused.text.contains("E_ENERGY"), "{}", refused.text);
+    let row = &tower_rows(&test)[0];
+    assert_eq!(row.program_json, programs::SWEEPER, "the previous program stays loaded");
+    assert!(row.pending_json.is_empty(), "nothing staged");
+    // The ladder moves the player's own cap; the same load lands on a
+    // clear allocation (the sweeper's live 7 would still overcommit 36
+    // over 30 — the gate counts the live draw). Remove and re-place, then
+    // the raised pool takes GUARD.
+    raise_energy_cap(&test, 6); // cap 30
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1)
+    })
+    .expect("the sweeper tower removed");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0)
+    })
+    .expect("a fresh tower placed");
+    push(&test, programs::GUARD).expect("the load fits the raised pool");
+    assert_eq!(&tower_rows(&test)[0].pending_json, &programs::GUARD, "staged");
+    step(&test, 1);
+    assert_eq!(tower_rows(&test)[0].program_json, programs::GUARD, "applied at the next tick");
+}
+
+#[test]
+fn buy_tier_refuses_until_predecessor() {
+    // 027 R29: each ladder is a chain — the tier counter is the chain, so
+    // tiers only advance in order (the cap climbs one raise per tier), a
+    // non-ladder node refuses outright, and the bound refuses past
+    // itself.
+    let test = ctx();
+    lobby(&test);
+    fund(&test, 10_000.0);
+    // A non-ladder node (a chained one-off raise) refuses at any tier.
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energy3".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_NOT_LADDER"), "{err}");
+    // The ladder walks its chain one tier at a time.
+    for tier in 1..=3u32 {
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
+        })
+        .expect("the next tier buys with its predecessor held");
+        let players = player_rows(&test);
+        assert_eq!(players[0].energy_tier, tier, "the chain advanced by one");
+        assert_eq!(players[0].energy_cap, 18 + 2 * tier, "the cap climbed one raise");
+    }
+    // The tower ladder's bound: 4 tiers then refuse.
+    for _ in 0..4 {
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned())
+        })
+        .expect("the bounded ladder takes a tier");
+    }
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
+        .unwrap_err();
+    assert!(err.contains("E_MAXED"), "{err}");
+}
+
+#[test]
+fn resource_reads_owner_purse() {
+    // 027 R25: `value.resource` reads the interpreting Tower's OWNER's
+    // credits — two towers, two owners, two purses, one program.
+    use crate::language::interpret::Runtime;
+    let json = r#"{"version":1,"nodes":[
+        {"id":"n1","type":"flow.start","x":0,"y":0},
+        {"id":"n2","type":"flow.rotate","x":0,"y":0},
+        {"id":"v1","type":"value.resource","x":0,"y":0}
+    ],"edges":[
+        {"from":{"node":"n1","pin":"next"},"to":{"node":"n2","pin":"in"}},
+        {"from":{"node":"v1","pin":"out"},"to":{"node":"n2","pin":"deg"}}
+    ]}"#;
+    let mut state = SimState::new(
+        SimConfig { waves_enabled: false, health_enabled: false },
+        expand_key_u64(33),
+        "",
+    );
+    state.players = vec![
+        crate::world::SimPlayer { id: 1, credits: 100.0, wave_paid: 0.0, tower_cap: 4 },
+        crate::world::SimPlayer { id: 2, credits: 7.0, wave_paid: 0.0, tower_cap: 4 },
+    ];
+    let prog = crate::world::compiled(json).expect("the purse program compiles");
+    let mut rich = Runtime::new(prog.clone(), 200.0, 0.0);
+    rich.tower_id = 1;
+    let mut poor = Runtime::new(prog, -200.0, 0.0);
+    poor.tower_id = 2;
+    state.towers = vec![
+        crate::world::TowerUnit { id: 1, owner: 1, kills: 0, damage: 0.0, rt: rich },
+        crate::world::TowerUnit { id: 2, owner: 2, kills: 0, damage: 0.0, rt: poor },
+    ];
+    for _ in 0..7 {
+        state.step();
+    }
+    assert_eq!(state.towers[0].rt.heading, 100.0, "the rich owner's purse read");
+    assert_eq!(state.towers[1].rt.heading, 7.0, "the poor owner's purse read — same program, own purse");
+}
+
+#[test]
+fn planner_punishes_narrow_program_in_wide_board() {
+    // 027 R24: one narrow program inside a wide board still draws its
+    // punish squads — a tag punishes when ANY player's profile triggers
+    // it, and the budget stays wave-only.
+    use crate::content::{Content, WeaponFamily};
+    use crate::world::squad_score;
+    let wide = DefenseProfile {
+        tower_count: 4,
+        families: vec![WeaponFamily::Beam, WeaponFamily::Grenade],
+        peak_energy: 24.0,
+        tower_cap: 6,
+        leaks: 2,
+        kills: 20,
+        health: 90.0,
+        node_types: vec![
+            "flow.start".into(),
+            "flow.fire".into(),
+            "flow.target".into(),
+            "flow.move".into(),
+        ],
+    };
+    // The narrow seat: one tower, beam-only, a thin vocabulary.
+    let narrow = DefenseProfile {
+        tower_count: 1,
+        families: vec![WeaponFamily::Beam],
+        peak_energy: 7.0,
+        tower_cap: 4,
+        leaks: 2,
+        kills: 20,
+        health: 90.0,
+        node_types: vec!["flow.start".into(), "flow.fire".into()],
+    };
+    let content = Content::shared();
+    let pincer = content.squads.iter().find(|s| s.id == "pincer").expect("the pincer squad");
+    let score = |profiles: &[DefenseProfile]| squad_score(pincer, profiles);
+    assert!(
+        score(&[wide.clone(), narrow.clone()]) > score(&[wide.clone()]),
+        "the narrow profile's Pincer trigger lifts the punish squad: {} vs {}",
+        score(&[wide.clone(), narrow.clone()]),
+        score(&[wide.clone()])
+    );
+    // The plans differ: the wide-only board and the wide-plus-narrow board
+    // field different squads under the same nonce.
+    let candidates: Vec<usize> = (0..content.squads.len()).collect();
+    let wide_only = plan_for(5, &candidates, &[wide.clone()], 2026);
+    let with_narrow = plan_for(5, &candidates, &[wide.clone(), narrow], 2026);
+    assert_ne!(
+        wide_only.spawns, with_narrow.spawns,
+        "the narrow seat reshapes the plan"
+    );
+    // The budget is untouched by the roster: both plans buy within
+    // wave 5's budget.
+    let (budget, _) = content.wave_params(5);
+    for plan in [&wide_only, &with_narrow] {
+        let cost: u32 = plan.spawns.iter().map(|s| content.squads[s.squad].cost).sum();
+        assert!(cost <= budget, "plan cost {cost} over budget {budget}");
+    }
+}
+
+#[test]
+fn tower_counters_attribute_owner() {
+    // 027 R27: Towers carry kill and damage counters attributed to the
+    // owner — a beam wall and a bolt spinner each credit their own kills;
+    // the rows carry the counters and the owner stamp.
+    use crate::language::interpret::Runtime;
+    let beam_json = r#"{"version":1,"nodes":[
+        {"id":"n1","type":"flow.start","x":0,"y":0},
+        {"id":"n3","type":"flow.fire","x":0,"y":0},
+        {"id":"w1","type":"weapon.beam","x":0,"y":0}
+    ],"edges":[
+        {"from":{"node":"n1","pin":"next"},"to":{"node":"n3","pin":"in"}},
+        {"from":{"node":"w1","pin":"out"},"to":{"node":"n3","pin":"weapon"}}
+    ]}"#;
+    let bolt_json = r#"{"version":1,"nodes":[
+        {"id":"n1","type":"flow.start","x":0,"y":0},
+        {"id":"n2","type":"flow.rotate","x":0,"y":0,"fields":{"deg":180}},
+        {"id":"n3","type":"flow.fire","x":0,"y":0},
+        {"id":"w1","type":"weapon.bullet","x":0,"y":0}
+    ],"edges":[
+        {"from":{"node":"n1","pin":"next"},"to":{"node":"n2","pin":"in"}},
+        {"from":{"node":"n2","pin":"next"},"to":{"node":"n3","pin":"in"}},
+        {"from":{"node":"w1","pin":"out"},"to":{"node":"n3","pin":"weapon"}}
+    ]}"#;
+    let mut state = SimState::new(
+        SimConfig { waves_enabled: false, health_enabled: false },
+        expand_key_u64(34),
+        "",
+    );
+    state.players = vec![
+        crate::world::SimPlayer { id: 1, credits: 0.0, wave_paid: 0.0, tower_cap: 4 },
+        crate::world::SimPlayer { id: 2, credits: 0.0, wave_paid: 0.0, tower_cap: 4 },
+    ];
+    let beam = crate::world::compiled(beam_json).expect("the beam program compiles");
+    let bolt = crate::world::compiled(bolt_json).expect("the bolt program compiles");
+    let mut beam_rt = Runtime::new(beam, 200.0, 0.0);
+    beam_rt.tower_id = 1;
+    let mut bolt_rt = Runtime::new(bolt, -200.0, 0.0);
+    bolt_rt.tower_id = 2;
+    state.towers = vec![
+        crate::world::TowerUnit { id: 1, owner: 1, kills: 0, damage: 0.0, rt: beam_rt },
+        crate::world::TowerUnit { id: 2, owner: 2, kills: 0, damage: 0.0, rt: bolt_rt },
+    ];
+    // One stationary body per tower, each at hp 1: the beam kills its
+    // target inside its first tick; the bolt walks ~21 ticks westward.
+    let chaser = record("chaser");
+    for (id, x) in [(9_001u64, 400.0), (9_002, -400.0)] {
+        state.enemies.push(crate::world::Enemy {
+            id,
+            record: chaser,
+            x,
+            y: 0.0,
+            hp: 1.0,
+            r: 16.0,
+            speed: 0.0,
+            spawn_wave: 1,
+            elite: false,
+            last_hit_by: 0,
+        });
+    }
+    for _ in 0..40 {
+        state.step();
+    }
+    let beam_tower = state.towers.iter().find(|m| m.id == 1).expect("the beam tower");
+    let bolt_tower = state.towers.iter().find(|m| m.id == 2).expect("the bolt tower");
+    assert_eq!(state.stats.kills, 2, "both bodies died: {}", state.stats.kills);
+    assert!(beam_tower.kills >= 1 && beam_tower.damage >= 1.0, "the beam tower credits its kill: {:?}", beam_tower);
+    assert!(bolt_tower.kills >= 1 && bolt_tower.damage >= 1.0, "the bolt tower credits its kill: {:?}", bolt_tower);
+
+    // The rows carry the counters and the owner stamp: a live world's
+    // tower row syncs the sim's attribution.
+    let test = ctx();
+    session(&test);
+    place_one(&test);
+    let row = &tower_rows(&test)[0];
+    assert_eq!(row.owner, 1, "the placement stamps the owner");
+    assert_eq!(row.placed_cost, 10.0, "the placement price rides the row");
+    assert_eq!(row.kills, 0);
+    push(&test, programs::SWEEPER).expect("the sweeper stages");
+    step(&test, 1);
+    assert_eq!(tower_rows(&test)[0].program_json, programs::SWEEPER);
+    step(&test, 1500);
+    let row = &tower_rows(&test)[0];
+    assert!(
+        row.kills > 0 && row.damage > 0.0,
+        "the row carries the attributed counters: kills {} damage {}",
+        row.kills,
+        row.damage
+    );
+}

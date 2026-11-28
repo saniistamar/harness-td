@@ -25,7 +25,6 @@ pub struct World {
     #[primary_key]
     pub identity: Identity,
     pub health: f64,
-    pub resource: f64,
     /// The session phase (027 D4): init boots pregame; `start()` flips it.
     pub phase: SessionPhase,
     /// The run's stored kill-reward rate (027 R28): computed at `start()`
@@ -64,14 +63,6 @@ pub struct World {
     pub leaks: u32,
     /// Kills in the current wave; resets when the wave changes (M1).
     pub wave_kills: u32,
-    /// Credits this wave's kills have already paid (019 D3). The wave's
-    /// pool caps at budget/2; the counter survives a death restart and
-    /// resets at the clear.
-    pub wave_bounty_paid: f64,
-    /// The owned tech tree (019 P3.2): the starting kit at boot, purchases
-    /// appended, repeatable ladder tiers as repeated ids. Persists across
-    /// wave clears and death restarts; a reset restores the kit.
-    pub owned_techs: Vec<String>,
     /// Degraded oracle (006 D4): set when any decide timed out to a
     /// fallback draw, cleared when a `jev`-sourced answer lands. The HUD's
     /// degraded chip reads it.
@@ -82,7 +73,7 @@ pub struct World {
 /// `next_player_id` counter and `colour` from the manifest palette without
 /// replacement (R33/R34) — never `rng_secrets`. The purse fields seed the
 /// rows (walletStart, manifest caps, tier counters, the per-wave paid
-/// counter); the flows move onto them in the ledgers step.
+/// counter); the ledgers flows move them (027 D6/R12/R15/R16/R28/R29).
 #[table(accessor = players, public)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Player {
@@ -108,8 +99,9 @@ pub struct Player {
     pub energy_tier: u32,
     /// The tower-cap ladder's held tier count (D8; 0 at mint).
     pub tower_tier: u32,
-    /// Credits this player's kills have already paid this wave (D6); the
-    /// ledgers step moves the flow onto it.
+    /// Credits this player's kills have already paid this wave (D6): the
+    /// per-wave ceiling `(budget/2) × rate` caps this counter; it resets
+    /// when the wave restarts on death or clears (R16).
     pub wave_paid: f64,
 }
 
@@ -453,6 +445,16 @@ pub struct Tower {
     pub id: u32,
     #[index(btree)]
     pub identity: Identity,
+    /// The owning player's id (027 D3/R12): set at placement, re-owned by
+    /// a cross-player mutating act. The purses and caps price against it.
+    pub owner: u32,
+    /// The placement price paid (027 R15): `remove_tower` refunds it in
+    /// full — the rising count-based price cannot be recomputed later.
+    pub placed_cost: f64,
+    /// Kills and damage credited to this tower (027 R27), attributed to
+    /// its owner's contribution.
+    pub kills: u32,
+    pub damage: f64,
     pub x: f64,
     pub y: f64,
     pub heading: f64,
@@ -521,6 +523,9 @@ pub struct Projectile {
     pub identity: Identity,
     /// bolt | shell
     pub kind: String,
+    /// The tower that fired this projectile (027 R27): kills and damage
+    /// its impacts land are credited to the tower's counters and owner.
+    pub tower: u32,
     pub x: f64,
     pub y: f64,
     pub vx: f64,

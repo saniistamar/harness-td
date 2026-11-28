@@ -6,7 +6,7 @@
 //! only where they changed). Every player reducer leads with the
 //! `(code, player_id)` credential (027 D3).
 
-use crate::content::Content;
+use crate::content::{Content, Effect};
 use crate::geom::{clamp_point, in_keepout};
 use crate::language::compile::compile;
 use crate::language::interpret::{current_node, Frame, FRAME_EMPTY};
@@ -61,9 +61,10 @@ pub fn init(ctx: &ReducerContext) {
         ctx.db.worlds().insert(World {
             identity,
             health: world::HEALTH_MAX,
-            resource: world::boot_resource(),
             // The session (027 D4): pregame, no run issued yet — `start()`
-            // issues run 1 with the roster's rate (R23/R28).
+            // issues run 1 with the roster's rate (R23/R28). The purses are
+            // the roster rows' (D6); the world row carries only the shared
+            // reads.
             phase: SessionPhase::Pregame,
             rate: 1.0,
             next_player_id: 1,
@@ -78,8 +79,6 @@ pub fn init(ctx: &ReducerContext) {
             kills: 0,
             leaks: 0,
             wave_kills: 0,
-            wave_bounty_paid: 0.0,
-            owned_techs: Content::shared().starting_kit(),
             oracle_degraded: false,
             run_start_tick: 0,
             run_ordinal: 0,
@@ -313,22 +312,24 @@ pub const MAX_PROGRAM_BYTES: usize = 65_536;
 /// structured codes and the old program keeps running; a valid one hot-swaps
 /// at the next tick (frame carried by node identity).
 ///
-/// The energy pool (019 P4.5, 015 D1): a load is measured with the candidate
-/// in place — allocation (live usage plus every staged reservation), less
-/// this tower's own reservation, plus the candidate's draw — and refused
-/// with `E_ENERGY` when the result exceeds the shared cap. The staged
-/// candidate reserves its draw until the swap lands, so two pending loads
-/// cannot spend the same headroom; the swap or the tower's removal frees
-/// it. Refusal order: `E_NO_TOWER`, `E_MALFORMED`, `E_TOO_LARGE`, the
-/// compile codes, `E_ENERGY`, then the stage.
+/// The energy pool is the ACTOR's (027 D6/R16): a load is measured with the
+/// candidate in place against the actor's own cap — the live draws and
+/// staged reservations of the towers the actor would own after the act
+/// (the target tower included, R12's re-own), plus the candidate's draw —
+/// and refused with `E_ENERGY` when the result exceeds the actor's free
+/// cap. The staged candidate reserves its draw until the swap lands, so
+/// two pending loads cannot spend the same headroom; the swap or the
+/// tower's removal frees it. A refusal changes nothing — the previous
+/// program stays loaded and the tower keeps its owner (R16). Refusal
+/// order: `E_NO_TOWER`, `E_MALFORMED`, `E_TOO_LARGE`, the compile codes,
+/// `E_ENERGY`, then the stage.
 ///
 /// The `label` is the program's name as the player gives it (a file's
 /// basename through `htdctl`): trimmed, control characters stripped, at
 /// most 64 characters, empty accepted.
 ///
-/// Single-tenant today: tower rows are keyed by this tower's database
-/// identity, so there is nothing to authorize — the open door is the ruled
-/// intent, and per-player ownership keys are master-model debt.
+/// A successful load is a mutating act (027 R12): a tower held by another
+/// player re-owns to the actor, and the actor's cap prices it.
 ///
 /// The leading `(code, player_id)` arguments carry the credential (027 D3):
 /// the code must match the private session row and the player row must
@@ -351,7 +352,7 @@ pub fn load_program(
     check_player(ctx, identity, &code, player_id)?;
     let label = clean_label(&label);
     let tagged = if label.is_empty() { String::new() } else { format!(" · {label}") };
-    match load_refusal(ctx, tower_id, program_json.clone()) {
+    match load_refusal(ctx, identity, player_id, tower_id, program_json.clone()) {
         Some(refusal) => {
             post_system_row(
                 ctx,
@@ -369,15 +370,17 @@ pub fn load_program(
                 .id()
                 .find(tower_id)
                 .expect("the tower survived the refusal check");
+            // R12: the act re-owns — a cross-player load moves the tower.
+            row.owner = player_id;
             row.pending_json = staged.clone();
             ctx.db.towers().id().update(row);
             let draw = world::program_draw(&staged).unwrap_or(0.0);
             let cap = ctx
                 .db
-                .worlds()
-                .identity()
-                .find(identity)
-                .map(|w| world::energy_cap(&w.owned_techs))
+                .players()
+                .id()
+                .find(player_id)
+                .map(|p| p.energy_cap)
                 .unwrap_or(0);
             post_system_row(
                 ctx,
@@ -404,8 +407,14 @@ fn clean_label(label: &str) -> String {
 
 /// The load path's refusal, re-derived without staging anything: `Some`
 /// carries the codes the refused load's row will name, `None` means it
-/// would land.
-fn load_refusal(ctx: &ReducerContext, tower_id: u32, program_json: String) -> Option<String> {
+/// would land. The energy gate reads the ACTOR's pool (027 D6/R12/R16).
+fn load_refusal(
+    ctx: &ReducerContext,
+    identity: Identity,
+    player_id: u32,
+    tower_id: u32,
+    program_json: String,
+) -> Option<String> {
     if ctx.db.towers().id().find(tower_id).is_none() {
         return Some(format!("E_NO_TOWER: no tower {tower_id}"));
     };
@@ -422,15 +431,21 @@ fn load_refusal(ctx: &ReducerContext, tower_id: u32, program_json: String) -> Op
     if let Err(errors) = compile(&program_json) {
         return Some(errors.iter().map(|e| e.to_string()).collect::<Vec<_>>().join("; "));
     }
-    // The energy pool, measured with the candidate in place (015 D1).
-    let identity = ctx.database_identity();
-    let Some(world_row) = ctx.db.worlds().identity().find(identity) else {
-        return Some("E_NO_WORLD: no world issued yet".into());
+    let Some(actor) = ctx.db.players().id().find(player_id) else {
+        return Some(format!("E_NO_PLAYER: no player {player_id} on the roster"));
     };
-    let cap = world::energy_cap(&world_row.owned_techs) as f64;
+    // The candidate measured against the actor's own free cap (R16). The
+    // allocation: every live draw plus every staged reservation on the
+    // towers the actor holds after the act — the target tower counts as
+    // the actor's whether or not it already is (R12's re-own); this
+    // tower's own reservation steps aside for the candidate.
+    let cap = actor.energy_cap as f64;
     let candidate = world::program_draw(&program_json).unwrap_or(0.0);
     let mut allocation = 0.0f64;
     for m in ctx.db.towers().identity().filter(identity) {
+        if m.id != tower_id && m.owner != player_id {
+            continue;
+        }
         allocation += world::program_draw(&m.program_json).unwrap_or(0.0);
         // Staged reservations count against the pool until their swap lands.
         if m.id != tower_id {
@@ -445,9 +460,10 @@ fn load_refusal(ctx: &ReducerContext, tower_id: u32, program_json: String) -> Op
     None
 }
 
-/// Place a tower, charging the rising placement cost (10·2^n by count).
-/// The purse and cap stay the world's this step (027 P1 seeds the rows; the
-/// ledgers step moves the flows onto the player's purse).
+/// Place a tower, charging the ACTOR's purse the rising placement cost
+/// (10·2^n by the player's OWN tower count — 027 D6/R12). The cap is the
+/// actor's own cap; the purse and the placement price land on the actor's
+/// row, and the tower stamps the actor as its owner.
 #[reducer]
 pub fn place_tower(ctx: &ReducerContext, code: String, player_id: u32, x: f64, y: f64) -> Result<(), String> {
     let identity = ctx.database_identity();
@@ -455,92 +471,141 @@ pub fn place_tower(ctx: &ReducerContext, code: String, player_id: u32, x: f64, y
     let Some(mut world_row) = ctx.db.worlds().identity().find(identity) else {
         return Err("E_NO_WORLD: no world issued yet".into());
     };
+    let Some(mut actor) = ctx.db.players().id().find(player_id) else {
+        return Err(format!("E_NO_PLAYER: no player {player_id} on the roster"));
+    };
     if !x.is_finite() || !y.is_finite() {
         return Err("E_FIELD: x and y must be finite numbers".into());
     }
-    let count = ctx.db.towers().identity().filter(identity).count();
-    // The live cap (019 P3.2/P3.3): the data base plus the owned raises —
-    // the boot kit's towers I makes it 5; the tree buys past it.
-    let cap = world::tower_cap(&world_row.owned_techs) as usize;
+    // The player's own towers: the count prices the placement (D6) and the
+    // own cap gates it (R12 — energy draws against the actor's cap; towers
+    // gate on it too).
+    let count = ctx
+        .db
+        .towers()
+        .identity()
+        .filter(identity)
+        .filter(|m| m.owner == player_id)
+        .count();
+    let cap = actor.tower_cap as usize;
     if count >= cap {
-        return Err(format!("E_TOWER_CAP: at most {cap} towers per world"));
+        return Err(format!("E_TOWER_CAP: at most {cap} towers per player"));
     }
     let (cx, cy) = clamp_point(x, y);
     if in_keepout(cx, cy) {
         return Err("E_CORE: cannot place inside the Core keepout".into());
     }
     let cost = world::place_cost(count);
-    if world_row.resource < cost {
-        return Err(format!("E_POOR: placement costs {cost}, holding {}", world_row.resource));
+    if actor.credits < cost {
+        return Err(format!("E_POOR: placement costs {cost}, holding {}", actor.credits));
     }
     let new_id = world_row.next_tower_id;
-    world_row.resource -= cost;
+    actor.credits -= cost;
     world_row.next_tower_id = new_id + 1;
     ctx.db.worlds().identity().update(world_row);
-    ctx.db.towers().insert(empty_tower(new_id, identity, cx, cy));
+    ctx.db.players().id().update(actor);
+    let mut tower = empty_tower(new_id, identity, cx, cy);
+    tower.owner = player_id;
+    tower.placed_cost = cost;
+    ctx.db.towers().insert(tower);
     post_system_row(ctx, identity, "place", format!("tower {new_id} placed at ({cx:.0}, {cy:.0}) · cost {cost}"));
     Ok(())
 }
 
-/// Remove a tower. No refund — removal is free, placement is not (the
-/// refund lands with the ledgers step, 027 R15). Rows are keyed by this
-/// tower's database identity (single-tenant; ownership keys are
-/// master-model debt), so there is nothing to authorize here.
+/// Remove a tower (027 R15): refunds the placement price IN FULL and
+/// deallocates the Tower's energy (the live draw frees the owner's cap;
+/// the staged reservation dies with the row). The refund goes to the
+/// tower's owner — and a remove is a mutating act (R12): a tower held by
+/// another player re-owns to the actor first, so the actor is priced the
+/// refund.
 #[reducer]
 pub fn remove_tower(ctx: &ReducerContext, code: String, player_id: u32, tower_id: u32) -> Result<(), String> {
     let identity = ctx.database_identity();
     check_player(ctx, identity, &code, player_id)?;
-    if ctx.db.towers().id().find(tower_id).is_none() {
+    let Some(mut tower) = ctx.db.towers().id().find(tower_id) else {
         return Err(format!("E_NO_TOWER: no tower {tower_id}"));
     };
+    tower.owner = player_id;
+    let refund = tower.placed_cost;
+    let freed = world::program_draw(&tower.program_json).unwrap_or(0.0);
     ctx.db.towers().id().delete(tower_id);
-    post_system_row(ctx, ctx.database_identity(), "remove", format!("tower {tower_id} removed"));
+    if let Some(mut actor) = ctx.db.players().id().find(player_id) {
+        actor.credits += refund;
+        actor.energy_used = (actor.energy_used - freed).max(0.0);
+        ctx.db.players().id().update(actor);
+    }
+    post_system_row(
+        ctx,
+        ctx.database_identity(),
+        "remove",
+        format!("tower {tower_id} removed · refund {refund}"),
+    );
     Ok(())
 }
 
-/// Buy one tech-tree node (019 P3.2): prerequisites owned, not already
-/// owned, enough credits — the world row's wallet is the sink and the
-/// owned set rides the world row, so purchases persist across wave clears
-/// and death restarts; a reset restores the starting kit. A ladder node
-/// (019 P3.3) buys again and again: tier t costs `cost × growth^(t−1)`
-/// until its bound.
+/// Buy one ladder tier (027 D8/R29): the two cap ladders are the only
+/// purchasable nodes — a non-ladder node (a one-off raise, an
+/// unlock-effect node still in the tree until the data pass) refuses
+/// `E_NOT_LADDER`. A ladder is a chain: the player's tier counter is the
+/// chain, so tier t buys only with tier t−1 held, each tier costs
+/// `cost × growth^(tiers held)`, and the bound refuses past itself. The
+/// charge lands on the ACTOR's purse and moves the actor's own cap; a
+/// reset restores the bases (R10).
 #[reducer]
 pub fn buy_tech(ctx: &ReducerContext, code: String, player_id: u32, node_id: String) -> Result<(), String> {
     let identity = ctx.database_identity();
     check_player(ctx, identity, &code, player_id)?;
-    let Some(mut w) = ctx.db.worlds().identity().find(identity) else {
-        return Err("E_NO_WORLD: no world issued yet".into());
+    let Some(mut actor) = ctx.db.players().id().find(player_id) else {
+        return Err(format!("E_NO_PLAYER: no player {player_id} on the roster"));
     };
-    let Some(node) = Content::shared().tech_tree.iter().find(|t| t.id == node_id) else {
+    let content = Content::shared();
+    let Some(node) = content.tech_tree.iter().find(|t| t.id == node_id) else {
         return Err(format!("E_NO_TECH: no tech node {node_id}"));
     };
-    let tiers_owned = w.owned_techs.iter().filter(|o| o.as_str() == node_id).count();
-    if node.ladder.is_none() && tiers_owned > 0 {
-        return Err(format!("E_OWNED: {node_id} is already owned"));
-    }
-    for prereq in &node.prerequisites {
-        if !w.owned_techs.iter().any(|o| o.as_str() == prereq.as_str()) {
-            return Err(format!("E_LOCKED: {node_id} requires {prereq}"));
+    let Some(ladder) = &node.ladder else {
+        return Err(format!(
+            "E_NOT_LADDER: {node_id} is not a ladder tier — only the two cap ladders buy (R29)"
+        ));
+    };
+    // The ladder's tier counter and cap field; a ladder node carrying no
+    // cap raise is broken data and refuses loud.
+    let ladder_side = match node.effect {
+        Effect::RaiseEnergyCap { amount } => Some((actor.energy_tier, content.energy_cap_base, amount)),
+        Effect::RaiseTowerCap { amount } => Some((actor.tower_tier, content.tower_cap_base, amount)),
+        _ => None,
+    };
+    let Some((tiers, base, amount)) = ladder_side else {
+        return Err(format!(
+            "E_NOT_LADDER: {node_id} carries no cap raise — only the two cap ladders buy (R29)"
+        ));
+    };
+    if let Some(bound) = ladder.bound {
+        if tiers >= bound {
+            return Err(format!("E_MAXED: {node_id} ladder is at its bound ({bound} tiers)"));
         }
     }
-    if let Some(ladder) = &node.ladder {
-        if let Some(bound) = ladder.bound {
-            if tiers_owned as u32 >= bound {
-                return Err(format!(
-                    "E_MAXED: {node_id} ladder is at its bound ({bound} tiers)"
-                ));
-            }
+    let cost = node.cost as f64 * (ladder.growth as f64).powi(tiers as i32);
+    if cost > actor.credits {
+        return Err(format!("E_POOR: {node_id} costs {cost}, holding {}", actor.credits));
+    }
+    actor.credits -= cost;
+    // The chain advances one tier — tier t+1 exists only with tier t held
+    // (R29); the cap moves with it, never the allocation.
+    let new_tiers = tiers + 1;
+    let new_cap = base + amount * new_tiers;
+    match node.effect {
+        Effect::RaiseEnergyCap { .. } => {
+            actor.energy_tier = new_tiers;
+            actor.energy_cap = new_cap;
         }
+        Effect::RaiseTowerCap { .. } => {
+            actor.tower_tier = new_tiers;
+            actor.tower_cap = new_cap;
+        }
+        _ => {}
     }
-    let growth = node.ladder.as_ref().map_or(1.0, |l| l.growth as f64);
-    let cost = node.cost as f64 * growth.powi(tiers_owned as i32);
-    if cost > w.resource {
-        return Err(format!("E_POOR: {node_id} costs {cost}, holding {}", w.resource));
-    }
-    w.resource -= cost;
-    w.owned_techs.push(node_id.clone());
-    ctx.db.worlds().identity().update(w);
-    post_system_row(ctx, identity, "purchase", format!("purchased {node_id} · −{cost}"));
+    ctx.db.players().id().update(actor);
+    post_system_row(ctx, identity, "purchase", format!("purchased {node_id} tier {new_tiers} · −{cost}"));
     Ok(())
 }
 
@@ -598,9 +663,9 @@ pub fn reset_world(ctx: &ReducerContext, code: String, player_id: u32) -> Result
     // No boot tower (027 D4/R10): the field stays empty; the tower-id
     // counter never rewinds — ids stay monotonic across resets.
 
-    // Boot state (R12 keeps are undone — this is the do-over).
+    // Boot state (R12 keeps are undone — this is the do-over). The shared
+    // reads reset; the purses reset on the roster rows below (D6/R10).
     w.health = world::HEALTH_MAX;
-    w.resource = world::boot_resource();
     w.wave = 1;
     w.highest_wave = 1;
     w.tick_no = 0;
@@ -609,10 +674,6 @@ pub fn reset_world(ctx: &ReducerContext, code: String, player_id: u32) -> Result
     w.kills = 0;
     w.leaks = 0;
     w.wave_kills = 0;
-    w.wave_bounty_paid = 0.0;
-    // The do-over un-buys the tree: the starting kit is owned again
-    // (019 P3.2 — purchases persist across clears and deaths, not resets).
-    w.owned_techs = Content::shared().starting_kit();
     w.last_tick_at = ctx.timestamp;
     // A reset starts a new run (019 D5/P5.1): the stopwatch zeroes and the
     // ordinal increments — the old run's rows stay as history. The new run
@@ -732,6 +793,10 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         .expect("rng_secrets.digest_salt is exactly 32 bytes");
     let mut tower_rows: Vec<Tower> = ctx.db.towers().identity().filter(identity).collect();
     tower_rows.sort_by_key(|m| m.id);
+    // The roster's purses hydrate as board state (027 D6): the payout
+    // loop, the ceiling counters and the planner's cap reads run on them.
+    let mut player_rows: Vec<Player> = ctx.db.players().identity().filter(identity).collect();
+    player_rows.sort_by_key(|p| p.id);
     let mut enemy_rows: Vec<Enemy> = ctx.db.enemies().identity().filter(identity).collect();
     enemy_rows.sort_by_key(|e| e.id);
     let mut projectile_rows: Vec<Projectile> = ctx.db.projectiles().identity().filter(identity).collect();
@@ -799,7 +864,18 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         },
         tick_no: world_row.tick_no,
         health: world_row.health,
-        resource: world_row.resource,
+        // The run's stored rate (027 R28): the payout and ceiling paths
+        // read only this field — never a live table.
+        rate: world_row.rate,
+        players: player_rows
+            .iter()
+            .map(|p| world::SimPlayer {
+                id: p.id,
+                credits: p.credits,
+                wave_paid: p.wave_paid,
+                tower_cap: p.tower_cap,
+            })
+            .collect(),
         wave: world_row.wave,
         highest_wave: world_row.highest_wave,
         rng: Some(ChaCha12Rng::from_seed(seed)),
@@ -811,9 +887,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         restarts: world_row.restarts,
         kills_lifetime: world_row.kills,
         leaks_lifetime: world_row.leaks,
-        owned_techs: world_row.owned_techs.clone(),
         wave_kills: world_row.wave_kills,
-        wave_bounty_paid: world_row.wave_bounty_paid,
         decide_answers: decide_answers_map,
         decide_consumed: Vec::new(),
         decide_pends: Vec::new(),
@@ -848,7 +922,6 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     let died = state.restarts > world_row.restarts;
     let mut w = world_row;
     w.health = state.health;
-    w.resource = state.resource;
     w.wave = state.wave;
     w.highest_wave = state.highest_wave;
     w.tick_no = state.tick_no;
@@ -858,7 +931,6 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     w.kills = state.kills_lifetime;
     w.leaks = state.leaks_lifetime;
     w.wave_kills = state.wave_kills;
-    w.wave_bounty_paid = state.wave_bounty_paid;
     w.last_tick_at = ctx.timestamp;
     // Fallback draws this tick raised it; nothing in the tick path clears
     // it — that is `submit_answer`'s jev branch (006 D4).
@@ -869,6 +941,32 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     let run_ordinal = w.run_ordinal;
     let run_restarts = w.restarts;
     ctx.db.worlds().identity().update(w);
+
+    // The purses write back where the tick moved them (027 D6): the
+    // payout loop's credits and the ceiling counters (a death or clear
+    // turned them, R16). The allocation re-reads the live draws by owner —
+    // the hot swaps this tick landed moved it.
+    for sim_p in &state.players {
+        let Some(mut row) = ctx.db.players().id().find(sim_p.id) else {
+            continue;
+        };
+        let draw_sum: f64 = state
+            .towers
+            .iter()
+            .filter(|m| m.owner == sim_p.id)
+            .map(|m| m.rt.program.source.as_str())
+            .map(|s| world::program_draw(s).unwrap_or(0.0))
+            .sum();
+        if row.credits != sim_p.credits
+            || row.wave_paid != sim_p.wave_paid
+            || row.energy_used != draw_sum
+        {
+            row.credits = sim_p.credits;
+            row.wave_paid = sim_p.wave_paid;
+            row.energy_used = draw_sum;
+            ctx.db.players().id().update(row);
+        }
+    }
 
     let mut secret = secret_row;
     secret.seed = next_seed.to_vec();
@@ -1228,6 +1326,12 @@ fn empty_tower(id: u32, identity: Identity, x: f64, y: f64) -> Tower {
     Tower {
         id,
         identity,
+        // The owner and the placement price stamp at placement (027
+        // D6/R12/R15); counters ride the sim.
+        owner: 0,
+        placed_cost: 0.0,
+        kills: 0,
+        damage: 0.0,
         x,
         y,
         heading: 0.0,
@@ -1322,10 +1426,19 @@ fn tower_sim(row: &Tower) -> TowerUnit {
             rt.pending = Some(prog);
         }
     }
-    TowerUnit { id: row.id, rt }
+    TowerUnit {
+        id: row.id,
+        owner: row.owner,
+        kills: row.kills,
+        damage: row.damage,
+        rt,
+    }
 }
 
 fn write_runtime(row: &mut Tower, unit: &TowerUnit) {
+    row.owner = unit.owner;
+    row.kills = unit.kills;
+    row.damage = unit.damage;
     row.x = unit.rt.x;
     row.y = unit.rt.y;
     row.heading = unit.rt.heading;
@@ -1483,6 +1596,7 @@ fn enemy_sim(row: &Enemy) -> SimEnemy {
         speed: row.speed,
         spawn_wave: row.spawn_wave,
         elite: row.elite,
+        last_hit_by: 0,
     }
 }
 
@@ -1563,6 +1677,7 @@ fn projectile_sim(row: &Projectile) -> SimProjectile {
     SimProjectile {
         id: row.id,
         kind: if row.kind == "shell" { ProjKind::Shell } else { ProjKind::Bolt },
+        tower: row.tower,
         x: row.x,
         y: row.y,
         vx: row.vx,
@@ -1579,6 +1694,7 @@ fn projectile_row(p: &SimProjectile, identity: Identity) -> Projectile {
         id: p.id,
         identity,
         kind: p.kind.as_str().to_owned(),
+        tower: p.tower,
         x: p.x,
         y: p.y,
         vx: p.vx,

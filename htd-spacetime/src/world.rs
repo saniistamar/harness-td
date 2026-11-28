@@ -6,7 +6,7 @@
 //! `SimState` from the table rows, steps one tick, and writes back; the
 //! scorecard harness drives the same `step` headlessly for thousands of ticks.
 
-use crate::content::{Content, Effect, ProfileTag, WeaponFamily};
+use crate::content::{Content, ProfileTag, WeaponFamily};
 use crate::geom::{ARENA_RADIUS, CORE_RADIUS, dist};
 use crate::language::compile::compile;
 use crate::language::interpret::{Runtime, tick_runtime};
@@ -49,33 +49,7 @@ pub fn place_cost(existing: usize) -> f64 {
 pub(crate) fn place_cost_from(economy: &crate::content::Economy, existing: usize) -> f64 {
     economy.placement_base as f64 * (economy.placement_exponent as f64).powi(existing as i32)
 }
-/// The live tower cap (019 P3.2/P3.3): the data's base plus every owned
-/// tower-cap raise, repeatable ladder tiers included. `owned` is the
-/// world row's tech set — the reducer path reads it; tests drive the pure
-/// helper directly.
-pub fn tower_cap(owned: &[String]) -> u32 {
-    let content = Content::shared();
-    let mut cap = content.tower_cap_base;
-    for id in owned {
-        if let Some(node) = content.tech_tree.iter().find(|t| t.id == *id) {
-            if let Effect::RaiseTowerCap { amount } = node.effect {
-                cap += amount;
-            }
-        }
-    }
-    cap
-}
 
-/// Move cost: rises with the wave number (019 R28: the data's base plus
-/// every `move_divisor` ticks of wave past the first).
-pub fn move_cost(wave: u32) -> f64 {
-    move_cost_from(&Content::shared().economy, wave)
-}
-/// The pure move rule over an economy record — the seam the tests drive
-/// with edited data.
-pub(crate) fn move_cost_from(economy: &crate::content::Economy, wave: u32) -> f64 {
-    economy.move_base as f64 + ((wave.saturating_sub(1)) / economy.move_divisor) as f64
-}
 /// Boot resource: covers two placements at wave 1 costs (019 R28: the
 /// data's wallet start).
 pub fn boot_resource() -> f64 {
@@ -230,6 +204,10 @@ pub struct Enemy {
     /// Elite spawn (006 D2): the boundary announced only the wave's elite
     /// flag — this row is where the elite's stats first become public.
     pub elite: bool,
+    /// The last tower that hit this body, this tick (027 R27): the kill
+    /// credit goes to the killing blow's tower. Transient — hydrated 0,
+    /// consumed within the tick that kills.
+    pub last_hit_by: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -251,6 +229,9 @@ impl ProjKind {
 pub struct Projectile {
     pub id: u64,
     pub kind: ProjKind,
+    /// The tower that fired it (027 R27): impact kills and damage credit
+    /// this tower's counters (and its owner's contribution).
+    pub tower: u32,
     pub x: f64,
     pub y: f64,
     pub vx: f64,
@@ -271,11 +252,18 @@ pub struct Beam {
     pub ttl: u32,
 }
 
-/// A player tower: its interpreter runtime plus its id. Position, heading,
-/// frame, latch and target mode all live inside the runtime.
+/// A player tower: its interpreter runtime plus its id, its owner and its
+/// attributed counters. Position, heading, frame, latch and target mode
+/// all live inside the runtime.
 #[derive(Debug, Clone)]
 pub struct TowerUnit {
     pub id: u32,
+    /// The owning player's id (027 D3/R12); headless worlds run tower 0.
+    pub owner: u32,
+    /// Kills and damage this tower landed this run (027 R27), hydrated
+    /// from the row and written back through `write_runtime`.
+    pub kills: u32,
+    pub damage: f64,
     pub rt: Runtime,
 }
 
@@ -307,16 +295,21 @@ impl SimConfig {
 
 // ---- the wave plan (019 D1: the wave is arranged at the boundary) ----
 
-/// The typed defense profile (014 D8): the wave AI reads the defense's
-/// shape from public state — never a feed or program handle, and never
-/// the aiming policy (016 D9: `target_mode` is not a feature).
+/// The typed defense profile (027 R24): the wave AI reads the defense's
+/// shape from public state — one profile per player. The threshold
+/// features (`tower_count`, `peak_energy`, `families`, `node_types`,
+/// `tower_cap`) read that player's own towers and cap; `leaks`, `kills`
+/// and `health` are the board's shared reads. Never a feed or program
+/// handle, and never the aiming policy (016 D9: `target_mode` is not a
+/// feature).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DefenseProfile {
     pub tower_count: u32,
     /// The distinct weapon families wired into any tower's
     /// `flow.fire` / `value.lead`, in catalog order.
     pub families: Vec<WeaponFamily>,
-    /// The largest single program's energy draw.
+    /// The player's own draw sum: every live draw plus every staged
+    /// reservation on the player's towers.
     pub peak_energy: f64,
     pub tower_cap: u32,
     /// Leaks this run; kills this wave (the recent-read the profile
@@ -386,44 +379,46 @@ impl WavePlan {
 
 /// One hidden profile-tag weight: how strongly the tag's feature read
 /// lifts a squad's selection score (019 D1: the profiles are public, the
-/// scoring is not). The features consume the whole profile (019 R29) —
-/// tower count, families, peak energy, tower cap, leaks, kills,
-/// health and node types — so no field is dead and no single tag
-/// stack runs the band away.
-fn tag_multiplier(tag: ProfileTag, profile: &DefenseProfile) -> f64 {
+/// scoring is not). The features consume the whole profile set (027 R24):
+/// a tag punishes when ANY player's profile triggers it — one narrow
+/// program inside a wide board still draws its punish squads — so no
+/// field is dead and no single tag stack runs the band away.
+fn tag_multiplier(tag: ProfileTag, profiles: &[DefenseProfile]) -> f64 {
     let weight = PLAN_TAG_WEIGHTS
         .iter()
         .find(|(t, _)| *t == tag)
         .map(|(_, w)| *w)
         .unwrap_or(0.0);
-    let beam = profile.families.contains(&WeaponFamily::Beam);
-    let grenade = profile.families.contains(&WeaponFamily::Grenade);
-    let feature = match tag {
-        // punishes single-target fire, and bites a leaky field
-        ProfileTag::AllSwarm => !grenade || profile.leaks > 0,
-        // punishes a beam-only program
-        ProfileTag::ShieldFront | ProfileTag::TankBack => beam,
-        // punish one static firing arc, or a narrow program vocabulary
-        ProfileTag::Pincer => profile.tower_count <= 1,
-        ProfileTag::SplitArc => {
-            profile.tower_count <= 1 || profile.node_types.len() < 4
+    let feature = profiles.iter().any(|profile| {
+        let beam = profile.families.contains(&WeaponFamily::Beam);
+        let grenade = profile.families.contains(&WeaponFamily::Grenade);
+        match tag {
+            // punishes single-target fire, and bites a leaky field
+            ProfileTag::AllSwarm => !grenade || profile.leaks > 0,
+            // punishes a beam-only program
+            ProfileTag::ShieldFront | ProfileTag::TankBack => beam,
+            // punish one static firing arc, or a narrow program vocabulary
+            ProfileTag::Pincer => profile.tower_count <= 1,
+            ProfileTag::SplitArc => {
+                profile.tower_count <= 1 || profile.node_types.len() < 4
+            }
+            // punishes a defense with no burst, a thin draw, or a wounded Core
+            ProfileTag::EliteEscort => {
+                !grenade || profile.peak_energy < 12.0 || profile.health <= 50.0
+            }
+            // punishes a short-range cone, or a defense committed to its cap
+            ProfileTag::TankColumn => {
+                profile.families.contains(&WeaponFamily::Wave)
+                    || profile.tower_cap <= profile.tower_count + 1
+            }
+            // punishes a slow splash
+            ProfileTag::Fast => grenade,
+            // punishes a mixed defense's split attention
+            ProfileTag::Saturation => profile.tower_count >= 2,
+            // punishes a single-family answer, or an unproven defense
+            ProfileTag::Mixed => profile.families.len() <= 1 || profile.kills == 0,
         }
-        // punishes a defense with no burst, a thin draw, or a wounded Core
-        ProfileTag::EliteEscort => {
-            !grenade || profile.peak_energy < 12.0 || profile.health <= 50.0
-        }
-        // punishes a short-range cone, or a defense committed to its cap
-        ProfileTag::TankColumn => {
-            profile.families.contains(&WeaponFamily::Wave)
-                || profile.tower_cap <= profile.tower_count + 1
-        }
-        // punishes a slow splash
-        ProfileTag::Fast => grenade,
-        // punishes a mixed defense's split attention
-        ProfileTag::Saturation => profile.tower_count >= 2,
-        // punishes a single-family answer, or an unproven defense
-        ProfileTag::Mixed => profile.families.len() <= 1 || profile.kills == 0,
-    };
+    });
     if feature {
         weight
     } else {
@@ -432,12 +427,12 @@ fn tag_multiplier(tag: ProfileTag, profile: &DefenseProfile) -> f64 {
 }
 
 /// A squad's selection score at the boundary: the authored base score
-/// lifted by the tag matches against the defense profile. The lift
-/// saturates at one — the tags never more than double a squad — so a
+/// lifted by the tag matches against the players' defense profiles. The
+/// lift saturates at one — the tags never more than double a squad — so a
 /// maxed beam-only kit cannot run the 25% band down to one squad (019
 /// R29/C2). Crate-visible: the profile tests read it directly.
-pub(crate) fn squad_score(squad: &crate::content::Squad, profile: &DefenseProfile) -> f64 {
-    let lift: f64 = squad.profile.iter().map(|t| tag_multiplier(*t, profile)).sum();
+pub(crate) fn squad_score(squad: &crate::content::Squad, profiles: &[DefenseProfile]) -> f64 {
+    let lift: f64 = squad.profile.iter().map(|t| tag_multiplier(*t, profiles)).sum();
     squad.score as f64 * (1.0 + lift.min(1.0))
 }
 
@@ -450,7 +445,12 @@ pub(crate) fn squad_score(squad: &crate::content::Squad, profile: &DefenseProfil
 /// shifts that slot's clock by the delay. Leftover budget is lost.
 /// `candidates` indexes the content's squad list: the pool the planner
 /// selects from. Live worlds and the scorecard field the whole roster.
-pub fn plan_for(wave: u32, candidates: &[usize], profile: &DefenseProfile, nonce: u64) -> WavePlan {
+pub fn plan_for(
+    wave: u32,
+    candidates: &[usize],
+    profiles: &[DefenseProfile],
+    nonce: u64,
+) -> WavePlan {
     let content = Content::shared();
     let (budget, slots) = content.wave_params(wave);
     let x = content.cooldown_ticks();
@@ -464,7 +464,7 @@ pub fn plan_for(wave: u32, candidates: &[usize], profile: &DefenseProfile, nonce
         .map(|i| squads[*i].cost)
         .min()
         .expect("at least one candidate squad");
-    let scores: Vec<f64> = candidates.iter().map(|i| squad_score(&squads[*i], profile)).collect();
+    let scores: Vec<f64> = candidates.iter().map(|i| squad_score(&squads[*i], profiles)).collect();
     let mut chosen: Vec<usize> = Vec::new();
     let mut remaining = budget;
     while remaining >= cheapest {
@@ -610,7 +610,16 @@ pub struct SimState {
     pub config: SimConfig,
     pub tick_no: u64,
     pub health: f64,
-    pub resource: f64,
+    /// The kill-reward rate in force (027 R28): the run's stored rate,
+    /// hydrated from the world row; headless worlds run 1.0. The payout
+    /// and ceiling paths read only this field.
+    pub rate: f64,
+    /// The players' purses (027 D6), hydrated from the roster rows —
+    /// board state, not actors (D3): credits, the per-wave paid counter
+    /// and the tower cap the planner's profile reads. Headless worlds run
+    /// one purse at id 0. Death restarts and clears reset `wave_paid`
+    /// (R16); kills pay every purse at the rate (D6).
+    pub players: Vec<SimPlayer>,
     pub wave: u32,
     pub highest_wave: u32,
     /// The hidden stream's generator (006 D1): keyed ChaCha12, hydrated from
@@ -640,19 +649,9 @@ pub struct SimState {
     /// wave-local read would price the planner on noise. Mirrored on the
     /// world row.
     pub leaks_lifetime: u32,
-    /// The owned tech tree (019 R29): the profile's tower cap reads the
-    /// live cap — the data base plus the owned raises — so a maxed kit
-    /// plans against the cap it actually has. Hydrated from the world row;
-    /// the sim never buys, so it rides back unchanged.
-    pub owned_techs: Vec<String>,
     /// Kills in the current wave only; resets when the wave number changes
     /// or a wave restarts (M1).
     pub wave_kills: u32,
-    /// Credits the current wave's kills have already paid (019 D3). The
-    /// wave's pool caps at budget/2; the counter survives a death restart
-    /// (a re-attempt pays only the unearned remainder) and resets at the
-    /// clear. Mirrored on the world row.
-    pub wave_bounty_paid: f64,
     /// The oracle queue (006 P4c): answers hydrated from unconsumed
     /// `decide_answers` rows ahead of the step (reducer calls arrive
     /// outside the tick), keyed by digest; the digests frames consumed
@@ -685,6 +684,19 @@ pub struct SimState {
     pub squad_spawns: Vec<String>,
 }
 
+/// One player's purse as the sim reads it (027 D6): board state, not an
+/// actor — the payout loop credits every purse at the rate, the ceiling
+/// caps on each purse's own counter (R16), and the planner's profile
+/// reads the tower cap. Hydrated from the roster rows; written back on
+/// change.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SimPlayer {
+    pub id: u32,
+    pub credits: f64,
+    pub wave_paid: f64,
+    pub tower_cap: u32,
+}
+
 impl SimState {
     /// A fresh world with its boot tower. An unparseable program idles the
     /// tower (and records the refusal) instead of panicking.
@@ -696,7 +708,16 @@ impl SimState {
             config,
             tick_no: 0,
             health: HEALTH_MAX,
-            resource: boot_resource(),
+            // Headless worlds run one purse at rate 1.0 (the solo roster's
+            // read): kills pay it, `value.resource` reads it, the ceiling
+            // caps it (027 D6/R25/R28).
+            rate: 1.0,
+            players: vec![SimPlayer {
+                id: 0,
+                credits: boot_resource(),
+                wave_paid: 0.0,
+                tower_cap: Content::shared().tower_cap_base,
+            }],
             wave: 1,
             highest_wave: 1,
             rng: Some(ChaCha12Rng::from_seed(key)),
@@ -708,9 +729,7 @@ impl SimState {
             restarts: 0,
             kills_lifetime: 0,
             leaks_lifetime: 0,
-            owned_techs: Content::shared().starting_kit(),
             wave_kills: 0,
-            wave_bounty_paid: 0.0,
             decide_answers: HashMap::new(),
             decide_consumed: Vec::new(),
             decide_pends: Vec::new(),
@@ -728,7 +747,7 @@ impl SimState {
         let (mut rt, error) = compile_or_idle(program_json, x, y);
         rt.error = error;
         rt.tower_id = state.next_tower_id;
-        state.towers.push(TowerUnit { id: state.next_tower_id, rt });
+        state.towers.push(TowerUnit { id: state.next_tower_id, owner: 0, kills: 0, damage: 0.0, rt });
         state.next_tower_id += 1;
         state
     }
@@ -737,95 +756,110 @@ impl SimState {
         let (mut rt, error) = compile_or_idle(program_json, x, y);
         rt.error = error;
         rt.tower_id = self.next_tower_id;
-        self.towers.push(TowerUnit { id: self.next_tower_id, rt });
+        self.towers.push(TowerUnit {
+            id: self.next_tower_id,
+            owner: 0,
+            kills: 0,
+            damage: 0.0,
+            rt,
+        });
         self.next_tower_id += 1;
     }
 
-    /// The typed defense profile the wave AI reads at the boundary (014
-    /// D8): tower count, wired weapon families, the allocation's peak, cap,
-    /// leaks/kills and loaded node types — the defense's shape, never the
-    /// aiming policy. Crate-visible so the profile tests read it.
-    pub(crate) fn defense_profile(&self) -> DefenseProfile {
+    /// The typed defense profiles the wave AI reads at the boundary (027
+    /// R24): one per player — that player's own tower count, wired weapon
+    /// families, draw sum, cap and loaded node types — with the board's
+    /// shared reads (leaks, wave kills, health) filled in. Crate-visible
+    /// so the profile tests read it.
+    pub(crate) fn defense_profiles(&self) -> Vec<DefenseProfile> {
         let content = Content::shared();
-        let mut families: Vec<WeaponFamily> = Vec::new();
-        let mut node_types: Vec<String> = Vec::new();
-        // Peak energy is the allocation's peak (019 P4.5): every live draw
-        // plus every staged reservation — the same read the shared meter
-        // and the load gate use, never just the largest single program.
-        let draw_of = |source: &str| -> f64 {
-            serde_json::from_str::<crate::language::types::ProgramJson>(source)
-                .ok()
-                .map(|wire| content.program_energy_draw(&wire_to_program(wire)))
-                .unwrap_or(0.0)
-        };
-        let mut peak_energy = 0.0f64;
-        for tower in &self.towers {
-            for node in tower.rt.program.nodes.values() {
-                if !node_types.iter().any(|k| k == node.key) {
-                    node_types.push(node.key.to_owned());
+        let mut out: Vec<DefenseProfile> = Vec::with_capacity(self.players.len());
+        for player in &self.players {
+            let mut families: Vec<WeaponFamily> = Vec::new();
+            let mut node_types: Vec<String> = Vec::new();
+            // Peak energy is the player's own allocation (027 R24): every
+            // live draw plus every staged reservation on the player's
+            // towers — the same read the load gate uses, never just the
+            // largest single program.
+            let draw_of = |source: &str| -> f64 {
+                serde_json::from_str::<crate::language::types::ProgramJson>(source)
+                    .ok()
+                    .map(|wire| content.program_energy_draw(&wire_to_program(wire)))
+                    .unwrap_or(0.0)
+            };
+            let mut peak_energy = 0.0f64;
+            let mut tower_count = 0u32;
+            for tower in &self.towers {
+                if tower.owner != player.id {
+                    continue;
                 }
-                // The weapon families the defense wired (016 D5): a
-                // fire/lead node's weapon pin wired from a descriptor node.
-                if node.key == "flow.fire" || node.key == "value.lead" {
-                    if let Some((from, _)) = node
-                        .inputs
-                        .get("weapon")
-                        .and_then(|b| b.wire.as_ref())
-                    {
-                        if let Some(weapon) = tower
-                            .rt
-                            .program
-                            .nodes
-                            .get(from)
-                            .map(|n| n.key)
-                            .and_then(|key| content.weapon_for_descriptor(key))
+                tower_count += 1;
+                for node in tower.rt.program.nodes.values() {
+                    if !node_types.iter().any(|k| k == node.key) {
+                        node_types.push(node.key.to_owned());
+                    }
+                    // The weapon families the player wired (016 D5): a
+                    // fire/lead node's weapon pin wired from a descriptor
+                    // node.
+                    if node.key == "flow.fire" || node.key == "value.lead" {
+                        if let Some((from, _)) = node
+                            .inputs
+                            .get("weapon")
+                            .and_then(|b| b.wire.as_ref())
                         {
-                            if !families.contains(&weapon.family) {
-                                families.push(weapon.family);
+                            if let Some(weapon) = tower
+                                .rt
+                                .program
+                                .nodes
+                                .get(from)
+                                .map(|n| n.key)
+                                .and_then(|key| content.weapon_for_descriptor(key))
+                            {
+                                if !families.contains(&weapon.family) {
+                                    families.push(weapon.family);
+                                }
                             }
                         }
                     }
                 }
+                // The active program's source JSON is the wire shape the
+                // client pushed — converted once, priced by the one draw
+                // path. The staged swap reserves its draw on top until it
+                // lands.
+                peak_energy += draw_of(&tower.rt.program.source);
+                if let Some(pending) = &tower.rt.pending {
+                    peak_energy += draw_of(&pending.source);
+                }
             }
-            // The active program's source JSON is the wire shape the client
-            // pushed — converted once, priced by the one draw path. The
-            // staged swap reserves its draw on top until it lands.
-            peak_energy += draw_of(&tower.rt.program.source);
-            if let Some(pending) = &tower.rt.pending {
-                peak_energy += draw_of(&pending.source);
-            }
+            node_types.sort();
+            out.push(DefenseProfile {
+                tower_count,
+                families,
+                peak_energy,
+                tower_cap: player.tower_cap,
+                leaks: self.leaks_lifetime,
+                kills: self.wave_kills,
+                health: self.health,
+                node_types,
+            });
         }
-        node_types.sort();
-        DefenseProfile {
-            tower_count: self.towers.len() as u32,
-            families,
-            peak_energy,
-            // The live cap (019 R29): the data base plus the owned raises —
-            // never the bare base.
-            tower_cap: tower_cap(&self.owned_techs),
-            // The persistent lifetime counter (019 R29), not a per-tick or
-            // per-wave residue.
-            leaks: self.leaks_lifetime,
-            kills: self.wave_kills,
-            health: self.health,
-            node_types,
-        }
+        out
     }
 
     /// Plan the current wave from the chain: one nonce draw, then the pure
     /// planner (019 D1). Live worlds and the scorecard field the whole
-    /// roster — the planner reads the defense, not a pinned pool. Chain
-    /// draws spell the unparked field, so this runs outside the tower loop
-    /// only.
+    /// roster — the planner reads one defense profile per player (027
+    /// R24), not a pinned pool. Chain draws spell the unparked field, so
+    /// this runs outside the tower loop only.
     fn plan_wave(&mut self) -> WavePlan {
         let nonce = self
             .rng
             .as_mut()
             .expect("chain drawn while parked — a tower-loop draw would read an agent-known stream")
             .next_u64();
-        let profile = self.defense_profile();
+        let profiles = self.defense_profiles();
         let candidates: Vec<usize> = (0..Content::shared().squads.len()).collect();
-        let mut plan = plan_for(self.wave, &candidates, &profile, nonce);
+        let mut plan = plan_for(self.wave, &candidates, &profiles, nonce);
         plan.started_at = self.tick_no;
         plan
     }
@@ -848,7 +882,7 @@ impl SimState {
         for i in 0..self.towers.len() {
             let mut queue = SpawnQueue::default();
             {
-                let SimState { towers, enemies, tick_no, resource, decide_answers, decide_consumed, digest_salt, .. } = self;
+                let SimState { towers, enemies, tick_no, players, decide_answers, decide_consumed, digest_salt, .. } = self;
                 let x = towers[i].rt.x;
                 let y = towers[i].rt.y;
                 let heading = towers[i].rt.heading;
@@ -856,7 +890,10 @@ impl SimState {
                 let mut reader = TowerReader {
                     enemies: &*enemies,
                     tick_no: *tick_no,
-                    resource: *resource,
+                    // `value.resource` reads the interpreting tower's
+                    // owner's purse (027 R25) — the owner is board state.
+                    purses: players,
+                    owner: towers[i].owner,
                     x,
                     y,
                     heading,
@@ -868,8 +905,9 @@ impl SimState {
                 };
                 tick_runtime(&mut towers[i].rt, &mut reader, &mut queue);
             }
+            let tower = self.towers[i].id;
             let (x, y) = (self.towers[i].rt.x, self.towers[i].rt.y);
-            self.apply_queue(x, y, &queue);
+            self.apply_queue(tower, x, y, &queue);
             // Oracle queue drain (006 P4c): captured requests and fallback
             // answers ride the spawn queue out of the interpreter; the
             // reducer turns them into rows.
@@ -877,11 +915,6 @@ impl SimState {
             self.decide_fallbacks.append(&mut queue.fallbacks);
             if queue.degraded {
                 self.oracle_degraded = true;
-            }
-            // flow.move economy: wave-scaled charge, floored at what we hold.
-            for _ in 0..queue.moves {
-                let cost = move_cost(self.wave);
-                self.resource -= self.resource.min(cost);
             }
         }
         self.rng = Some(rng);
@@ -995,17 +1028,20 @@ impl SimState {
             };
             if death {
                 // D2: a death restarts the wave and nothing rolls back —
-                // wallet, placements, programs and tree stay. The field
-                // clears, the re-plan carries a fresh nonce; the clock
-                // keeps running.
+                // placements, programs and tree stay. The field clears,
+                // the re-plan carries a fresh nonce; the clock keeps
+                // running.
                 self.restarts += 1;
                 self.health = HEALTH_MAX;
                 self.enemies.clear();
                 self.projectiles.clear();
                 self.beams.clear();
                 self.wave_kills = 0; // the wave starts over — its kills do too
-                // D3: the pool does NOT refill — the re-attempt pays only
-                // the unearned remainder, so dying cannot farm the wave.
+                // R16: the per-wave paid counters turn on a death — each
+                // purse's ceiling refills for the re-attempt.
+                for p in &mut self.players {
+                    p.wave_paid = 0.0;
+                }
                 self.plan_retired_wave = Some(self.wave);
                 self.plan = Some(self.plan_wave());
                 self.plan_dirty = true;
@@ -1020,7 +1056,11 @@ impl SimState {
                     self.wave += 1;
                     self.highest_wave = self.highest_wave.max(self.wave);
                     self.wave_kills = 0; // M1: per-wave measurement resets on change
-                    self.wave_bounty_paid = 0.0; // D3: the new wave's pool refills
+                    // R16: the clear turns the paid counters — the new
+                    // wave's ceilings refill.
+                    for p in &mut self.players {
+                        p.wave_paid = 0.0;
+                    }
                     self.plan = Some(self.plan_wave());
                     self.plan_dirty = true;
                 }
@@ -1047,6 +1087,7 @@ impl SimState {
             speed: record.speed,
             spawn_wave: self.wave,
             elite: false,
+            last_hit_by: 0,
         });
         self.next_id += 1;
     }
@@ -1055,24 +1096,24 @@ impl SimState {
     /// weapon id — beam hitscan, bolt straight projectile, shell splash,
     /// wave cone. A weapon id outside the implemented vocabulary is an
     /// honest no-op: the tower spent its ticks, no shot is counted.
-    fn apply_queue(&mut self, x: f64, y: f64, queue: &SpawnQueue) {
+    fn apply_queue(&mut self, tower: u32, x: f64, y: f64, queue: &SpawnQueue) {
         for (weapon, heading) in &queue.spawns {
             let rad = heading.to_radians();
             let delivered = match *weapon {
                 "beam" => {
-                    self.fire_beam(x, y, rad);
+                    self.fire_beam(tower, x, y, rad);
                     true
                 }
                 "shell" => {
-                    self.spawn_projectile(x, y, rad, ProjKind::Shell);
+                    self.spawn_projectile(tower, x, y, rad, ProjKind::Shell);
                     true
                 }
                 "bolt" => {
-                    self.spawn_projectile(x, y, rad, ProjKind::Bolt);
+                    self.spawn_projectile(tower, x, y, rad, ProjKind::Bolt);
                     true
                 }
                 "wave" => {
-                    self.fire_wave(x, y, rad);
+                    self.fire_wave(tower, x, y, rad);
                     true
                 }
                 _ => false,
@@ -1087,7 +1128,7 @@ impl SimState {
     /// takes the shot's damage — one shot, many hits, low per-target
     /// damage. The tracer is the client's to synthesize (no FX row); the
     /// sim records the damage and credits each body's hit.
-    pub(crate) fn fire_wave(&mut self, x: f64, y: f64, rad: f64) {
+    pub(crate) fn fire_wave(&mut self, tower: u32, x: f64, y: f64, rad: f64) {
         let dx = rad.cos();
         let dy = rad.sin();
         let cos_half = (WAVE_ARC_DEG * 0.5).to_radians().cos();
@@ -1105,12 +1146,12 @@ impl SimState {
             if along < cos_half {
                 continue;
             }
-            self.damage(i, WAVE_DMG);
+            self.damage(i, WAVE_DMG, tower);
         }
     }
 
     /// Push one projectile into the field.
-    fn spawn_projectile(&mut self, x: f64, y: f64, rad: f64, kind: ProjKind) {
+    fn spawn_projectile(&mut self, tower: u32, x: f64, y: f64, rad: f64, kind: ProjKind) {
         let (speed, dmg, splash, r, ttl) = match kind {
             ProjKind::Bolt => (BOLT_SPEED, BOLT_DMG, 0.0, BOLT_R, BOLT_TTL),
             ProjKind::Shell => (SHELL_SPEED, SHELL_DMG, SHELL_SPLASH, SHELL_R, SHELL_TTL),
@@ -1118,6 +1159,7 @@ impl SimState {
         self.projectiles.push(Projectile {
             id: self.next_id,
             kind,
+            tower,
             x,
             y,
             vx: rad.cos() * speed,
@@ -1131,7 +1173,7 @@ impl SimState {
     }
 
     /// Hitscan: first enemy along the ray within range and width.
-    fn fire_beam(&mut self, x: f64, y: f64, rad: f64) {
+    fn fire_beam(&mut self, tower: u32, x: f64, y: f64, rad: f64) {
         let dx = rad.cos();
         let dy = rad.sin();
         let mut best: Option<usize> = None;
@@ -1175,37 +1217,63 @@ impl SimState {
                     cos >= (arc * 0.5).to_radians().cos()
                 };
             if !blocked {
-                self.damage(i, BEAM_DMG);
+                self.damage(i, BEAM_DMG, tower);
             }
         }
     }
 
-    /// Apply damage to enemy index; credit hits and kills. Crate-visible:
-    /// the sim tests inject bodies and kill them directly.
-    pub(crate) fn damage(&mut self, i: usize, dmg: f64) {
+    /// Apply damage to enemy index from a tower's shot; credit the hit,
+    /// the tower's damage counter, and kills to the killing blow's tower.
+    /// Crate-visible: the sim tests inject bodies and kill them directly.
+    pub(crate) fn damage(&mut self, i: usize, dmg: f64, tower: u32) {
         self.stats.hits += 1;
+        self.tower_damage(tower, dmg);
         let e = &mut self.enemies[i];
         e.hp -= dmg;
+        e.last_hit_by = tower;
         if e.hp <= 0.0 {
             let record = e.record;
+            let killer = e.last_hit_by;
             self.enemies.remove(i);
-            self.credit_kill(record);
+            self.credit_kill(record, Some(killer));
         }
     }
 
-    /// Kill bookkeeping: stats, lifetime + per-wave counters (M1), and the
-    /// flat catalog bounty (019 D3): the record's bounty — points / 2, no
-    /// wave multiplier — capped by the wave pool, so the wave pays out at
-    /// most half its budget.
-    fn credit_kill(&mut self, record: &'static crate::content::Enemy) {
+    /// Credit one tower's damage counter (027 R27). An unknown tower id
+    /// (a test's unattributed hit) credits nothing.
+    fn tower_damage(&mut self, tower: u32, dmg: f64) {
+        if let Some(unit) = self.towers.iter_mut().find(|m| m.id == tower) {
+            unit.damage += dmg;
+        }
+    }
+
+    fn tower_kill(&mut self, tower: u32) {
+        if let Some(unit) = self.towers.iter_mut().find(|m| m.id == tower) {
+            unit.kills += 1;
+        }
+    }
+
+    /// Kill bookkeeping: stats and lifetime + per-wave counters (M1), the
+    /// killing tower's counter (027 R27), and the duplicated reward (027
+    /// D6/R28): the record's bounty — points / 2, no wave multiplier —
+    /// scaled by the stored rate into EVERY player's purse, capped by the
+    /// per-wave ceiling `(budget/2) × rate` on each purse's own counter
+    /// (R16 turns the counters on death and clear).
+    fn credit_kill(&mut self, record: &'static crate::content::Enemy, killer: Option<u32>) {
         self.stats.kills += 1;
         self.kills_lifetime += 1;
         self.wave_kills += 1;
+        if let Some(tower) = killer {
+            self.tower_kill(tower);
+        }
         let bounty = record.bounty;
-        let pool = Content::shared().wave_payout_cap(self.wave);
-        let pay = bounty.min((pool - self.wave_bounty_paid).max(0.0));
-        self.wave_bounty_paid += pay;
-        self.resource += pay;
+        let ceiling = Content::shared().wave_payout_cap(self.wave) * self.rate;
+        let reward = bounty * self.rate;
+        for p in &mut self.players {
+            let pay = reward.min((ceiling - p.wave_paid).max(0.0));
+            p.wave_paid += pay;
+            p.credits += pay;
+        }
         if self.stats.first_kill_tick.is_none() {
             self.stats.first_kill_tick = Some(self.tick_no);
         }
@@ -1234,7 +1302,9 @@ impl SimState {
             if p.splash > 0.0 {
                 // Splash: damage every enemy within the radius; dead ones
                 // drain after the pass. Highest index first so removals keep
-                // the other indices valid.
+                // the other indices valid. Every hit credits the firing
+                // tower's damage counter (027 R27); the kill goes to the
+                // last blow that landed (the drain reads `last_hit_by`).
                 let mut dead: Vec<usize> = Vec::new();
                 for (i, e) in self.enemies.iter().enumerate() {
                     if dist(e.x, e.y, p.x, p.y) <= p.splash + e.r {
@@ -1243,24 +1313,28 @@ impl SimState {
                 }
                 for i in dead.into_iter().rev() {
                     self.stats.hits += 1;
+                    self.tower_damage(p.tower, p.dmg);
                     self.enemies[i].hp -= p.dmg;
+                    self.enemies[i].last_hit_by = p.tower;
                 }
                 self.drain_dead();
             } else {
-                self.damage(hit, p.dmg);
+                self.damage(hit, p.dmg, p.tower);
             }
         }
         self.projectiles = survivors;
     }
 
-    /// Remove dead enemies (in index order), crediting kills and income.
+    /// Remove dead enemies (in index order), crediting kills and purses;
+    /// the kill goes to the tower that landed the killing blow.
     fn drain_dead(&mut self) {
         let mut i = 0;
         while i < self.enemies.len() {
             if self.enemies[i].hp <= 0.0 {
                 let record = self.enemies[i].record;
+                let killer = self.enemies[i].last_hit_by;
                 self.enemies.remove(i);
-                self.credit_kill(record);
+                self.credit_kill(record, Some(killer));
             } else {
                 i += 1;
             }
@@ -1292,13 +1366,12 @@ pub fn compile_or_idle(program_json: &str, x: f64, y: f64) -> (Runtime, Option<S
 #[derive(Default)]
 struct SpawnQueue {
     spawns: Vec<(&'static str, f64)>,
-    moves: u32,
     /// Decide requests captured this tick (006 P4): the reducer dedups by
     /// digest and writes the `decide_requests` rows.
     pends: Vec<DecisionRequest>,
     /// Fallback answers drawn on decide timeouts (D5: the draw consumed
-    /// the stream; the reducer writes the public rows and raises the
-    /// degraded bit).
+    /// the stream; the reducer writes the public fallback answer row and
+    /// raises the degraded bit).
     fallbacks: Vec<(String, DecisionAnswer)>,
     degraded: bool,
 }
@@ -1306,9 +1379,6 @@ struct SpawnQueue {
 impl Host for SpawnQueue {
     fn spawn(&mut self, weapon: &'static str, heading_deg: f64) {
         self.spawns.push((weapon, wrap(heading_deg)));
-    }
-    fn charge_move(&mut self) {
-        self.moves += 1;
     }
     fn pend_decision(&mut self, request: DecisionRequest) {
         self.pends.push(request);
@@ -1325,7 +1395,11 @@ impl Host for SpawnQueue {
 struct TowerReader<'a> {
     enemies: &'a [Enemy],
     tick_no: u64,
-    resource: f64,
+    /// The roster's purses (027 D6): board state, not actors (D3). The
+    /// interpreting tower's owner scopes `value.resource` (027 R25).
+    purses: &'a [SimPlayer],
+    /// The interpreting tower's owner.
+    owner: u32,
     x: f64,
     y: f64,
     heading: f64,
@@ -1452,7 +1526,15 @@ impl WorldReader for TowerReader<'_> {
     }
 
     fn resource(&self) -> f64 {
-        self.resource
+        // The interpreting tower's owner's credits (027 R25): board state
+        // keyed by the owner id, never the actor. A purseless read (a
+        // tower id with no roster row) reads 0 — it never happens on a
+        // hydrated world.
+        self.purses
+            .iter()
+            .find(|p| p.id == self.owner)
+            .map(|p| p.credits)
+            .unwrap_or(0.0)
     }
 
     fn random(&mut self, min: f64, max: f64) -> f64 {
@@ -1492,22 +1574,6 @@ pub fn expand_key_u64(seed: u64) -> [u8; 32] {
         word.copy_from_slice(&seed.rotate_left(17 * i as u32).to_le_bytes());
     }
     key
-}
-
-/// The live energy cap (019 P4.5): the data's pre-kit base plus every owned
-/// energy-cap raise, repeatable ladder tiers included. `owned` is the world
-/// row's tech set. A purchase moves the cap, never the allocation.
-pub fn energy_cap(owned: &[String]) -> u32 {
-    let content = Content::shared();
-    let mut cap = content.energy_cap_base;
-    for id in owned {
-        if let Some(node) = content.tech_tree.iter().find(|t| t.id == *id) {
-            if let Effect::RaiseEnergyCap { amount } = node.effect {
-                cap += amount;
-            }
-        }
-    }
-    cap
 }
 
 /// A program's energy draw (019 P4.5): its node energies plus each wired

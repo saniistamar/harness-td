@@ -380,7 +380,8 @@ fn complete(rt: &mut Runtime, world: &mut dyn WorldReader, host: &mut dyn Host) 
         ROTATE => rt.heading = wrap(rt.heading + frame.deg),
         registry::FIRE => host.spawn(frame.weapon, rt.heading),
         TARGET => rt.target_mode = frame.mode,
-        MOVE => host.charge_move(),
+        // MOVE: flight only — the wave-scaled move charge is dead text
+        // (027 R15: no move verb exists anywhere in the door or the sim).
         _ => {}
     }
     // The exec-out pin the frame completes on, as owned data — decide

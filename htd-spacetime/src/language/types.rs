@@ -291,8 +291,6 @@ pub trait WorldReader {
 pub trait Host {
     /// Projectile names are registry constants ("bolt"/"shell"/"beam").
     fn spawn(&mut self, weapon: &'static str, heading_deg: f64);
-    /// Economy: a completed `flow.move` charges a wave-scaled cost.
-    fn charge_move(&mut self);
     /// A decide frame captured its question: queue the request row (the
     /// sim side dedups by digest — a re-pend on a live request writes
     /// nothing).

@@ -432,16 +432,6 @@ impl Content {
         self.weapons.iter().find(|w| w.family.key() == family)
     }
 
-    /// The tree's authored free nodes (019 D3): owned at boot and after a
-    /// reset, never purchasable.
-    pub fn starting_kit(&self) -> Vec<String> {
-        self.tech_tree
-            .iter()
-            .filter(|t| t.cost == 0)
-            .map(|t| t.id.clone())
-            .collect()
-    }
-
     /// The one global slot cooldown `X` in ticks (019 D1).
     pub fn cooldown_ticks(&self) -> u32 {
         self.waves.cooldown_ticks
@@ -506,9 +496,10 @@ impl Content {
         (budget, slots.max(1))
     }
 
-    /// The wave's bounty pool (019 D3): half the wave budget. A kill pays
-    /// `min(bounty, pool − paid)`; a death re-attempt pays only the
-    /// unearned remainder, and the clear refills the pool.
+    /// The wave's bounty pool (027 D6/R28): half the wave budget. A kill
+    /// pays every player `min(bounty, pool − paid) × rate`; the paid
+    /// counters are the players' own `wave_paid` fields, and they turn on
+    /// a death restart as well as the clear (R16).
     pub fn wave_payout_cap(&self, wave: u32) -> f64 {
         let (budget, _) = self.wave_params(wave);
         budget as f64 / 2.0
@@ -1204,18 +1195,21 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         }
     }
 
-    /// Every reference program's draw fits the boot kit's energy cap (the
-    /// data base plus the starting kit's raise) — a fresh world can load
-    /// every fixture (019 P4.5's pool, the scorecard's ceiling). The
+    /// Every reference program's draw fits a fresh purse's first ladder
+    /// tier (the data base plus the energy ladder's raise) — a new player
+    /// can load every fixture after one `energyTier` buy (027 D6/R29).
+    /// Mid-sequence the raises still sit in the tree; the R22 data pass
+    /// folds them into the base and this bound tightens to the base. The
     /// cap sums over `self` — the constructor runs inside the
     /// `Content::shared()` LazyLock, so the world-level helpers (which
     /// re-enter the singleton) are off-limits here.
     fn assert_program_draws(&self) {
         let mut boot_cap = self.energy_cap_base;
-        for id in self.starting_kit() {
-            if let Some(node) = self.tech_tree.iter().find(|t| t.id == id) {
+        for node in &self.tech_tree {
+            if node.ladder.is_some() {
                 if let Effect::RaiseEnergyCap { amount } = node.effect {
                     boot_cap += amount;
+                    break;
                 }
             }
         }

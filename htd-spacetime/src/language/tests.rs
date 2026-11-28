@@ -141,7 +141,6 @@ impl WorldReader for TestReader {
 #[derive(Default)]
 struct Recorder {
     fired: Vec<(&'static str, f64)>,
-    charges: u32,
     /// Queued decide requests in capture order (006 P4).
     pends: Vec<DecisionRequest>,
     /// Fallback answers drawn on decide timeouts (digest, answer).
@@ -152,9 +151,6 @@ struct Recorder {
 impl Host for Recorder {
     fn spawn(&mut self, weapon: &'static str, heading_deg: f64) {
         self.fired.push((weapon, heading_deg));
-    }
-    fn charge_move(&mut self) {
-        self.charges += 1;
     }
     fn pend_decision(&mut self, request: DecisionRequest) {
         self.pends.push(request);
@@ -284,6 +280,29 @@ fn lets_both_if_branches_converge() {
     tick_n(&mut rt, 8, &mut TestReader::default(), &mut Recorder::default());
     assert_eq!(current_node(&rt), "w");
     assert_eq!(rt.frame.as_ref().unwrap().ticks_left, 2);
+}
+
+#[test]
+fn resource_reads_the_owner_purse_under_two_owners() {
+    // 027 R25: `value.resource` scopes to the interpreting tower's owner's
+    // purse. At the language boundary the reader supplies the purse — the
+    // same node wired into a rotate reads each owner's purse as the turn's
+    // degrees; the live owner scoping is TowerReader's (the sim test
+    // `resource-reads-owner-purse` proves the two-owner wiring end to end).
+    let json = prog_json(
+        vec![n("s", "flow.start", &[]), n("r", "flow.rotate", &[]), n("v", "value.resource", &[])],
+        vec![e("s", "next", "r", "in"), e("v", "out", "r", "deg")],
+    );
+    let mut rich = TestReader::default();
+    rich.resource = 100.0;
+    let mut poor = TestReader::default();
+    poor.resource = 7.0;
+    let mut rich_rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    tick_n(&mut rich_rt, 7, &mut rich, &mut Recorder::default());
+    assert_eq!(rich_rt.heading, 100.0, "the rich owner's purse read");
+    let mut poor_rt = Runtime::new(compile_ok(&json), 0.0, 0.0);
+    tick_n(&mut poor_rt, 7, &mut poor, &mut Recorder::default());
+    assert_eq!(poor_rt.heading, 7.0, "the poor owner's purse read");
 }
 
 #[test]
@@ -427,7 +446,8 @@ fn move_flies_to_its_target_and_completes() {
     tick_n(&mut rt, 252, &mut world, &mut host);
     assert_eq!(rt.x, -300.0);
     assert_eq!(rt.y, 0.0);
-    assert!(host.charges >= 1, "completed move charges the economy");
+    // Flight completes; the wave-scaled charge is dead text (027 R15).
+    assert_eq!(rt.heading, 0.0);
 }
 
 #[test]

@@ -43,13 +43,14 @@ pub const REFUSAL_CODES: &[&str] = &[
     "E_TOWER_CAP",
     "E_CORE",
     "E_POOR",
-    // 019 P4.5 — the global energy pool (reducers.rs): the load path's
+    // 019 P4.5 — the energy pool (reducers.rs): the load path's
     // allocation refusal.
     "E_ENERGY",
-    // 019 P3 — the economy (reducers.rs): the tech purchase path.
+    // 019 P3 — the economy (reducers.rs): the tech purchase path. 027
+    // R29: purchases are the two cap ladders only — a non-ladder node
+    // refuses, and the per-player tier counter is the chain.
     "E_NO_TECH",
-    "E_OWNED",
-    "E_LOCKED",
+    "E_NOT_LADDER",
     "E_MAXED",
     // 006 P4a — the decide grammar (compile.rs), appended in rule order.
     "E_DECIDE_OPTIONS",

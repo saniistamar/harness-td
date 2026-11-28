@@ -157,7 +157,7 @@ fn the_formations_read_at_the_w10_density() {
     let c = content();
     let candidates: Vec<usize> = (0..c.squads.len()).collect();
     let plan =
-        crate::world::plan_for(10, &candidates, &crate::world::DefenseProfile::default(), 2026);
+        crate::world::plan_for(10, &candidates, &[crate::world::DefenseProfile::default()], 2026);
     assert!(plan.spawns.len() >= 2, "w10 fields a real war");
     // The formation bounds are roster-wide: every authored squad fits a
     // readable rim arc and completes fast.
@@ -498,7 +498,7 @@ fn the_trickle_holds_across_the_extrapolation() {
         let (_, slots) = c.wave_params(wave);
         let candidates: Vec<usize> = (0..c.squads.len()).collect();
         let plan =
-            crate::world::plan_for(wave, &candidates, &crate::world::DefenseProfile::default(), 0xABCD);
+            crate::world::plan_for(wave, &candidates, &[crate::world::DefenseProfile::default()], 0xABCD);
         assert!(!plan.spawns.is_empty(), "w{wave}: the plan buys within the budget");
         let mut per_slot: Vec<Vec<u32>> = vec![Vec::new(); slots as usize];
         let mut per_tick: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
@@ -652,6 +652,18 @@ fn reference_program_draws_fit_the_energy_cap() {
         ("mixed", 9.0 + 6.0 + 5.0),
         ("boot", 2.0),
     ];
+    // A fresh purse's first energyTier tier: the data base plus the energy
+    // ladder's raise (027 D6/R29; the R22 data pass folds it into the
+    // base). mixed draws 20 — it needs the one tier.
+    let first_tier_cap = c.energy_cap_base
+        + c.tech_tree
+            .iter()
+            .filter(|t| t.ladder.is_some())
+            .find_map(|t| match t.effect {
+                crate::content::Effect::RaiseEnergyCap { amount } => Some(amount),
+                _ => None,
+            })
+            .expect("data/game: the energy ladder authors a cap raise");
     for reference in &c.scorecard.programs {
         let draw = c.program_energy_draw(&reference.program);
         let want = expected.iter().find(|(n, _)| *n == reference.name).unwrap().1;
@@ -661,10 +673,9 @@ fn reference_program_draws_fit_the_energy_cap() {
             reference.name
         );
         assert!(
-            draw <= crate::world::energy_cap(&c.starting_kit()) as f64,
-            "{} draws {draw} over the boot kit's cap {}",
+            draw <= first_tier_cap as f64,
+            "{} draws {draw} over a fresh purse's first ladder tier {first_tier_cap}",
             reference.name,
-            crate::world::energy_cap(&c.starting_kit())
         );
     }
 }
