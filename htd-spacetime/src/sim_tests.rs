@@ -1126,6 +1126,60 @@ fn kill_measurement_fields_track_the_kill_path() {
 }
 
 #[test]
+fn shipped_boot_module_kills() {
+    // R41's regression pin: the shipped Module (`play/modules/boot.json`)
+    // is the proven all-situation guard flagship, and the workspace's
+    // opening tool earns kills at waves 1-2 — kills are the only income,
+    // and a non-killing boot forecloses the ladders (the proof's 137 s
+    // tape: 17 leaks, 0 kills). The file is read from disk, parsed in the
+    // wire language, loaded through the real reducer path, and driven
+    // through waves 1-2: kills recorded, purse grown.
+    let shipped = std::fs::read_to_string(format!(
+        "{}/../play/modules/boot.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("play/modules/boot.json ships (run from the clone)");
+    let shipped = shipped.trim_end();
+    let program: crate::language::types::ProgramJson =
+        serde_json::from_str(shipped).expect("the shipped Module parses in the wire language");
+    assert_eq!(program.version, 1, "the shipped Module carries the language version");
+    assert_eq!(
+        shipped,
+        programs::GUARD,
+        "the shipped Module is the pinned guard flagship, byte for byte"
+    );
+
+    let test = ctx();
+    session(&test);
+    let purse = player_rows(&test)[0].credits;
+    let tower = place_one(&test);
+    push_to(&test, tower, shipped).expect("the shipped Module loads into the boot pool");
+    step(&test, 1);
+    assert_eq!(
+        tower_rows(&test)[0].program_json,
+        shipped,
+        "the shipped Module is the tower's live program"
+    );
+    // Waves 1-2 at the 50 ms tick: the flagship clears both on kills.
+    step(&test, 5000);
+    let w = world_row(&test);
+    assert!(w.wave >= 2, "the run played through waves 1-2: wave {}", w.wave);
+    assert!(w.kills >= 1, "the shipped Module killed at waves 1-2: {}", w.kills);
+    let tower_row = tower_rows(&test)[0].clone();
+    assert!(
+        tower_row.kills >= 1,
+        "the tower owns the kill (R27): {}",
+        tower_row.kills
+    );
+    assert!(
+        player_rows(&test)[0].credits > purse,
+        "income accrued past the placement debit: {} -> {}",
+        purse,
+        player_rows(&test)[0].credits
+    );
+}
+
+#[test]
 fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
     // 019 P2.1: the shield's authored front arc (shieldArcDeg, 120) is the
     // beam rule. A shield approached inside its arc — the beam coming from
