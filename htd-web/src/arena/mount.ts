@@ -208,6 +208,8 @@ export const createArenaLoop = <E = ArenaEmit>(
 	let died = false;
 	let rafHandle: unknown = null;
 	let cursor = latestSeq(deps.db);
+	// The channel's armed state drives the showcase's ring click; the
+	// read-only watch never arms it (024 D7: no placement guide).
 	let placing = false;
 	// The one fade-in (008 R15a): the canvas mounts at opacity 0; the
 	// first painted frame flips it once and the token's transition does
@@ -300,7 +302,6 @@ export const createArenaLoop = <E = ArenaEmit>(
 						heading: m.heading,
 						weapon: m.frameWeapon,
 					})),
-					placing,
 					reduced: deps.reduced(),
 					now,
 					profile,

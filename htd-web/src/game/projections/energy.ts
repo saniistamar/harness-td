@@ -37,6 +37,18 @@ export function energyCapOf(ownedTechs: ReadonlyArray<string>): number {
 	return cap;
 }
 
+/** The live module cap: the authored base plus every owned raise (024 D7). */
+export function moduleCapOf(ownedTechs: ReadonlyArray<string>): number {
+	let cap = manifestJson.moduleCapBase;
+	for (const id of ownedTechs) {
+		const node = TREE_BY_ID.get(id);
+		if (node !== undefined && node.effect.kind === "raiseModuleCap") {
+			cap += node.effect.amount ?? 0;
+		}
+	}
+	return cap;
+}
+
 /** One wired weapon per id: the descriptor output into a weapon pin. */
 function wiredWeapons(program: ProgramJson): Set<string> {
 	const byId = new Map(program.nodes.map((n) => [n.id, n.type]));

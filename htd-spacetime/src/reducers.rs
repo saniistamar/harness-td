@@ -846,8 +846,8 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
             identity,
             "leak",
             format!(
-                "{} leaked · −{} integrity",
-                state.stats.leaks, state.stats.leak_damage
+                "{} leaked · −{} integrity · {:.0} left",
+                state.stats.leaks, state.stats.leak_damage, state.integrity
             ),
         );
     }

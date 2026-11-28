@@ -75,7 +75,8 @@ the world leaks until an accepted load changes it.
   only time read and pauses never enter it.
 - The player sees the same public state as the browser: world, wave,
   run and splits, modules and programs, energy, the tech tree, the
-  catalogs, the journal and the scorecard harness. Loads apply at the
+  catalogs, the journal and the scorecard harness (a test contract: the
+  scorecard is a fixed-seed benchmark, never a spectator score). Loads apply at the
   next tick; the next boundary's plan is the first AI read that sees
   them.
 - Local dev runs the same stack on loopback; the SPA never branches on

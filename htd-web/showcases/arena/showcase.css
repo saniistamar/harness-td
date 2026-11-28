@@ -4,15 +4,15 @@
    here, so the values live beside the tool that shows them. */
 
 :root {
-	--sc-bg: #101318;
-	--sc-field: #0b0d10;
-	--sc-ring: #2b2f36;
-	--sc-fg: #e9e3d3;
-	--sc-muted: #9d9681;
-	--sc-accent: #ffbe5c;
-	--sc-danger: #e2584a;
-	--sc-ok: #95bd74;
-	--sc-panel: #151a20;
+	--sc-bg: #1a1210;
+	--sc-field: #140e0c;
+	--sc-ring: #45342b;
+	--sc-fg: #f2e4cf;
+	--sc-muted: #b49b84;
+	--sc-accent: #e0a24a;
+	--sc-danger: #e06a62;
+	--sc-ok: #a8c288;
+	--sc-panel: #241a16;
 	--sc-mono: "Spline Sans Mono", monospace;
 	--sc-ui: "Saira Condensed", sans-serif;
 }

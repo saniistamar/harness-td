@@ -23,7 +23,8 @@ import { Array as Arr, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
 import { type HudSummaryRow, Message } from "../message";
-import { MOTION, RUST, WARNING } from "../tokens";
+import { RUST, WARNING } from "../tokens";
+import { moduleCapOf } from "../game/projections/energy";
 import { flapCell } from "./flap";
 import { recordsView } from "./records";
 
@@ -41,6 +42,8 @@ const COUNTER_LABELS = [
 	"credits",
 	"income/min",
 	"budget",
+	"energy",
+	"modules",
 	"kills",
 	"highest",
 	"restarts",
@@ -94,6 +97,8 @@ const counterValues = (hud: HudSummaryRow): Array<string> => {
 		`${Math.floor(hud.counters.resource)}`,
 		hud.incomePerMin === null ? DASH : `+${hud.incomePerMin}`,
 		hud.budget === null ? DASH : `${hud.budget}`,
+		`${hud.energy.live}/${hud.energy.cap}`,
+		`${hud.roster.length}/${moduleCapOf(hud.ownedTechs)}`,
 		`${hud.counters.kills}`,
 		`${hud.highest}`,
 		`${hud.restarts}`,
@@ -155,25 +160,6 @@ const plateClass = (model: Model): string =>
 		.filter((part) => part.length > 0)
 		.join(" ");
 
-/** D7: the executing-node highlight rides the subscription but is SAMPLED —
- *  ~5 Hz display refresh (MOTION.highlightMs), never per-tick flicker. The
- *  editor (P9) drives it with a read of the executing node and an apply to
- *  its DOM. Returns the interval handle — the caller's scope owns it. */
-export const sampleHighlight = (
-	read: () => string | null,
-	apply: (id: string | null) => void,
-	intervalMs: number = MOTION.highlightMs,
-): number => {
-	let last: string | null = null;
-	return window.setInterval(() => {
-		const current = read();
-		if (current !== last) {
-			last = current;
-			apply(current);
-		}
-	}, intervalMs);
-};
-
 const moduleMark = (
 	state: "live" | "staged" | "idle",
 	h: HtmlBuilder<Message>,
@@ -192,7 +178,11 @@ const rosterRow = (
 	return h.button(
 		[
 			h.Class(
-				["roster-row", isSelected ? "roster-selected" : ""]
+				[
+					"roster-row",
+					isSelected ? "roster-selected" : "",
+					entry.refused ? "roster-refused" : "",
+				]
 					.filter((part) => part.length > 0)
 					.join(" "),
 			),
@@ -204,7 +194,9 @@ const rosterRow = (
 				[h.Class("roster-id")],
 				[`module ${entry.id}${entry.restarting ? " · restarting" : ""}`],
 			),
-			h.span([h.Class("roster-state-label")], [entry.program.toUpperCase()]),
+			h.span([h.Class("roster-state-label")], [
+				entry.refused ? `${entry.program.toUpperCase()} · REFUSED` : entry.program.toUpperCase(),
+			]),
 			moduleMark(entry.program, h),
 		],
 	);
@@ -299,7 +291,6 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 			h.Attribute("aria-label", "world announcements"),
 		],
 		[
-			h.div([h.Class("records-in-board")], [recordsView(model, h)]),
 			h.div([h.Class("board-plate")], ["harness-td"]),
 			h.div(
 				[h.Class("board-promise")],
@@ -390,6 +381,7 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 				[h.Class(plateClass(model)), h.Role("status")],
 				statusLines(model, h),
 			),
+			h.div([h.Class("records-in-board")], [recordsView(model, h)]),
 		],
 	);
 };

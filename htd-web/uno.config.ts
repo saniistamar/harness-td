@@ -47,7 +47,6 @@ const COMPOSED = [
 	"flap-xl",
 	"flap-md",
 	"flap-sm",
-	"flap-xs",
 	"flap-banner",
 	"flap-banner-compact",
 	"board-down:flap-xl-narrow",
@@ -73,6 +72,8 @@ const COMPOSED = [
 	"stage-column",
 	"stamp-row",
 	"records-in-board",
+	// 024 D7: the roster's refused row state.
+	"roster-refused",
 	// 024 D13: the journal's dividers and the refusal consequence mark.
 	"journal-divider",
 	"journal-divider-run",
@@ -596,19 +597,6 @@ export default defineConfig({
 				"min-width": "76px",
 				padding: "0 8px",
 				"font-size": "17px",
-			},
-		],
-		// The xs floor (P10.4 finish review F3): the only flap size without
-		// a min-width shrank to its padding and center-clipped the roll —
-		// 60px seats a five-letter roll at 14px with the cell's padding.
-		// The roster's xs cells are unaffected (roster-state's 64px wins).
-		[
-			"flap-xs",
-			{
-				height: "26px",
-				"min-width": "60px",
-				padding: "0 7px",
-				"font-size": "14px",
 			},
 		],
 		[
@@ -1255,7 +1243,7 @@ export default defineConfig({
 			{
 				"font-family": RAMP.label.font,
 				"font-size": "9px",
-				color: v("plate-grey"),
+				color: "inherit",
 				"font-variant-numeric": "tabular-nums",
 			},
 		],
@@ -1266,7 +1254,7 @@ export default defineConfig({
 				"font-size": "9px",
 				"letter-spacing": "0.08em",
 				"text-transform": "uppercase",
-				color: v("ivory"),
+				color: "inherit",
 			},
 		],
 		[
@@ -1274,7 +1262,7 @@ export default defineConfig({
 			{
 				"font-family": RAMP.data.font,
 				"font-size": "11px",
-				color: v("ivory"),
+				color: "inherit",
 				"min-width": 0,
 				"overflow-wrap": "anywhere",
 			},
@@ -1284,10 +1272,17 @@ export default defineConfig({
 			"journal-prose",
 			{
 				"font-family": RAMP.body.font,
-				"font-size": "12px",
-				color: v("plate-grey"),
+				"font-size": "13px",
+				color: "inherit",
 				"min-width": 0,
 				"overflow-wrap": "anywhere",
+			},
+		],
+		[
+			"roster-refused",
+			{
+				"border-left": `2px solid ${v("danger")}`,
+				"padding-left": "6px",
 			},
 		],
 		["voice-player", { color: v("ivory") }],

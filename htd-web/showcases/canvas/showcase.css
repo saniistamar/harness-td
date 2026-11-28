@@ -12,8 +12,8 @@ body {
 	display: flex;
 	flex-direction: column;
 	height: 100dvh;
-	background: var(--htd-cabinet, #101318);
-	color: var(--htd-ivory, #e9e3d3);
+	background: var(--htd-cabinet, #1a1210);
+	color: var(--htd-ivory, #f2e4cf);
 	font-family: "Saira Condensed", sans-serif;
 }
 
@@ -22,7 +22,7 @@ body {
 	align-items: baseline;
 	justify-content: space-between;
 	padding: 10px 16px;
-	border-bottom: 1px solid var(--htd-ring, #2b2f36);
+	border-bottom: 1px solid var(--htd-ring, #45342b);
 }
 
 .cv-headline {
@@ -34,11 +34,11 @@ body {
 .cv-brand {
 	font-family: "Spline Sans Mono", monospace;
 	font-size: 12px;
-	color: var(--htd-plate-grey, #9d9681);
+	color: var(--htd-plate-grey, #b49b84);
 }
 
 .cv-slash {
-	color: var(--htd-ring, #2b2f36);
+	color: var(--htd-ring, #45342b);
 }
 
 .cv-title {
@@ -57,14 +57,14 @@ body {
 	font-size: 10px;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
-	color: var(--htd-plate-grey, #9d9681);
-	border: 1px solid var(--htd-ring, #2b2f36);
+	color: var(--htd-plate-grey, #b49b84);
+	border: 1px solid var(--htd-ring, #45342b);
 	border-radius: 4px;
 	padding: 2px 8px;
 }
 
 .cv-badge-quiet {
-	color: var(--htd-sage-live, #95bd74);
+	color: var(--htd-sage-live, #a8c288);
 }
 
 .cv-main {
@@ -81,9 +81,9 @@ body {
 	flex-direction: column;
 	min-width: 0;
 	min-height: 0;
-	border: 1px solid var(--htd-ring, #2b2f36);
+	border: 1px solid var(--htd-ring, #45342b);
 	border-radius: 6px;
-	background: var(--htd-panel, #151a20);
+	background: var(--htd-panel, #241a16);
 	overflow: hidden;
 }
 
@@ -93,16 +93,16 @@ body {
 	justify-content: space-between;
 	gap: 8px;
 	padding: 6px 10px;
-	border-bottom: 1px solid var(--htd-ring, #2b2f36);
+	border-bottom: 1px solid var(--htd-ring, #45342b);
 	font-family: "Spline Sans Mono", monospace;
 	font-size: 10px;
 	letter-spacing: 0.08em;
 	text-transform: uppercase;
-	color: var(--htd-plate-grey, #9d9681);
+	color: var(--htd-plate-grey, #b49b84);
 }
 
 .cv-crop-label {
-	color: var(--htd-amber, #ffbe5c);
+	color: var(--htd-amber, #e0a24a);
 }
 
 .cv-host {
@@ -125,5 +125,5 @@ body {
 	padding: 8px 10px;
 	font-family: "Spline Sans Mono", monospace;
 	font-size: 11px;
-	color: var(--htd-danger, #e2584a);
+	color: var(--htd-danger, #e06a62);
 }

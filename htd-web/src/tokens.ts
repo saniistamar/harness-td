@@ -49,8 +49,9 @@ export const PALETTE = {
 	warn: "#c37f32",
 	/** Tower body: the deck draws the tower in ivory (C.ivory). */
 	tower: "#f2e4cf",
-	/** The shield archetype reads muted, never a second tower. */
-	shield: "#b49b84",
+	/** The shield archetype is ivory like every glyph; its double outline,
+	 *  never a second hue, carries the read (Pie.tsx). */
+	shield: "#f2e4cf",
 	panel: "#241a16",
 	surface: "#30231d",
 	nodeBg: "#1d1512",
@@ -69,9 +70,6 @@ export const ARENA = {
 	margin: 110,
 	/** Concentric guide rings between tower and rim. */
 	guideRings: [250, 480, 660],
-	/** The placement guide ring — click-to-place puts the module at the
-	 *  click angle on this radius. */
-	placeRing: 400,
 	/** The ONE fade-in (008 R15a): the arena canvas — stage and miniature
 	 *  alike — mounts at opacity 0 and fades in once, on the first painted
 	 *  frame (the resume beat's own veil rides beside it, never on it). */

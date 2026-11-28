@@ -1,38 +1,38 @@
 {
 	"schemaVersion": 2,
-	"generatedAt": "2026-11-26T13:05:00Z",
+	"generatedAt": "2026-11-28T13:20:00Z",
 	"title": "Design System: harness-td web — The Board",
 	"extensions": {
 		"colorMeta": {
 			"amber": {
 				"role": "primary",
 				"displayName": "Amber",
-				"canonical": "#ffbe5c",
-				"tonalRamp": ["#8a5f26", "#d99a3d", "#ffbe5c", "#ffd68f"]
+				"canonical": "#e0a24a",
+				"tonalRamp": ["#7d5228", "#c37f32", "#e0a24a", "#f0c98a"]
 			},
 			"ivory": {
 				"role": "secondary",
 				"displayName": "Ivory",
-				"canonical": "#e9e3d3",
-				"tonalRamp": ["#9d9681", "#c9c3b2", "#e9e3d3", "#f7f4ea"]
+				"canonical": "#f2e4cf",
+				"tonalRamp": ["#b49b84", "#d6c2ab", "#f2e4cf", "#faf1e6"]
 			},
 			"cabinet": {
 				"role": "neutral",
 				"displayName": "Cabinet",
-				"canonical": "#101318",
-				"tonalRamp": ["#0b0d10", "#12161b", "#151a20", "#1e242b", "#2b2f36", "#101318"]
+				"canonical": "#1a1210",
+				"tonalRamp": ["#140e0c", "#1d1512", "#241a16", "#30231d", "#45342b", "#1a1210"]
 			},
 			"sage-live": {
 				"role": "tertiary",
 				"displayName": "Sage Live",
-				"canonical": "#95bd74",
-				"tonalRamp": ["#5c7a48", "#95bd74", "#b7d69c"]
+				"canonical": "#a8c288",
+				"tonalRamp": ["#5c7a48", "#a8c288", "#b7d69c"]
 			},
 			"danger": {
 				"role": "error",
 				"displayName": "Danger",
-				"canonical": "#e2584a",
-				"tonalRamp": ["#8a3630", "#e2584a", "#f08a80"]
+				"canonical": "#e06a62",
+				"tonalRamp": ["#8a3630", "#e06a62", "#f08a80"]
 			}
 		},
 		"typographyMeta": {
@@ -62,7 +62,7 @@
 			},
 			{
 				"name": "loss-bloom",
-				"value": "inset 0 0 60px color-mix(in srgb, #e2584a 55%, transparent)",
+				"value": "inset 0 0 60px color-mix(in srgb, #e06a62 55%, transparent)",
 				"purpose": "Wave-loss beat across the stage frame."
 			}
 		],
@@ -103,7 +103,7 @@
 			"refersTo": "flap-cell",
 			"description": "Split-flap plate; folds on semantic state change; role=img with one aria-label.",
 			"html": "<span class=\"flap md\" role=\"img\" aria-label=\"7\"><span class=\"flap-top\" aria-hidden=\"true\" data-v=\"7\"></span><span class=\"flap-bottom\" aria-hidden=\"true\" data-v=\"7\"></span><span class=\"flap-leaf\" aria-hidden=\"true\"><span class=\"flap-leaf-face\" data-v=\"7\"></span></span></span>",
-			"css": ".flap { position: relative; display: inline-block; background: #1e242b; border: 1px solid #2b2f36; border-radius: 4px; color: #e9e3d3; font-family: 'Saira Condensed', sans-serif; font-weight: 600; letter-spacing: 0.05em; line-height: 1; text-transform: uppercase; perspective: 320px; overflow: hidden; font-variant-numeric: tabular-nums; box-shadow: inset 0 -10px 14px -12px rgb(0 0 0 / 0.6), inset 0 10px 14px -12px rgb(255 255 255 / 0.05); } .flap.md { height: 42px; min-width: 34px; padding: 0 6px; font-size: 28px; }"
+			"css": ".flap { position: relative; display: inline-block; background: #30231d; border: 1px solid #45342b; border-radius: 4px; color: #f2e4cf; font-family: 'Saira Condensed', sans-serif; font-weight: 600; letter-spacing: 0.05em; line-height: 1; text-transform: uppercase; perspective: 320px; overflow: hidden; font-variant-numeric: tabular-nums; box-shadow: inset 0 -10px 14px -12px rgb(0 0 0 / 0.6), inset 0 10px 14px -12px rgb(255 255 255 / 0.05); } .flap.md { height: 42px; min-width: 34px; padding: 0 6px; font-size: 28px; }"
 		},
 		{
 			"name": "Board gate",
@@ -111,7 +111,7 @@
 			"refersTo": "board-gate",
 			"description": "The one action on the spectate board: lifts the override drawer.",
 			"html": "<button class=\"board-gate\" type=\"button\" aria-expanded=\"false\">play — manual override</button>",
-			"css": ".board-gate { font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 16px; letter-spacing: 0.12em; text-transform: uppercase; color: #ffbe5c; background: #1e242b; border: 1px solid color-mix(in srgb, #ffbe5c 45%, #2b2f36); border-radius: 4px; padding: 12px; cursor: pointer; } .board-gate:hover { background: color-mix(in srgb, #ffbe5c 12%, #1e242b); }"
+			"css": ".board-gate { font-family: 'Saira Condensed', sans-serif; font-weight: 600; font-size: 16px; letter-spacing: 0.12em; text-transform: uppercase; color: #e0a24a; background: #30231d; border: 1px solid color-mix(in srgb, #e0a24a 45%, #45342b); border-radius: 4px; padding: 12px; cursor: pointer; } .board-gate:hover { background: color-mix(in srgb, #e0a24a 12%, #30231d); }"
 		},
 		{
 			"name": "Board status",
@@ -119,7 +119,7 @@
 			"refersTo": "board-status",
 			"description": "Connection + module line; amber when unhealthy; pinned to the gate rail.",
 			"html": "<div class=\"board-status\">module 1 · program live · connected c200…</div>",
-			"css": ".board-status { font-family: 'Spline Sans Mono', monospace; font-size: 11px; line-height: 1.5; color: #9d9681; background: #1e242b; border: 1px solid #2b2f36; border-radius: 4px; padding: 8px 10px; min-height: 36px; overflow-wrap: anywhere; margin-top: auto; } .board-status.bad { color: #ffbe5c; border-color: color-mix(in srgb, #ffbe5c 55%, #2b2f36); }"
+			"css": ".board-status { font-family: 'Spline Sans Mono', monospace; font-size: 11px; line-height: 1.5; color: #b49b84; background: #30231d; border: 1px solid #45342b; border-radius: 4px; padding: 8px 10px; min-height: 36px; overflow-wrap: anywhere; margin-top: auto; } .board-status.bad { color: #e0a24a; border-color: color-mix(in srgb, #e0a24a 55%, #45342b); }"
 		},
 		{
 			"name": "Counter row",
@@ -127,7 +127,7 @@
 			"refersTo": "counter-row",
 			"description": "Tabular counter with mono microlabel; never animates on 20 Hz noise.",
 			"html": "<div class=\"counter\"><b>integrity</b><span>85</span></div>",
-			"css": ".counter { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; border-bottom: 1px solid #2b2f36; padding-bottom: 3px; } .counter b { font-family: 'Spline Sans Mono', monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #9d9681; } .counter span { font-family: 'Spline Sans Mono', monospace; font-size: 15px; font-variant-numeric: tabular-nums; }"
+			"css": ".counter { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; border-bottom: 1px solid #45342b; padding-bottom: 3px; } .counter b { font-family: 'Spline Sans Mono', monospace; font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #b49b84; } .counter span { font-family: 'Spline Sans Mono', monospace; font-size: 15px; font-variant-numeric: tabular-nums; }"
 		}
 	],
 	"rules": [

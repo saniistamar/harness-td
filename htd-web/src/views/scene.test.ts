@@ -24,6 +24,7 @@ const rosterEntry = (
 	targetMode: "nearest",
 	restarting: false,
 	program,
+	refused: false,
 	draw: 4,
 	pendingDraw: 0,
 	bytes: 120,

@@ -52,7 +52,6 @@ export interface PaintInput {
 		readonly heading: number;
 		readonly weapon: string;
 	}>;
-	readonly placing: boolean;
 	readonly reduced: boolean;
 	readonly now: number;
 	/** Which profile paints: the compact miniature skips the dropped
@@ -144,7 +143,6 @@ const drawGround = (ctx: CanvasRenderingContext2D, vp: Viewport): void => {
 const drawRings = (
 	ctx: CanvasRenderingContext2D,
 	vp: Viewport,
-	placing: boolean,
 ): void => {
 	ctx.strokeStyle = PALETTE.ringFaint;
 	ctx.lineWidth = Tokens.ring.widthPx;
@@ -161,18 +159,6 @@ const drawRings = (
 	ctx.arc(vp.cx, vp.cy, len(vp, ARENA.radius), 0, Math.PI * 2);
 	ctx.stroke();
 	ctx.setLineDash([]);
-	if (placing) {
-		// The placement guide: bold dashed ring at the place ring (W12).
-		ctx.setLineDash(Tokens.placeGuide.dash);
-		ctx.strokeStyle = PALETTE.accent;
-		ctx.globalAlpha = Tokens.placeGuide.alpha;
-		ctx.lineWidth = Tokens.placeGuide.widthPx;
-		ctx.beginPath();
-		ctx.arc(vp.cx, vp.cy, len(vp, ARENA.placeRing), 0, Math.PI * 2);
-		ctx.stroke();
-		ctx.setLineDash([]);
-		ctx.globalAlpha = 1;
-	}
 };
 
 const drawTowerPool = (
@@ -388,14 +374,21 @@ const drawEnemyFace = (
 	ctx.beginPath();
 	switch (shape) {
 		case "swarm": {
-			const stem = at(-r * 0.7, 0);
-			const tipLeft = at(r * 0.9, -r * 0.75);
-			const tipRight = at(r * 0.9, r * 0.75);
-			ctx.moveTo(stem[0], stem[1]);
-			ctx.lineTo(sx, sy);
-			ctx.lineTo(tipLeft[0], tipLeft[1]);
-			ctx.moveTo(sx, sy);
-			ctx.lineTo(tipRight[0], tipRight[1]);
+			// The fork: three tines and a crossbar — the deck's trident
+			// (Pie.tsx `M-7 -10 L-7 2 M0 -12 L0 2 M7 -10 L7 2 M-8 -3 L8 -3`),
+			// scaled to the glyph's radius. Multiplicity reads as many tines,
+			// never as a second heading arrow.
+			const u = r / 30;
+			for (const side of [-7, 0, 7]) {
+				const from = at(-10 * u, side * u);
+				const to = at(2 * u, side * u);
+				ctx.moveTo(from[0], from[1]);
+				ctx.lineTo(to[0], to[1]);
+			}
+			const barLeft = at(-3 * u, -8 * u);
+			const barRight = at(-3 * u, 8 * u);
+			ctx.moveTo(barLeft[0], barLeft[1]);
+			ctx.lineTo(barRight[0], barRight[1]);
 			break;
 		}
 		case "tank": {
@@ -852,7 +845,7 @@ export const paint = (
 			: 0;
 
 	drawGround(ctx, input.vp);
-	drawRings(ctx, input.vp, input.placing);
+	drawRings(ctx, input.vp);
 
 	// Light: the tower's warm pool, the rim pool, the beam pools, then the
 	// pooled flashes — all before any glyph (light never paints over one,

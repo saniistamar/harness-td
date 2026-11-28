@@ -1,25 +1,25 @@
 ---
 name: harness-td web
-description: The pie Board — a read-only spectator for a live tower-defense world
+description: The pie Board — a read-only spectator for a live tower-defense world (the pie deck's warm world, 024 D7)
 colors:
-  arena-ground: "#0b0d10"
-  cabinet: "#101318"
-  panel: "#151a20"
-  surface: "#1e242b"
-  editor-node: "#12161b"
-  ring: "#2b2f36"
-  ring-faint: "#191d22"
-  ivory: "#e9e3d3"
-  plate-grey: "#9d9681"
-  amber: "#ffbe5c"
-  amber-deep: "#d99a3d"
-  amber-dim: "#8a5f26"
-  danger: "#e2584a"
-  sage-live: "#95bd74"
-  tower-steel: "#d3cec0"
-  shield-steel: "#6b7076"
-  flow-header: "#453a20"
-  value-header: "#2b323a"
+  arena-ground: "#140e0c"
+  cabinet: "#1a1210"
+  panel: "#241a16"
+  surface: "#30231d"
+  editor-node: "#1d1512"
+  ring: "#45342b"
+  ring-faint: "#2c211c"
+  ivory: "#f2e4cf"
+  plate-grey: "#b49b84"
+  amber: "#e0a24a"
+  amber-deep: "#c37f32"
+  amber-dim: "#7d5228"
+  danger: "#e06a62"
+  sage-live: "#a8c288"
+  tower-steel: "#f2e4cf"
+  shield-steel: "#f2e4cf"
+  flow-header: "#4a3120"
+  value-header: "#33302f"
 typography:
   display:
     fontFamily: "Saira Condensed, Arial Narrow, sans-serif"
@@ -90,7 +90,7 @@ components:
 **Creative North Star: "The Warm Departures Board"**
 
 harness-td's web face is a station board at the Thanksgiving table: a
-matte charcoal cabinet announcing a living world. The arena is the
+warm charcoal cabinet announcing a living world. The arena is the
 tarmac window; the board is its announcer. Every semantic state change
 arrives as a split-flap fold; twenty-hertz simulation noise renders as
 quiet tabular text and never moves. There is exactly one signal colour,
@@ -123,41 +123,44 @@ full screens from that column. Escape always returns to the board.
 
 ## Colors
 
-A matte charcoal world with ivory glyphs and a single amber signal; all
-values are the canonical hexes in `src/tokens.ts` (`PALETTE`), injected
-as CSS custom properties by `applyTokens()`.
+A warm charcoal world with cream glyphs and a single amber signal — the
+pie deck's world (024 D7); all values are the canonical hexes in
+`src/tokens.ts` (`PALETTE`), pinned value-by-value against
+`slides/slides/harness-td-pie/tokens.ts` by `tests/tokens.test.ts`, and
+injected as CSS custom properties by `applyTokens()`.
 
 ### Primary
-- **Amber** (#ffbe5c): the one signal — announcements, load results,
+- **Amber** (#e0a24a): the one signal — announcements, load results,
   warn-band integrity, the under-face a flap reveals mid-fold. Drives
   `--accent`.
-- **Amber Deep** (#d99a3d): the signal's shadow — shells, bool wires,
+- **Amber Deep** (#c37f32): the signal's shadow — shells, bool wires,
   move charges, the warn band. Drives `--warn`.
 
 ### Secondary
-- **Sage Live** (#95bd74): program-live only. Roster states use shape,
+- **Sage Live** (#a8c288): program-live only. Roster states use shape,
   not hue; there is no selection state. Deliberately quiet next to
   amber. Drives `--ok`.
 
 ### Neutrals
-- **Cabinet** (#101318): page ground and the full screens' ground
+- **Cabinet** (#1a1210): page ground and the full screens' ground
   (`--bg`).
-- **Panel** (#151a20): board, records column and full-screen chrome
+- **Panel** (#241a16): board, records column and full-screen chrome
   (`--panel`).
-- **Surface** (#1e242b): raised plates — flap cells, buttons, status
+- **Surface** (#30231d): raised plates — flap cells, buttons, status
   (`--surface`).
-- **Editor Node** (#12161b): node-graph ground (`--node-bg`).
-- **Ring** (#2b2f36) / **Ring Faint** (#191d22): structural hairlines
+- **Editor Node** (#1d1512): node-graph ground (`--node-bg`).
+- **Ring** (#45342b) / **Ring Faint** (#2c211c): structural hairlines
   and faint arena guides (`--border`).
-- **Ivory** (#e9e3d3): glyphs, exec wires, roster text (`--fg`).
-- **Plate Grey** (#9d9681): labels, mono microcopy; stays ≥ 4.5:1 on
+- **Ivory** (#f2e4cf): glyphs, exec wires, roster text, the tower and
+  shield faces (`--fg`).
+- **Plate Grey** (#b49b84): labels, mono microcopy; stays ≥ 4.5:1 on
   panel (`--muted`).
-- **Arena Ground** (#0b0d10): the stage's near-black tarmac.
-- **Tower Steel** (#d3cec0) / **Shield Steel** (#6b7076): the tower's
+- **Arena Ground** (#140e0c): the stage's near-black warm ground.
+- **Tower Steel** (#f2e4cf) / **Shield Steel** (#f2e4cf): the tower's
   ivory-steel body; shield stays unmistakably darker.
 - **Flow Header** (#453a20) / **Value Header** (#2b323a): amber-olive
   for flow nodes, slate for pure functions.
-- **Danger** (#e2584a): integrity danger band, refusals, loss flash,
+- **Danger** (#e06a62): integrity danger band, refusals, loss flash,
   the refused mark. The error family is the one permitted hue on a
   roster or journal row.
 - **Amber Dim** (#8a5f26): the accent's furthest shade — the arena's

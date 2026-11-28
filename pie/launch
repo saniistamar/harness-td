@@ -162,6 +162,12 @@ if [ -z "$pi_path" ]; then
 	exit 2
 fi
 
+if [ -z "${htdctl_path:-}" ]; then
+	echo "pie: htdctl not found. Set HTDCTL, put it on PATH, or build it:" >&2
+	echo "  cd htdctl && pnpm install && pnpm run build" >&2
+	exit 2
+fi
+
 mkdir -p "$PIE_WORKSPACE"
 export PI_CODING_AGENT_DIR="$PIE_HOME"
 export HTD_URL="$URL"

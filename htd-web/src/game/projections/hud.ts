@@ -17,6 +17,7 @@ import {
 	readWorld,
 } from "../db/store";
 import { ROSTER_QUERY } from "../schema";
+import { readJournalRows } from "../db/store";
 import { energyPool } from "./energy";
 
 export interface HudRosterEntry {
@@ -28,6 +29,8 @@ export interface HudRosterEntry {
 	/** The Board's roster state: a staged swap outranks a live program; an
 	 *  idle module announces itself. */
 	program: "live" | "staged" | "idle";
+	/** The latest load attempt was refused (024 D7); the old program runs. */
+	refused: boolean;
 	/** The committed program's draw on the shared pool. */
 	draw: number;
 	/** A staged program's reservation. */
@@ -113,6 +116,16 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 		moduleById.set(module.id, module);
 		drawById.set(module.id, energy.draws[i] ?? { live: 0, reserved: 0 });
 	}
+	// The last load attempt per module: the roster's refused mark (024 D7).
+	const refused = new Set<number>();
+	for (const row of readJournalRows(db)) {
+		if (row.kind !== "load_accepted" && row.kind !== "load_refused") continue;
+		const match = /^module (\d+) · /.exec(row.text);
+		if (match === null || match[1] === undefined) continue;
+		const id = Number(match[1]);
+		if (row.kind === "load_refused") refused.add(id);
+		else refused.delete(id);
+	}
 	const roster: HudRosterEntry[] = db.queries
 		.getResultRowIds(ROSTER_QUERY)
 		// Insertion order is not a contract: the roster reads in id order.
@@ -132,6 +145,7 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 					row.programJson as string,
 					row.pendingJson as string,
 				),
+				refused: refused.has(id),
 				draw: draw.live,
 				pendingDraw: draw.reserved,
 				bytes: module?.programJson.length ?? 0,

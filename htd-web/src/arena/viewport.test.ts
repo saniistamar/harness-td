@@ -47,7 +47,7 @@ describe("the viewport", () => {
 		// the angle the place ring carries.
 		const vp = makeViewport(1512, 900);
 		const angle = Math.PI / 3;
-		const radius = ARENA.placeRing;
+		const radius = 400;
 		const world = { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
 		const click = toWorld(vp, toScreenX(vp, world.x), toScreenY(vp, world.y));
 		expect(Math.atan2(click.y, click.x)).toBeCloseTo(angle, 10);

@@ -68,6 +68,9 @@ const HudRosterEntryRow = Schema.Struct({
 	targetMode: Schema.String,
 	restarting: Schema.Boolean,
 	program: Schema.Literals(["live", "staged", "idle"]),
+	/** The latest load attempt was refused (024 D7): a row state, never a
+	 *  fourth program state — the old program still runs. */
+	refused: Schema.Boolean,
 	/** The committed program's draw on the shared energy pool. */
 	draw: Schema.Number,
 	/** A staged program's reservation. */

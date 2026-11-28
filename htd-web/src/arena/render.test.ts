@@ -177,7 +177,6 @@ const paintFrame = (
 			weapon: string;
 		}>;
 		reduced?: boolean;
-		placing?: boolean;
 		now?: number;
 		profile?: "stage" | "compact";
 		/** Seed the composer (marks, heat) before the frame paints. */
@@ -196,7 +195,6 @@ const paintFrame = (
 		integrity: options.integrity ?? 100,
 		bearings: options.bearings ?? new Map(),
 		modules: options.modules ?? [],
-		placing: options.placing ?? false,
 		reduced: options.reduced ?? false,
 		now: options.now ?? 5000,
 		profile: options.profile ?? "stage",
@@ -247,7 +245,7 @@ describe("the archetype faces (024 D7)", () => {
 		expect(bodyPath(tank).some((call) => call.op === "closePath")).toBe(true);
 
 		const swarm = paintFrame(frameWith(enemyEntity({ shape: "swarm" })));
-		expect(pointsOf(swarm)).toBe(5);
+		expect(pointsOf(swarm)).toBe(8);
 		expect(bodyPath(swarm).some((call) => call.op === "closePath")).toBe(false);
 
 		const shield = paintFrame(frameWith(enemyEntity({ shape: "shield" })));
@@ -321,7 +319,6 @@ describe("the paint order that is law", () => {
 			modules: [
 				{ key: "modules:1", program: "live", heading: 0, weapon: "beam" },
 			],
-			placing: false,
 			reduced: false,
 			now: 5000,
 			profile: "stage",
@@ -385,7 +382,6 @@ describe("the glyph reads (008 D8 carried, 019 P6.6 drawn)", () => {
 				integrity: 100,
 				bearings: new Map(),
 				modules: [],
-				placing: false,
 				reduced: false,
 				now: 5000,
 				profile: "stage",
@@ -513,10 +509,17 @@ describe("the glyph reads (008 D8 carried, 019 P6.6 drawn)", () => {
 				}),
 			),
 		);
-		const strokes = shield.calls.filter((call) => call.op === "stroke");
-		const styles = strokes.map((call) => String(call.state.strokeStyle));
-		// Two rings in the shield's muted steel, never the tower's ivory.
-		expect(styles.filter((style) => style === PALETTE.shield).length).toBe(2);
+		// Two rings in the shield's own ivory, never a second hue.
+		const shieldCenter = { x: VP.cx, y: VP.cy };
+		expect(
+			shield.calls.filter(
+				(call) =>
+					call.op === "arc" &&
+					call.state.strokeStyle === PALETTE.shield &&
+					call.args[0] === shieldCenter.x &&
+					call.args[1] === shieldCenter.y,
+			).length,
+		).toBe(2);
 		// The double outline traces the ring twice — the outer at the gap.
 		const arcs = shield.calls.filter((call) => call.op === "arc");
 		expect(arcs.length).toBeGreaterThanOrEqual(2);
@@ -671,7 +674,6 @@ describe("reduced motion", () => {
 				integrity: 100,
 				bearings: new Map(),
 				modules: [],
-				placing: false,
 				reduced,
 				now,
 				profile: "stage",
@@ -725,7 +727,6 @@ describe("the vignette", () => {
 			integrity: 100,
 			bearings: new Map(),
 			modules: [],
-			placing: false,
 			reduced: false,
 			now: 5050,
 			profile: "stage",
@@ -784,7 +785,6 @@ describe("the archetype faces paint", () => {
 					integrity: 100,
 					bearings: new Map([["enemies:1", { dx: -200, dy: -120, speed: 40 }]]),
 					modules: [],
-					placing: false,
 					reduced: false,
 					now: 5000,
 					profile: "stage",

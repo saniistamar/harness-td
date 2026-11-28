@@ -65,3 +65,34 @@ carried: one measured scale (star atlas), amber under-face overlap
 FINISH: unreviewed and undocumented is unfinished; this build ends with
 the finish review, the verdict, DESIGN.md, and every shipping raster
 carrying its provenance.
+
+## 024 D7 — the alignment (this build)
+
+The watch takes the pie deck's warmth and faces; the concept roll is not
+re-run (the world is pinned by harness-td/024 D7).
+
+- THESIS (unchanged, re-tempered): the arena is the live world, the
+  board is its announcer. The ground is the deck's warm charcoal
+  (`palette.bg #1a1210`), the field its near-black ground
+  (`C.ground #140e0c`); the one signal is the deck's amber
+  (`palette.accent #e0a24a`).
+- OWN-WORLD: all nineteen `PALETTE` keys take a deck value (pinned by
+  `tests/tokens.test.ts`). The tower is drawn as the deck's pie: a
+  scalloped crust, six slice lines, a centre pin, the integrity arc on
+  the threshold bands. The enemy archetypes are the deck's four faces:
+  chaser triangle, swarm fork, tank hexagon, shield double ring. State
+  is a shape; the health arc is one accent arc and only when damaged.
+  Motion keeps three tokens: stroke ≥ 1.5 px, alpha floor 0.35, no
+  radial glow. ARENA's placement ring is gone.
+- STORY: the journal spectates the player — PLAYER and WORLD voices,
+  wave dividers, a run divider on `reset`, a consequence line on a
+  refused load. The records (journal summary over the tree summary)
+  sit inside the board column.
+- FIRST VIEWPORT: the stage takes the width; the board column (344 px)
+  carries the records inside it; a stamp row (`tick · clock · the
+  world's time`) sits under the stage. No tone word — the shipped 3 s
+  stale plate owns staleness.
+- FORM: the pie deck's screens — inspector, journal, tech tree — are
+  the three full screens' references.
+- FINISH (unchanged): the finish review, the verdict, DESIGN.md, and
+  the captures' provenance.

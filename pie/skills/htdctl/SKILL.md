@@ -52,13 +52,15 @@ roster limit.
 
 ## Time and the world
 
-The stopwatch is run-relative and counts only simulated time. A held
-daemon connection does not pause the world; `htdctl daemon stop` ends the
-connection and the world pauses about 30 s later, at the cost of one
-wall-clock gap. The `paused`, `stale`, `slept`, and `reconnected` tones in
-the stamp tell you what the daemon knows about the read.
+The stopwatch is run-relative and counts only simulated time, so a pause
+never costs the clock. A held daemon connection keeps the appliance awake;
+`daemon stop` (or fifteen idle minutes) lets it idle, the cloud may pause
+it, and the next call wakes it — the world resumes where it slept. The
+`paused`, `stale`, `slept`, and `reconnected` tones in the stamp tell you
+what the daemon knows about the read; `mind oracle` tells you whether the
+wave AI answered.
 
-`HTD_URL` and `HTD_DB` name the world (default `http://127.0.0.1:8080/stdb/`, db `htd`); `--url` and `--db` override per call. `htdctl daemon status` shows the socket's health; `daemon stop` ends it. The
+`HTD_URL` and `HTD_DB` name the world (default `http://127.0.0.1:8080/stdb/`, db `htd`); `--url` and `--db` override per call. `htdctl daemon status` shows the socket's health; `daemon stop` ends it.
 daemon's tape lives under `~/.local/state/htdctl/`; `journal --since`
 reaches past the module's 256-row ring.
 
