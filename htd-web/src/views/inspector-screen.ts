@@ -137,9 +137,7 @@ const ledger = (
 					ledgerCell(
 						h,
 						"bytes used",
-						tower === null
-							? DASH
-							: `${tower.bytes.toLocaleString()} / 65,536`,
+						tower === null ? DASH : `${tower.bytes.toLocaleString()} / 65,536`,
 					),
 					ledgerCell(
 						h,

@@ -12,9 +12,9 @@ import { createGameStore } from "../db/store";
 import { createHandlers } from "../handlers";
 import {
 	flush,
-	towerRow,
 	neutralModifier,
 	scriptedClock,
+	towerRow,
 	waveState,
 	worldRow,
 } from "../testing/rows";
@@ -129,9 +129,7 @@ describe("a populated world", () => {
 		r.h.markApplied();
 		r.setNow(1000);
 		r.h.world(worldRow(1));
-		r.h.towerUpserted(
-			towerRow(1, 0, 0, { programJson: "", pendingJson: "" }),
-		);
+		r.h.towerUpserted(towerRow(1, 0, 0, { programJson: "", pendingJson: "" }));
 		r.h.towerUpserted(towerRow(2, 0, 0, { pendingJson: '{"version":2}' }));
 		r.h.towerUpserted(
 			towerRow(3, 0, 0, {

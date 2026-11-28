@@ -24,13 +24,13 @@ import type { CallableTaggedStruct } from "foldkit/schema";
 import type { Clock, FrameMs } from "../game/db/clock";
 import {
 	type GameStore,
-	readTowers,
 	readMotionRows,
 	readProjectiles,
+	readTowers,
 } from "../game/db/store";
 import { latestSeq, since } from "../game/events";
 import { type Frame, renderFrame } from "../game/projections/frame";
-import { towerKey, projectileKey } from "../game/schema";
+import { projectileKey, towerKey } from "../game/schema";
 import { type Bearing, bearingAt } from "../game/views/motion";
 import type { Tower } from "../module_bindings/types";
 import { ARENA, RUST, FX as Tokens } from "../tokens";

@@ -12,8 +12,8 @@ import {
 	type GameStore,
 	getLastWorldAtMs,
 	readFeedRows,
-	readTowers,
 	readRun,
+	readTowers,
 	readWaveState,
 	readWorld,
 } from "../db/store";

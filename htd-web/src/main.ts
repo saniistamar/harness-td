@@ -22,23 +22,23 @@ import { modifyFields } from "foldkit/struct";
 import { getLastWorldAtMs } from "./game/db/store";
 import { modifierLine } from "./game/grammar";
 import {
+	FeedEntryRow,
 	type GameEventRow,
 	HudSummaryRow,
-	FeedEntryRow,
 	Message,
 	Screen,
 	type HudSummaryRow as Summary,
 	WaveSplitRow,
 } from "./message";
+import { changeSubscriptions } from "./shell/changes";
 import {
 	connectionSubscriptions,
 	type GameConnectionService,
 } from "./shell/connection";
 import { GameDb } from "./shell/db";
-import { changeSubscriptions } from "./shell/changes";
 import { MOTION, SHELL } from "./tokens";
-import { inspectorScreenView } from "./views/inspector-screen";
 import { feedScreenView } from "./views/feed-screen";
+import { inspectorScreenView } from "./views/inspector-screen";
 import { railView } from "./views/rail";
 import { stageView } from "./views/stage";
 import { stripView } from "./views/strip";

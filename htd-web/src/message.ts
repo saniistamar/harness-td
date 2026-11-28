@@ -117,12 +117,7 @@ export type HudSummaryRow = typeof HudSummaryRow.Type;
 
 /** The reading screens: the board, the tower inspector, the full feed,
  *  the full tech tree. */
-export const Screen = Schema.Literals([
-	"board",
-	"inspector",
-	"feed",
-	"tree",
-]);
+export const Screen = Schema.Literals(["board", "inspector", "feed", "tree"]);
 export type Screen = typeof Screen.Type;
 
 // MESSAGE

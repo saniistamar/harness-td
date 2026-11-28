@@ -10,8 +10,8 @@ import type { Model } from "../main";
 import { type HudSummaryRow, Message } from "../message";
 import { RUST, WARNING } from "../tokens";
 import { DASH, hasWorld, rollValue } from "./board";
-import { flapCell } from "./flap";
 import { tickerView } from "./feed";
+import { flapCell } from "./flap";
 import { nodeState, TREE } from "./tree";
 
 type Entry = HudSummaryRow["roster"][number];
@@ -105,11 +105,9 @@ const towerPeek = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const entry = Arr.findFirst(model.hud.roster, (tower) => tower.id === id);
 	if (Option.isNone(entry)) return h.div([], []);
 	const tower = entry.value;
-	const parts = [
-		tower.currentNode,
-		tower.frameWeapon,
-		tower.frameMode,
-	].filter((part) => part.length > 0);
+	const parts = [tower.currentNode, tower.frameWeapon, tower.frameMode].filter(
+		(part) => part.length > 0,
+	);
 	return h.div(
 		[h.Class("tower-peek"), h.Role("status")],
 		[
@@ -247,10 +245,7 @@ export const railView = (model: Model, h: HtmlBuilder<Message>): Html =>
 			vitalsView(model, h),
 			towerLane(model, h),
 			h.section(
-				[
-					h.Class("rail-ticker-section"),
-					h.Attribute("aria-label", "run feed"),
-				],
+				[h.Class("rail-ticker-section"), h.Attribute("aria-label", "run feed")],
 				[
 					h.button(
 						[

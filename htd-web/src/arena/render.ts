@@ -902,14 +902,7 @@ export const paint = (
 		drawEnemy(ctx, input.vp, entity, input.bearings.get(entity.key));
 	}
 	for (const tower of input.towers) {
-		drawTower(
-			ctx,
-			input.vp,
-			input,
-			fx,
-			tower,
-			occupancy.get(tower.key) ?? 0,
-		);
+		drawTower(ctx, input.vp, input, fx, tower, occupancy.get(tower.key) ?? 0);
 	}
 	drawCore(ctx, input.vp, input.health, pulseT);
 

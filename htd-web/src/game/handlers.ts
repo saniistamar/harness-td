@@ -27,9 +27,9 @@ import type {
 	Beam,
 	Enemy,
 	FeedRow,
-	Tower,
 	Projectile,
 	Run,
+	Tower,
 	WaveSplit,
 	WaveState,
 	World,
@@ -41,9 +41,9 @@ import {
 	deleteBeam,
 	deleteEnemy,
 	deleteEnemyMeta,
-	deleteTower,
 	deleteMotion,
 	deleteProjectile,
+	deleteTower,
 	type GameStore,
 	getEventSeq,
 	putBeam,
@@ -51,22 +51,22 @@ import {
 	putEnemyMeta,
 	putEvent,
 	putFeedRow,
-	putTower,
 	putMotion,
 	putProjectile,
 	putRun,
+	putTower,
 	putWaveSplit,
 	putWaveState,
 	putWorld,
 	readEnemy,
-	readTower,
 	readMotion,
+	readTower,
 	readWorld,
 	readWorldTick,
 	setEventSeq,
 	setLastWorldAtMs,
 } from "./db/store";
-import { enemyKey, type MotionRow, towerKey, projectileKey } from "./schema";
+import { enemyKey, type MotionRow, projectileKey, towerKey } from "./schema";
 import { positionAt } from "./views/motion";
 
 export interface Handlers {
@@ -224,8 +224,7 @@ export function createHandlers(
 			// (008 P8): the arena's leak beat fires on the delta alone, so the
 			// delta must arrive with the burst, not be re-derived later.
 			const world = readWorld(db);
-			const healthNow =
-				world === null ? current.healthBefore : world.health;
+			const healthNow = world === null ? current.healthBefore : world.health;
 			const healthDelta =
 				current.healthBefore === null || healthNow === null
 					? 0

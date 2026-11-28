@@ -29,13 +29,13 @@ import { renderFrame } from "./projections/frame";
 import { enemyKey } from "./schema";
 import {
 	enemy,
-	flush,
 	feedRow,
-	towerRow,
+	flush,
 	neutralModifier,
 	runRow,
 	scriptedClock,
 	splitRow,
+	towerRow,
 	waveState,
 	worldRow,
 } from "./testing/rows";
@@ -669,9 +669,7 @@ describe("the run row, the splits, and the feed (019 P5/P6.1)", () => {
 		r.h.feedInserted(
 			feedRow(10, 100, "wave_clear", "wave 1 cleared · tick 780 · fast ×2"),
 		);
-		r.h.feedInserted(
-			feedRow(11, 120, "agent", "The front arc eats the beam."),
-		);
+		r.h.feedInserted(feedRow(11, 120, "agent", "The front arc eats the beam."));
 		await flush();
 		const splits = readWaveSplitRows(r.db);
 		expect(splits.map((s) => s.wave)).toEqual([1, 2]);

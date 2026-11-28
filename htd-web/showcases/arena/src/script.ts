@@ -27,8 +27,8 @@ import type {
 	Beam,
 	Enemy,
 	FeedRow,
-	Tower,
 	Run,
+	Tower,
 	WaveSplit,
 	WaveState,
 	World,
@@ -586,9 +586,7 @@ export const bootScript = (): void => {
 		handlers.world(worldRow(tick, health, {}));
 		handlers.runUpserted(runRow());
 		for (let i = 0; i < TOWER_COUNT; i += 1) {
-			handlers.towerUpserted(
-				towerAt(i + 1, (i / TOWER_COUNT) * Math.PI * 2),
-			);
+			handlers.towerUpserted(towerAt(i + 1, (i / TOWER_COUNT) * Math.PI * 2));
 		}
 		startCycle(wave, nonce + 1);
 		window.setInterval(step, TICK_MS);

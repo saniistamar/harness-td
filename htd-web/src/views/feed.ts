@@ -85,10 +85,7 @@ export const feedRow = (
 		],
 		[
 			h.span([h.Class("feed-tick")], [elapsedText(row.tick, runStartTick)]),
-			h.span(
-				[h.Class("feed-kind")],
-				[voice === "world" ? "WORLD" : "PLAYER"],
-			),
+			h.span([h.Class("feed-kind")], [voice === "world" ? "WORLD" : "PLAYER"]),
 			h.span(
 				[h.Class(row.kind === "agent" ? "feed-prose" : "feed-text")],
 				[row.text],
@@ -203,15 +200,9 @@ export const feedRowsView = (
 
 /** The records-column summary: a header that opens the full feed and the
  *  latest rows. */
-export const feedSummaryView = (
-	model: Model,
-	h: HtmlBuilder<Message>,
-): Html =>
+export const feedSummaryView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.section(
-		[
-			h.Class("feed feed-summary"),
-			h.Attribute("aria-label", "run feed"),
-		],
+		[h.Class("feed feed-summary"), h.Attribute("aria-label", "run feed")],
 		[
 			h.button(
 				[
@@ -225,10 +216,7 @@ export const feedSummaryView = (
 	);
 
 /** The full feed screen body: the lane and the splits. */
-export const feedScreenBody = (
-	model: Model,
-	h: HtmlBuilder<Message>,
-): Html =>
+export const feedScreenBody = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.div(
 		[h.Class("feed-screen-body board-down:feed-screen-body-mobile")],
 		[
@@ -265,9 +253,7 @@ const currentRunRows = (
 	return rows.slice(start);
 };
 
-const beatsForRun = (
-	rows: ReadonlyArray<FeedEntryRow>,
-): ReadonlyArray<Beat> =>
+const beatsForRun = (rows: ReadonlyArray<FeedEntryRow>): ReadonlyArray<Beat> =>
 	rows
 		.slice(-24)
 		.reverse()

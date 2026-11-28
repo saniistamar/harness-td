@@ -13,8 +13,8 @@ import { createHandlers } from "../game/handlers";
 import {
 	enemy,
 	flush,
-	towerRow,
 	scriptedClock,
+	towerRow,
 	worldRow,
 } from "../game/testing/rows";
 import type { Message as ShellMessage } from "../message";

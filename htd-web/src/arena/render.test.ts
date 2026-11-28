@@ -531,8 +531,7 @@ describe("the core and its bands (W1)", () => {
 		const arcStyle = (health: number): string | undefined => {
 			const ctx = paintFrame(frameWith(), { health });
 			const arc = ctx.calls.filter(
-				(call) =>
-					call.op === "arc" && call.state.lineWidth === GLYPH.coreRingW,
+				(call) => call.op === "arc" && call.state.lineWidth === GLYPH.coreRingW,
 			);
 			return String(arc.at(-1)?.state.strokeStyle);
 		};

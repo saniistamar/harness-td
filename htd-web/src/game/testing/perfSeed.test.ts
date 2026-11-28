@@ -146,9 +146,7 @@ describe("the perf seed", () => {
 	test("the kill, the leak, and the swap ship through the apply path", async () => {
 		const { db: gameDb } = borrowGameDb();
 		const store = gameDb.store;
-		const baselineHealth = Number(
-			store.getRow("worlds", "world")?.health,
-		);
+		const baselineHealth = Number(store.getRow("worlds", "world")?.health);
 		const baselineKills = readWorld(gameDb)?.kills ?? 0n;
 		// ~0.6s: the kill drama — a beam ends at the gone point and the
 		// Board moves with the mark (kills +1, resource +20).

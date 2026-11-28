@@ -14,9 +14,9 @@ import {
 	beam,
 	enemy,
 	flush,
-	towerRow,
 	projectile,
 	scriptedClock,
+	towerRow,
 	worldRow,
 } from "../testing/rows";
 import { renderFrame, selectTarget } from "./frame";
@@ -198,8 +198,7 @@ describe("the sim's select vectors", () => {
 				enemy(e.id, e.x, e.y, { hp: e.hp }),
 			);
 			expect(
-				selectTarget(vector.mode, enemies, vector.tower.x, vector.tower.y)
-					?.id,
+				selectTarget(vector.mode, enemies, vector.tower.x, vector.tower.y)?.id,
 				`${vector.mode} from (${vector.tower.x},${vector.tower.y})`,
 			).toBe(BigInt(vector.expectedId));
 		}

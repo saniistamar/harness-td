@@ -2618,10 +2618,7 @@ export default defineConfig({
 				"min-height": "0",
 			},
 		],
-		[
-			"feed-rows-full",
-			{ "max-height": "none", flex: "1", "min-height": "0" },
-		],
+		["feed-rows-full", { "max-height": "none", flex: "1", "min-height": "0" }],
 		[
 			"feed-rows-inspector",
 			{

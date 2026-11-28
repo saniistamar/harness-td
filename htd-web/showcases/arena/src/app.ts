@@ -192,10 +192,7 @@ const splitRowView = (s: SplitRowType, h: HtmlBuilder<MessageType>): Html =>
 		],
 	);
 
-const feedRowView = (
-	j: FeedLineType,
-	h: HtmlBuilder<MessageType>,
-): Html =>
+const feedRowView = (j: FeedLineType, h: HtmlBuilder<MessageType>): Html =>
 	h.div(
 		[h.Class(`sc-feed-row sc-feed-${j.kind}`)],
 		[
@@ -343,9 +340,7 @@ export const view = (model: Model, h: HtmlBuilder<MessageType>): Document => ({
 										[h.Class("sc-feed-list")],
 										model.feed.length === 0
 											? [h.span([h.Class("sc-value")], ["—"])]
-											: model.feed
-													.slice(-8)
-													.map((j) => feedRowView(j, h)),
+											: model.feed.slice(-8).map((j) => feedRowView(j, h)),
 									),
 								],
 							),

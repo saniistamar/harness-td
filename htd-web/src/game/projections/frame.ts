@@ -15,11 +15,11 @@ import {
 	readBeams,
 	readEnemies,
 	readEnemyMeta,
-	readTowers,
 	readProjectiles,
+	readTowers,
 } from "../db/store";
 import { enemyRecord, hitboxRadius } from "../enemies";
-import { enemyKey, towerKey, projectileKey } from "../schema";
+import { enemyKey, projectileKey, towerKey } from "../schema";
 import { advance, type Position } from "../views/motion";
 
 export interface FrameGlyph {

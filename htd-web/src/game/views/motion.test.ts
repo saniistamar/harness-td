@@ -14,8 +14,8 @@ import type { MotionRow } from "../schema";
 import {
 	enemy,
 	flush,
-	towerRow,
 	scriptedClock,
+	towerRow,
 	worldRow,
 } from "../testing/rows";
 import { advance, bearingAt, positionAt } from "./motion";

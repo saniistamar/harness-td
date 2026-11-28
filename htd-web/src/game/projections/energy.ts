@@ -116,8 +116,7 @@ export function energyPool(
 	let reserved = 0;
 	const draws: TowerDraw[] = [];
 	for (const m of towers) {
-		const towerLive =
-			m.programJson.length > 0 ? programDraw(m.programJson) : 0;
+		const towerLive = m.programJson.length > 0 ? programDraw(m.programJson) : 0;
 		const towerReserved =
 			m.pendingJson.length > 0 ? programDraw(m.pendingJson) : 0;
 		live += towerLive;

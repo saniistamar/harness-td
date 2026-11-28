@@ -7,10 +7,7 @@ import type { Message } from "../message";
 import { feedScreenBody } from "./feed";
 import { stripView } from "./strip";
 
-export const feedScreenView = (
-	model: Model,
-	h: HtmlBuilder<Message>,
-): Html =>
+export const feedScreenView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.section(
 		[h.Class("feed-screen-view")],
 		[
