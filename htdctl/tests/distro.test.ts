@@ -38,6 +38,6 @@ describe("the distro", () => {
 		expect(text.trim().split("\n\n")).toHaveLength(1);
 		expect(text.length).toBeLessThan(1200);
 		expect(text).toContain("htdctl");
-		expect(text).toContain("spectates");
+		expect(text).toContain("spectates you through the Feed");
 	});
 });
