@@ -4,12 +4,13 @@
 
 import { Option } from "effect";
 import { expect, given, Mount, scene, text } from "foldkit/scene";
-import { describe, test } from "vitest";
+import { describe, test, expect as vexpect } from "vitest";
 import { ArenaMount } from "../arena/mounts";
 import { InspectorCanvasMount } from "../canvas/mount";
 import { init, update, view } from "../main";
 import type { HudSummaryRow } from "../message";
 import { Message } from "../message";
+import { clockCells } from "./board";
 
 const base = init().model;
 
@@ -76,6 +77,21 @@ const modelAt = (
 		{ id: 1, run: 1, wave: 1, clearTick: 120, restarts: 0 },
 		{ id: 2, run: 1, wave: 2, clearTick: 260, restarts: 0 },
 	],
+});
+
+describe("the board clock", () => {
+	test("keeps four cells under an hour and adds the hours field after it", () => {
+		const under = { ...hud(), elapsedTicks: 72000 - 1 };
+		vexpect(clockCells(under)).toEqual(["5", "9", "5", "9"]);
+		vexpect(clockCells({ ...under, elapsedTicks: 72000 })).toEqual([
+			"0",
+			"1",
+			"0",
+			"0",
+			"0",
+			"0",
+		]);
+	});
 });
 
 describe("the board screen", () => {

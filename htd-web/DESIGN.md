@@ -263,7 +263,8 @@ and the amber-deep band at 50.
   digit, slot refill, roll, roster state, banner letter).
 - **Board rows**: mono microlabels left, announcement cells right; the
   wave row carries the wave number and the budget readout.
-- **Stopwatch row**: mm:ss flap cells over the run's elapsed ticks —
+- **Stopwatch row**: mm:ss flap cells over the run's elapsed ticks,
+  with an hours field past the first hour —
   the only clock on the board and the clock face's centre. The run is
   endless; no countdown rides it, and a pause never moves it.
 - **Slot refill marks**: one mark per slot, from the wave row's

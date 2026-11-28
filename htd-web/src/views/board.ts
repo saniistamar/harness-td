@@ -49,10 +49,14 @@ const COUNTER_LABELS = [
  *  only time read on the board (R30). The tick counter advances only on
  *  simulated ticks, so pauses are excluded by construction; no countdown
  *  ring, no wave timer — the run is endless (019 D4). */
-const clockCells = (hud: HudSummaryRow): Array<string> => {
+export const clockCells = (hud: HudSummaryRow): Array<string> => {
 	if (!hasWorld(hud)) return [DASH, DASH, DASH, DASH];
 	const secs = Math.max(0, Math.floor((hud.elapsedTicks * RUST.tickMs) / 1000));
-	const text = `${pad2(Math.floor(secs / 60))}${pad2(secs % 60)}`;
+	const hours = Math.floor(secs / 3600);
+	const text =
+		hours > 0
+			? `${pad2(hours)}${pad2(Math.floor((secs % 3600) / 60))}${pad2(secs % 60)}`
+			: `${pad2(Math.floor(secs / 60))}${pad2(secs % 60)}`;
 	return [...text];
 };
 
