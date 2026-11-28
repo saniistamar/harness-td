@@ -1,12 +1,12 @@
-// The daemon's memory (024 D12): the journal tape, the load epochs, and the
-// counters of the previous state read. The tape is reach past the module's
-// 256-row ring, never a second journal.
+// The daemon's memory (024 D12): the feed tape, the load epochs, and the
+// counters of the previous state read. The tape is reach past the sim's
+// 256-row ring, never a second feed.
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { type Origin, originKey } from "./origin.js";
-import type { Counters, Epoch, JournalRowData } from "./types.js";
+import type { Counters, Epoch, FeedRowData } from "./types.js";
 
 export interface StatePaths {
 	readonly dir: string;
@@ -28,7 +28,7 @@ export function statePaths(
 		dir,
 		stateFile: join(dir, `${key}.json`),
 		logFile: join(dir, `${key}.log`),
-		tapeFile: join(dir, `${key}.journal.jsonl`),
+		tapeFile: join(dir, `${key}.feed.jsonl`),
 		lockFile: join(dir, `${key}.lock`),
 	};
 }
@@ -49,7 +49,7 @@ export class Memory {
 	readonly epochs: Array<Epoch> = [];
 	lastRead: Counters | null = null;
 	private readonly tapePath: string;
-	private readonly rows = new Map<number, JournalRowData>();
+	private readonly rows = new Map<number, FeedRowData>();
 
 	constructor(tapePath: string) {
 		this.tapePath = tapePath;
@@ -57,7 +57,7 @@ export class Memory {
 			for (const line of readFileSync(tapePath, "utf8").split("\n")) {
 				if (line.trim().length === 0) continue;
 				try {
-					const row = JSON.parse(line) as JournalRowData;
+					const row = JSON.parse(line) as FeedRowData;
 					this.rows.set(row.id, row);
 				} catch {
 					// A torn line is a torn line; the next append rewrites one.
@@ -66,13 +66,13 @@ export class Memory {
 		}
 	}
 
-	noteRow(row: JournalRowData): void {
+	noteRow(row: FeedRowData): void {
 		this.rows.set(row.id, row);
 		ensureDir(dirname(this.tapePath));
 		appendFileSync(this.tapePath, `${JSON.stringify(row)}\n`);
 	}
 
-	tapeRows(): ReadonlyArray<JournalRowData> {
+	tapeRows(): ReadonlyArray<FeedRowData> {
 		return [...this.rows.values()].sort((a, b) => a.id - b.id);
 	}
 

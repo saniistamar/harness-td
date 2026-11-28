@@ -1,20 +1,20 @@
 wave 3 · run 1 · 02:14 · best 4
 budget 60 · slots 2 · approach 412u
-integrity 88% · resource 240 · income +41/min
-energy 16/24 (+9 staged) · modules 2/4 · next place 40
+health 88% · resource 240 · income +41/min
+energy 16/24 (+9 staged) · towers 2/4 · next place 40
 kills 34 · wave kills 12 · pool left 18 · leaks 6 · restarts 1
 event surge · hp ×1.2 · speed ×1.1 · spawn ×0.8
 splits w1 01:00 +0 · w2 02:10 +1
-epoch · tick 300 · wave 1 (+0) · +12 kills · +2 leaks · -35% integrity · +0 resource
-epoch · tick 1200 · wave 2 (+1) · +10 kills · +3 leaks · +11% integrity · +80 resource
+epoch · tick 300 · wave 1 (+0) · +12 kills · +2 leaks · -35% health · +0 resource
+epoch · tick 1200 · wave 2 (+1) · +10 kills · +3 leaks · +11% health · +80 resource
 since your last read · wave +1 · +4 kills · +0 leaks
 mind oracle ok · jev 2m 14s ago · fallback 4m 12s ago
-modules
+towers
   1 ■ (200, 0) · live · 7e · boot.json · node n3
   2 □ (600, 0) · live · staged · 9e · spinner.json · node w1
 tree 6/24 · energy1 energy2 mod1 beam bullet wave
-journal
-  02:00 you load_accepted · module 1 · boot.json · 9/24 staged
-  02:05 world leak · 1 leaked · −5 integrity
+feed
+  02:00 you load_accepted · tower 1 · boot.json · 9/24 staged
+  02:05 world leak · 1 leaked · −5 health · 95 left
   02:10 you agent · the front arc eats the beam; switching.
 tick 2680 · 02:14 · 0.4s ago

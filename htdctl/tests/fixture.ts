@@ -1,11 +1,11 @@
-// The golden fixtures: one world mid-run, the boot catalog, a journal window,
+// The golden fixtures: one world mid-run, the boot catalog, a feed window,
 // and a populated arena. Every value is hand-authored to exercise one field
 // of the format contract.
 
 import type {
 	BoardData,
 	CatalogData,
-	JournalData,
+	FeedData,
 	StateData,
 } from "../src/types.js";
 
@@ -17,14 +17,14 @@ export const stateFixture: StateData = {
 		wave: 3,
 		highest: 4,
 		run: 1,
-		integrity: 88.4,
+		health: 88.4,
 		resource: 240.2,
 		incomePerMin: 41,
 		energyLive: 16,
 		energyReserved: 9,
 		energyCap: 24,
-		modules: 2,
-		moduleCap: 4,
+		towers: 2,
+		towerCap: 4,
 		nextPlace: 40,
 		kills: 34,
 		waveKills: 12,
@@ -38,11 +38,11 @@ export const stateFixture: StateData = {
 	epochs: [
 		{
 			tick: 300,
-			counters: { wave: 1, kills: 12, leaks: 2, integrity: 65, resource: 90 },
+			counters: { wave: 1, kills: 12, leaks: 2, health: 65, resource: 90 },
 		},
 		{
 			tick: 1200,
-			counters: { wave: 2, kills: 22, leaks: 5, integrity: 76, resource: 170 },
+			counters: { wave: 2, kills: 22, leaks: 5, health: 76, resource: 170 },
 		},
 	],
 	splits: [
@@ -60,7 +60,7 @@ export const stateFixture: StateData = {
 		wave: 2,
 		kills: 30,
 		leaks: 6,
-		integrity: 88.4,
+		health: 88.4,
 		resource: 240.2,
 	},
 	mind: {
@@ -70,7 +70,7 @@ export const stateFixture: StateData = {
 			{ source: "fallback", model: "none", ageMs: 252_000 },
 		],
 	},
-	modules: [
+	towers: [
 		{
 			id: 1,
 			x: 200,
@@ -97,14 +97,14 @@ export const stateFixture: StateData = {
 		earnedNodes: 6,
 		totalNodes: 24,
 	},
-	journalTail: [
+	feedTail: [
 		{
 			id: 1,
 			tick: 2400,
 			kind: "load_accepted",
-			text: "module 1 · boot.json · 9/24 staged",
+			text: "tower 1 · boot.json · 9/24 staged",
 		},
-		{ id: 2, tick: 2500, kind: "leak", text: "1 leaked · −5 integrity" },
+		{ id: 2, tick: 2500, kind: "leak", text: "1 leaked · −5 health · 95 left" },
 		{
 			id: 3,
 			tick: 2600,
@@ -144,7 +144,7 @@ export const singleCatalogFixture: CatalogData = {
 	],
 };
 
-export const journalFixture: JournalData = {
+export const feedFixture: FeedData = {
 	runStartTick: 0,
 	tape: false,
 	rows: [
@@ -152,20 +152,20 @@ export const journalFixture: JournalData = {
 			id: 1,
 			tick: 300,
 			kind: "load_accepted",
-			text: "module 1 · boot.json · 9/24 staged",
+			text: "tower 1 · boot.json · 9/24 staged",
 		},
-		{ id: 2, tick: 900, kind: "leak", text: "2 leaked · −10 integrity" },
+		{ id: 2, tick: 900, kind: "leak", text: "2 leaked · −10 health · 90 left" },
 		{
 			id: 3,
 			tick: 1200,
-			kind: "tower_death",
-			text: "integrity depleted · wave 3 restarts · restart 1 this run",
+			kind: "core_death",
+			text: "health depleted · wave 3 restarts · restart 1 this run",
 		},
 		{
 			id: 4,
 			tick: 1260,
 			kind: "reset",
-			text: "world reset · run 2 · boot module 1 @ (200, 0)",
+			text: "world reset · run 2 · boot tower 1 @ (200, 0)",
 		},
 	],
 };
@@ -173,9 +173,9 @@ export const journalFixture: JournalData = {
 export const boardFixture: BoardData = {
 	tick: 2680,
 	wave: 3,
-	integrity: 88.4,
+	health: 88.4,
 	resource: 240.2,
-	modules: [
+	towers: [
 		{ id: 1, x: 200, y: 0, staged: false },
 		{ id: 2, x: 600, y: 0, staged: true },
 	],

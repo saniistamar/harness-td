@@ -29,7 +29,7 @@ import {
 	type SessionCache,
 } from "./session.js";
 import { stampLine, stampOf } from "./stamp.js";
-import type { JournalRowData, LoadResult, WriteResult } from "./types.js";
+import type { FeedRowData, LoadResult, WriteResult } from "./types.js";
 import {
 	boardData,
 	catalogData,
@@ -132,7 +132,7 @@ export async function runDaemon(
 		const seen = new Set(memory.tapeRows().map((r) => r.id));
 		if (cacheHolder.cache !== cache) {
 			cacheHolder.cache = cache;
-			for (const row of cache.journal.values()) {
+			for (const row of cache.feed.values()) {
 				if (!seen.has(Number(row.id))) memory.noteRow(toRowData(row));
 				seen.add(Number(row.id));
 			}
@@ -140,9 +140,9 @@ export async function runDaemon(
 				income.sample(world.resource, now);
 			});
 		}
-		if (cache.journalBound) return;
-		cache.journalBound = true;
-		cache.journalListeners.add((row) => {
+		if (cache.feedBound) return;
+		cache.feedBound = true;
+		cache.feedListeners.add((row) => {
 			const data = toRowData(row);
 			const first = !seen.has(data.id);
 			seen.add(data.id);
@@ -256,7 +256,7 @@ export async function runDaemon(
 
 	const latestId = (session: Session): bigint => {
 		let max = 0n;
-		for (const id of session.cache.journal.keys()) {
+		for (const id of session.cache.feed.keys()) {
 			if (id > max) max = id;
 		}
 		return max;
@@ -265,12 +265,12 @@ export async function runDaemon(
 	const waitRow = async (
 		session: Session,
 		since: bigint,
-		accept: (row: JournalRowData) => boolean,
+		accept: (row: FeedRowData) => boolean,
 		timeoutMs: number,
-	): Promise<JournalRowData | null> => {
+	): Promise<FeedRowData | null> => {
 		const deadline = Date.now() + timeoutMs;
 		for (;;) {
-			for (const row of session.cache.journal.values()) {
+			for (const row of session.cache.feed.values()) {
 				if (row.id <= since) continue;
 				const data = toRowData(row);
 				if (accept(data)) return data;
@@ -374,7 +374,7 @@ export async function runDaemon(
 			const since =
 				sinceParam === null ? latestId(session) : BigInt(sinceParam);
 			res.writeHead(200, { "content-type": "application/x-ndjson" });
-			for (const row of session.cache.journal.values()) {
+			for (const row of session.cache.feed.values()) {
 				if (row.id > since) {
 					res.write(`${JSON.stringify(toRowData(row))}\n`);
 				}
@@ -438,13 +438,13 @@ export async function runDaemon(
 				json(res, 200, { catalog: data, stamp: stamp(session) });
 				return;
 			}
-			case "/journal": {
+			case "/feed": {
 				const sinceTick =
 					asNumber(body.since) ??
 					(typeof body.since === "string" ? Number(body.since) : undefined);
 				const count = asNumber(body.n) ?? 40;
-				const cacheRows = [...session.cache.journal.values()].map(toRowData);
-				const merged = new Map<number, JournalRowData>();
+				const cacheRows = [...session.cache.feed.values()].map(toRowData);
+				const merged = new Map<number, FeedRowData>();
 				for (const row of memory.tapeRows()) merged.set(row.id, row);
 				for (const row of cacheRows) merged.set(row.id, row);
 				let rows = [...merged.values()].sort((a, b) => a.id - b.id);
@@ -466,7 +466,7 @@ export async function runDaemon(
 				const w = session.cache.world;
 				const cursor = rows.reduce((max, row) => Math.max(max, row.id), 0);
 				json(res, 200, {
-					journal: {
+					feed: {
 						rows: trimmed,
 						runStartTick: w === null ? 0 : Number(w.runStartTick),
 						tape,
@@ -477,11 +477,11 @@ export async function runDaemon(
 				return;
 			}
 			case "/load": {
-				const moduleId = asNumber(body.module);
+				const towerId = asNumber(body.tower);
 				const programJson = asString(body.program);
 				const label = asString(body.label) ?? "";
-				if (moduleId === undefined || programJson === undefined) {
-					json(res, 400, { error: "load needs module and program" });
+				if (towerId === undefined || programJson === undefined) {
+					json(res, 400, { error: "load needs tower and program" });
 					return;
 				}
 				const cursor = latestId(session);
@@ -489,7 +489,7 @@ export async function runDaemon(
 					await enqueue(() =>
 						withTimeout(
 							session.conn.reducers
-								.loadProgram({ moduleId, programJson, label })
+								.loadProgram({ towerId, programJson, label })
 								.then(() => undefined),
 							CALL_TIMEOUT_MS,
 						),
@@ -505,18 +505,18 @@ export async function runDaemon(
 					cursor,
 					(r) =>
 						(r.kind === "load_accepted" || r.kind === "load_refused") &&
-						r.text.startsWith(`module ${moduleId} ·`),
+						r.text.startsWith(`tower ${towerId} ·`),
 					LOAD_ROW_TIMEOUT_MS,
 				);
 				if (row === null) {
-					json(res, 504, { error: "the load left no journal row" });
+					json(res, 504, { error: "the load left no feed row" });
 					return;
 				}
 				const result: LoadResult = {
 					ok: row.kind === "load_accepted",
 					kind: row.kind as "load_accepted" | "load_refused",
 					row,
-					module: moduleId,
+					tower: towerId,
 				};
 				json(res, 200, { load: result, stamp: stamp(session) });
 				return;
@@ -529,19 +529,19 @@ export async function runDaemon(
 					return;
 				}
 				const result = await call("place", (s) =>
-					s.conn.reducers.placeModule({ x, y }),
+					s.conn.reducers.placeTower({ x, y }),
 				);
 				json(res, 200, { write: result, stamp: stamp(session) });
 				return;
 			}
 			case "/remove": {
-				const moduleId = asNumber(body.module);
-				if (moduleId === undefined) {
-					json(res, 400, { error: "remove needs module" });
+				const towerId = asNumber(body.tower);
+				if (towerId === undefined) {
+					json(res, 400, { error: "remove needs tower" });
 					return;
 				}
 				const result = await call("remove", (s) =>
-					s.conn.reducers.removeModule({ moduleId }),
+					s.conn.reducers.removeTower({ towerId }),
 				);
 				json(res, 200, { write: result, stamp: stamp(session) });
 				return;
@@ -565,7 +565,7 @@ export async function runDaemon(
 					return;
 				}
 				const result = await call("agent", (s) =>
-					s.conn.reducers.postJournal({ text }),
+					s.conn.reducers.postFeed({ text }),
 				);
 				json(res, 200, { write: result, stamp: stamp(session) });
 				return;

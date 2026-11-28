@@ -1,4 +1,4 @@
-// Refusal text is the module's: `CODE: text` joined by `; ` (the compiler's
+// Refusal text is the sim's: `CODE: text` joined by `; ` (the compiler's
 // Display and the reducers' Err(String)). The parse is the web's, ported
 // (024 D11): known codes pin the vocabulary; unknown text renders raw.
 

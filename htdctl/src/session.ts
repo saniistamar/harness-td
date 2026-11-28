@@ -1,6 +1,6 @@
-// The world behind the door: one SDK connection, one row cache, one journal
+// The world behind the door: one SDK connection, one row cache, one feed
 // cursor. The cache outlives a connection rebuild (024 D8): every
-// world-scoped row keys on the module's database identity, so a fresh
+// world-scoped row keys on the tower's database identity, so a fresh
 // anonymous connection sees the same world.
 
 import { Effect } from "effect";
@@ -9,10 +9,10 @@ import type {
 	Beam,
 	DecideAnswer,
 	Enemy,
-	JournalRow,
-	Module,
+	FeedRow,
 	Projectile,
 	Run,
+	Tower,
 	WaveSpawn,
 	WaveSplit,
 	WaveState,
@@ -25,8 +25,8 @@ const ALL_TABLES = [
 	tables.waveStates,
 	tables.runs,
 	tables.waveSplits,
-	tables.journal,
-	tables.modules,
+	tables.feed,
+	tables.towers,
 	tables.enemies,
 	tables.catalogEconomy,
 	tables.catalogEnemies,
@@ -71,11 +71,11 @@ export class SessionCache {
 	waveState: WaveState | null = null;
 	run: Run | null = null;
 	readonly splits = new Map<number, WaveSplit>();
-	readonly modules = new Map<number, Module>();
+	readonly towers = new Map<number, Tower>();
 	readonly enemies = new Map<bigint, Enemy>();
 	readonly projectiles = new Map<bigint, Projectile>();
 	readonly beams = new Map<bigint, Beam>();
-	readonly journal = new Map<bigint, JournalRow>();
+	readonly feed = new Map<bigint, FeedRow>();
 	readonly waveSpawns = new Map<bigint, WaveSpawn>();
 	readonly answers = new Map<bigint, DecideAnswer>();
 	readonly catalogs = new Map<CatalogName, Map<string, string>>();
@@ -86,12 +86,12 @@ export class SessionCache {
 	reconnects = 0;
 	/** When the last rebuild connected (ms); the stamp's tone is recent. */
 	reconnectedAt = 0;
-	/** The journal listener binds once per cache, across rebuilds. */
-	journalBound = false;
+	/** The feed listener binds once per cache, across rebuilds. */
+	feedBound = false;
 
-	/** Journal row observers (the daemon's tape and live watch streams). */
-	readonly journalListeners = new Set<
-		(row: JournalRow, fresh: boolean) => void
+	/** Feed row observers (the daemon's tape and live watch streams). */
+	readonly feedListeners = new Set<
+		(row: FeedRow, fresh: boolean) => void
 	>();
 	/** World row observers (the daemon's income window). */
 	readonly worldListeners = new Set<(row: World, now: number) => void>();
@@ -117,13 +117,13 @@ export class SessionCache {
 
 	/** Rows in arrival order: the id is the clock across a reset (the tick
 	 *  restarts at zero, the id never does). */
-	journalRows(): Array<JournalRow> {
-		return [...this.journal.values()].sort((a, b) => Number(a.id - b.id));
+	feedRows(): Array<FeedRow> {
+		return [...this.feed.values()].sort((a, b) => Number(a.id - b.id));
 	}
 
-	latestRow(kind: string): JournalRow | undefined {
-		let best: JournalRow | undefined;
-		for (const row of this.journal.values()) {
+	latestRow(kind: string): FeedRow | undefined {
+		let best: FeedRow | undefined;
+		for (const row of this.feed.values()) {
 			if (row.kind !== kind) continue;
 			if (best === undefined || row.id > best.id) best = row;
 		}
@@ -179,14 +179,14 @@ function bindRows(conn: DbConnection, cache: SessionCache): void {
 	conn.db.waveSplits.onUpdate((_c, _old, row) => {
 		cache.splits.set(Number(row.id), row);
 	});
-	conn.db.modules.onInsert((_c, row) => {
-		cache.modules.set(row.id, row);
+	conn.db.towers.onInsert((_c, row) => {
+		cache.towers.set(row.id, row);
 	});
-	conn.db.modules.onUpdate((_c, _old, row) => {
-		cache.modules.set(row.id, row);
+	conn.db.towers.onUpdate((_c, _old, row) => {
+		cache.towers.set(row.id, row);
 	});
-	conn.db.modules.onDelete((_c, row) => {
-		cache.modules.delete(row.id);
+	conn.db.towers.onDelete((_c, row) => {
+		cache.towers.delete(row.id);
 	});
 	conn.db.enemies.onInsert((_c, row) => {
 		cache.enemies.set(row.id, row);
@@ -219,12 +219,12 @@ function bindRows(conn: DbConnection, cache: SessionCache): void {
 		cache.answers.set(row.id, row);
 	});
 
-	const emitJournal = (row: JournalRow, fresh: boolean): void => {
-		cache.journal.set(row.id, row);
-		for (const listener of cache.journalListeners) listener(row, fresh);
+	const emitFeed = (row: FeedRow, fresh: boolean): void => {
+		cache.feed.set(row.id, row);
+		for (const listener of cache.feedListeners) listener(row, fresh);
 	};
-	conn.db.journal.onInsert((_c, row) => emitJournal(row, true));
-	conn.db.journal.onUpdate((_c, _old, row) => emitJournal(row, false));
+	conn.db.feed.onInsert((_c, row) => emitFeed(row, true));
+	conn.db.feed.onUpdate((_c, _old, row) => emitFeed(row, false));
 
 	const manifest = conn.db.catalogManifest as unknown as CatalogTable;
 	manifest.onInsert((_c, row) => cache.setCatalog("manifest", row));

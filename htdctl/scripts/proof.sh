@@ -41,7 +41,7 @@ grep -q 'E_CYCLE' "$out/load-refused.txt" || fail "the refusal names E_CYCLE"
 
 echo "== load accepted"
 htdctl load 1 "$root/tests/fixtures/boot.json" | tee "$out/load-accepted.txt" | stamp_tail || fail "load has no stamp"
-grep -q 'accepted · module 1' "$out/load-accepted.txt" || fail "the acceptance row is missing"
+grep -q 'accepted · tower 1' "$out/load-accepted.txt" || fail "the acceptance row is missing"
 
 echo "== place"
 set +e
@@ -49,7 +49,7 @@ htdctl place 600 0 | tee "$out/place.txt"
 code=$?
 set -e
 [[ $code -eq 0 || $code -eq 1 ]] || fail "place exited $code"
-grep -qE 'ok · module [0-9]+ placed|refused · E_' "$out/place.txt" || fail "place neither placed nor refused"
+grep -qE 'ok · tower [0-9]+ placed|refused · E_' "$out/place.txt" || fail "place neither placed nor refused"
 stamp_tail < "$out/place.txt" || fail "place has no stamp"
 
 echo "== buy"
@@ -76,8 +76,8 @@ echo "== reset"
 htdctl reset confirm | tee "$out/reset.txt" | stamp_tail || fail "reset has no stamp"
 grep -q 'world reset · run' "$out/reset.txt" || fail "the reset row is missing"
 
-echo "== journal"
-htdctl journal 20 | tee "$out/journal.txt" | stamp_tail || fail "journal has no stamp"
-grep -q ' you ' "$out/journal.txt" || fail "the journal carries no player row"
+echo "== feed"
+htdctl feed 20 | tee "$out/feed.txt" | stamp_tail || fail "feed has no stamp"
+grep -q ' you ' "$out/feed.txt" || fail "the feed carries no player row"
 
 echo "PROOF OK · $out"

@@ -16,10 +16,10 @@ import {
 import { statePaths } from "./memory.js";
 import { resolveOrigin } from "./origin.js";
 import {
-	journalLine,
+	feedLine,
 	renderBoard,
 	renderCatalog,
-	renderJournal,
+	renderFeed,
 	renderPrograms,
 	renderState,
 } from "./render.js";
@@ -27,8 +27,8 @@ import { stampLine } from "./stamp.js";
 import type {
 	BoardData,
 	CatalogData,
-	JournalData,
-	JournalRowData,
+	FeedData,
+	FeedRowData,
 	LoadResult,
 	StateData,
 	WriteResult,
@@ -44,10 +44,10 @@ Verbs:
                             rows (and the arena, or the module programs)
   catalog [<name> [<id>]]   the authored catalogs: manifest, enemies, squads,
                             weapons, nodes, tech, waves, economy, scorecard
-  journal [<n>] [--since <tick>]
-  load <module> <file>      stage a program; the outcome is a journal row
+  feed [<n>] [--since <tick>]
+  load <tower> <file>       stage a program; the outcome is a feed row
   place <x> <y>
-  remove <module>
+  remove <tower>
   buy <node>
   post <text>
   reset confirm             restore the boot state (the bare verb refuses)
@@ -55,7 +55,7 @@ Verbs:
   daemon status|stop
 
 Env: HTD_URL (default http://127.0.0.1:8080/stdb/), HTD_DB (default htd),
-     XDG_STATE_HOME (the daemon's state, log and journal tape live there).
+     XDG_STATE_HOME (the daemon's state, log and feed tape live there).
 
 Every output ends with: tick N · mm:ss · age ago[ · tone]
 Exit codes: 0 done · 1 refused or unmet · 2 usage or transport · 3 daemon lost`;
@@ -192,36 +192,36 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 			print(response.stamp);
 			return response.catalog.rows.length === 0 ? 1 : 0;
 		}
-		case "journal": {
-			const response = await call<{ journal: JournalData; stamp: string }>(
-				"/journal",
+		case "feed": {
+			const response = await call<{ feed: FeedData; stamp: string }>(
+				"/feed",
 				{
 					n: parsed.args[0] === undefined ? undefined : Number(parsed.args[0]),
 					since: flagText(parsed.flags, "--since"),
 				},
 			);
-			print(renderJournal(response.journal, response.stamp));
+			print(renderFeed(response.feed, response.stamp));
 			return 0;
 		}
 		case "load": {
-			requireArgs(parsed.args, 2, "htdctl load <module> <file>");
-			const moduleId = parseNumber(
+			requireArgs(parsed.args, 2, "htdctl load <tower> <file>");
+			const towerId = parseNumber(
 				parsed.args[0],
-				"htdctl load <module> <file>",
+				"htdctl load <tower> <file>",
 			);
 			const file = parsed.args[1] ?? "";
 			const programJson = readFileSync(file, "utf8");
 			const response = await call<{ load: LoadResult; stamp: string }>(
 				"/load",
 				{
-					module: moduleId,
+					tower: towerId,
 					program: programJson,
 					label: basename(file),
 				},
 			);
 			const row = response.load.row;
 			print(
-				`${response.load.ok ? "accepted" : "refused"} · ${row === null ? `module ${moduleId}` : row.text}`,
+				`${response.load.ok ? "accepted" : "refused"} · ${row === null ? `tower ${towerId}` : row.text}`,
 			);
 			print(response.stamp);
 			return response.load.ok ? 0 : 1;
@@ -240,12 +240,12 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 			return reportWrite(response.write, response.stamp);
 		}
 		case "remove": {
-			requireArgs(parsed.args, 1, "htdctl remove <module>");
-			const moduleId = parseNumber(parsed.args[0], "htdctl remove <module>");
+			requireArgs(parsed.args, 1, "htdctl remove <tower>");
+			const towerId = parseNumber(parsed.args[0], "htdctl remove <tower>");
 			const response = await call<{ write: WriteResult; stamp: string }>(
 				"/remove",
 				{
-					module: moduleId,
+					tower: towerId,
 				},
 			);
 			return reportWrite(response.write, response.stamp);
@@ -291,10 +291,10 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 				throw new DoorError(`not a duration: ${forText}`, 2);
 			}
 			const info = await call<{
-				journal: JournalData & { cursor?: number };
+				feed: FeedData & { cursor?: number };
 				stamp: string;
-			}>("/journal", { n: 0 });
-			const startTick = info.journal.runStartTick;
+			}>("/feed", { n: 0 });
+			const startTick = info.feed.runStartTick;
 			let timer: NodeJS.Timeout | undefined;
 			let closing = false;
 			const finish = (code: number): void => {
@@ -316,11 +316,11 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 				})();
 			};
 			const stream = await watchStream(
-				{ origin, paths, since: info.journal.cursor ?? 0 },
+				{ origin, paths, since: info.feed.cursor ?? 0 },
 				(line) => {
 					try {
-						const row = JSON.parse(line) as JournalRowData;
-						print(journalLine(row, startTick));
+						const row = JSON.parse(line) as FeedRowData;
+						print(feedLine(row, startTick));
 						if (until !== undefined && row.kind === until) finish(0);
 					} catch (error) {
 						process.stderr.write(

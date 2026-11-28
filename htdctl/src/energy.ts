@@ -1,6 +1,6 @@
 // The energy pool and the placement rules, ported from the web's
 // projections over the authored data files (024 D11: ported, not shared;
-// parity tests run both). The server's refusal stays authority.
+// parity tests run both). The service's refusal stays authority.
 
 import economyJson from "../../data/game/economy.json" with { type: "json" };
 import manifestJson from "../../data/game/manifest.json" with { type: "json" };
@@ -79,7 +79,7 @@ function wiredWeapons(program: ProgramJson): Set<string> {
 }
 
 /** The program's draw; an unparseable program draws 0 (a staged row
- *  mid-flight — the server's refusal stays authority). */
+ *  mid-flight — the service's refusal stays authority). */
 export function programDraw(programJson: string): number {
 	let wire: ProgramJson;
 	try {
@@ -98,13 +98,13 @@ export function programDraw(programJson: string): number {
 	return draw;
 }
 
-export interface ModuleDraw {
+export interface TowerDraw {
 	readonly live: number;
 	readonly reserved: number;
 }
 
 export function energyPool(
-	modules: ReadonlyArray<{
+	towers: ReadonlyArray<{
 		readonly programJson: string;
 		readonly pendingJson: string;
 	}>,
@@ -113,31 +113,31 @@ export function energyPool(
 	readonly live: number;
 	readonly reserved: number;
 	readonly cap: number;
-	readonly draws: ReadonlyArray<ModuleDraw>;
+	readonly draws: ReadonlyArray<TowerDraw>;
 } {
 	let live = 0;
 	let reserved = 0;
-	const draws: Array<ModuleDraw> = [];
-	for (const m of modules) {
-		const moduleLive =
+	const draws: Array<TowerDraw> = [];
+	for (const m of towers) {
+		const towerLive =
 			m.programJson.length > 0 ? programDraw(m.programJson) : 0;
-		const moduleReserved =
+		const towerReserved =
 			m.pendingJson.length > 0 ? programDraw(m.pendingJson) : 0;
-		live += moduleLive;
-		reserved += moduleReserved;
-		draws.push({ live: moduleLive, reserved: moduleReserved });
+		live += towerLive;
+		reserved += towerReserved;
+		draws.push({ live: towerLive, reserved: towerReserved });
 	}
 	return { live, reserved, cap: energyCapOf(ownedTechs), draws };
 }
 
-/** Placement cost: base × exponent^(modules placed). */
+/** Placement cost: base × exponent^(towers placed). */
 export function placeCost(existing: number): number {
 	return economyJson.placementBase * economyJson.placementExponent ** existing;
 }
 
-/** The live module cap: the base plus every owned raise. */
-export function moduleCapOf(ownedTechs: ReadonlyArray<string>): number {
-	let cap = manifestJson.moduleCapBase;
+/** The live tower cap: the base plus every owned raise. */
+export function towerCapOf(ownedTechs: ReadonlyArray<string>): number {
+	let cap = manifestJson.towerCapBase;
 	for (const id of ownedTechs) {
 		const node = TREE_BY_ID.get(id);
 		if (node !== undefined && node.effect.kind === "raiseModuleCap") {

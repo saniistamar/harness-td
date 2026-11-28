@@ -3,13 +3,13 @@ import { describe, expect, test } from "vitest";
 import {
 	renderBoard,
 	renderCatalog,
-	renderJournal,
+	renderFeed,
 	renderState,
 } from "../src/render.js";
 import {
 	boardFixture,
 	catalogFixture,
-	journalFixture,
+	feedFixture,
 	singleCatalogFixture,
 	stateFixture,
 } from "./fixture.js";
@@ -29,10 +29,10 @@ describe("the door's text contract", () => {
 		);
 	});
 
-	test("journal", () => {
+	test("feed", () => {
 		expect(
-			`${renderJournal(journalFixture, "tick 2680 · 02:14 · 0.4s ago")}\n`,
-		).toBe(golden("journal.txt"));
+			`${renderFeed(feedFixture, "tick 2680 · 02:14 · 0.4s ago")}\n`,
+		).toBe(golden("feed.txt"));
 	});
 
 	test("board", () => {
@@ -42,10 +42,10 @@ describe("the door's text contract", () => {
 	test("the stamp is the last line of every read", () => {
 		const state = renderState(stateFixture).split("\n");
 		expect(state[state.length - 1]).toBe("tick 2680 · 02:14 · 0.4s ago");
-		const journal = renderJournal(
-			journalFixture,
+		const feed = renderFeed(
+			feedFixture,
 			"tick 2680 · 02:14 · 0.4s ago",
 		).split("\n");
-		expect(journal[journal.length - 1]).toBe("tick 2680 · 02:14 · 0.4s ago");
+		expect(feed[feed.length - 1]).toBe("tick 2680 · 02:14 · 0.4s ago");
 	});
 });

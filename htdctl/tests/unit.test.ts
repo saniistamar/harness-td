@@ -67,7 +67,7 @@ describe("the stamp", () => {
 });
 
 describe("refusals", () => {
-	test("parses the module's joined codes and the node suffix", () => {
+	test("parses the sim's joined codes and the node suffix", () => {
 		const parsed = parseRefusals(
 			"E_CYCLE: value cycle v1 → v2 (node v1); E_ENERGY: program draws 20 over a cap of 18",
 		);

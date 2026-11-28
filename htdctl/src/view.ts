@@ -2,7 +2,7 @@
 // number here is a row value or a projection over authored data — nothing is
 // invented. The stamp is the daemon's, computed at the read.
 
-import { energyPool, moduleCapOf, placeCost } from "./energy.js";
+import { energyPool, placeCost, towerCapOf } from "./energy.js";
 import type { IncomeTracker } from "./income.js";
 import type { CatalogName, SessionCache } from "./session.js";
 import { clockText, stampOf } from "./stamp.js";
@@ -11,13 +11,13 @@ import type {
 	CatalogData,
 	Counters,
 	Epoch,
-	JournalRowData,
+	FeedRowData,
 	MindView,
 	ModifierView,
-	ModuleProgram,
-	ModuleView,
 	SplitView,
 	StateData,
+	TowerProgram,
+	TowerView,
 	WorldView,
 } from "./types.js";
 
@@ -35,17 +35,17 @@ export function countersOf(cache: SessionCache): Counters | null {
 		wave: w.wave,
 		kills: num(w.kills),
 		leaks: w.leaks,
-		integrity: w.integrity,
+		health: w.health,
 		resource: w.resource,
 	};
 }
 
-/** The module's program label from its latest load row, if any. */
-function labelOf(cache: SessionCache, moduleId: number): string | null {
+/** The tower's program label from its latest load row, if any. */
+function labelOf(cache: SessionCache, towerId: number): string | null {
 	let best: { id: bigint; text: string; kind: string } | undefined;
-	for (const row of cache.journal.values()) {
+	for (const row of cache.feed.values()) {
 		if (row.kind !== "load_accepted" && row.kind !== "load_refused") continue;
-		if (!row.text.startsWith(`module ${moduleId} · `)) continue;
+		if (!row.text.startsWith(`tower ${towerId} · `)) continue;
 		if (best === undefined || row.id > best.id) {
 			best = { id: row.id, text: row.text, kind: row.kind };
 		}
@@ -62,15 +62,15 @@ export function stateData(
 	now: number,
 ): StateData {
 	const w = cache.world;
-	const modules = [...cache.modules.values()].sort((a, b) => a.id - b.id);
+	const towers = [...cache.towers.values()].sort((a, b) => a.id - b.id);
 	const pool = energyPool(
-		modules.map((m) => ({
+		towers.map((m) => ({
 			programJson: m.programJson,
 			pendingJson: m.pendingJson,
 		})),
 		w?.ownedTechs ?? [],
 	);
-	const moduleViews: Array<ModuleView> = modules.map((m, i) => ({
+	const towerViews: Array<TowerView> = towers.map((m, i) => ({
 		id: m.id,
 		x: m.x,
 		y: m.y,
@@ -97,15 +97,15 @@ export function stateData(
 			wave: w.wave,
 			highest: w.highestWave,
 			run: num(w.runOrdinal),
-			integrity: w.integrity,
+			health: w.health,
 			resource: w.resource,
 			incomePerMin: income.perMinute(),
 			energyLive: pool.live,
 			energyReserved: pool.reserved,
 			energyCap: pool.cap,
-			modules: modules.length,
-			moduleCap: moduleCapOf(w.ownedTechs),
-			nextPlace: placeCost(modules.length),
+			towers: towers.length,
+			towerCap: towerCapOf(w.ownedTechs),
+			nextPlace: placeCost(towers.length),
 			kills: num(w.kills),
 			waveKills: w.waveKills,
 			bountyLeft:
@@ -143,7 +143,7 @@ export function stateData(
 						})),
 				};
 
-	const tail = cache.journalRows().slice(-3).map(toRowData);
+	const tail = cache.feedRows().slice(-3).map(toRowData);
 
 	const run = w === null ? 0 : num(w.runOrdinal);
 	const splits: Array<SplitView> = [...cache.splits.values()]
@@ -173,13 +173,13 @@ export function stateData(
 		epochs: memory.epochs.slice(-2),
 		sinceLastRead: memory.lastRead,
 		mind,
-		modules: moduleViews,
+		towers: towerViews,
 		tree: {
 			owned: w?.ownedTechs ?? [],
 			earnedNodes: w?.ownedTechs.length ?? 0,
 			totalNodes: cache.catalog("tech").size,
 		},
-		journalTail: tail,
+		feedTail: tail,
 		stamp: stampOf({
 			tick: w === null ? 0 : num(w.tickNo),
 			runStartTick: w === null ? 0 : num(w.runStartTick),
@@ -200,7 +200,7 @@ export function toRowData(row: {
 	tick: bigint;
 	kind: string;
 	text: string;
-}): JournalRowData {
+}): FeedRowData {
 	return {
 		id: num(row.id),
 		tick: num(row.tick),
@@ -227,12 +227,12 @@ export function catalogData(
 	};
 }
 
-/** The live and staged programs, per module. The only read of a program
+/** The live and staged programs, per tower. The only read of a program
  *  the door offers; a harness taking over a world needs it (024 R3). */
 export function programsData(
 	cache: SessionCache,
-): ReadonlyArray<ModuleProgram> {
-	return [...cache.modules.values()]
+): ReadonlyArray<TowerProgram> {
+	return [...cache.towers.values()]
 		.sort((a, b) => a.id - b.id)
 		.map((m) => ({
 			id: m.id,
@@ -247,7 +247,7 @@ export function boardData(cache: SessionCache): BoardData {
 	const w = cache.world;
 	return {
 		tick: w === null ? 0 : num(w.tickNo),
-		modules: [...cache.modules.values()]
+		towers: [...cache.towers.values()]
 			.sort((a, b) => a.id - b.id)
 			.map((m) => ({
 				id: m.id,
@@ -265,7 +265,7 @@ export function boardData(cache: SessionCache): BoardData {
 			bearing: s.bearing,
 		})),
 		wave: w?.wave ?? 0,
-		integrity: w?.integrity ?? 0,
+		health: w?.health ?? 0,
 		resource: w?.resource ?? 0,
 	};
 }

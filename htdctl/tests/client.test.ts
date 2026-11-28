@@ -9,7 +9,7 @@ const pathsIn = (dir: string): StatePaths => ({
 	dir,
 	stateFile: join(dir, "s.json"),
 	logFile: join(dir, "s.log"),
-	tapeFile: join(dir, "s.journal.jsonl"),
+	tapeFile: join(dir, "s.feed.jsonl"),
 	lockFile: join(dir, "s.lock"),
 });
 
@@ -46,7 +46,7 @@ describe("the state handshake", () => {
 describe("the daemon's memory", () => {
 	test("the tape keeps the last version of a folded row and sorts by id", () => {
 		const dir = mkdtempSync(join(tmpdir(), "htdctl-"));
-		const tape = join(dir, "t.journal.jsonl");
+		const tape = join(dir, "t.feed.jsonl");
 		const memory = new Memory(tape);
 		memory.noteRow({ id: 2, tick: 40, kind: "leak", text: "1 leaked" });
 		memory.noteRow({ id: 1, tick: 40, kind: "leak", text: "folded" });
@@ -68,14 +68,14 @@ describe("the daemon's memory", () => {
 			wave: 1,
 			kills: 2,
 			leaks: 0,
-			integrity: 90,
+			health: 90,
 			resource: 30,
 		});
 		memory.noteRead({
 			wave: 1,
 			kills: 2,
 			leaks: 0,
-			integrity: 90,
+			health: 90,
 			resource: 30,
 		});
 		memory.resetRun();
@@ -92,6 +92,6 @@ describe("the state paths", () => {
 		);
 		expect(paths.dir).toBe("/tmp/state/htdctl");
 		expect(paths.stateFile.endsWith(".json")).toBe(true);
-		expect(paths.tapeFile.endsWith(".journal.jsonl")).toBe(true);
+		expect(paths.tapeFile.endsWith(".feed.jsonl")).toBe(true);
 	});
 });

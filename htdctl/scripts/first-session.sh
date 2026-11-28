@@ -58,9 +58,9 @@ grep -q '^epoch · tick' "$out/state.txt" || fail "no epoch line"
 grep -q 'since your last read' "$out/state.txt" || fail "no since-your-last-read line"
 cat "$out/state.txt"
 
-echo "== journal"
-htdctl journal 20 > "$out/journal.txt"
-grep -q ' you ' "$out/journal.txt" || fail "no player row"
-cat "$out/journal.txt"
+echo "== feed"
+htdctl feed 20 > "$out/feed.txt"
+grep -q ' you ' "$out/feed.txt" || fail "no player row"
+cat "$out/feed.txt"
 
 echo "FIRST SESSION OK · $out"

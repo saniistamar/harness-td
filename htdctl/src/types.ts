@@ -3,7 +3,7 @@
 
 import type { Stamp } from "./stamp.js";
 
-export interface JournalRowData {
+export interface FeedRowData {
 	readonly id: number;
 	readonly tick: number;
 	readonly kind: string;
@@ -14,7 +14,7 @@ export interface Counters {
 	readonly wave: number;
 	readonly kills: number;
 	readonly leaks: number;
-	readonly integrity: number;
+	readonly health: number;
 	readonly resource: number;
 }
 
@@ -30,14 +30,14 @@ export interface WorldView {
 	readonly wave: number;
 	readonly highest: number;
 	readonly run: number;
-	readonly integrity: number;
+	readonly health: number;
 	readonly resource: number;
 	readonly incomePerMin: number | null;
 	readonly energyLive: number;
 	readonly energyReserved: number;
 	readonly energyCap: number;
-	readonly modules: number;
-	readonly moduleCap: number;
+	readonly towers: number;
+	readonly towerCap: number;
 	readonly nextPlace: number;
 	readonly kills: number;
 	readonly waveKills: number;
@@ -49,7 +49,7 @@ export interface WorldView {
 	readonly slots: number;
 }
 
-export interface ModuleView {
+export interface TowerView {
 	readonly id: number;
 	readonly x: number;
 	readonly y: number;
@@ -83,7 +83,7 @@ export interface ModifierView {
 	readonly elites: boolean;
 }
 
-export interface ModuleProgram {
+export interface TowerProgram {
 	readonly id: number;
 	readonly live: boolean;
 	readonly staged: boolean;
@@ -98,13 +98,13 @@ export interface StateData {
 	readonly epochs: ReadonlyArray<Epoch>;
 	readonly sinceLastRead: Counters | null;
 	readonly mind: MindView | null;
-	readonly modules: ReadonlyArray<ModuleView>;
+	readonly towers: ReadonlyArray<TowerView>;
 	readonly tree: {
 		readonly owned: ReadonlyArray<string>;
 		readonly earnedNodes: number;
 		readonly totalNodes: number;
 	};
-	readonly journalTail: ReadonlyArray<JournalRowData>;
+	readonly feedTail: ReadonlyArray<FeedRowData>;
 	readonly stamp: Stamp;
 }
 
@@ -115,16 +115,16 @@ export interface CatalogData {
 	readonly rows: ReadonlyArray<{ readonly id: string; readonly json: string }>;
 }
 
-export interface JournalData {
-	readonly rows: ReadonlyArray<JournalRowData>;
+export interface FeedData {
+	readonly rows: ReadonlyArray<FeedRowData>;
 	readonly runStartTick: number;
-	/** True when the tape answered past the module's ring. */
+	/** True when the tape answered past the sim's ring. */
 	readonly tape: boolean;
 }
 
 export interface BoardData {
 	readonly tick: number;
-	readonly modules: ReadonlyArray<{
+	readonly towers: ReadonlyArray<{
 		readonly id: number;
 		readonly x: number;
 		readonly y: number;
@@ -140,20 +140,20 @@ export interface BoardData {
 		readonly bearing: number;
 	}>;
 	readonly wave: number;
-	readonly integrity: number;
+	readonly health: number;
 	readonly resource: number;
 }
 
 export interface LoadResult {
 	readonly ok: boolean;
 	readonly kind: "load_accepted" | "load_refused";
-	readonly row: JournalRowData | null;
-	readonly module: number;
+	readonly row: FeedRowData | null;
+	readonly tower: number;
 }
 
 export interface WriteResult {
 	readonly ok: boolean;
 	readonly code: string | null;
 	readonly message: string | null;
-	readonly row: JournalRowData | null;
+	readonly row: FeedRowData | null;
 }

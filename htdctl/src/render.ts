@@ -5,14 +5,14 @@ import { ageText, clockText, stampLine } from "./stamp.js";
 import type {
 	BoardData,
 	CatalogData,
-	JournalData,
-	JournalRowData,
+	FeedData,
+	FeedRowData,
 	StateData,
 } from "./types.js";
 
 export const VOICE_KINDS: Record<string, true> = {
 	leak: true,
-	tower_death: true,
+	core_death: true,
 	wave_clear: true,
 };
 
@@ -29,7 +29,7 @@ export function renderState(data: StateData): string {
 	const lines: Array<string> = [];
 	const w = data.world;
 	if (w === null) {
-		lines.push("no world yet · the module issues one at init");
+		lines.push("no world yet · the sim issues one at init");
 		lines.push(stampLine(data.stamp));
 		return lines.join("\n");
 	}
@@ -43,7 +43,7 @@ export function renderState(data: StateData): string {
 	);
 	lines.push(
 		[
-			`integrity ${pct(w.integrity)}`,
+			`health ${pct(w.health)}`,
 			`resource ${credits(w.resource)}`,
 			`income ${w.incomePerMin === null ? "—" : `+${w.incomePerMin}/min`}`,
 		].join(" · "),
@@ -53,7 +53,7 @@ export function renderState(data: StateData): string {
 			`energy ${w.energyLive}/${w.energyCap}${
 				w.energyReserved > 0 ? ` (+${w.energyReserved} staged)` : ""
 			}`,
-			`modules ${w.modules}/${w.moduleCap}`,
+			`towers ${w.towers}/${w.towerCap}`,
 			`next place ${credits(w.nextPlace)}`,
 		].join(" · "),
 	);
@@ -92,7 +92,7 @@ export function renderState(data: StateData): string {
 		wave: 1,
 		kills: 0,
 		leaks: 0,
-		integrity: 100,
+		health: 100,
 		resource: data.epochs[0]?.counters.resource ?? 0,
 	};
 	for (const epoch of data.epochs) {
@@ -103,7 +103,7 @@ export function renderState(data: StateData): string {
 				`wave ${c.wave} (${signed(c.wave - previous.wave)})`,
 				`${signed(c.kills - previous.kills)} kills`,
 				`${signed(c.leaks - previous.leaks)} leaks`,
-				`${signed(c.integrity - previous.integrity)}% integrity`,
+				`${signed(c.health - previous.health)}% health`,
 				`${signed(c.resource - previous.resource)} resource`,
 			].join(" · "),
 		);
@@ -133,9 +133,9 @@ export function renderState(data: StateData): string {
 		);
 	}
 
-	lines.push("modules");
-	if (data.modules.length === 0) lines.push("  —");
-	for (const m of data.modules) {
+	lines.push("towers");
+	if (data.towers.length === 0) lines.push("  —");
+	for (const m of data.towers) {
 		const mark = m.staged ? "□" : "■";
 		const state = [
 			m.live ? "live" : "idle",
@@ -156,26 +156,26 @@ export function renderState(data: StateData): string {
 		`tree ${data.tree.earnedNodes}/${data.tree.totalNodes}${owned.length > 0 ? ` · ${owned}` : ""}`,
 	);
 
-	lines.push("journal");
-	if (data.journalTail.length === 0) lines.push("  —");
-	for (const row of data.journalTail) {
-		lines.push(`  ${journalLine(row, w.runStartTick)}`);
+	lines.push("feed");
+	if (data.feedTail.length === 0) lines.push("  —");
+	for (const row of data.feedTail) {
+		lines.push(`  ${feedLine(row, w.runStartTick)}`);
 	}
 	lines.push(stampLine(data.stamp));
 	return lines.join("\n");
 }
 
-export function journalLine(row: JournalRowData, runStartTick: number): string {
+export function feedLine(row: FeedRowData, runStartTick: number): string {
 	return `${clockText(row.tick, runStartTick)} ${voiceTag(row.kind)} ${row.kind} · ${row.text}`;
 }
 
-export function renderJournal(data: JournalData, stamp: string): string {
+export function renderFeed(data: FeedData, stamp: string): string {
 	const lines: Array<string> = [];
 	if (data.rows.length === 0) {
 		lines.push("no rows yet");
 	} else {
 		for (const row of data.rows)
-			lines.push(journalLine(row, data.runStartTick));
+			lines.push(feedLine(row, data.runStartTick));
 	}
 	lines.push(stamp);
 	return lines.join("\n");
@@ -203,7 +203,7 @@ function rowLabel(json: string, id: string): string {
 }
 
 export function renderPrograms(
-	modules: ReadonlyArray<{
+	towers: ReadonlyArray<{
 		readonly id: number;
 		readonly live: boolean;
 		readonly staged: boolean;
@@ -213,29 +213,29 @@ export function renderPrograms(
 	stamp: string,
 ): string {
 	const lines: Array<string> = [];
-	for (const module of modules) {
+	for (const tower of towers) {
 		lines.push(
-			`module ${module.id} · ${module.live ? "live" : "idle"}${
-				module.staged ? " · staged" : ""
+			`tower ${tower.id} · ${tower.live ? "live" : "idle"}${
+				tower.staged ? " · staged" : ""
 			}`,
 		);
-		if (module.live) {
+		if (tower.live) {
 			try {
-				lines.push(JSON.stringify(JSON.parse(module.program), null, 2));
+				lines.push(JSON.stringify(JSON.parse(tower.program), null, 2));
 			} catch {
-				lines.push(module.program);
+				lines.push(tower.program);
 			}
 		}
-		if (module.staged) {
+		if (tower.staged) {
 			lines.push("staged:");
 			try {
-				lines.push(JSON.stringify(JSON.parse(module.pending), null, 2));
+				lines.push(JSON.stringify(JSON.parse(tower.pending), null, 2));
 			} catch {
-				lines.push(module.pending);
+				lines.push(tower.pending);
 			}
 		}
 	}
-	if (modules.length === 0) lines.push("no modules");
+	if (towers.length === 0) lines.push("no towers");
 	lines.push(stamp);
 	return lines.join("\n");
 }
@@ -357,13 +357,13 @@ export function renderBoard(data: BoardData): string {
 		at(grid, col(enemy.x), row(enemy.y), ENEMY_MARK[enemy.kind] ?? "?");
 	}
 	at(grid, CX, CY, "◉");
-	for (const module of data.modules) {
-		at(grid, col(module.x), row(module.y), module.staged ? "□" : "■");
+	for (const tower of data.towers) {
+		at(grid, col(tower.x), row(tower.y), tower.staged ? "□" : "■");
 	}
 	const body = grid.map((line) => line.join("").replace(/\s+$/, ""));
 	body.push(
-		"legend ◉ tower · ■ live · □ staged · ▲ chaser · Y swarm",
-		`       ⬡ tank · O shield · wave ${data.wave} · integrity ${pct(data.integrity)}`,
+		"legend ◉ core · ■ live · □ staged · ▲ chaser · Y swarm",
+		`       ⬡ tank · O shield · wave ${data.wave} · health ${pct(data.health)}`,
 	);
 	return body.join("\n");
 }
