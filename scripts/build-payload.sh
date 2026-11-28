@@ -15,8 +15,8 @@ cp "$root/htd-spacetime/target/wasm32-unknown-unknown/release/htd_spacetime.wasm
 	"$out/htd_spacetime.wasm"
 
 echo "== frontman release"
-(cd "$root/htd-server" && MIX_ENV=prod mise exec -- mix release --overwrite)
-tar czf "$out/htd_server.tar.gz" -C "$root/htd-server/_build/prod/rel" .
+(cd "$root/htd-service" && MIX_ENV=prod mise exec -- mix release --overwrite)
+tar czf "$out/htd_service.tar.gz" -C "$root/htd-service/_build/prod/rel" .
 
 echo "== the watch"
 (cd "$root/htd-web" && VITE_DB_NAME=htd mise exec -- pnpm run build)

@@ -9,7 +9,7 @@ default_paths=(
   htd-spacetime/src htd-spacetime/tests htd-spacetime/Cargo.toml
   data htd-web/src htd-web/tests htd-web/PRODUCT.md htd-web/DESIGN.md
   htdctl/src htdctl/tests htdctl/README.md htdctl/package.json
-  htd-server htd-service docs scripts server.sh
+  htd-service docs scripts server.sh
   AGENTS.md README.md biome.json mise.toml
 )
 
@@ -22,7 +22,7 @@ fi
 
 hits=$(rg -i --no-heading \
   -g '!**/node_modules/**' -g '!**/dist/**' -g '!**/pnpm-lock.yaml' \
-  '\b(integrity|journal)\b|htd_server|htd-front|HtdServer' \
+  '\b(integrit[y]|journ[a]l)\b|htd[_]server|htd[-]front|Htd[s]erver' \
   "${paths[@]}" 2>/dev/null | grep -v 'keel:' || true)
 
 if [ -n "$hits" ]; then

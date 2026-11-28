@@ -12,23 +12,23 @@
 #     (prebuilt wasm from the host build, optimized on the sprite with the
 #     staged static binaryen 133; no cargo on the sprite unless the
 #     quarantine fallback fires; see SPACETIME FALLBACK below)
-#   - the htd-server Phoenix release on :8080 (SPA + /stdb proxy),
-#     registered as the sprite service `htd-front` with --http-port 8080
+#   - the htd-service Phoenix release on :8080 (SPA + /stdb proxy),
+#     registered as the sprite service `htd-service` with --http-port 8080
 #   - the htd-web SPA dist at /srv/htd/web/dist
-#   - the oracle runner inside htd-server (006 D4): claims the system role
+#   - the oracle runner inside htd-service (006 D4): claims the system role
 #     over loopback, drains decide jobs, consults the TypeSafe gateway
 #     (HTD_SYSTEM_TOKEN rides secrets.env; TYPESAFE_* ride env — steps 3/6)
 #
 # Process model (sprite facts, journals/002 D5 + probe-sprite-ws F3/F6):
 #   - spacetime runs as a raw daemon: `nohup setsid`, survives sprite
 #     pause/resume, invisible to `sprite sessions`.
-#   - htd-server runs under `sprite-env services` as `htd-front`: the
+#   - htd-service runs under `sprite-env services` as `htd-service`: the
 #     service surface creates-and-runs the process, routes the sprite URL
 #     to :8080, auto-starts it on a request after a crash, and streams
-#     its logs to /.sprite/logs/services/htd-front.log. Daemon stdout is
+#     its logs to /.sprite/logs/services/htd-service.log. Daemon stdout is
 #     ALSO captured to /srv/htd/logs/ (the brief's recorded log path).
 #     The brief's `nohup setsid` start is subsumed by the service
-#     registration for htd-server; spacetime keeps the raw-daemon form.
+#     registration for htd-service; spacetime keeps the raw-daemon form.
 #   - URL auth is a HOST-side sprite-CLI concern (`sprite config update
 #     --url-auth public` from the workstation); this sprite-side script
 #     cannot reach it and prints a reminder instead.
@@ -55,16 +55,16 @@ STDBD=$ROOT/stddb
 STDDB_NAME=htd
 STDB_URL=http://127.0.0.1:3000
 HOME_OF_SPACETIME=$ROOT/home       # spacetime CLI config (owner identity)
-SERVER_DIR=$ROOT/server            # untarred htd-server release
+SERVER_DIR=$ROOT/server            # untarred htd-service release
 WEB_DIST=$ROOT/web/dist
-SERVICE_NAME=htd-front
+SERVICE_NAME=htd-service
 PHX_HOST=${PHX_HOST:-htd-appliance-ihhd.sprites.app}
 
 SPACETIME_TAR_URL="https://github.com/clockworklabs/SpacetimeDB/releases/download/v2.16.3/spacetime-x86_64-unknown-linux-gnu.tar.gz"
 # sha256 pinned at download (execution-notes.md; .agents/work/htd-first-pass/p6-probe/tools/sha256.txt)
 SPACETIME_SHA256="e2731e956a339d01a75500b164e7922fa3dd02a7315aecd35ed22d61a13fb338"
 
-RELEASE_TAR=$PAYLOAD/htd_server-0.1.0.tar.gz
+RELEASE_TAR=$PAYLOAD/htd_service-0.1.0.tar.gz
 WASM=$PAYLOAD/htd_spacetime.wasm
 OPT_WASM=$PAYLOAD/htd_spacetime.opt.wasm
 PUBLISH_WASM=$WASM
@@ -361,17 +361,17 @@ assert isinstance(r, list) and len(r) == 2 and r[0] == 1 and isinstance(r[1], st
   || die "a WRONG token was NOT refused on pending_jobs — token RBAC is broken: $wrong_out"
 log "queue verified: wrong token refuses (no right-token drain probe — pending_jobs marks dispatched, R7)"
 
-# ---- step 6: htd-server release + env -------------------------------------
+# ---- step 6: htd-service release + env -------------------------------------
 RELEASE_HASH=$(sha256sum "$RELEASE_TAR" | cut -d' ' -f1)
 if ! stamp_is "$ROOT/release-hash" "$RELEASE_HASH"; then
-  log "installing htd-server release (tarball sha256 $RELEASE_HASH)"
+  log "installing htd-service release (tarball sha256 $RELEASE_HASH)"
   rm -rf "$SERVER_DIR"
   mkdir -p "$SERVER_DIR"
   tar xzf "$RELEASE_TAR" -C "$SERVER_DIR"
-  [[ -x "$SERVER_DIR/bin/htd_server" ]] || die "release tarball did not yield bin/htd_server"
+  [[ -x "$SERVER_DIR/bin/htd_service" ]] || die "release tarball did not yield bin/htd_service"
   printf '%s\n' "$RELEASE_HASH" > "$ROOT/release-hash"
 else
-  log "htd-server release unchanged — untar skipped"
+  log "htd-service release unchanged — untar skipped"
 fi
 
 # The boot contract env is plain 644 configuration: SPACETIME_URL (the
@@ -417,7 +417,7 @@ else
   log "SPA dist unchanged — skipped"
 fi
 
-# ---- step 8: htd-server as the sprite service `htd-front` -----------------
+# ---- step 8: htd-service as the sprite service `htd-service` -----------------
 # Re-create only on drift (release/env changed); a healthy service is
 # left alone so a recovery re-run never bounces a live world. SERVICE_ENV
 # concatenates secrets.env + env: the runner's HTD_SYSTEM_TOKEN rides
@@ -437,7 +437,7 @@ fi
 if [[ "$need_recreate" == 1 ]]; then
   sprite-env services delete "$SERVICE_NAME" >/dev/null 2>&1 || true
   sprite-env services create "$SERVICE_NAME" \
-    --cmd "$SERVER_DIR/bin/htd_server" \
+    --cmd "$SERVER_DIR/bin/htd_service" \
     --args start \
     --dir "$SERVER_DIR" \
     --env "$SERVICE_ENV" \
@@ -466,7 +466,7 @@ else
 fi
 # Daemon stdout ALSO lands in the brief's recorded log path via the
 # service's own log (sprite-env streams it); mirror a pointer for ops.
-printf 'htd-server stdout: /.sprite/logs/services/%s.log\nspacetime stdout: %s/spacetime.log\n' "$SERVICE_NAME" "$LOGS" > "$LOGS/README"
+printf 'htd-service stdout: /.sprite/logs/services/%s.log\nspacetime stdout: %s/spacetime.log\n' "$SERVICE_NAME" "$LOGS" > "$LOGS/README"
 
 # ---- step 8.5: the door and the seat (024 P5.2) ----------------------------
 PIE_DIR="$ROOT/pie"
@@ -537,7 +537,7 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 [[ "$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/health)" == "200" ]] \
-  || die "htd-server /health never went 200 on :8080"
+  || die "htd-service /health never went 200 on :8080"
 
 log "URL: https://$PHX_HOST/  (host-side step: sprite config update --url-auth public)"
 log "health: /health 200; spacetime :3000 up; db $STDDB_NAME module $MODULE_HASH"
