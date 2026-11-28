@@ -474,7 +474,8 @@
 				"moveDivisor",
 				"moveCostNote",
 				"payoutRule",
-				"waveBuyRule"
+				"waveBuyRule",
+				"rateByRosterSize"
 			],
 			"properties": {
 				"walletStart": {
@@ -503,6 +504,15 @@
 				"waveBuyRule": {
 					"type": "string",
 					"description": "The wave AI's spending rule, as the GDD writes it."
+				},
+				"rateByRosterSize": {
+					"type": "array",
+					"minItems": 6,
+					"maxItems": 6,
+					"items": {
+						"$ref": "#/$defs/positiveNumber"
+					},
+					"description": "The kill-reward rate by roster size (027 D6/R11): index 0 is one player. The length is the roster cap (R11); the player palette is authored to the same length (R34)."
 				}
 			}
 		},

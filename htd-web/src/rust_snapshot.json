@@ -38,7 +38,15 @@
     "E_NO_REQUEST",
     "E_ANSWERED",
     "E_BAD_SOURCE",
-    "E_BAD_MATERIAL"
+    "E_BAD_MATERIAL",
+    "E_CODE",
+    "E_NO_PLAYER",
+    "E_STARTED",
+    "E_ROSTER_FULL",
+    "E_DUP_NAME",
+    "E_RUNNING",
+    "E_EMPTY_ROSTER",
+    "E_PREGAME"
   ],
   "selectVectors": [
     {

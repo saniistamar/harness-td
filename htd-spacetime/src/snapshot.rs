@@ -63,6 +63,16 @@ pub const REFUSAL_CODES: &[&str] = &[
     "E_BAD_SOURCE",
     // 006 P4 fix — R5's operator-material shape refusal (rotate_seed).
     "E_BAD_MATERIAL",
+    // 027 P1 — the session (reducers.rs, oracle.rs): the credential and the
+    // phase gates (D3/D4/D5, R8, R11, R32).
+    "E_CODE",
+    "E_NO_PLAYER",
+    "E_STARTED",
+    "E_ROSTER_FULL",
+    "E_DUP_NAME",
+    "E_RUNNING",
+    "E_EMPTY_ROSTER",
+    "E_PREGAME",
 ];
 
 #[cfg(test)]

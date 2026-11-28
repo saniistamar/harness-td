@@ -15,7 +15,7 @@
 
 use crate::tables::{
     DecideAnswer, DecideAnswerTag, DecideRequest, SystemAuth,
-    decide_answers, decide_requests, rng_secrets, system_auth, worlds,
+    decide_answers, decide_requests, rng_secrets, session_secrets, system_auth, worlds,
 };
 use sha2::{Digest as _, Sha256};
 use spacetimedb::{Local, ProcedureContext, ReducerContext, SpacetimeType, Table, procedure, reducer};
@@ -243,5 +243,31 @@ pub fn rotate_seed(
         secret.seed = next.to_vec();
         tx.db.rng_secrets().identity().update(secret);
         Ok("rotated".into())
+    })
+}
+
+/// Mint or re-mint the join code (027 D3/R3): the system-token capability,
+/// mirroring `rotate_seed`'s caller check — the appliance sets the row at
+/// boot (`HTD_JOIN_CODE` beside `HTD_SEED` in secrets.env) and re-mints on
+/// a leak (R14's recovery path). Allowed while running: a re-mint is a
+/// credential rotation, not a session boundary — the roster stays locked.
+#[procedure]
+pub fn set_join_code(
+    ctx: &mut ProcedureContext,
+    token: String,
+    code: String,
+) -> Result<String, String> {
+    let identity = ctx.database_identity();
+    ctx.try_with_tx(move |tx| {
+        check_system(&tx.db, &token)?;
+        if code.is_empty() {
+            return Err("E_MALFORMED: the join code must not be empty".into());
+        }
+        let Some(mut row) = tx.db.session_secrets().identity().find(identity) else {
+            return Err("E_NO_WORLD: no session row — the world is unrecoverable".into());
+        };
+        row.code = code.clone();
+        tx.db.session_secrets().identity().update(row);
+        Ok("set".into())
     })
 }

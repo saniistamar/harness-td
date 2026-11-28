@@ -9,6 +9,15 @@
 
 use spacetimedb::{Identity, ScheduleAt, SpacetimeType, table};
 
+/// The session phase (027 D4): `pregame` waits for the roster — no tick, no
+/// wave plan, joins open; `running` ticks. `start()` flips it; only a fresh
+/// appliance returns to pregame (a reset stays running, R10/R32).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, SpacetimeType)]
+pub enum SessionPhase {
+    Pregame,
+    Running,
+}
+
 /// One row per world. `identity` is the partition key.
 #[table(accessor = worlds, public)]
 #[derive(Debug, Clone, PartialEq)]
@@ -17,6 +26,15 @@ pub struct World {
     pub identity: Identity,
     pub health: f64,
     pub resource: f64,
+    /// The session phase (027 D4): init boots pregame; `start()` flips it.
+    pub phase: SessionPhase,
+    /// The run's stored kill-reward rate (027 R28): computed at `start()`
+    /// from the roster via the economy table, read by the kill and ceiling
+    /// paths. A mid-run `economy.json` edit cannot re-price a running game.
+    pub rate: f64,
+    /// The next player id (027 R33): `join` mints from this counter — the
+    /// roster churns off the hidden chain's diet.
+    pub next_player_id: u32,
     pub wave: u32,
     pub highest_wave: u32,
     pub tick_no: u64,
@@ -58,6 +76,56 @@ pub struct World {
     /// fallback draw, cleared when a `jev`-sourced answer lands. The HUD's
     /// degraded chip reads it.
     pub oracle_degraded: bool,
+}
+
+/// One row per player (027 D4/D6): the roster. `id` mints from the world's
+/// `next_player_id` counter and `colour` from the manifest palette without
+/// replacement (R33/R34) — never `rng_secrets`. The purse fields seed the
+/// rows (walletStart, manifest caps, tier counters, the per-wave paid
+/// counter); the flows move onto them in the ledgers step.
+#[table(accessor = players, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct Player {
+    #[primary_key]
+    pub id: u32,
+    #[index(btree)]
+    pub identity: Identity,
+    /// The palette slot the join minted from (R34: without replacement).
+    pub palette_index: u32,
+    /// The name the join carried — unique on the roster (R11).
+    pub name: String,
+    /// `#rrggbb` from the data-authored pool (R34).
+    pub colour: String,
+    /// The credits purse: `walletStart` at mint (D6).
+    pub credits: f64,
+    /// The energy cap: the manifest base at mint (D6).
+    pub energy_cap: u32,
+    /// The live draw sum charged against the cap (D6's allocation).
+    pub energy_used: f64,
+    /// The tower cap: the manifest base at mint (D6).
+    pub tower_cap: u32,
+    /// The energy-cap ladder's held tier count (D8; 0 at mint).
+    pub energy_tier: u32,
+    /// The tower-cap ladder's held tier count (D8; 0 at mint).
+    pub tower_tier: u32,
+    /// Credits this player's kills have already paid this wave (D6); the
+    /// ledgers step moves the flow onto it.
+    pub wave_paid: f64,
+}
+
+/// The join code row (027 D3/R3) — one per world, PRIVATE: no client can
+/// subscribe or read it, and the TS codegen filters it out (the
+/// `rng_secrets` mechanism). The host's loopback procedure `set_join_code`
+/// (system token) mints or re-mints it; every player reducer and `join`
+/// compares against it. Empty until the host sets it — nothing joins
+/// before the appliance claims the code at boot.
+#[table(accessor = session_secrets, private)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionSecret {
+    #[primary_key]
+    pub identity: Identity,
+    /// The join code exactly as the host minted it; compared verbatim.
+    pub code: String,
 }
 
 /// The hidden randomness key (006 D1) — one row per world, PRIVATE: no
@@ -218,6 +286,11 @@ pub struct Run {
     pub run_start_tick: u64,
     /// Wave restarts (deaths) this run has taken.
     pub restarts: u64,
+    /// The roster size in force when the run started (027 R23) — splits
+    /// compare within a roster size.
+    pub roster: u32,
+    /// The kill-reward rate in force when the run started (027 R23/R28).
+    pub rate: f64,
 }
 
 /// A per-wave split (019 D5/P5.2): the wave and the tick it cleared on,

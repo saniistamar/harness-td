@@ -1,5 +1,13 @@
 {
 	"version": 1,
 	"energyCapBase": 18,
-	"towerCapBase": 4
+	"towerCapBase": 4,
+	"playerPalette": [
+		"#40d0b0",
+		"#3fc9ec",
+		"#6a8df5",
+		"#9b7bf7",
+		"#d477f0",
+		"#ef7ab8"
+	]
 }

@@ -301,6 +301,10 @@ pub struct Economy {
     pub payout_rule: String,
     /// The wave AI's spending rule, as the GDD writes it.
     pub wave_buy_rule: String,
+    /// The kill-reward rate by roster size (027 D6/R11): index 0 is one
+    /// player; the table's length is the roster cap (R11). `start()` reads
+    /// it once and stores the run's rate on the world (R28).
+    pub rate_by_roster_size: Vec<f64>,
 }
 
 /// A scorecard reference program: a named program with its node list, the
@@ -336,6 +340,11 @@ pub struct Manifest {
     pub version: u32,
     pub energy_cap_base: u32,
     pub tower_cap_base: u32,
+    /// The player colour pool (027 R34): exactly the rate table's length of
+    /// `#rrggbb` hues — `join` mints from it without replacement, and the
+    /// reserved chrome hues (amber, sage, ivory) and the boss tints stay
+    /// disjoint data sets (R17).
+    pub player_palette: Vec<String>,
 }
 
 /// The whole content home.
@@ -356,6 +365,8 @@ pub struct Content {
     pub energy_cap_base: u32,
     /// The tower cap before the tree raises it (4 → 5 → 6).
     pub tower_cap_base: u32,
+    /// The player colour pool (027 R34), mirrored from the manifest.
+    pub player_palette: Vec<String>,
 }
 
 impl Content {
@@ -368,6 +379,7 @@ impl Content {
             version: manifest.version,
             energy_cap_base: manifest.energy_cap_base,
             tower_cap_base: manifest.tower_cap_base,
+            player_palette: manifest.player_palette.clone(),
             enemies: parse("enemies", include_str!("../../../data/game/enemies.json")),
             squads: parse("squads", include_str!("../../../data/game/squads.json")),
             weapons: parse("weapons", include_str!("../../../data/game/weapons.json")),
@@ -442,7 +454,30 @@ impl Content {
             version: self.version,
             energy_cap_base: self.energy_cap_base,
             tower_cap_base: self.tower_cap_base,
+            player_palette: self.player_palette.clone(),
         }
+    }
+
+    /// The roster cap (027 R11): the rate table's length. `join` refuses
+    /// past it; the palette is authored to the same length (R34).
+    pub fn roster_cap(&self) -> usize {
+        self.economy.rate_by_roster_size.len()
+    }
+
+    /// The kill-reward rate at a roster size (027 D6/R28): the table's
+    /// roster−1 slot. `start()` calls it with the roster `join` capped, so
+    /// an out-of-range roster is a broken invariant and panics loud.
+    pub fn rate_for_roster(&self, roster: usize) -> f64 {
+        assert!(roster >= 1, "data/game: a rate needs at least one player");
+        self.economy
+            .rate_by_roster_size
+            .get(roster - 1)
+            .copied()
+            .unwrap_or_else(|| {
+                panic!(
+                    "data/game: roster {roster} past the rate table's length — join must cap it"
+                )
+            })
     }
 
     /// The wave plan's budget and slot count at `wave` (019 D1/P2.5):
@@ -599,6 +634,44 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         self.assert_cap_ladders();
         self.assert_glyph_shapes();
         self.assert_program_draws();
+        self.assert_session_data();
+    }
+
+    /// The session data (027 R11/R34): the rate table is non-empty, the
+    /// palette is authored to the same length (the roster cap), every entry
+    /// is an exact `#rrggbb` hue, and the hues are distinct — `join` mints
+    /// without replacement, so a duplicate would mint twins.
+    fn assert_session_data(&self) {
+        let rates = &self.economy.rate_by_roster_size;
+        assert!(
+            !rates.is_empty(),
+            "data/game: the rate table is empty — the roster has no cap"
+        );
+        assert!(
+            rates.iter().all(|r| *r > 0.0),
+            "data/game: a kill-reward rate is non-positive: {rates:?}"
+        );
+        let palette = &self.player_palette;
+        assert_eq!(
+            palette.len(),
+            rates.len(),
+            "data/game: the palette ({}) and the rate table ({}) must be the same length — the palette is the roster's colours (R34)",
+            palette.len(),
+            rates.len()
+        );
+        for hue in palette {
+            let bytes = hue.as_bytes();
+            assert!(
+                bytes.len() == 7
+                    && bytes[0] == b'#'
+                    && bytes[1..].iter().all(|b| b.is_ascii_hexdigit()),
+                "data/game: palette hue {hue} is not #rrggbb (R34)"
+            );
+        }
+        let mut seen = HashSet::new();
+        for hue in palette {
+            assert!(seen.insert(hue.as_str()), "data/game: duplicate palette hue {hue}");
+        }
     }
 
     /// The squad premium (019 D1): a squad's cost covers its members' point

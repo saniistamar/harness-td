@@ -1,8 +1,10 @@
-//! Reducers: `init` (issue the world + tick schedule + naive boot preload),
-//! `load_program` (validate, refuse with codes as a row, hot-swap on next tick),
-//! `place_tower`, `remove_tower`, `reset_world` (boot-state restore), and
-//! the scheduled `tick` (one sim step, rows written back only where they
-//! changed).
+//! Reducers: `init` (issue the world in pregame + the private join-code row),
+//! `join`/`start` (the session, 027 D3-D5), `load_program` (validate, refuse
+//! with codes as a row, hot-swap on next tick), `place_tower`,
+//! `remove_tower`, `buy_tech`, `post_feed`, `reset_world` (a new run at
+//! once, R10), and the scheduled `tick` (one sim step, rows written back
+//! only where they changed). Every player reducer leads with the
+//! `(code, player_id)` credential (027 D3).
 
 use crate::content::Content;
 use crate::geom::{clamp_point, in_keepout};
@@ -11,12 +13,11 @@ use crate::language::interpret::{current_node, Frame, FRAME_EMPTY};
 use crate::language::registry;
 use crate::language::types::DecisionAnswer;
 use crate::oracle::DECIDE_TTL_SECS;
-use crate::programs;
 use crate::tables::{
     Beam, CatalogEnemy, CatalogEconomy, CatalogManifest, CatalogNode, CatalogScorecard, CatalogSquad,
     CatalogTech, CatalogWave, CatalogWeapon, DecideAnswer, DecideAnswerTag, DecideRequest, Enemy,
-    FeedRow, Tower, PlanSpawn, Projectile, Run, RngSecret, TickSchedule, WaveEvent, WaveModifier,
-    WavePlan, WaveSpawn, WaveSplit, WaveState, World,
+    FeedRow, Player, Run, SessionPhase, SessionSecret, TickSchedule, Tower, PlanSpawn, Projectile,
+    RngSecret, WaveEvent, WaveModifier, WavePlan, WaveSpawn, WaveSplit, WaveState, World,
 };
 use crate::world::{
     self, Beam as SimBeam, Enemy as SimEnemy, TowerUnit, PlannedSpawn,
@@ -27,8 +28,8 @@ use crate::world::{
 use crate::tables::{
     beams, catalog_economy, catalog_enemies, catalog_manifest, catalog_nodes, catalog_scorecard,
     catalog_squads, catalog_tech_tree, catalog_waves, catalog_weapons, decide_answers,
-    decide_requests, enemies, feed, towers, projectiles, rng_secrets, runs,
-    tick_schedule, wave_plans, wave_spawns, wave_splits, wave_states, worlds,
+    decide_requests, enemies, feed, players, projectiles, rng_secrets, runs, session_secrets,
+    tick_schedule, towers, wave_plans, wave_spawns, wave_splits, wave_states, worlds,
 };
 use crate::EnvAccess;
 use rand_chacha::ChaCha12Rng;
@@ -42,8 +43,9 @@ use std::time::Duration;
 
 /// Publish-time: issue the world under the sim's own identity (the
 /// partition key the future master will use per player), key the hidden
-/// randomness chain (006 D1), start the 50 ms tick schedule, and preload the
-/// deliberately naive program (002 D8).
+/// randomness chain (006 D1), and mint the private join-code row (027 D3).
+/// The world boots in PREGAME (027 D4): no tick schedule is armed, no boot
+/// tower exists — `start()` arms the tick, players place their own towers.
 #[reducer(init)]
 pub fn init(ctx: &ReducerContext) {
     let identity = ctx.database_identity();
@@ -60,6 +62,11 @@ pub fn init(ctx: &ReducerContext) {
             identity,
             health: world::HEALTH_MAX,
             resource: world::boot_resource(),
+            // The session (027 D4): pregame, no run issued yet — `start()`
+            // issues run 1 with the roster's rate (R23/R28).
+            phase: SessionPhase::Pregame,
+            rate: 1.0,
+            next_player_id: 1,
             wave: 1,
             highest_wave: 1,
             tick_no: 0,
@@ -74,16 +81,14 @@ pub fn init(ctx: &ReducerContext) {
             wave_bounty_paid: 0.0,
             owned_techs: Content::shared().starting_kit(),
             oracle_degraded: false,
-            // The stopwatch starts at issue (019 D5/P5.1): run 1, tick 0.
             run_start_tick: 0,
-            run_ordinal: 1,
+            run_ordinal: 0,
         });
-        // The run row (019 P5.2): the run history keys on the ordinal.
-        ctx.db.runs().insert(Run {
-            id: 1,
+        // The private join-code row (027 D3/R3): empty until the host's
+        // `set_join_code` lands at boot — nothing joins before it.
+        ctx.db.session_secrets().insert(SessionSecret {
             identity,
-            run_start_tick: 0,
-            restarts: 0,
+            code: String::new(),
         });
         ctx.db.rng_secrets().insert(RngSecret {
             identity,
@@ -105,23 +110,10 @@ pub fn init(ctx: &ReducerContext) {
         });
         // The public catalogs (019 P5.4): one row per authored record.
         seed_catalogs(ctx, identity);
-        // Boot preload (M7): one tower east of the Core running the
-        // sweeper — it earns a trickle while visibly failing (kills a
-        // little, leaks a lot): the first-90-seconds teaching economy.
-        let mut tower = empty_tower(1, identity, world::BOOT_TOWER_POS.0, world::BOOT_TOWER_POS.1);
-        tower.program_json = programs::SWEEPER.to_owned();
-        ctx.db.towers().insert(tower);
-        // Bump the tower id counter past the preload.
-        let mut world_row = ctx.db.worlds().identity().find(identity).expect("world just inserted");
-        world_row.next_tower_id = 2;
-        ctx.db.worlds().identity().update(world_row);
     }
 
-    ctx.db.tick_schedule().insert(TickSchedule {
-        scheduled_id: 0,
-        identity,
-        scheduled_at: ScheduleAt::Interval(Duration::from_millis(world::TICK_MS).into()),
-    });
+    // No tick schedule here (027 R31): pregame never ticks; `start()` arms
+    // the schedule exactly once and `reset_world` re-arms exactly one.
 }
 
 /// The key the hidden chain starts from (006 D1): the declared `HTD_SEED`
@@ -165,6 +157,151 @@ fn hex_val(c: u8) -> Result<u8, String> {
     }
 }
 
+// ---- the session (027 P1: the phase machine, the players, the credential) ----
+
+/// The (code, player_id) credential check (027 D3): the code must match the
+/// private session row and the player row must exist. There is no
+/// per-player secret and no authorization model — a holder of the code is
+/// who they say they are.
+fn check_player(
+    ctx: &ReducerContext,
+    identity: Identity,
+    code: &str,
+    player_id: u32,
+) -> Result<(), String> {
+    let Some(secret) = ctx.db.session_secrets().identity().find(identity) else {
+        return Err("E_NO_WORLD: no session row — the world is unrecoverable".into());
+    };
+    // The code starts empty (the host has not minted it yet); an empty code
+    // matches nothing.
+    if secret.code.is_empty() || secret.code != code {
+        return Err("E_CODE: join code does not match".into());
+    }
+    if !ctx.db.players().identity().filter(identity).any(|p| p.id == player_id) {
+        return Err(format!("E_NO_PLAYER: no player {player_id} on the roster"));
+    }
+    Ok(())
+}
+
+/// Join the roster (027 D3/D4, R11): a pregame verb — once running the
+/// roster is locked. The roster caps at the rate table's length (six),
+/// duplicate names refuse (the door's pick-by-name stays unambiguous), and
+/// the code must match the private session row. Ids mint from the world's
+/// counter and colours from the data palette without replacement — never
+/// `rng_secrets` (R33), hues from the data-authored pool (R34). Emits the
+/// join event on the feed.
+#[reducer]
+pub fn join(ctx: &ReducerContext, code: String, name: String) -> Result<(), String> {
+    let identity = ctx.database_identity();
+    let Some(mut w) = ctx.db.worlds().identity().find(identity) else {
+        return Err("E_NO_WORLD: no world issued yet".into());
+    };
+    if w.phase == SessionPhase::Running {
+        return Err("E_STARTED: the roster locked at start — join is a pregame verb".into());
+    }
+    let name = clean_label(&name);
+    if name.is_empty() {
+        return Err("E_MALFORMED: a player needs a name".into());
+    }
+    let roster: Vec<Player> = ctx.db.players().identity().filter(identity).collect();
+    if roster.iter().any(|p| p.name == name) {
+        return Err(format!("E_DUP_NAME: {name} is already on the roster (R11)"));
+    }
+    let cap = Content::shared().roster_cap();
+    if roster.len() >= cap {
+        return Err(format!("E_ROSTER_FULL: the roster caps at {cap} (the rate table's length, R11)"));
+    }
+    let Some(secret) = ctx.db.session_secrets().identity().find(identity) else {
+        return Err("E_NO_WORLD: no session row — the world is unrecoverable".into());
+    };
+    if secret.code.is_empty() || secret.code != code {
+        return Err("E_CODE: join code does not match".into());
+    }
+    // Mint: the id from the counter, the colour from the lowest unused
+    // palette slot. The invariant (palette length == roster cap) makes the
+    // slot lookup total — an unused slot always exists below the cap.
+    let player_id = w.next_player_id;
+    w.next_player_id = player_id + 1;
+    let palette = &Content::shared().player_palette;
+    let palette_index = (0..palette.len() as u32)
+        .find(|i| roster.iter().all(|p| p.palette_index != *i))
+        .expect("an unused palette slot exists below the roster cap");
+    let colour = palette[palette_index as usize].clone();
+    ctx.db.worlds().identity().update(w);
+    let content = Content::shared();
+    ctx.db.players().insert(Player {
+        id: player_id,
+        identity,
+        palette_index,
+        name: name.clone(),
+        colour,
+        credits: content.economy.wallet_start as f64,
+        energy_cap: content.energy_cap_base,
+        energy_used: 0.0,
+        tower_cap: content.tower_cap_base,
+        energy_tier: 0,
+        tower_tier: 0,
+        wave_paid: 0.0,
+    });
+    post_system_row(
+        ctx,
+        identity,
+        "join",
+        format!("player {player_id} joined as {name} · colour {}", palette[palette_index as usize]),
+    );
+    Ok(())
+}
+
+/// Start the game (027 D5): no argument, no caller check — anyone may press
+/// it, the browser's only mutation. R8 gates the empty roster; R8 refuses a
+/// second start; R28 computes and stores the run's rate from the roster via
+/// the economy table; R31 arms the tick schedule exactly once; R23 issues
+/// the run row carrying the roster size and the rate. Emits the start event.
+#[reducer]
+pub fn start(ctx: &ReducerContext) -> Result<(), String> {
+    let identity = ctx.database_identity();
+    let Some(mut w) = ctx.db.worlds().identity().find(identity) else {
+        return Err("E_NO_WORLD: no world issued yet".into());
+    };
+    if w.phase == SessionPhase::Running {
+        return Err("E_RUNNING: the game is already running".into());
+    }
+    let roster = ctx.db.players().identity().filter(identity).count();
+    if roster == 0 {
+        return Err("E_EMPTY_ROSTER: no player has joined — start waits for the first name (R8)".into());
+    }
+    let rate = Content::shared().rate_for_roster(roster);
+    w.phase = SessionPhase::Running;
+    w.rate = rate;
+    w.run_ordinal += 1;
+    w.run_start_tick = w.tick_no;
+    let (ordinal, run_start_tick) = (w.run_ordinal, w.run_start_tick);
+    ctx.db.worlds().identity().update(w);
+    // The run row (027 R23): the history keys on the ordinal and tags the
+    // roster size and the rate in force.
+    ctx.db.runs().insert(Run {
+        id: ordinal,
+        identity,
+        run_start_tick,
+        restarts: 0,
+        roster: roster as u32,
+        rate,
+    });
+    // R31: pregame armed nothing; exactly one schedule arms here.
+    ctx.db.tick_schedule().insert(TickSchedule {
+        scheduled_id: 0,
+        identity,
+        scheduled_at: ScheduleAt::Interval(Duration::from_millis(world::TICK_MS).into()),
+    });
+    post_system_row(
+        ctx,
+        identity,
+        "start",
+        format!("the game starts · roster {roster} · rate {rate}"),
+    );
+    Ok(())
+}
+
 // ---- player reducers ----
 
 /// Program payloads above this many bytes are refused at push, before any
@@ -193,6 +330,10 @@ pub const MAX_PROGRAM_BYTES: usize = 65_536;
 /// identity, so there is nothing to authorize — the open door is the ruled
 /// intent, and per-player ownership keys are master-model debt.
 ///
+/// The leading `(code, player_id)` arguments carry the credential (027 D3):
+/// the code must match the private session row and the player row must
+/// exist, or the reducer refuses before any validation or row work.
+///
 /// A refusal is a feed row, never an error (024 D2): the row lands in
 /// the tower's voice, nothing stages, nothing debits, and the old program
 /// keeps running. The reducer has no refusal `Err` path at all, so the row
@@ -200,11 +341,14 @@ pub const MAX_PROGRAM_BYTES: usize = 65_536;
 #[reducer]
 pub fn load_program(
     ctx: &ReducerContext,
+    code: String,
+    player_id: u32,
     tower_id: u32,
     program_json: String,
     label: String,
 ) -> Result<(), String> {
     let identity = ctx.database_identity();
+    check_player(ctx, identity, &code, player_id)?;
     let label = clean_label(&label);
     let tagged = if label.is_empty() { String::new() } else { format!(" · {label}") };
     match load_refusal(ctx, tower_id, program_json.clone()) {
@@ -302,9 +446,12 @@ fn load_refusal(ctx: &ReducerContext, tower_id: u32, program_json: String) -> Op
 }
 
 /// Place a tower, charging the rising placement cost (10·2^n by count).
+/// The purse and cap stay the world's this step (027 P1 seeds the rows; the
+/// ledgers step moves the flows onto the player's purse).
 #[reducer]
-pub fn place_tower(ctx: &ReducerContext, x: f64, y: f64) -> Result<(), String> {
+pub fn place_tower(ctx: &ReducerContext, code: String, player_id: u32, x: f64, y: f64) -> Result<(), String> {
     let identity = ctx.database_identity();
+    check_player(ctx, identity, &code, player_id)?;
     let Some(mut world_row) = ctx.db.worlds().identity().find(identity) else {
         return Err("E_NO_WORLD: no world issued yet".into());
     };
@@ -335,11 +482,14 @@ pub fn place_tower(ctx: &ReducerContext, x: f64, y: f64) -> Result<(), String> {
     Ok(())
 }
 
-/// Remove a tower. No refund — removal is free, placement is not. Rows are
-/// keyed by this tower's database identity (single-tenant; ownership keys
-/// are master-model debt), so there is nothing to authorize here.
+/// Remove a tower. No refund — removal is free, placement is not (the
+/// refund lands with the ledgers step, 027 R15). Rows are keyed by this
+/// tower's database identity (single-tenant; ownership keys are
+/// master-model debt), so there is nothing to authorize here.
 #[reducer]
-pub fn remove_tower(ctx: &ReducerContext, tower_id: u32) -> Result<(), String> {
+pub fn remove_tower(ctx: &ReducerContext, code: String, player_id: u32, tower_id: u32) -> Result<(), String> {
+    let identity = ctx.database_identity();
+    check_player(ctx, identity, &code, player_id)?;
     if ctx.db.towers().id().find(tower_id).is_none() {
         return Err(format!("E_NO_TOWER: no tower {tower_id}"));
     };
@@ -355,8 +505,9 @@ pub fn remove_tower(ctx: &ReducerContext, tower_id: u32) -> Result<(), String> {
 /// (019 P3.3) buys again and again: tier t costs `cost × growth^(t−1)`
 /// until its bound.
 #[reducer]
-pub fn buy_tech(ctx: &ReducerContext, node_id: String) -> Result<(), String> {
+pub fn buy_tech(ctx: &ReducerContext, code: String, player_id: u32, node_id: String) -> Result<(), String> {
     let identity = ctx.database_identity();
+    check_player(ctx, identity, &code, player_id)?;
     let Some(mut w) = ctx.db.worlds().identity().find(identity) else {
         return Err("E_NO_WORLD: no world issued yet".into());
     };
@@ -393,18 +544,28 @@ pub fn buy_tech(ctx: &ReducerContext, node_id: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Restore the boot state: wave 1, full health, baseline resources, one
-/// naive boot tower, empty field and plan history, and the observability
-/// counters zeroed. A reset starts a new run (019 D2/D5: the wave-1 plan
-/// re-forms at the first tick). Idempotent. Determinism note: the RNG state
-/// and entity-id counters carry across a reset (ids stay monotonic — no
-/// reuse — and a reset world does not replay the same spawn angles).
+/// Start a new run at once (027 R10): wipe the field, reset the purses and
+/// ladder tiers to the manifest bases, fold the run's splits into the runs
+/// history (the new run row tags the roster size and the stored rate,
+/// R23), restart running at wave 1, re-arm exactly one tick schedule
+/// (R31). The players rows (ids, names, colours) and the past-run history
+/// stay; no boot tower exists (D4/R10) — the roster replaces its own
+/// towers. A pregame reset refuses (R32): there is no run to reset, and a
+/// pregame reset would be a force-start by another name. Idempotent.
+/// Determinism note: the RNG state and entity-id counters carry across a
+/// reset (ids stay monotonic — no reuse — and a reset world does not replay
+/// the same spawn angles).
 #[reducer]
-pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
+pub fn reset_world(ctx: &ReducerContext, code: String, player_id: u32) -> Result<(), String> {
     let identity = ctx.database_identity();
     let Some(mut w) = ctx.db.worlds().identity().find(identity) else {
         return Err("E_NO_WORLD: no world issued yet".into());
     };
+    check_player(ctx, identity, &code, player_id)?;
+    // R32: reset is a running-state verb.
+    if w.phase == SessionPhase::Pregame {
+        return Err("E_PREGAME: nothing to reset — the game has not started".into());
+    }
 
     // Field cleared: collect ids first, then delete (no mutation mid-scan).
     let enemies: Vec<u64> = ctx.db.enemies().identity().filter(identity).map(|e| e.id).collect();
@@ -434,12 +595,8 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
         ctx.db.wave_spawns().id().delete(id);
     }
 
-    // Boot preload: one sweeper tower east of the Core, nothing staged.
-    // The reset restarts the numbering: the boot tower is tower 1 again.
-    let mut tower = empty_tower(1, identity, world::BOOT_TOWER_POS.0, world::BOOT_TOWER_POS.1);
-    tower.program_json = programs::SWEEPER.to_owned();
-    ctx.db.towers().insert(tower);
-    w.next_tower_id = 2;
+    // No boot tower (027 D4/R10): the field stays empty; the tower-id
+    // counter never rewinds — ids stay monotonic across resets.
 
     // Boot state (R12 keeps are undone — this is the do-over).
     w.health = world::HEALTH_MAX;
@@ -458,7 +615,10 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     w.owned_techs = Content::shared().starting_kit();
     w.last_tick_at = ctx.timestamp;
     // A reset starts a new run (019 D5/P5.1): the stopwatch zeroes and the
-    // ordinal increments — the old run's rows stay as history.
+    // ordinal increments — the old run's rows stay as history. The new run
+    // row tags the roster size and the stored rate (027 R23/R10); the rate
+    // carries forward — the roster locked at start, so it recomputes to the
+    // same value.
     w.run_start_tick = 0;
     w.run_ordinal += 1;
     // Degradation is world state, not claim state: a reset world starts
@@ -466,13 +626,31 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
     // D6 / 002 R19) — orphaned queue rows reap at their TTL.
     w.oracle_degraded = false;
     let run_ordinal = w.run_ordinal;
+    let rate = w.rate;
     ctx.db.worlds().identity().update(w);
+    // The purses reset to the manifest bases (027 R10); ids, names,
+    // colours stay.
+    let roster = ctx.db.players().identity().filter(identity).count();
+    let content = Content::shared();
+    for row in ctx.db.players().identity().filter(identity).collect::<Vec<Player>>() {
+        let mut p = row;
+        p.credits = content.economy.wallet_start as f64;
+        p.energy_cap = content.energy_cap_base;
+        p.tower_cap = content.tower_cap_base;
+        p.energy_used = 0.0;
+        p.energy_tier = 0;
+        p.tower_tier = 0;
+        p.wave_paid = 0.0;
+        ctx.db.players().id().update(p);
+    }
     let (budget, slots, slot_ready) = wave_marks(1, None);
     ctx.db.runs().insert(Run {
         id: run_ordinal,
         identity,
         run_start_tick: 0,
         restarts: 0,
+        roster: roster as u32,
+        rate,
     });
 
     // The boundary rolls go back to NONE, and the wave marks re-read
@@ -486,16 +664,23 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
         ws.slot_ready = slot_ready;
         ctx.db.wave_states().identity().update(ws);
     }
+    // R31: cancel and arm exactly one tick schedule — a reset never
+    // doubles the tick rate.
+    for sched in ctx.db.tick_schedule().identity().filter(identity).collect::<Vec<TickSchedule>>() {
+        ctx.db.tick_schedule().scheduled_id().delete(sched.scheduled_id);
+    }
+    ctx.db.tick_schedule().insert(TickSchedule {
+        scheduled_id: 0,
+        identity,
+        scheduled_at: ScheduleAt::Interval(Duration::from_millis(world::TICK_MS).into()),
+    });
     // The run boundary a spectator needs (024 D13): the reset names the new
-    // run and the world it boots.
+    // run and the wave it restarts at.
     post_system_row(
         ctx,
         identity,
         "reset",
-        format!(
-            "world reset · run {run_ordinal} · boot tower 1 @ ({}, {})",
-            world::BOOT_TOWER_POS.0, world::BOOT_TOWER_POS.1
-        ),
+        format!("world reset · run {run_ordinal} · wave 1 · roster {roster}"),
     );
     Ok(())
 }
@@ -510,6 +695,12 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     let Some(world_row) = ctx.db.worlds().identity().find(identity) else {
         return Ok(()); // world gone: nothing to step
     };
+    // Pregame never steps (027 D4/R9): the schedule is disarmed there, so
+    // this only guards a direct call — the wave plan and the planner stay
+    // cold until `start()` arms the tick.
+    if world_row.phase == SessionPhase::Pregame {
+        return Ok(());
+    }
     let Some(wave_row) = ctx.db.wave_states().identity().find(identity) else {
         return Ok(());
     };
@@ -1437,10 +1628,11 @@ pub(crate) const FEED_MAX_BYTES: usize = 1024;
 /// System rows aggregate per kind per tick (019 R51): a second post of the
 /// same kind on the same tick folds into the first row's text instead of
 /// landing a second row — a burst of placements reads one `place` row, and
-/// the leak row carries its count and damage. Three kinds never fold: agent
+/// the leak row carries its count and damage. Five kinds never fold: agent
 /// prose (the second voice), the load outcome (024 R1 — a caller reads its
-/// own load's row), and the reset boundary (each reset is a distinct run
-/// boundary at tick 0; folding them would merge runs).
+/// own load's row), and the session boundaries — each reset is a distinct
+/// run boundary at tick 0, and each join/start row is one player's or the
+/// game's own event (027: a caller reads its own join's row).
 fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: String) {
     let tick = ctx
         .db
@@ -1449,7 +1641,13 @@ fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: S
         .find(identity)
         .map(|w| w.tick_no)
         .unwrap_or(0);
-    if kind != "agent" && kind != "load_accepted" && kind != "load_refused" && kind != "reset" {
+    if kind != "agent"
+        && kind != "load_accepted"
+        && kind != "load_refused"
+        && kind != "reset"
+        && kind != "join"
+        && kind != "start"
+    {
         if let Some(mut row) = ctx
             .db
             .feed()
@@ -1483,8 +1681,9 @@ fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: S
 /// capped. Empty text is malformed; prose above 1 KiB refuses `E_TOO_LARGE`
 /// before any row lands.
 #[reducer]
-pub fn post_feed(ctx: &ReducerContext, text: String) -> Result<(), String> {
+pub fn post_feed(ctx: &ReducerContext, code: String, player_id: u32, text: String) -> Result<(), String> {
     let identity = ctx.database_identity();
+    check_player(ctx, identity, &code, player_id)?;
     if ctx.db.worlds().identity().find(identity).is_none() {
         return Err("E_NO_WORLD: no world issued yet".into());
     }

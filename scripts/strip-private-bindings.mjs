@@ -18,10 +18,12 @@ const NEEDLES = [
 	"DecideRequest",
 	"SystemAuth",
 	"WavePlan",
+	"SessionSecret",
 	"rng_secrets",
 	"decide_requests",
 	"system_auth",
 	"wave_plans",
+	"session_secrets",
 ];
 
 // Matches the paired `export const X = __t.object(...)` / `export type X = ...`
@@ -60,6 +62,7 @@ for (const root of roots) {
 			"DecideRequest",
 			"SystemAuth",
 			"WavePlan",
+			"SessionSecret",
 		]);
 		if (after !== before) {
 			writeFileSync(file, after);

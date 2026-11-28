@@ -5,7 +5,7 @@
 	"description": "Version and cap constants for the content home.",
 	"type": "object",
 	"additionalProperties": false,
-	"required": ["version", "energyCapBase", "towerCapBase"],
+	"required": ["version", "energyCapBase", "towerCapBase", "playerPalette"],
 	"properties": {
 		"version": {
 			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"
@@ -15,6 +15,16 @@
 		},
 		"towerCapBase": {
 			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"
+		},
+		"playerPalette": {
+			"type": "array",
+			"minItems": 6,
+			"maxItems": 6,
+			"items": {
+				"type": "string",
+				"pattern": "^#[0-9a-f]{6}$"
+			},
+			"description": "The player colour pool (027 R34): exactly the rate table's length of #rrggbb hues, distinct, disjoint from the reserved chrome hues (amber, sage, ivory) and from the boss tints (R17)."
 		}
 	}
 }
