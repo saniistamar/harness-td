@@ -475,6 +475,7 @@
 				"moveCostNote",
 				"payoutRule",
 				"waveBuyRule",
+				"postBudgetPerTick",
 				"rateByRosterSize"
 			],
 			"properties": {
@@ -504,6 +505,10 @@
 				"waveBuyRule": {
 					"type": "string",
 					"description": "The wave AI's spending rule, as the GDD writes it."
+				},
+				"postBudgetPerTick": {
+					"$ref": "#/$defs/positiveInt",
+					"description": "The per-tick post budget (027 R20): the (budget+1)th post_feed from one actor within one tick refuses E_POST_BUDGET."
 				},
 				"rateByRosterSize": {
 					"type": "array",

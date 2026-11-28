@@ -30,6 +30,7 @@ fn content_parses_with_the_authored_counts() {
     assert_eq!(c.scorecard.programs.len(), 6);
     assert_eq!(c.energy_cap_base, 18);
     assert_eq!(c.economy.wallet_start, 30);
+    assert_eq!(c.economy.post_budget_per_tick, 4, "R20's post budget lands with the key");
 }
 
 #[test]

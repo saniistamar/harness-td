@@ -301,6 +301,9 @@ pub struct Economy {
     pub payout_rule: String,
     /// The wave AI's spending rule, as the GDD writes it.
     pub wave_buy_rule: String,
+    /// The per-tick post budget (027 R20): the (budget+1)th `post_feed`
+    /// from one actor within one tick refuses `E_POST_BUDGET`.
+    pub post_budget_per_tick: u32,
     /// The kill-reward rate by roster size (027 D6/R11): index 0 is one
     /// player; the table's length is the roster cap (R11). `start()` reads
     /// it once and stores the run's rate on the world (R28).

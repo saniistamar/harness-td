@@ -245,8 +245,13 @@ pub fn join(ctx: &ReducerContext, code: String, name: String) -> Result<(), Stri
     post_system_row(
         ctx,
         identity,
+        player_id,
         "join",
         format!("player {player_id} joined as {name} · colour {}", palette[palette_index as usize]),
+        format!(
+            "player: {player_id} · name: {name} · colour: {}",
+            palette[palette_index as usize]
+        ),
     );
     Ok(())
 }
@@ -295,8 +300,10 @@ pub fn start(ctx: &ReducerContext) -> Result<(), String> {
     post_system_row(
         ctx,
         identity,
+        0,
         "start",
         format!("the game starts · roster {roster} · rate {rate}"),
+        format!("roster: {roster} · rate: {rate}"),
     );
     Ok(())
 }
@@ -354,11 +361,17 @@ pub fn load_program(
     let tagged = if label.is_empty() { String::new() } else { format!(" · {label}") };
     match load_refusal(ctx, identity, player_id, tower_id, program_json.clone()) {
         Some(refusal) => {
+            let mut details = format!("tower: {tower_id}");
+            if !label.is_empty() {
+                details.push_str(&format!(" · module: {label}"));
+            }
             post_system_row(
                 ctx,
                 identity,
+                player_id,
                 "load_refused",
                 format!("tower {tower_id}{tagged} · {refusal}"),
+                details,
             );
             Ok(())
         }
@@ -382,11 +395,18 @@ pub fn load_program(
                 .find(player_id)
                 .map(|p| p.energy_cap)
                 .unwrap_or(0);
+            let mut details = format!("tower: {tower_id}");
+            if !label.is_empty() {
+                details.push_str(&format!(" · module: {label}"));
+            }
+            details.push_str(&format!(" · draw: {draw}"));
             post_system_row(
                 ctx,
                 identity,
+                player_id,
                 "load_accepted",
                 format!("tower {tower_id}{tagged} · {draw}/{cap} staged"),
+                details,
             );
             Ok(())
         }
@@ -508,7 +528,14 @@ pub fn place_tower(ctx: &ReducerContext, code: String, player_id: u32, x: f64, y
     tower.owner = player_id;
     tower.placed_cost = cost;
     ctx.db.towers().insert(tower);
-    post_system_row(ctx, identity, "place", format!("tower {new_id} placed at ({cx:.0}, {cy:.0}) · cost {cost}"));
+    post_system_row(
+        ctx,
+        identity,
+        player_id,
+        "place",
+        format!("tower {new_id} placed at ({cx:.0}, {cy:.0}) · cost {cost}"),
+        format!("tower: {new_id} · cost: {cost}"),
+    );
     Ok(())
 }
 
@@ -537,8 +564,10 @@ pub fn remove_tower(ctx: &ReducerContext, code: String, player_id: u32, tower_id
     post_system_row(
         ctx,
         ctx.database_identity(),
+        player_id,
         "remove",
         format!("tower {tower_id} removed · refund {refund}"),
+        format!("tower: {tower_id} · refund: {refund}"),
     );
     Ok(())
 }
@@ -605,7 +634,14 @@ pub fn buy_tech(ctx: &ReducerContext, code: String, player_id: u32, node_id: Str
         _ => {}
     }
     ctx.db.players().id().update(actor);
-    post_system_row(ctx, identity, "purchase", format!("purchased {node_id} tier {new_tiers} · −{cost}"));
+    post_system_row(
+        ctx,
+        identity,
+        player_id,
+        "purchase",
+        format!("purchased {node_id} tier {new_tiers} · −{cost}"),
+        format!("node: {node_id} · tier: {new_tiers} · cost: {cost}"),
+    );
     Ok(())
 }
 
@@ -736,12 +772,14 @@ pub fn reset_world(ctx: &ReducerContext, code: String, player_id: u32) -> Result
         scheduled_at: ScheduleAt::Interval(Duration::from_millis(world::TICK_MS).into()),
     });
     // The run boundary a spectator needs (024 D13): the reset names the new
-    // run and the wave it restarts at.
+    // run and the wave it restarts at; the actor is the caller (027 D11).
     post_system_row(
         ctx,
         identity,
+        player_id,
         "reset",
         format!("world reset · run {run_ordinal} · wave 1 · roster {roster}"),
+        format!("run: {run_ordinal} · wave: 1 · roster: {roster}"),
     );
     Ok(())
 }
@@ -940,6 +978,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     }
     let run_ordinal = w.run_ordinal;
     let run_restarts = w.restarts;
+    let run_start_tick = w.run_start_tick;
     ctx.db.worlds().identity().update(w);
 
     // The purses write back where the tick moved them (027 D6): the
@@ -1117,11 +1156,16 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
             .map(|(id, n)| format!("{id} ×{n}"))
             .collect::<Vec<_>>()
             .join(" · ");
+        // The split rides the event's details (027 R36): the wave's clear
+        // time in seconds against the run's own clock.
+        let split_s = state.tick_no.saturating_sub(run_start_tick) as f64 * world::TICK_MS as f64 / 1000.0;
         post_system_row(
             ctx,
             identity,
+            0,
             "wave_clear",
             format!("wave {cleared} cleared · tick {} · {composition}", state.tick_no),
+            format!("wave: {cleared} · split: {split_s:.1}"),
         );
     }
 
@@ -1133,9 +1177,14 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         post_system_row(
             ctx,
             identity,
+            0,
             "leak",
             format!(
                 "{} leaked · −{} health · {:.0} left",
+                state.stats.leaks, state.stats.leak_damage, state.health
+            ),
+            format!(
+                "count: {} · damage: {} · health: {:.0}",
                 state.stats.leaks, state.stats.leak_damage, state.health
             ),
         );
@@ -1144,11 +1193,13 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         post_system_row(
             ctx,
             identity,
+            0,
             "core_death",
             format!(
                 "health depleted · wave {} restarts · restart {} this run",
                 state.wave, state.restarts
             ),
+            format!("wave: {} · restart: {}", state.wave, state.restarts),
         );
         // The run row's restart count mirrors the live counter (019 P5.2).
         if let Some(mut run) = ctx.db.runs().id().find(run_ordinal) {
@@ -1739,17 +1790,28 @@ pub(crate) const FEED_MAX_BYTES: usize = 1024;
 /// One row into the capped feed: the tick rides the world row, the cap
 /// prunes the oldest ids past 256 per world. Both voices land here — the
 /// system posts from the reducers and the tick, agent prose through
-/// `post_feed`.
+/// `post_feed`. `actor` is the author: 0 for the system rows, the acting
+/// player id for the player rows (027 D11).
 ///
-/// System rows aggregate per kind per tick (019 R51): a second post of the
-/// same kind on the same tick folds into the first row's text instead of
-/// landing a second row — a burst of placements reads one `place` row, and
-/// the leak row carries its count and damage. Five kinds never fold: agent
-/// prose (the second voice), the load outcome (024 R1 — a caller reads its
-/// own load's row), and the session boundaries — each reset is a distinct
-/// run boundary at tick 0, and each join/start row is one player's or the
-/// game's own event (027: a caller reads its own join's row).
-fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: String) {
+/// System rows aggregate per kind, actor and tick (027 R13): a second post
+/// of the same kind by the same actor on the same tick folds into the first
+/// row's text instead of landing a second row — a burst of placements reads
+/// one `place` row per player, and the leak row carries its count and
+/// damage. Different players' rows never merge attribution. Five kinds
+/// never fold: agent prose (the second voice), the load outcome (024 R1 — a
+/// caller reads its own load's row), and the session boundaries — each
+/// reset is a distinct run boundary at tick 0, and each join/start row is
+/// one player's or the game's own event (027: a caller reads its own join's
+/// row). The fold carries the first row's `details`; the folded texts carry
+/// each post's own facts.
+fn post_system_row(
+    ctx: &ReducerContext,
+    identity: Identity,
+    actor: u32,
+    kind: &str,
+    text: String,
+    details: String,
+) {
     let tick = ctx
         .db
         .worlds()
@@ -1769,7 +1831,7 @@ fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: S
             .feed()
             .identity()
             .filter(identity)
-            .find(|r| r.tick == tick && r.kind == kind)
+            .find(|r| r.tick == tick && r.kind == kind && r.actor == actor)
         {
             row.text = format!("{} · {text}", row.text);
             ctx.db.feed().id().update(row);
@@ -1781,7 +1843,9 @@ fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: S
         identity,
         tick,
         kind: kind.to_owned(),
+        actor,
         text,
+        details,
     });
     let mut ids: Vec<u64> = ctx.db.feed().identity().filter(identity).map(|r| r.id).collect();
     if ids.len() > FEED_CAP {
@@ -1795,14 +1859,17 @@ fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: S
 
 /// Agent prose (019 D6): the feed's second voice, attributable and
 /// capped. Empty text is malformed; prose above 1 KiB refuses `E_TOO_LARGE`
-/// before any row lands.
+/// before any row lands. The post budget (027 R20): the
+/// (`postBudgetPerTick`+1)th post from one actor within one tick refuses
+/// `E_POST_BUDGET` — agent prose never folds, so the landed agent rows of
+/// the tick are the count.
 #[reducer]
 pub fn post_feed(ctx: &ReducerContext, code: String, player_id: u32, text: String) -> Result<(), String> {
     let identity = ctx.database_identity();
     check_player(ctx, identity, &code, player_id)?;
-    if ctx.db.worlds().identity().find(identity).is_none() {
+    let Some(world) = ctx.db.worlds().identity().find(identity) else {
         return Err("E_NO_WORLD: no world issued yet".into());
-    }
+    };
     if text.is_empty() {
         return Err("E_MALFORMED: feed text must not be empty".into());
     }
@@ -1812,7 +1879,20 @@ pub fn post_feed(ctx: &ReducerContext, code: String, player_id: u32, text: Strin
             text.len()
         ));
     }
-    post_system_row(ctx, identity, "agent", text);
+    let budget = Content::shared().economy.post_budget_per_tick as usize;
+    let posted = ctx
+        .db
+        .feed()
+        .identity()
+        .filter(identity)
+        .filter(|r| r.tick == world.tick_no && r.kind == "agent" && r.actor == player_id)
+        .count();
+    if posted >= budget {
+        return Err(format!(
+            "E_POST_BUDGET: {posted} posts this tick — the budget is {budget} (R20)"
+        ));
+    }
+    post_system_row(ctx, identity, player_id, "agent", text, String::new());
     Ok(())
 }
 

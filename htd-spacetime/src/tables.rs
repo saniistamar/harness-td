@@ -307,14 +307,18 @@ pub struct WaveSplit {
     pub restarts: u64,
 }
 
-/// One feed row (024 D13): the two voices share the table, and the
-/// feed spectates the player. **Player** — `load_accepted`,
-/// `load_refused`, `place`, `remove`, `purchase`, `reset`, and the posted
-/// prose (`agent`). **World** — `leak`, `core_death` (folded: the death
-/// and its restart count in one row), `wave_clear` (the clear's text
-/// carries the split and the wave's squad composition). Movement is
-/// telemetry and writes no row. No spawn row, no AI voice, no reason.
-/// Capped at 256 rows per world; the oldest drops.
+/// One feed row (024 D13, 027 D11): the two voices share one table, and the
+/// feed spectates the player. Every row carries an `actor` — the system (0)
+/// or the player id — and structured `details`: `key: value` pairs joined
+/// with `· `. **Player** — `load_accepted`, `load_refused`, `place`,
+/// `remove`, `purchase`, `reset`, and the posted prose (`agent`).
+/// **World** — `leak`, `core_death` (folded: the death and its restart
+/// count in one row), `wave_clear` (the clear's details carry the split,
+/// R36; the text carries the wave's squad composition). **Session** —
+/// `join`, `start`. Movement is telemetry and writes no row. No spawn row,
+/// no AI voice, no reason. The voice stays derivable from `kind` alone
+/// (D11) — the actor never changes it. Capped at 256 rows per world; the
+/// oldest drops.
 #[table(accessor = feed, public)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct FeedRow {
@@ -327,7 +331,13 @@ pub struct FeedRow {
     pub tick: u64,
     /// A system kind, or `agent` for posted prose.
     pub kind: String,
+    /// The author (027 D11): 0 is the system voice, otherwise the player
+    /// id — ids mint from 1 (R33), so 0 is never a player.
+    pub actor: u32,
     pub text: String,
+    /// The row's facts (027 R19): `key: value` pairs joined with `· `;
+    /// empty on prose rows — the prose carries itself.
+    pub details: String,
 }
 
 /// The public read surface over `data/game/` (019 P5.4): one catalog table

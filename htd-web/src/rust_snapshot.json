@@ -45,7 +45,8 @@
     "E_DUP_NAME",
     "E_RUNNING",
     "E_EMPTY_ROSTER",
-    "E_PREGAME"
+    "E_PREGAME",
+    "E_POST_BUDGET"
   ],
   "selectVectors": [
     {

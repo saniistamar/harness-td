@@ -116,6 +116,15 @@ fn session(test: &TestContext) -> u32 {
     player
 }
 
+/// The two-player lobby, started: ids 1 and 2 on the roster (027 D4) — the
+/// cross-actor Feed tests run on it.
+fn session_pair(test: &TestContext) -> (u32, u32) {
+    let first = lobby(test);
+    let second = join_named(test, "second").expect("the second joins in pregame");
+    start_tx(test).expect("start accepts the pair");
+    (first, second)
+}
+
 fn player_rows(test: &TestContext) -> Vec<Player> {
     let id = spacetimedb::Identity::ZERO;
     let mut rows: Vec<Player> = test.db.players().identity().filter(id).collect();
@@ -1916,6 +1925,7 @@ fn the_economy_data_drives_the_wallet_and_the_costs() {
         move_cost_note: "2 + floor((wave-1)/4)".into(),
         payout_rule: "test".into(),
         wave_buy_rule: "test".into(),
+        post_budget_per_tick: 4,
         rate_by_roster_size: vec![1.0],
     };
     assert_eq!(place_cost_from(&economy, 0), 7.0);
@@ -3128,10 +3138,13 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
 
 /// P5.3: `post_feed` refuses empty (`E_MALFORMED`) and oversized prose
 /// (`E_TOO_LARGE` above 1 KiB), and the cap drops the oldest rows past 256.
+/// The flood steps the tick every budget-sized burst — R20's budget counts
+/// posts per actor per tick (R20 landed with 027; the cap semantics are
+/// unchanged by it).
 #[test]
 fn post_feed_refuses_bad_prose_and_caps_the_table() {
     let test = ctx();
-    lobby(&test);
+    session(&test);
     let post = |test: &TestContext, text: &str| -> Result<(), String> {
         test.with_reducer_tx(TestAuth::internal(), |ctx| post_feed(ctx, PLAYER_CODE.to_owned(), 1, text.to_owned()))
     };
@@ -3144,8 +3157,14 @@ fn post_feed_refuses_bad_prose_and_caps_the_table() {
     assert!(err.contains("E_TOO_LARGE"), "{err}");
     post(&test, &"x".repeat(FEED_MAX_BYTES)).expect("exactly 1 KiB lands");
 
-    // The cap: flood past 256 rows; the oldest drop, the newest stay.
+    // The cap: flood past 256 rows; the oldest drop, the newest stay. The
+    // budget allows four posts per tick, so each burst of four is followed
+    // by a tick.
+    let budget = crate::content::Content::shared().economy.post_budget_per_tick as usize;
     for i in 0..(FEED_CAP + 44) {
+        if i % budget == 0 {
+            step(&test, 1);
+        }
         post(&test, &format!("prose-{i:03}")).expect("prose accepted");
     }
     let id = spacetimedb::Identity::ZERO;
@@ -3212,6 +3231,261 @@ fn the_system_rows_aggregate_per_kind_per_tick() {
     .expect("prose accepted");
     let agent_rows = feed_rows(&test, "agent");
     assert_eq!(agent_rows.len(), 2, "agent prose stays per-post");
+}
+
+// ---- the Feed's actor, details, fold key and budget (027 D11/R13/R19/R20/R36) ----
+
+/// Every feed row carries its actor and its facts (027 D11/R19): the
+/// action rows name the acting player, the world and session rows carry
+/// the system (0); the details are the `key: value` facts joined with
+/// `· `; the voice stays derivable from `kind`.
+#[test]
+fn feed_rows_carry_actor_and_details() {
+    let test = ctx();
+    session(&test);
+    // The session events: join attributes the player, start is the system's.
+    let join_row = last_row(&test, "join").expect("the join row");
+    assert_eq!(join_row.actor, 1);
+    assert!(
+        join_row.details.starts_with("player: 1 · name: host · colour: #"),
+        "the join's facts: {}",
+        join_row.details
+    );
+    let start_row = last_row(&test, "start").expect("the start row");
+    assert_eq!(start_row.actor, 0);
+    assert_eq!(start_row.details, "roster: 1 · rate: 1");
+    // The action rows carry their facts.
+    place_one(&test);
+    let place_row = last_row(&test, "place").expect("the place row");
+    assert_eq!(place_row.actor, 1);
+    assert_eq!(place_row.details, "tower: 1 · cost: 10");
+    fund(&test, 1_000.0);
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+        buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
+    })
+    .expect("the ladder tier affordable");
+    let purchase_row = last_row(&test, "purchase").expect("the purchase row");
+    assert_eq!(purchase_row.actor, 1);
+    assert_eq!(purchase_row.details, "node: energyTier · tier: 1 · cost: 40");
+    push(&test, programs::RELOCATE).expect("relocate staged");
+    let accepted = last_row(&test, "load_accepted").expect("the acceptance row");
+    assert_eq!(accepted.actor, 1);
+    assert!(
+        accepted.details.starts_with("tower: 1 · module: test.json · draw: "),
+        "the load's facts: {}",
+        accepted.details
+    );
+    // Prose: the poster is the actor, the details stay empty — the prose
+    // carries itself.
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+        post_feed(ctx, PLAYER_CODE.to_owned(), 1, "switching to grenades".to_owned())
+    })
+    .expect("prose accepted");
+    let prose = last_row(&test, "agent").expect("the prose row");
+    assert_eq!(prose.actor, 1);
+    assert_eq!(prose.details, "", "prose carries no fact pairs");
+}
+
+/// The fold key gains the actor (027 R13): same kind, same tick, same
+/// actor folds into one row — per actor, so two players' placements land
+/// two rows where a kind-only key would merge them.
+#[test]
+fn folds_per_kind_and_actor() {
+    let test = ctx();
+    session_pair(&test);
+    let rows_of = |test: &TestContext, kind: &str| -> Vec<FeedRow> {
+        let id = spacetimedb::Identity::ZERO;
+        let mut rows: Vec<FeedRow> = test.db.feed().identity().filter(id).collect();
+        rows.retain(|r| r.kind == kind);
+        rows.sort_by_key(|r| r.id);
+        rows
+    };
+    let place_as = |test: &TestContext, player_id: u32, x: f64| -> Result<(), String> {
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            place_tower(ctx, PLAYER_CODE.to_owned(), player_id, x, 0.0)
+        })
+    };
+    fund_as(&test, 1, 1_000.0);
+    fund_as(&test, 2, 1_000.0);
+    // Two placements per player, all inside tick 0.
+    place_as(&test, 1, 600.0).expect("placed");
+    place_as(&test, 1, 400.0).expect("placed");
+    place_as(&test, 2, -600.0).expect("placed");
+    place_as(&test, 2, -400.0).expect("placed");
+    let places = rows_of(&test, "place");
+    assert_eq!(places.len(), 2, "the fold is per (kind, actor): {:?}", places.iter().map(|r| (r.actor, r.text.clone())).collect::<Vec<_>>());
+    let first = places.iter().find(|r| r.actor == 1).expect("player 1's row");
+    let second = places.iter().find(|r| r.actor == 2).expect("player 2's row");
+    assert!(first.text.contains("tower 1") && first.text.contains("tower 2"), "{}", first.text);
+    assert!(second.text.contains("tower 3") && second.text.contains("tower 4"), "{}", second.text);
+    assert_eq!(first.details, "tower: 1 · cost: 10", "the fold keeps the first row's facts");
+    assert_eq!(second.details, "tower: 3 · cost: 10");
+}
+
+/// Different players' rows never merge attribution (027 R13/D11): each row
+/// carries exactly its own actor's facts — a kind-only fold would have
+/// folded both towers into one attributed row.
+#[test]
+fn cross_player_rows_never_merge() {
+    let test = ctx();
+    session_pair(&test);
+    let rows_of = |test: &TestContext, kind: &str| -> Vec<FeedRow> {
+        let id = spacetimedb::Identity::ZERO;
+        let mut rows: Vec<FeedRow> = test.db.feed().identity().filter(id).collect();
+        rows.retain(|r| r.kind == kind);
+        rows.sort_by_key(|r| r.id);
+        rows
+    };
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0))
+        .expect("placed");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 2, -600.0, 0.0))
+        .expect("placed");
+    let places = rows_of(&test, "place");
+    assert_eq!(places.len(), 2, "same kind, same tick, different actors: two rows");
+    let one = places.iter().find(|r| r.actor == 1).expect("player 1's row");
+    let two = places.iter().find(|r| r.actor == 2).expect("player 2's row");
+    assert!(one.text.contains("tower 1") && !one.text.contains("tower 2"), "{}", one.text);
+    assert!(two.text.contains("tower 2") && !two.text.contains("tower 1"), "{}", two.text);
+    assert_eq!(one.details, "tower: 1 · cost: 10");
+    assert_eq!(two.details, "tower: 2 · cost: 10");
+    // The prose too: two voices, four rows, each attributed to its poster.
+    for (player, text) in [(1u32, "one"), (2, "two"), (1, "three"), (2, "four")] {
+        test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+            post_feed(ctx, PLAYER_CODE.to_owned(), player, text.to_owned())
+        })
+        .expect("prose accepted");
+    }
+    let prose = rows_of(&test, "agent");
+    assert_eq!(prose.len(), 4, "each post stays its own attributed row");
+    assert_eq!(prose.iter().filter(|r| r.actor == 1).count(), 2);
+    assert_eq!(prose.iter().filter(|r| r.actor == 2).count(), 2);
+}
+
+/// The post budget (027 R20): the (budget+1)th post from one actor within
+/// one tick refuses `E_POST_BUDGET`, lands no row, and the budget is per
+/// actor and per tick.
+#[test]
+fn post_budget_refuses() {
+    let test = ctx();
+    session_pair(&test);
+    let post = |test: &TestContext, player_id: u32, text: &str| -> Result<(), String> {
+        test.with_reducer_tx(TestAuth::internal(), |ctx| {
+            post_feed(ctx, PLAYER_CODE.to_owned(), player_id, text.to_owned())
+        })
+    };
+    let agent_rows = |test: &TestContext, player_id: u32| -> Vec<FeedRow> {
+        let id = spacetimedb::Identity::ZERO;
+        let mut rows: Vec<FeedRow> = test.db.feed().identity().filter(id).collect();
+        rows.retain(|r| r.kind == "agent" && r.actor == player_id);
+        rows.sort_by_key(|r| r.id);
+        rows
+    };
+    let budget = crate::content::Content::shared().economy.post_budget_per_tick;
+    for i in 0..budget {
+        post(&test, 1, &format!("burst-{i}")).expect("the post lands inside the budget");
+    }
+    let err = post(&test, 1, "one too many").unwrap_err();
+    assert!(err.contains("E_POST_BUDGET"), "{err}");
+    assert!(err.contains(&budget.to_string()), "the refusal names the budget: {err}");
+    assert_eq!(agent_rows(&test, 1).len() as u32, budget, "the refusal landed no row");
+    // Per actor: player 2's first post of the same tick is untouched.
+    post(&test, 2, "another voice").expect("the other actor's budget is their own");
+    // Per tick: one tick later the budget is whole again.
+    step(&test, 1);
+    post(&test, 1, "a fresh tick").expect("the budget refills each tick");
+}
+
+/// The wave-ended event carries the wave's split (027 R36): one
+/// `wave_clear` row per split row, its details naming the wave and the
+/// clear's seconds against the run's clock.
+#[test]
+fn wave_ended_carries_split() {
+    let test = ctx();
+    session(&test);
+    install_flagship(&test);
+    step(&test, 3000);
+    let w = world_row(&test);
+    assert!(w.wave >= 2, "wave 1 cleared: {}", w.wave);
+    let id = spacetimedb::Identity::ZERO;
+    let mut splits: Vec<WaveSplit> = test.db.wave_splits().identity().filter(id).collect();
+    splits.sort_by_key(|s| s.wave);
+    let mut clears: Vec<FeedRow> = test
+        .db
+        .feed()
+        .identity()
+        .filter(id)
+        .filter(|r| r.kind == "wave_clear")
+        .collect();
+    clears.sort_by_key(|r| r.id);
+    assert_eq!(clears.len(), splits.len(), "one wave-ended event per cleared wave");
+    for split in &splits {
+        let row = clears
+            .iter()
+            .find(|r| r.details.starts_with(&format!("wave: {} · split: ", split.wave)))
+            .expect("the wave's event");
+        assert_eq!(row.actor, 0, "the wave-ended event is the system's");
+        let run_start = test.db.runs().id().find(split.run).expect("the run row").run_start_tick;
+        let split_s = (split.clear_tick - run_start) as f64 * crate::world::TICK_MS as f64 / 1000.0;
+        assert_eq!(
+            row.details,
+            format!("wave: {} · split: {split_s:.1}", split.wave),
+            "the details carry the wave's split"
+        );
+    }
+}
+
+/// The cap and the leak rows are unchanged by the fold key and the budget
+/// (027 D11): the leak rows stay one per leaking tick with their facts,
+/// and the 256-row cap still drops the oldest rows.
+#[test]
+fn cap_and_leak_filter_unchanged() {
+    let test = ctx();
+    session(&test);
+    let rows_of = |test: &TestContext, kind: &str| -> Vec<FeedRow> {
+        let id = spacetimedb::Identity::ZERO;
+        let mut rows: Vec<FeedRow> = test.db.feed().identity().filter(id).collect();
+        rows.retain(|r| r.kind == kind);
+        rows.sort_by_key(|r| r.id);
+        rows
+    };
+    // The leak rows: the empty field leaks everything — one row per
+    // leaking tick, the system's, the count and damage in the details.
+    step(&test, 900);
+    let leaks = rows_of(&test, "leak");
+    assert!(!leaks.is_empty(), "the empty field leaks");
+    assert!(leaks.iter().all(|r| r.actor == 0), "the leak rows are the system's");
+    assert!(
+        leaks.iter().all(|r| r.details.contains("count: ")
+            && r.details.contains("damage: ")
+            && r.details.contains("health: ")),
+        "the leak facts: {:?}",
+        leaks.first().map(|r| r.details.clone())
+    );
+    let mut ticks: Vec<u64> = leaks.iter().map(|r| r.tick).collect();
+    ticks.sort_unstable();
+    ticks.dedup();
+    assert_eq!(ticks.len(), leaks.len(), "one leak row per leaking tick");
+    // The cap: flood past 256 rows — four posts per tick, R20's budget —
+    // and the oldest drop while the newest stay.
+    let budget = crate::content::Content::shared().economy.post_budget_per_tick as usize;
+    let post = |test: &TestContext, text: &str| -> Result<(), String> {
+        test.with_reducer_tx(TestAuth::internal(), |ctx| post_feed(ctx, PLAYER_CODE.to_owned(), 1, text.to_owned()))
+    };
+    for i in 0..(FEED_CAP + 44) {
+        if i % budget == 0 {
+            step(&test, 1);
+        }
+        post(&test, &format!("prose-{i:03}")).expect("prose accepted");
+    }
+    let id = spacetimedb::Identity::ZERO;
+    let mut rows: Vec<FeedRow> = test.db.feed().identity().filter(id).collect();
+    assert_eq!(rows.len(), FEED_CAP, "the cap holds");
+    rows.sort_by_key(|r| r.id);
+    assert!(rows.iter().all(|r| !r.text.contains("prose-000")), "the oldest dropped");
+    assert!(
+        rows.last().map(|r| r.text.contains("prose-299")) == Some(true),
+        "the newest prose survives"
+    );
 }
 
 /// P5.4: the public read surface. One catalog table per collection with one

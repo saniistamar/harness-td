@@ -74,6 +74,8 @@ pub const REFUSAL_CODES: &[&str] = &[
     "E_RUNNING",
     "E_EMPTY_ROSTER",
     "E_PREGAME",
+    // 027 P1 — the Feed (reducers.rs): R20's per-tick post budget.
+    "E_POST_BUDGET",
 ];
 
 #[cfg(test)]
