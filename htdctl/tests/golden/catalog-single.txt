@@ -1,0 +1,5 @@
+{
+  "key": "flow.fire",
+  "energy": 2,
+  "label": "fire"
+}

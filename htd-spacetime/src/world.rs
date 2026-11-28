@@ -663,11 +663,6 @@ pub struct SimState {
     pub decide_consumed: Vec<String>,
     pub decide_pends: Vec<DecisionRequest>,
     pub decide_fallbacks: Vec<(String, DecisionAnswer)>,
-    /// This tick's `flow.move` charges as (module id, moves) — the tick
-    /// reducer turns them into the journal's move rows (019 P5.3). An
-    /// outbox, like the decide queue's: hydrated empty, drained after the
-    /// step, never carried across ticks.
-    pub move_events: Vec<(u32, u32)>,
     /// The per-world digest salt (006 R3): production worlds hydrate it
     /// from the private `rng_secrets` row; the headless default is the
     /// fixed constant below. Decide digests are keyed with it through the
@@ -685,8 +680,8 @@ pub struct SimState {
     /// The run's delivered squads in walk-in order (019 D1's measurement
     /// surface): one entry per spawn whose members entered the field. The
     /// scorecard's composition column reads it; live worlds read the
-    /// public `wave_spawns` rows instead. An outbox like `move_events`:
-    /// hydrated empty, never carried across ticks by the reducer.
+    /// public `wave_spawns` rows instead. An outbox: hydrated empty, never
+    /// carried across ticks by the reducer.
     pub squad_spawns: Vec<String>,
 }
 
@@ -720,7 +715,6 @@ impl SimState {
             decide_consumed: Vec::new(),
             decide_pends: Vec::new(),
             decide_fallbacks: Vec::new(),
-            move_events: Vec::new(),
             digest_salt: HEADLESS_DIGEST_SALT,
             oracle_degraded: false,
             modules: Vec::new(),
@@ -876,11 +870,6 @@ impl SimState {
             }
             let (x, y) = (self.modules[i].rt.x, self.modules[i].rt.y);
             self.apply_queue(x, y, &queue);
-            // The journal's move rows (019 P5.3): which module walked, and
-            // how many moves it charged this tick.
-            if queue.moves > 0 {
-                self.move_events.push((self.modules[i].id, queue.moves));
-            }
             // Oracle queue drain (006 P4c): captured requests and fallback
             // answers ride the spawn queue out of the interpreter; the
             // reducer turns them into rows.

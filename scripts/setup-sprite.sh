@@ -475,5 +475,5 @@ done
 
 log "URL: https://$PHX_HOST/  (host-side step: sprite config update --url-auth public)"
 log "health: /health 200; spacetime :3000 up; db $STDDB_NAME module $MODULE_HASH"
-log "world check: browser or push script (scripts/push-program.mjs --url https://$PHX_HOST/stdb/ --db $STDDB_NAME)"
+log "world check: browser or htdctl (HTD_URL=https://$PHX_HOST/stdb/ htdctl state)"
 echo "SETUP OK"

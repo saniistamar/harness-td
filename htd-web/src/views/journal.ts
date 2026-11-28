@@ -1,8 +1,10 @@
-// The journal view: the wave lane unrolled. The two voices the table
-// carries — the system rows (mono, the ten kinds) and the agent prose
-// (body type, the `agent` kind posted through post_journal). No AI voice,
-// no reason row. Beneath the rows, the wave-clear split: the run's cleared
-// waves and the tick each cleared on.
+// The journal view: the wave lane unrolled. The journal spectates the
+// player: one voice for what the player did and said (`load_accepted`,
+// `load_refused`, `place`, `remove`, `purchase`, `reset`, and the posted
+// prose under `agent`), one for what the world did back (`leak`,
+// `tower_death`, `wave_clear`). No move row, no AI voice, no reason row.
+// Beneath the rows, the wave-clear split: the run's cleared waves and the
+// tick each cleared on.
 //
 // Pure in the model: rows and splits ride the model's cursor-incremental
 // append; this view reads them and never the store.
@@ -24,17 +26,26 @@ export function elapsedText(tick: number, runStartTick: number): string {
 	return `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
 }
 
-/** The danger kinds (leak, tower death, wave restart, load refusal) carry
- *  the error family; the agent kind is the prose voice. */
+/** The danger kinds (leak, tower death, load refusal) carry the error
+ *  family; a refused load is a row state, not a voice. */
 const DANGER_KINDS: Record<string, true> = {
 	leak: true,
 	tower_death: true,
-	wave_restart: true,
 	load_refused: true,
 };
 
-export const voiceOf = (kind: string): "system" | "agent" =>
-	kind === "agent" ? "agent" : "system";
+/** The world's answers to the player's acts (024 D13). Everything else is
+ *  the player's voice — including the posted prose. */
+const WORLD_KINDS: Record<string, true> = {
+	leak: true,
+	tower_death: true,
+	wave_clear: true,
+};
+
+export type Voice = "player" | "world";
+
+export const voiceOf = (kind: string): Voice =>
+	WORLD_KINDS[kind] === true ? "world" : "player";
 
 export const journalRow = (
 	h: HtmlBuilder<Message>,
@@ -48,7 +59,7 @@ export const journalRow = (
 			h.Class(
 				[
 					"journal-row",
-					voice === "agent" ? "voice-agent" : "voice-system",
+					voice === "world" ? "voice-world" : "voice-player",
 					danger ? "row-danger" : "",
 				]
 					.filter((part) => part.length > 0)
@@ -57,9 +68,9 @@ export const journalRow = (
 		],
 		[
 			h.span([h.Class("journal-tick")], [elapsedText(row.tick, runStartTick)]),
-			h.span([h.Class("journal-kind")], [row.kind]),
+			h.span([h.Class("journal-kind")], [voice === "world" ? "WORLD" : "PLAYER"]),
 			h.span(
-				[h.Class(voice === "agent" ? "journal-prose" : "journal-text")],
+				[h.Class(row.kind === "agent" ? "journal-prose" : "journal-text")],
 				[row.text],
 			),
 		],

@@ -56,7 +56,7 @@ states the musts.
 The only tower defense where the defense is code running on a server the
 player cannot touch: sprite freedom cannot corrupt the game. The agent
 works headlessly through the same public API the client reads
-(`scripts/push-program.mjs` is the headless proof). The wave AI reads
+(`htdctl` is the headless door and its proof). The wave AI reads
 the defense, never the author: no transcript, no prompt, no agent
 runtime in the world. The naive boot program is deliberately beatable so
 the world leaks until an accepted load changes it.
@@ -138,9 +138,8 @@ the world leaks until an accepted load changes it.
 - The intended first session: boot 30 credits, two placements, the
   first tree tier around wave 3–5. The tree is the mid-game ladder;
   its cap ladders wall out by design against flat income.
-- The authoring desk is outside this SPA. Hand-written JSON against
-  `scripts/push-program.mjs` is the only in-repo authoring path until
-  the agent's steering surface is decided.
+- The authoring desk is outside this SPA. `htdctl` and the `pie` seat
+  are the only in-repo authoring path; the browser only reads.
 - `/health` answers for the frontman only; it does not probe the
   database. A dead module or daemon can leave the frontman
   healthy-looking. Host supervision is human-supervised; the accepted

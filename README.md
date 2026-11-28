@@ -24,7 +24,9 @@ maps the authorities.
 | `htd-server/`        | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                                         |
 | `htd-web/`           | The SPA: the foldkit shell, the game database, the arena and its FX, the read-only board screen (board + records column), and the inspector, journal and tech tree screens.                     |
 | `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only program gallery that never mounts an arena). Never product routes. |
-| `scripts/`           | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client).                                                                                                                         |
+| `htdctl/`            | The player's door: the CLI and its daemon over the public `/stdb` API; the generated client bindings live here.                                                                                 |
+| `pie/`               | The player's distro: a composed pi seat with two skills, a workspace, and a launcher.                                                                                                         |
+| `scripts/`           | `setup-sprite.sh` (deploy), `build-payload.sh`, and the `spacetime.json` generate config.                                                                                                       |
 | `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                     |
 | `AGENTS.md`          | The authority map and repo facts.                                                                                                                                                               |
 
@@ -274,8 +276,8 @@ the missing database, republishes, and claims the persisted token again.
 
 ## The program API
 
-The module exposes a small reducer surface: `push_program`,
-`report_load_refusal`, `place_module`, `remove_module`, `buy_tech`,
+The module exposes a small reducer surface: `load_program` (with its
+program label), `place_module`, `remove_module`, `buy_tech`,
 `post_journal`, `reset_world`
 (`htd-spacetime/src/reducers.rs`). A program is JSON per the language spec
 in `prototype/README.md`. The oracle adds three procedures
@@ -284,34 +286,96 @@ in `prototype/README.md`. The oracle adds three procedures
 route: they serve only the loopback `/call` surface
 (`htd-spacetime/src/oracle.rs`).
 
-`scripts/push-program.mjs` is the headless proof that the API is
-agent-usable. It connects anonymously, asserts the boot preload, hot-swaps
-a valid program, and asserts structured refusals. Exit 0 means every
-assertion passed. Install the script package's deps once:
-`cd scripts && mise exec -- pnpm install`.
+`htdctl` is the headless door: the proof that the API is agent-usable and
+the tool a harness plays through. It connects anonymously, reads the
+state, and writes through the same public API the SPA reads.
 
 ```sh
-node scripts/push-program.mjs --url http://127.0.0.1:8080/stdb/ --reset
-node scripts/push-program.mjs --url https://<sprite-host>/stdb/ --db htd
+htdctl state --board
+htdctl load 1 programs/boot.json
 ```
 
-`--reset` restores boot state and targets the sole module row. Without
-it the script targets module 1, so a played world needs `--reset` or
-`--module <id>`. Flags: `--url`, `--db`, `--module`, `--program
-<file.json>`, `--reset`.
+A refused load is a journal row, never an error: the module writes
+`load_refused` with its codes, stages nothing, and keeps the old program
+running. `htdctl` reads the outcome from that row. See § The door below
+for the verbs, the stamp, and exit codes.
 
 Refusal discipline:
 
 - Every refusal carries a structured `E_*` code. Match on the code, not
   on prose. The canonical vocabulary lives in
   `htd-web/src/rust_snapshot.json`, emitted from the Rust tree.
-- A refused push never changes the running program. The old program keeps
-  executing until a valid push hot-swaps it on the next tick.
+- A refused load never changes the running program. The old program keeps
+  executing until a valid load hot-swaps it on the next tick.
 - Codes are deterministic: the same program and world state refuse with
   the same code (`htd-spacetime/src/language/compile.rs`).
 - Payloads cap at 64 KiB and node count at 256 — both refuse with
   `E_TOO_LARGE` (`htd-spacetime/src/language/compile.rs`). Value
   evaluation caps at 10 000 steps per capture (`E_EVAL_BUDGET`).
+
+## The door
+
+`htdctl` is how a player plays. Any harness with a shell plays the same
+game: no editor, no SDK, no browser. It talks to exactly one place —
+`<origin>/stdb/` through the frontman — and it never touches the
+SpacetimeDB port, `/call`, or `/sql`.
+
+```sh
+cd htdctl && mise exec -- pnpm install && mise exec -- pnpm run build
+node dist/cli.js state --board
+```
+
+The default origin is `http://127.0.0.1:8080/stdb/`; set `HTD_URL` (or
+pass `--url`) for another device. A local dev stack is the two terminals
+in § Run above.
+
+| Verb | What it does |
+|---|---|
+| `state [--board]` | Counters, energy, roster, tree, the last journal rows, the epoch scorelines since your loads, and what changed since your last read. `--board` adds the text arena. |
+| `catalog [<name> [<id>]]` | The authored data: `manifest`, `enemies`, `squads`, `weapons`, `nodes`, `tech`, `waves`, `economy`, `scorecard`. One id prints the record as JSON. |
+| `journal [<n>] [--since <tick>]` | The journal window, oldest first, tagged `you` or `world`. The daemon's tape reaches past the module's 256-row ring. |
+| `load <module> <file>` | Stage a program. The file's basename is the label the journal carries. |
+| `place <x> <y>` | Place an empty module (the rising cost is printed on refusal). |
+| `remove <module>` | Remove a module. |
+| `buy <node>` | Buy a tech-tree node. |
+| `post <text>` | Say why, in your voice: the human spectates through the journal. |
+| `reset confirm` | Restore the boot state. The bare `reset` refuses. |
+| `watch [--for <dur>] [--until <kind>]` | Follow the journal live. `--for 90s` bounds it; `--until leak` exits on the first match. |
+
+Every output ends with the stamp: `tick <N> · <mm:ss> · <age> ago`, plus
+a tone word when the daemon knows more — `paused` (the tick stopped on a
+fresh read), `stale` (the read is over a second old), `slept` (over ten
+seconds), `reconnected` (the connection was rebuilt). The clock runs from
+the run's start tick at 50 ms per tick, so it never counts downtime.
+
+Exit codes: `0` done, `1` refused or unmet, `2` usage or transport,
+`3` the daemon was lost mid-call.
+
+Refusals arrive on two channels, and the door normalizes both: a load's
+outcome is always a journal row (`load_accepted` / `load_refused`, with
+the codes and the draw/cap), which `load` reads back synchronously; the
+other write verbs refuse on the call itself, printed as
+`refused · E_CODE · message`. A refused load is never an error — the old
+program keeps running — and its row never folds, so each load's outcome
+is its own row. A load's label is its correlation key: two loads of one
+file in one tick are the same act.
+
+The daemon is plumbing: every verb starts it when absent (one per origin,
+under a lock), it holds the one world socket, and it exits after 15 idle
+minutes. `watch` holds it open. `htdctl daemon status|stop` inspects or
+ends it. Its state, log, and journal tape live under
+`${XDG_STATE_HOME:-~/.local/state}/htdctl/`.
+
+Tape: the daemon appends every journal row it sees to a JSONL file, so
+`journal --since` and the epoch scorelines survive the module's ring.
+`state` prints the last two epochs — the counters at each of your
+accepted loads — so you can read a program change against the run it
+changed.
+
+Proofs: `htdctl/scripts/proof.sh` runs every verb and asserts the exit
+codes and the stamp; `htdctl/scripts/first-session.sh` boots a fresh
+world and plays the first act. Both take `--url`, and both write their
+transcripts under `.agents/work/harness-td-agent/proof/`.
 
 ## Oracle nodes
 

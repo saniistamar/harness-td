@@ -1,0 +1,21 @@
+00:25 world leak · 1 leaked · −3 integrity · 1 leaked · −3 integrity
+00:25 world leak · 1 leaked · −3 integrity · 1 leaked · −3 integrity
+00:25 world leak · 1 leaked · −3 integrity · 1 leaked · −3 integrity
+00:26 world leak · 1 leaked · −3 integrity · 1 leaked · −3 integrity
+00:26 world wave_clear · wave 1 cleared · tick 529 · swarm-line ×2 · wave 1 cleared · tick 529 · swarm-line ×2
+00:26 world leak · 1 leaked · −3 integrity · 1 leaked · −3 integrity
+00:27 you load_refused · module 1 · cycle.json · E_CYCLE: value graph has a cycle through v2 (node v2)
+00:28 you load_accepted · module 1 · boot.json · 7/20 staged
+00:28 you place · module 2 placed at (600, 0) · cost 20
+00:39 you load_refused · module 1 · cycle.json · E_CYCLE: value graph has a cycle through v2 (node v2)
+00:40 you load_accepted · module 1 · boot.json · 7/20 staged
+00:40 you agent · proof: the door opens
+01:06 world leak · 1 leaked · −5 integrity
+00:25 world leak · 1 leaked · −3 integrity
+00:53 you load_refused · module 1 · cycle.json · E_CYCLE: value graph has a cycle through v1 (node v1)
+00:53 you load_accepted · module 1 · boot.json · 7/20 staged
+00:53 you place · module 2 placed at (600, 0) · cost 20
+00:54 you agent · proof: the door opens
+01:08 world leak · 2 leaked · −10 integrity
+00:00 you reset · world reset · run 5 · boot module 1 @ (200, 0)
+tick 1 · 00:00 · 0.1s ago

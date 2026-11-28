@@ -1,13 +1,15 @@
 {
-  // Client bindings config for the headless push script. `spacetime generate`
-  // reads this walking up from the invoked directory (scripts/).
-  "database": "htd",
-  "module-path": "../htd-spacetime",
-  "server": "http://127.0.0.1:3001",
-  "generate": [
-    {
-      "language": "typescript",
-      "out-dir": "./module_bindings"
-    }
-  ]
+	// The client bindings config. `spacetime generate` reads this walking up
+	// from the invoked directory (scripts/). The bindings land in the door
+	// (htdctl), which is the only client that calls reducers; the web reads
+	// its copy, generated with the same command into htd-web/src/module_bindings.
+	"database": "htd",
+	"module-path": "../htd-spacetime",
+	"server": "http://127.0.0.1:3000",
+	"generate": [
+		{
+			"language": "typescript",
+			"out-dir": "../htdctl/src/module_bindings"
+		}
+	]
 }

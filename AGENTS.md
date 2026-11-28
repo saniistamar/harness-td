@@ -7,9 +7,11 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 
 - The game is The Perfect Tower with the tower as a program.
 - A modified pi-coding-agent is a player outside the system. It calls
-  public queries and public actions: load a program, place, move or
-  remove a module, buy a tech-tree node, post to the journal. The player
-  steers that agent; the browser only watches.
+  public queries and public actions through `htdctl`: load a program,
+  place or remove a module, buy a tech-tree node, post to the journal,
+  reset the world.
+  Modules move through their programs (`flow.move`), never through the
+  door. The player steers that agent; the browser only watches.
 - A valid load hot-swaps mid-wave: the server validates it, the module
   interprets it every tick, and the next boundary's wave plan is the
   first AI read that sees it.
@@ -29,8 +31,8 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 - The play loop: one fly.io sprite boots the whole game from one
   setup script (the appliance). A SpacetimeDB module holds the world,
   a Phoenix frontman serves the SPA and proxies the database API, and
-  agents write programs through the public API
-  (`scripts/push-program.mjs` is the headless proof).
+  agents write programs through the public API (`htdctl` is the headless
+  door and its proof).
 
 ## The hard barrier
 
@@ -52,7 +54,9 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 | `htd-server/`        | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                                         |
 | `htd-web/`           | The SPA. Read-only spectator: the board screen (board + records column) with the inspector, journal and tech tree as full screens.                                                              |
 | `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only program gallery that never mounts an arena). Never product routes. |
-| `scripts/`           | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package.                                                                                                         |
+| `htdctl/`           | The player's door: a CLI and a daemon over the public `/stdb` API, one output contract, ten verbs. The bindings live here.                                                                       |
+| `pie/`              | The player's distro: a composed pi seat (`~/.pie`) with two skills, a workspace (`~/pie`), and a launcher.                                                                                        |
+| `scripts/`           | `setup-sprite.sh` (deploy), `build-payload.sh`, and the `spacetime.json` generate config. No package of its own.                                                                                |
 | `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                     |
 | `references/`        | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`.      |
 | `README.md`          | How to run, develop, and deploy.                                                                                                                                                                |
@@ -87,7 +91,7 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 - `references/` holds read-only pinned upstream source. Never edit
   inside it. Bump a pointer deliberately: the SpacetimeDB pin pairs
   with the `spacetimedb` dependency pins in `htd-web/package.json`,
-  `scripts/package.json`, and the module's `Cargo.toml`.
+  `htdctl/package.json`, and the module's `Cargo.toml`.
 - After repinning `references/spacetimedb`, run `mise run
   spacetime-build` again.
 - Tools enter through `mise.toml`: node, pnpm, elixir, biome, and the

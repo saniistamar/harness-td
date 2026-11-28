@@ -266,7 +266,7 @@ export const ArenaSeed: ArenaSeed = {
 							2,
 							2_100,
 							"load_refused",
-							"module 1 load refused · E_ENERGY: program draws 20 over a cap of 18",
+							"module 1 · guard.json · E_ENERGY: program draws 20 over a cap of 18",
 						),
 					);
 					handlers.journalInserted(
@@ -282,15 +282,7 @@ export const ArenaSeed: ArenaSeed = {
 							4,
 							3_900,
 							"tower_death",
-							"tower died · integrity depleted — the wave restarts, the clock keeps running",
-						),
-					);
-					handlers.journalInserted(
-						journal(
-							5,
-							3_901,
-							"wave_restart",
-							"wave 5 re-planned · nonce fresh · slots all ready",
+							"integrity depleted · wave 5 restarts · restart 2 this run",
 						),
 					);
 					for (let i = 0; i < MODULE_SLOTS; i += 1) {

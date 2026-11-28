@@ -242,12 +242,13 @@ pub struct WaveSplit {
     pub restarts: u64,
 }
 
-/// One journal row (019 D6/P5.3): the two voices share the table. System
-/// rows carry a kind from the ten-row set — `load_accepted`,
-/// `load_refused`, `place`, `move`, `remove`, `purchase`, `leak`,
-/// `tower_death`, `wave_restart`, `wave_clear` (the clear's text carries
-/// the split and the wave's squad composition). Agent prose arrives through
-/// `post_journal` with kind `agent`. No spawn row, no AI voice, no reason.
+/// One journal row (024 D13): the two voices share the table, and the
+/// journal spectates the player. **Player** — `load_accepted`,
+/// `load_refused`, `place`, `remove`, `purchase`, `reset`, and the posted
+/// prose (`agent`). **World** — `leak`, `tower_death` (folded: the death
+/// and its restart count in one row), `wave_clear` (the clear's text
+/// carries the split and the wave's squad composition). Movement is
+/// telemetry and writes no row. No spawn row, no AI voice, no reason.
 /// Capped at 256 rows per world; the oldest drops.
 #[table(accessor = journal, public)]
 #[derive(Debug, Clone, PartialEq)]

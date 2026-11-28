@@ -63,7 +63,7 @@ const modelAt = (
 			id: 1,
 			tick: 380,
 			kind: "load_accepted",
-			text: "load accepted · module 1 · 9e live",
+			text: "module 1 · boot.json · 9/24 staged",
 		},
 		{ id: 2, tick: 390, kind: "leak", text: "1 leaked · −5 integrity" },
 		{

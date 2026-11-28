@@ -35,11 +35,10 @@ import {
 
 // Import all reducer arg schemas
 import BuyTechReducer from "./buy_tech_reducer";
+import LoadProgramReducer from "./load_program_reducer";
 import PlaceModuleReducer from "./place_module_reducer";
 import PostJournalReducer from "./post_journal_reducer";
-import PushProgramReducer from "./push_program_reducer";
 import RemoveModuleReducer from "./remove_module_reducer";
-import ReportLoadRefusalReducer from "./report_load_refusal_reducer";
 import ResetWorldReducer from "./reset_world_reducer";
 import SubmitAnswerReducer from "./submit_answer_reducer";
 
@@ -356,11 +355,10 @@ const tablesSchema = __schema({
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
   __reducerSchema("buy_tech", BuyTechReducer),
+  __reducerSchema("load_program", LoadProgramReducer),
   __reducerSchema("place_module", PlaceModuleReducer),
   __reducerSchema("post_journal", PostJournalReducer),
-  __reducerSchema("push_program", PushProgramReducer),
   __reducerSchema("remove_module", RemoveModuleReducer),
-  __reducerSchema("report_load_refusal", ReportLoadRefusalReducer),
   __reducerSchema("reset_world", ResetWorldReducer),
   __reducerSchema("submit_answer", SubmitAnswerReducer),
 );

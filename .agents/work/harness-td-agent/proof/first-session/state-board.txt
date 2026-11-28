@@ -1,0 +1,45 @@
+wave 1 · run 9 · 00:00 · best 1
+budget 12 · slots 2 · approach —
+integrity 100% · resource 30 · income +30/min
+energy 7/20 · modules 1/5 · next place 20
+kills 0 · leaks 0 · restarts 0
+mind oracle ok · no answers
+modules
+  1 ■ (200, 0) · live · 7e · boot.json
+tree 7/18 · energy1 mod1 beam bullet wave target decide
+journal
+  00:00 you reset · world reset · run 7 · boot module 1 @ (200, 0)
+  00:00 you reset · world reset · run 8 · boot module 1 @ (200, 0)
+  00:00 you reset · world reset · run 9 · boot module 1 @ (200, 0)
+tick 1 · 00:00 · 0.0s ago
+
+
+                                 · ··· ·+· ··· ·
+                            ·· ··               ·· ··
+                         ···─                        ···
+                       ··                               ··
+                     ··       ─                           ··
+                   ··                                       ··
+                  ·              >                            ·
+                 ·                                             ·
+                ·                                               ·
+               ·                                                 ·
+               ·                                                 ·
+              ·                                                   ·
+              ·                                                   ·
+              +                         ◉      ■                  +
+              ·                                                   ·
+              ·                                                   ·
+               ·                                                 ·
+               ·                                                 ·
+                ·                                               ·
+                 ·                                             ·
+                 ··                                           ··
+                   ··                                       ··
+                     ··                                   ··
+                       ··                               ··
+                         ···                         ···
+                            ·· ··               ·· ··
+                                 · ··· ·+· ··· ·
+legend ◉ tower · ■ live · □ staged · ▲ chaser · Y swarm · ⬡ tank · O shield · wave 1 · integrity 100%
+tick 1 · 00:00 · 0.0s ago

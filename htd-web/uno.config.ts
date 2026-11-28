@@ -69,9 +69,10 @@ const COMPOSED = [
 	// ticks — ready or refilling.
 	"slot-ready",
 	"slot-refilling",
-	// 019 P6.3: the journal's two voices and the danger row family.
-	"voice-system",
-	"voice-agent",
+	// 024 D13: the journal's two voices (player, world) and the danger row
+	// family.
+	"voice-player",
+	"voice-world",
 	"row-danger",
 	// 019 P6.4: the tree's owned/available/locked states compose from the
 	// owned set.
@@ -1245,10 +1246,10 @@ export default defineConfig({
 				"overflow-wrap": "anywhere",
 			},
 		],
-		["voice-system", { color: v("ivory") }],
-		// The system voice, mono; agent prose rides journal-prose.
+		["voice-player", { color: v("ivory") }],
+		// The world's voice reads muted; the player's prose rides journal-prose.
 		[
-			"voice-agent",
+			"voice-world",
 			{
 				color: v("plate-grey"),
 			},

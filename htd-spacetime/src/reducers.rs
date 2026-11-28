@@ -1,5 +1,5 @@
 //! Reducers: `init` (issue the world + tick schedule + naive boot preload),
-//! `push_program` (validate, refuse with codes, hot-swap on next tick),
+//! `load_program` (validate, refuse with codes as a row, hot-swap on next tick),
 //! `place_module`, `remove_module`, `reset_world` (boot-state restore), and
 //! the scheduled `tick` (one sim step, rows written back only where they
 //! changed).
@@ -185,25 +185,82 @@ pub const MAX_PROGRAM_BYTES: usize = 65_536;
 /// it. Refusal order: `E_NO_MODULE`, `E_MALFORMED`, `E_TOO_LARGE`, the
 /// compile codes, `E_ENERGY`, then the stage.
 ///
+/// The `label` is the program's name as the player gives it (a file's
+/// basename through `htdctl`): trimmed, control characters stripped, at
+/// most 64 characters, empty accepted.
+///
 /// Single-tenant today: module rows are keyed by this module's database
 /// identity, so there is nothing to authorize — the open door is the ruled
 /// intent, and per-player ownership keys are master-model debt.
+///
+/// A refusal is a journal row, never an error (024 D2): the row lands in
+/// the module's voice, nothing stages, nothing debits, and the old program
+/// keeps running. The reducer has no refusal `Err` path at all, so the row
+/// it writes survives its own transaction.
 #[reducer]
-pub fn push_program(ctx: &ReducerContext, module_id: u32, program_json: String) -> Result<(), String> {
+pub fn load_program(
+    ctx: &ReducerContext,
+    module_id: u32,
+    program_json: String,
+    label: String,
+) -> Result<(), String> {
     let identity = ctx.database_identity();
-    let result = push_program_checked(ctx, module_id, program_json);
-    // The journal's load rows (019 D6/P5.3): accepted and refused both
-    // record — the refusal carries the codes it refused with.
-    match &result {
-        Ok(()) => post_system_row(ctx, identity, "load_accepted", format!("module {module_id} accepted a program")),
-        Err(error) => post_system_row(ctx, identity, "load_refused", format!("module {module_id} load refused · {error}")),
+    let label = clean_label(&label);
+    let tagged = if label.is_empty() { String::new() } else { format!(" · {label}") };
+    match load_refusal(ctx, module_id, program_json.clone()) {
+        Some(refusal) => {
+            post_system_row(
+                ctx,
+                identity,
+                "load_refused",
+                format!("module {module_id}{tagged} · {refusal}"),
+            );
+            Ok(())
+        }
+        None => {
+            let staged = program_json.trim().to_owned();
+            let mut row = ctx
+                .db
+                .modules()
+                .id()
+                .find(module_id)
+                .expect("the module survived the refusal check");
+            row.pending_json = staged.clone();
+            ctx.db.modules().id().update(row);
+            let draw = world::program_draw(&staged).unwrap_or(0.0);
+            let cap = ctx
+                .db
+                .worlds()
+                .identity()
+                .find(identity)
+                .map(|w| world::energy_cap(&w.owned_techs))
+                .unwrap_or(0);
+            post_system_row(
+                ctx,
+                identity,
+                "load_accepted",
+                format!("module {module_id}{tagged} · {draw}/{cap} staged"),
+            );
+            Ok(())
+        }
     }
-    result
+}
+
+/// The label as the journal carries it (024 D2): no control characters,
+/// no `·` (the row's own separator, so a label can never forge a code
+/// position), trimmed, at most 64 characters.
+fn clean_label(label: &str) -> String {
+    let filtered: String = label
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| if c == '·' { '-' } else { c })
+        .collect();
+    filtered.trim().chars().take(64).collect::<String>().trim().to_owned()
 }
 
 /// The load path's refusal, re-derived without staging anything: `Some`
-/// carries the exact refusal this push would get (the caller-facing Err),
-/// `None` means it would land.
+/// carries the codes the refused load's row will name, `None` means it
+/// would land.
 fn load_refusal(ctx: &ReducerContext, module_id: u32, program_json: String) -> Option<String> {
     if ctx.db.modules().id().find(module_id).is_none() {
         return Some(format!("E_NO_MODULE: no module {module_id}"));
@@ -242,56 +299,6 @@ fn load_refusal(ctx: &ReducerContext, module_id: u32, program_json: String) -> O
         ));
     }
     None
-}
-
-/// The load path proper (the journal wrapper above records its outcome).
-fn push_program_checked(
-    ctx: &ReducerContext,
-    module_id: u32,
-    program_json: String,
-) -> Result<(), String> {
-    if let Some(refusal) = load_refusal(ctx, module_id, program_json.clone()) {
-        return Err(refusal);
-    }
-    let mut row = ctx
-        .db
-        .modules()
-        .id()
-        .find(module_id)
-        .expect("the module survived the refusal check");
-    row.pending_json = program_json.trim().to_owned();
-    ctx.db.modules().id().update(row);
-    Ok(())
-}
-
-/// Report a refused load for the journal (019 D6/P5.3). A refusal aborts its
-/// own transaction — a reducer that returns Err rolls every write back — so
-/// the refused push cannot journal itself. The caller reports the refused
-/// push; the module re-derives the refusal from the same validation path and
-/// journals only a refusal it reproduces, so the system row carries the
-/// module's word, never the caller's.
-#[reducer]
-pub fn report_load_refusal(
-    ctx: &ReducerContext,
-    module_id: u32,
-    program_json: String,
-) -> Result<(), String> {
-    let identity = ctx.database_identity();
-    if ctx.db.worlds().identity().find(identity).is_none() {
-        return Err("E_NO_WORLD: no world issued yet".into());
-    }
-    match load_refusal(ctx, module_id, program_json) {
-        Some(refusal) => {
-            post_system_row(
-                ctx,
-                identity,
-                "load_refused",
-                format!("module {module_id} load refused · {refusal}"),
-            );
-            Ok(())
-        }
-        None => Err("E_MALFORMED: the reported load is not refused (it would land)".into()),
-    }
 }
 
 /// Place a module, charging the rising placement cost (10·2^n by count).
@@ -479,6 +486,17 @@ pub fn reset_world(ctx: &ReducerContext) -> Result<(), String> {
         ws.slot_ready = slot_ready;
         ctx.db.wave_states().identity().update(ws);
     }
+    // The run boundary a spectator needs (024 D13): the reset names the new
+    // run and the world it boots.
+    post_system_row(
+        ctx,
+        identity,
+        "reset",
+        format!(
+            "world reset · run {run_ordinal} · boot module 1 @ ({}, {})",
+            world::BOOT_MODULE_POS.0, world::BOOT_MODULE_POS.1
+        ),
+    );
     Ok(())
 }
 
@@ -609,9 +627,6 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         decide_consumed: Vec::new(),
         decide_pends: Vec::new(),
         decide_fallbacks: Vec::new(),
-        // This tick's flow.move events (module id, moves) — the journal's
-        // move rows read them; nothing to hydrate (the outbox is tick-scoped).
-        move_events: Vec::new(),
         digest_salt,
         oracle_degraded: world_row.oracle_degraded,
         modules: module_rows.iter().map(module_core).collect(),
@@ -638,7 +653,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     // Write back — only rows that changed.
     let boundary = state.wave > world_row.wave;
     // A wave restart (019 D2): the restart counter moved — the tower died
-    // this tick (the journal's tower_death and wave_restart rows read it).
+    // this tick (the journal's tower_death row reads it).
     let died = state.restarts > world_row.restarts;
     let mut w = world_row;
     w.integrity = state.integrity;
@@ -821,8 +836,10 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         );
     }
 
-    // The tick-side journal rows (019 D6/P5.3): leaks, moves, and the
-    // death pair. Each is one row per event kind per tick.
+    // The tick-side journal rows (024 D13): the world's answers — a leak
+    // burst and the tower's death. Movement is telemetry, not journal; the
+    // world row and the module rows carry positions. Each is one row per
+    // event kind per tick.
     if state.stats.leaks > 0 {
         post_system_row(
             ctx,
@@ -834,21 +851,15 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
             ),
         );
     }
-    for (module_id, moves) in state.move_events.drain(..) {
-        post_system_row(ctx, identity, "move", format!("module {module_id} moved ×{moves}"));
-    }
     if died {
         post_system_row(
             ctx,
             identity,
             "tower_death",
-            format!("integrity depleted · wave {} restarts", state.wave),
-        );
-        post_system_row(
-            ctx,
-            identity,
-            "wave_restart",
-            format!("wave {} restarts (restart {} this run)", state.wave, state.restarts),
+            format!(
+                "integrity depleted · wave {} restarts · restart {} this run",
+                state.wave, state.restarts
+            ),
         );
         // The run row's restart count mirrors the live counter (019 P5.2).
         if let Some(mut run) = ctx.db.runs().id().find(run_ordinal) {
@@ -1425,9 +1436,11 @@ pub(crate) const JOURNAL_MAX_BYTES: usize = 1024;
 ///
 /// System rows aggregate per kind per tick (019 R51): a second post of the
 /// same kind on the same tick folds into the first row's text instead of
-/// landing a second row — a burst of placements reads one `place` row, a
-/// tick's moves one `move` row, and the leak row carries its count and
-/// damage. Agent prose is the second voice: every post stays its own row.
+/// landing a second row — a burst of placements reads one `place` row, and
+/// the leak row carries its count and damage. Three kinds never fold: agent
+/// prose (the second voice), the load outcome (024 R1 — a caller reads its
+/// own load's row), and the reset boundary (each reset is a distinct run
+/// boundary at tick 0; folding them would merge runs).
 fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: String) {
     let tick = ctx
         .db
@@ -1436,7 +1449,7 @@ fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: S
         .find(identity)
         .map(|w| w.tick_no)
         .unwrap_or(0);
-    if kind != "agent" {
+    if kind != "agent" && kind != "load_accepted" && kind != "load_refused" && kind != "reset" {
         if let Some(mut row) = ctx
             .db
             .journal()

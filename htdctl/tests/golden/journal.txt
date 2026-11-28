@@ -1,0 +1,5 @@
+00:15 you load_accepted · module 1 · boot.json · 9/24 staged
+00:45 world leak · 2 leaked · −10 integrity
+01:00 world tower_death · integrity depleted · wave 3 restarts · restart 1 this run
+01:03 you reset · world reset · run 2 · boot module 1 @ (200, 0)
+tick 2680 · 02:14 · 0.4s ago

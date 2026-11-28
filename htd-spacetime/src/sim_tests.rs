@@ -6,8 +6,8 @@
 
 use crate::programs;
 use crate::reducers::{
-    buy_tech, init, place_module, post_journal, push_program, remove_module,
-    report_load_refusal, reset_world, tick, JOURNAL_CAP, JOURNAL_MAX_BYTES,
+    buy_tech, init, load_program, place_module, post_journal, remove_module, reset_world, tick,
+    JOURNAL_CAP, JOURNAL_MAX_BYTES,
 };
 use crate::tables::{
     beams, catalog_economy, catalog_enemies, catalog_manifest, catalog_nodes, catalog_scorecard,
@@ -140,11 +140,30 @@ fn module_rows(test: &TestContext) -> Vec<Module> {
 }
 
 fn push(test: &TestContext, program: &str) -> Result<(), String> {
+    push_to(test, module_rows(test)[0].id, program)
+}
+
+/// Load a program into a specific module under the test label. A refusal is
+/// a journal row and returns `Ok` (024 D2), so the call's outcome is read
+/// from `last_row(test, "load_refused")`, not from the result.
+fn push_to(test: &TestContext, module_id: u32, program: &str) -> Result<(), String> {
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        let id = ctx.database_identity();
-        let module = ctx.db.modules().identity().filter(id).next().expect("boot module");
-        push_program(ctx, module.id, program.to_owned())
+        load_program(ctx, module_id, program.to_owned(), "test.json".to_owned())
     })
+}
+
+/// The last journal row of `kind` (system rows fold per kind per tick).
+fn last_row(test: &TestContext, kind: &str) -> Option<JournalRow> {
+    let id = spacetimedb::Identity::ZERO;
+    let mut rows: Vec<JournalRow> = test
+        .db
+        .journal()
+        .identity()
+        .filter(id)
+        .filter(|r| r.kind == kind)
+        .collect();
+    rows.sort_by_key(|r| r.id);
+    rows.pop()
 }
 
 #[test]
@@ -173,11 +192,13 @@ fn init_issues_the_world_and_preloads_the_naive_program() {
 }
 
 #[test]
-fn push_program_refuses_invalid_and_keeps_the_old_running() {
+fn load_program_refuses_invalid_and_keeps_the_old_running() {
     let test = ctx();
     boot(&test);
-    let err = push(&test, "{oops").unwrap_err();
-    assert!(err.contains("E_MALFORMED"), "refusal: {err}");
+    push(&test, "{oops").expect("a refusal is a row, not an error");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
+    assert!(refused.text.contains("E_MALFORMED"), "refusal: {}", refused.text);
+    assert!(refused.text.contains("test.json"), "the row names the program: {}", refused.text);
     let row = &module_rows(&test)[0];
     assert_eq!(row.program_json, programs::SWEEPER, "old program keeps running");
     assert!(row.pending_json.is_empty(), "nothing staged");
@@ -524,7 +545,7 @@ fn projectiles_and_beams_round_trip_the_rows() {
 }
 
 #[test]
-fn push_program_refuses_oversized_payloads_before_parsing() {
+fn load_program_refuses_oversized_payloads_before_parsing() {
     let test = ctx();
     boot(&test);
     // A pad field inflates an otherwise valid program past the cap: the
@@ -538,8 +559,9 @@ fn push_program_refuses_oversized_payloads_before_parsing() {
     ]}"#
     .replace("PAD", &pad);
     assert!(payload.len() > 65_536, "payload is past the cap: {}", payload.len());
-    let err = push(&test, &payload).unwrap_err();
-    assert!(err.starts_with("E_TOO_LARGE"), "byte cap refused first: {err}");
+    push(&test, &payload).expect("a refusal is a row");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
+    assert!(refused.text.contains("E_TOO_LARGE"), "byte cap refused first: {}", refused.text);
     let row = &module_rows(&test)[0];
     assert_eq!(row.program_json, programs::SWEEPER, "old program keeps running");
     assert!(row.pending_json.is_empty(), "nothing staged");
@@ -561,18 +583,44 @@ fn the_refusal_order_is_no_module_malformed_too_large_compile_energy() {
     // measured only on a program that would run.
     let test = ctx();
     boot(&test);
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| push_program(ctx, 99, programs::SWEEPER.to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_NO_MODULE"), "no such module first: {err}");
-    let err = push(&test, "{oops").unwrap_err();
-    assert!(err.contains("E_MALFORMED"), "malformed second: {err}");
-    let err = push(&test, &"x".repeat(70_000)).unwrap_err();
-    assert!(err.contains("E_TOO_LARGE"), "byte cap third: {err}");
-    let err = push(&test, r#"{"version":1,"nodes":[],"edges":[]}"#).unwrap_err();
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        load_program(ctx, 99, programs::SWEEPER.to_owned(), "test.json".to_owned())
+    })
+    .expect("E_NO_MODULE lands as a row");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
+    assert!(refused.text.contains("E_NO_MODULE"), "no such module first: {}", refused.text);
+    push(&test, "{oops").expect("a refusal is a row");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
+    assert!(refused.text.contains("E_MALFORMED"), "malformed second: {}", refused.text);
+    push(&test, &"x".repeat(70_000)).expect("a refusal is a row");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
+    assert!(refused.text.contains("E_TOO_LARGE"), "byte cap third: {}", refused.text);
+    push(&test, r#"{"version":1,"nodes":[],"edges":[]}"#).expect("a refusal is a row");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
     assert!(
-        err.contains("E_START_COUNT") && !err.contains("E_ENERGY"),
-        "compile codes before energy: {err}"
+        refused.text.contains("E_START_COUNT") && !refused.text.contains("E_ENERGY"),
+        "compile codes before energy: {}",
+        refused.text
+    );
+    // Load outcomes never fold (024 R1): four refusals in one tick keep
+    // four rows, in post order, each carrying its own code.
+    let id = spacetimedb::Identity::ZERO;
+    let mut refused_rows: Vec<JournalRow> = test
+        .db
+        .journal()
+        .identity()
+        .filter(id)
+        .filter(|r| r.kind == "load_refused")
+        .collect();
+    refused_rows.sort_by_key(|r| r.id);
+    assert_eq!(refused_rows.len(), 4, "one row per refused load");
+    assert!(refused_rows[0].text.contains("E_NO_MODULE"), "no-module first");
+    assert!(refused_rows[1].text.contains("E_MALFORMED"), "malformed second");
+    assert!(refused_rows[2].text.contains("E_TOO_LARGE"), "too-large third");
+    assert!(refused_rows[3].text.contains("E_START_COUNT"), "compile codes fourth");
+    assert!(
+        !refused_rows[3].text.contains("E_ENERGY"),
+        "compile codes before energy"
     );
 }
 
@@ -596,23 +644,19 @@ fn two_staged_loads_cannot_overcommit_the_pool() {
     let spinner = grenade_spinner_program();
     let first = modules[0].id;
     let second = modules[1].id;
-    test.with_reducer_tx(TestAuth::internal(), |ctx| push_program(ctx, first, spinner.clone()))
-        .expect("the first staged load fits");
+    push_to(&test, first, &spinner).expect("the first staged load fits");
     assert_eq!(&module_rows(&test)[0].pending_json, &spinner, "reserved");
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| {
-            push_program(ctx, second, spinner.clone())
-        })
-        .unwrap_err();
-    assert!(err.contains("E_ENERGY"), "the second staged load overcommits: {err}");
+    push_to(&test, second, &spinner).expect("the refusal lands as a row");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
+    assert!(refused.text.contains("E_ENERGY"), "the second staged load overcommits: {}", refused.text);
     assert!(&module_rows(&test)[1].pending_json.is_empty(), "nothing staged on the refusal");
     // The old programs still run; after the swap lands the reservation
     // releases and the freed draw covers the same program on module two.
     step(&test, 1);
     assert_eq!(module_rows(&test)[0].program_json, spinner, "first swap applied");
     assert!(module_rows(&test)[0].pending_json.is_empty(), "reservation released");
-    test.with_reducer_tx(TestAuth::internal(), |ctx| push_program(ctx, second, spinner))
-        .expect("the freed headroom covers the same program now");
+    push_to(&test, second, &spinner).expect("the freed headroom covers the same program now");
+    assert_eq!(&module_rows(&test)[1].pending_json, &spinner, "staged on the freed pool");
 }
 
 #[test]
@@ -628,23 +672,14 @@ fn removing_a_module_frees_its_draw() {
     test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -600.0, 0.0))
         .expect("third module placed");
     let spinner = grenade_spinner_program();
-    test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        push_program(ctx, 2, spinner.clone())
-    })
-    .expect("first staged load reserves (7 live + 9 = 16 ≤ 20)");
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| {
-            push_program(ctx, 3, spinner.clone())
-        })
-        .unwrap_err();
-    assert!(err.contains("E_ENERGY"), "overcommitted with the boot live: {err}");
+    push_to(&test, 2, &spinner).expect("first staged load reserves (7 live + 9 = 16 ≤ 20)");
+    push_to(&test, 3, &spinner).expect("the refusal lands as a row");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
+    assert!(refused.text.contains("E_ENERGY"), "overcommitted with the boot live: {}", refused.text);
     // The boot module goes; its live 7 frees.
     test.with_reducer_tx(TestAuth::internal(), |ctx| remove_module(ctx, 1))
         .expect("boot module removed");
-    test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        push_program(ctx, 3, spinner.clone())
-    })
-    .expect("the freed draw covers the same load");
+    push_to(&test, 3, &spinner).expect("the freed draw covers the same load");
     assert_eq!(
         module_rows(&test)[1].pending_json, spinner,
         "staged on the freed pool"
@@ -2589,14 +2624,6 @@ fn stage_answer(test: &TestContext, digest: &str, answer: DecideAnswerTag) {
     .expect("answer row staged");
 }
 
-/// Push to a specific module (push() targets the boot module).
-fn push_to(test: &TestContext, module_id: u32, program: &str) -> Result<(), String> {
-    test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        push_program(ctx, module_id, program.to_owned())
-    })
-}
-
-
 // ---- the run, the journal, the rows and the snapshot (019 P5) ----
 
 /// P5.1: the stopwatch. init issues run 1 at tick 0; elapsed is
@@ -2752,41 +2779,29 @@ fn the_journal_carries_the_system_rows_and_the_prose() {
         .expect("removed");
     assert!(journal_rows(&test).iter().any(|r| r.kind == "place" && r.text.contains("module 2")));
     assert!(journal_rows(&test).iter().any(|r| r.kind == "remove" && r.text.contains("module 2")));
-    // A refused load carries the codes it refused with; an accepted one
-    // records the module. The refusal itself aborts its transaction (a
-    // reducer's Err rolls every write back), so the row lands through the
-    // module-verified report path.
+    // A refused load carries the codes it refused with, in a row that
+    // survives (024 D2: the reducer has no refusal Err path); an accepted
+    // one names the program and its draw.
     let bad_program = "{\"version\":1,\"nodes\":[],\"edges\":[]}";
-    let err = push(&test, bad_program).unwrap_err();
-    assert!(err.contains("E_START_COUNT"), "{err}");
-    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        let module = ctx.db.modules().identity().filter(ctx.database_identity()).next().unwrap();
-        report_load_refusal(ctx, module.id, bad_program.to_owned())
-    })
-    .expect("the report reproduces the refusal");
-    assert!(journal_rows(&test).iter().any(|r| r.kind == "load_refused" && r.text.contains("E_START_COUNT")));
-    // A report of a load that would land refuses the report.
-    let good_program = programs::SWEEPER;
-    let err = test
-        .with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-            let module = ctx.db.modules().identity().filter(ctx.database_identity()).next().unwrap();
-            report_load_refusal(ctx, module.id, good_program.to_owned())
-        })
-        .unwrap_err();
-    assert!(err.contains("E_MALFORMED"), "{err}");
+    push(&test, bad_program).expect("the refusal lands as a row");
+    assert!(
+        last_row(&test, "load_refused").expect("refusal row").text.contains("E_START_COUNT"),
+        "the refusal carries its codes"
+    );
     // energy2 is already owned from the purchase step — the third tier
     // lifts the pool for RELOCATE (15) over the live sweep (7).
     fund(&test, 1_000.0);
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| buy_tech(ctx, "energy3".to_owned()))
         .expect("energy III affordable and unlocked");
     push(&test, programs::RELOCATE).expect("relocate staged");
-    assert!(journal_rows(&test).iter().any(|r| r.kind == "load_accepted"));
-    // flow.move: the relocate walks once per load — the charge lands when
-    // the flight frame completes (200,0 → −300,0 at 2 units/tick ≈ 250
-    // ticks after the swap).
+    let accepted = last_row(&test, "load_accepted").expect("acceptance row");
+    assert!(accepted.text.contains("test.json"), "the row names the program: {}", accepted.text);
+    assert!(accepted.text.contains("staged"), "the row names the stage: {}", accepted.text);
+    // Movement is telemetry, not journal (024 D13): the relocate walks, and
+    // no `move` row lands.
     step(&test, 300);
-    assert!(journal_rows(&test).iter().any(|r| r.kind == "move" && r.text.contains("moved")));
-    // Tower death and the wave restart: one event, two rows.
+    assert!(journal_rows(&test).iter().all(|r| r.kind != "move"), "no move row");
+    // Tower death: one event, one row carrying the restart count.
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
         let id = ctx.database_identity();
         let mut w = ctx.db.worlds().identity().find(id).unwrap();
@@ -2797,8 +2812,9 @@ fn the_journal_carries_the_system_rows_and_the_prose() {
     .unwrap();
     step(&test, 1);
     assert!(world_row(&test).restarts >= 1, "the depleted tower died");
-    assert!(journal_rows(&test).iter().any(|r| r.kind == "tower_death"));
-    assert!(journal_rows(&test).iter().any(|r| r.kind == "wave_restart"));
+    let death = last_row(&test, "tower_death").expect("the death row");
+    assert!(death.text.contains("restart"), "the row carries the restart count: {}", death.text);
+    assert!(journal_rows(&test).iter().all(|r| r.kind != "wave_restart"), "the pair is folded");
     // The wave clear: hold the field with GUARD. RELOCATE (15) is live, so
     // the pool needs 44 — seven repeatable tiers lift the cap 30 to 44
     // (40·2^(t−1) each: 5080 credits for the set).
@@ -2826,8 +2842,16 @@ fn the_journal_carries_the_system_rows_and_the_prose() {
     .expect("prose accepted");
     assert!(journal_rows(&test).iter().any(|r| r.kind == "agent"));
 
-    // The row set: exactly the ten system kinds and the agent voice. No
-    // spawn row, no AI voice, no reason row — the kinds name the absence.
+    // A reset closes the run: the player's boundary row lands (024 D13).
+    reset_world_tx(&test);
+    assert!(
+        journal_rows(&test).iter().any(|r| r.kind == "reset" && r.text.contains("run 2")),
+        "the reset row names the new run"
+    );
+
+    // The row set: exactly the nine system kinds and the agent voice. No
+    // spawn row, no move row, no AI voice, no reason row — the kinds name
+    // the absence.
     let mut kinds: Vec<String> = journal_rows(&test).into_iter().map(|r| r.kind).collect();
     kinds.sort();
     kinds.dedup();
@@ -2836,16 +2860,15 @@ fn the_journal_carries_the_system_rows_and_the_prose() {
         "leak",
         "load_accepted",
         "load_refused",
-        "move",
         "place",
         "purchase",
         "remove",
+        "reset",
         "tower_death",
         "wave_clear",
-        "wave_restart",
     ];
     expected.sort_unstable();
-    assert_eq!(kinds, expected, "the journal carries the ten system kinds and the agent voice, nothing else");
+    assert_eq!(kinds, expected, "the journal carries the nine system kinds and the agent voice, nothing else");
 }
 
 /// P5.3: `post_journal` refuses empty (`E_MALFORMED`) and oversized prose
@@ -2882,9 +2905,8 @@ fn post_journal_refuses_bad_prose_and_caps_the_table() {
 }
 
 /// 019 R51: system rows aggregate per kind per tick — two placements inside
-/// one tick land one `place` row carrying both texts, two moves in one tick
-/// land one `move` row, and agent prose never folds (the two voices stay
-/// separate).
+/// one tick land one `place` row carrying both texts, and agent prose never
+/// folds (the two voices stay separate).
 #[test]
 fn the_system_rows_aggregate_per_kind_per_tick() {
     let test = ctx();
@@ -3141,13 +3163,14 @@ fn the_refusal_codes_are_covered_at_their_gates() {
         .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, "moduleTier".to_owned()))
         .unwrap_err();
     assert!(err.contains("E_MAXED"), "{err}");
-    // E_ENERGY: the load path's allocation refusal.
-    push(&test, programs::GUARD).expect_err("GUARD over the boot pool");
-    let err = push(&test, programs::GUARD).unwrap_err();
-    assert!(err.contains("E_ENERGY"), "{err}");
-    // E_TOO_LARGE and E_MALFORMED sit on the same load path.
-    let err = push(&test, &"x".repeat(crate::reducers::MAX_PROGRAM_BYTES + 1)).unwrap_err();
-    assert!(err.contains("E_TOO_LARGE"), "{err}");
+    // E_ENERGY: the load path's allocation refusal is a row, never an Err.
+    push(&test, programs::GUARD).expect("a refusal is a row");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
+    assert!(refused.text.contains("E_ENERGY"), "{}", refused.text);
+    // E_TOO_LARGE sits on the same load path.
+    push(&test, &"x".repeat(crate::reducers::MAX_PROGRAM_BYTES + 1)).expect("a refusal is a row");
+    let refused = last_row(&test, "load_refused").expect("the refusal row");
+    assert!(refused.text.contains("E_TOO_LARGE"), "{}", refused.text);
 }
 
 
