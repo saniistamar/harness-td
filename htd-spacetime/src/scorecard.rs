@@ -2,25 +2,30 @@
 //! P4.7, the situation seam removed). The six reference programs of
 //! `data/game/scorecard.json` (in the 016 language: weapons ride descriptor
 //! values into `flow.fire` / `value.lead`) run through the same pure sim
-//! the scheduled tick runs: 3000 ticks each, and every wave fields the
-//! WHOLE squad roster — the planner reads the program's defense profile at
-//! each boundary and answers with the squads its hidden weights score
-//! highest. The eight situations seed the eight runs of a program (seed =
-//! base + index), so a row is one sample of the planner's answer and the
-//! composition column shows what actually fielded.
+//! the scheduled tick runs: past a full boss round each (R26), and every
+//! wave fields the WHOLE squad roster — the planner reads the program's
+//! defense profile at each boundary and answers with the squads its hidden
+//! weights score highest. The eight situations seed the eight runs of a
+//! program (seed = base + index), so a row is one sample of the planner's
+//! answer and the composition column shows what actually fielded.
 //!
 //! The contrast contract binds the weapon families to their reads: the wave
 //! cone clears the packs that walk its arc and folds to the tank column the
-//! planner fields against it; grenade — full-coverage splash — still
-//! resolves armor and clumps but leaks past the fast flood the planner
-//! fields against a grenade-only draw; mixed pays for both branches in
-//! energy and holds what the single-family reads fold; boot leaks by
-//! design. The pins are bounds over the eight samples, not exact zeros.
+//! planner fields against it; grenade — full-coverage splash — resolves
+//! clumps, and under the boss modifiers its best read is the unarmoured
+//! fast flood while the armour columns leak worst (R26's re-baseline);
+//! mixed pays for both branches in energy and holds what the single-family
+//! reads fold; boot leaks by design. The pins are bounds over the eight
+//! samples, not exact zeros.
 
 use crate::content::Content;
 use crate::world::{program_to_wire, run_scenario, ScenarioRow};
 
-const TICKS: u32 = 3000;
+// R26: the harness runs past a full boss round — every row crosses the
+// wave-10 boundary and faces its carriers, so the armour/resist reads are
+// in force in every pinned outcome. (The best defenders clear waves the
+// slowest: killing bodies takes longer than leaking them.)
+const TICKS: u32 = 16000;
 const SEED: u64 = 2026;
 
 /// The eight situations, in the content's order — each names one seed of
@@ -37,7 +42,9 @@ const SITUATIONS: &[&str] = &[
     "mixed",
 ];
 
-fn all_rows() -> Vec<ScenarioRow> {
+/// The harness's outcomes, one row per reference program × situation.
+/// Crate-visible: the sim tests' re-baseline guard runs the same harness.
+pub(crate) fn all_rows() -> Vec<ScenarioRow> {
     let content = Content::shared();
     let mut rows = Vec::new();
     for reference in &content.scorecard.programs {
@@ -88,7 +95,6 @@ fn composition(r: &ScenarioRow) -> String {
 fn scorecard_table_is_pinned() {
     use std::fmt::Write as _;
     let rows = all_rows();
-
     let mut text = String::new();
     let _ = writeln!(
         text,
@@ -115,8 +121,31 @@ fn scorecard_table_is_pinned() {
     }
     emit(&text);
 
-    for r in &rows {
+    assert_pins(&rows);
+}
+
+/// The pinned expectations (R26's guards), shared by the pinned-table test
+/// and the sim tests' re-baseline guard: the contrast contract must hold
+/// every situation under the boss modifiers, never stale green.
+pub(crate) fn assert_pins(rows: &[ScenarioRow]) {
+    for r in rows {
         assert!(r.error.is_none(), "{} / {} refused: {:?}", r.program, r.situation, r.error);
+    }
+
+    // R26: the modifiers are in force in every pinned outcome — each run
+    // crossed the wave-10 boundary and faced its carriers (the best
+    // defenders clear waves the slowest: killing bodies takes longer than
+    // leaking them, so the tick budget is sized to the slowest row). A
+    // harness that stops short of the boss round goes stale green the day
+    // the curves move.
+    for r in rows {
+        assert!(
+            r.waves >= 11,
+            "{} / {} reached only wave {} — the harness must cross the first boss round (027 R26)",
+            r.program,
+            r.situation,
+            r.waves
+        );
     }
 
     let get = |program: &str, situation: &str| -> ScenarioRow {
@@ -183,12 +212,14 @@ fn scorecard_table_is_pinned() {
         wave_rows.iter().map(|r| r.leaked).collect::<Vec<_>>()
     );
 
-    // ---- grenade: full-coverage splash whose worst read is fast ----
+    // ---- grenade: splash that armour bends ----
     //
-    // Splash ignores the shield arc and resolves clumps and armor — but
-    // the slow shell's tight burst cannot clear the wide fast flood the
-    // planner fields against a grenade-only draw, and it still resolves
-    // far more than it leaks everywhere.
+    // Full-coverage splash ignores the shield arc and still resolves
+    // clumps and far more than it leaks everywhere — but under the boss
+    // modifiers (027 R26) the fast flood folded: armour soaks the shell's
+    // flat chip, so grenade's best read is now the unarmoured fast column
+    // and its worst reads are the heavy columns the planner fields against
+    // a grenade-only draw.
     let grenade_rows = all("grenade");
     let grenade_squads: Vec<&String> =
         grenade_rows.iter().flat_map(|r| r.squads.iter()).collect();
@@ -200,12 +231,11 @@ fn scorecard_table_is_pinned() {
     let grenade_fast = get("grenade", "fast");
     for r in grenade_rows.iter().filter(|r| r.situation != "fast") {
         assert!(
-            grenade_fast.leaked > r.leaked,
-            "grenade's worst read is fast: {} leaks {} past the fast flood while {} holds {}",
+            grenade_fast.leaked < r.leaked,
+            "under the modifiers the fast flood is grenade's best read: fast holds {} while {} leaks {}",
+            grenade_fast.leaked,
             r.situation,
-            r.leaked,
-            "fast",
-            grenade_fast.leaked
+            r.leaked
         );
     }
     assert!(

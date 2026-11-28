@@ -31,6 +31,10 @@ fn content_parses_with_the_authored_counts() {
     assert_eq!(c.energy_cap_base, 18);
     assert_eq!(c.economy.wallet_start, 30);
     assert_eq!(c.economy.post_budget_per_tick, 4, "R20's post budget lands with the key");
+    assert_eq!(c.bosses.len(), 3, "the pool is one entry per modifier kind (D9)");
+    assert_eq!(c.boss_wave_every, 10, "the boss cadence (D9's count rule, data)");
+    assert_eq!(c.carrier_step, 20, "one more carrier every 20 waves (D9)");
+    assert_eq!(c.carrier_cap, 6, "the carrier cap (D9)");
 }
 
 #[test]

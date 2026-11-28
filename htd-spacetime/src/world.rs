@@ -6,7 +6,7 @@
 //! `SimState` from the table rows, steps one tick, and writes back; the
 //! scorecard harness drives the same `step` headlessly for thousands of ticks.
 
-use crate::content::{Content, ProfileTag, WeaponFamily};
+use crate::content::{CarrierPick, Content, ProfileTag, WeaponFamily};
 use crate::geom::{ARENA_RADIUS, CORE_RADIUS, dist};
 use crate::language::compile::compile;
 use crate::language::interpret::{Runtime, tick_runtime};
@@ -204,10 +204,33 @@ pub struct Enemy {
     /// Elite spawn (006 D2): the boundary announced only the wave's elite
     /// flag — this row is where the elite's stats first become public.
     pub elite: bool,
+    /// The boss pool index this body carries (027 D9/R35): a carrier is a
+    /// regular enemy carrying one pool entry; its armour, resist and tint
+    /// resolve from the entry and the spawn wave. None on a plain body.
+    pub boss: Option<u8>,
     /// The last tower that hit this body, this tick (027 R27): the kill
     /// credit goes to the killing blow's tower. Transient — hydrated 0,
     /// consumed within the tick that kills.
     pub last_hit_by: u32,
+}
+
+impl Enemy {
+    /// The damage one hit of `family` at `dmg` lands on this body (027
+    /// D9/R21): a carrier's armour subtracts flat and its resist reduces
+    /// the named family's damage by its percentage — magnitudes read the
+    /// pool curve at the carrier's tier. A plain body passes the hit
+    /// through untouched.
+    pub fn applied_damage(&self, family: WeaponFamily, dmg: f64) -> f64 {
+        let Some(boss) = self.boss else { return dmg };
+        let content = Content::shared();
+        let entry = &content.bosses[boss as usize];
+        let tier = content.boss_tier(self.spawn_wave);
+        let mut d = (dmg - entry.armour(tier)).max(0.0);
+        if entry.family == Some(family) {
+            d *= 1.0 - entry.resist_pct(tier) / 100.0;
+        }
+        d
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -348,6 +371,13 @@ pub struct WavePlan {
     /// private plan row.
     pub nonce: u64,
     pub spawns: Vec<PlannedSpawn>,
+    /// The boss flag — the enabling datum (027 D9/R35): true on the boss
+    /// cadence. The plan row mirrors it; the modifier itself never rides
+    /// the plan (R19: it appears only when the carrier is on the field).
+    pub boss: bool,
+    /// The wave's carriers (027 D9): flat member slots with their pool
+    /// indices, picked by the nonce (R30: a re-plan re-rolls them).
+    pub carriers: Vec<CarrierPick>,
     /// How many of the ordered spawns have fired (a prefix — spawns fire in
     /// tick order).
     pub fired: u32,
@@ -583,11 +613,42 @@ pub fn plan_for(
         spawns.sort_by_key(|s| s.tick);
     }
 
+    // 5. The boss round (027 D9/R21/R30): on the cadence the same nonce
+    //    picks the carriers — flat member slots across the fire order,
+    //    each carrying one pool entry. The picks are a pure function of
+    //    the wave and the nonce, so a death's re-plan (a fresh nonce)
+    //    re-rolls carriers and modifiers. Capped by the count rule (data:
+    //    one carrier at the first boss wave, one more every carrier step,
+    //    capped at the manifest cap and the plan's slot count) and at the
+    //    wave's member slots.
+    let mut carriers: Vec<CarrierPick> = Vec::new();
+    let count = content.carrier_count(wave, slots) as usize;
+    if count > 0 {
+        let mut member_slots: Vec<u32> = Vec::new();
+        let mut walked: u32 = 0;
+        for spawn in &spawns {
+            for j in 0..content.squads[spawn.squad].members.len() as u32 {
+                member_slots.push(walked + j);
+            }
+            walked += content.squads[spawn.squad].members.len() as u32;
+        }
+        let pool = content.bosses.len();
+        for _ in 0..count.min(member_slots.len()) {
+            let at = (draw01(&mut rng) * member_slots.len() as f64) as usize % member_slots.len();
+            let member = member_slots.swap_remove(at);
+            let boss = (draw01(&mut rng) * pool as f64) as usize % pool;
+            carriers.push(CarrierPick { member, boss: boss as u8 });
+        }
+        carriers.sort_by_key(|c| c.member);
+    }
+
     WavePlan {
         wave,
         started_at: 0,
         nonce,
         spawns,
+        boss: content.is_boss_wave(wave),
+        carriers,
         fired: 0,
     }
 }
@@ -934,7 +995,7 @@ impl SimState {
             }
             // The plan in flight fires its due spawns; a hold (no plan,
             // live field) fires nothing. Members place after the borrow.
-            let (pending, delivered): (Vec<(f64, String, f64, f64)>, Vec<String>) = match self.plan.as_mut() {
+            let (pending, delivered): (Vec<(f64, String, f64, f64, Option<u8>)>, Vec<String>) = match self.plan.as_mut() {
                 Some(plan) => {
                     let wave_tick = (self.tick_no - plan.started_at) as u32;
                     // Fire due spawns: the ordered prefix advances while
@@ -951,9 +1012,11 @@ impl SimState {
             // pending state. Each squad records once, on the tick
             // its delay-0 opener walks in (the constructor guarantees
             // one) — the run's delivered-squad composition, pushed
-            // after the borrow.
-            let mut out = Vec::new();
+            // after the borrow. A member whose flat slot is a planned
+            // carrier (027 D9) walks in carrying its pool entry.
+            let mut out: Vec<(f64, String, f64, f64, Option<u8>)> = Vec::new();
             let mut delivered: Vec<String> = Vec::new();
+            let mut walked: u32 = 0;
             for i in 0..plan.fired as usize {
                 let spawn = plan.spawns[i];
                 let rel = wave_tick - spawn.tick; // ≥ 1: fired on this tick or earlier
@@ -961,11 +1024,18 @@ impl SimState {
                 if rel == 1 {
                     delivered.push(squad.id.clone());
                 }
-                for member in &squad.members {
+                for (j, member) in squad.members.iter().enumerate() {
                     if member_delay_ticks(member.delay) + 1 == rel {
-                        out.push((spawn.bearing, member.enemy.clone(), member.x, member.y));
+                        let flat = walked + j as u32;
+                        let boss = plan
+                            .carriers
+                            .iter()
+                            .find(|c| c.member == flat)
+                            .map(|c| c.boss);
+                        out.push((spawn.bearing, member.enemy.clone(), member.x, member.y, boss));
                     }
                 }
+                walked += squad.members.len() as u32;
             }
             (out, delivered)
                 }
@@ -974,8 +1044,8 @@ impl SimState {
             for squad in delivered {
                 self.squad_spawns.push(squad);
             }
-            for (bearing, enemy, mx, my) in pending {
-                self.spawn_member(&enemy, bearing, mx, my);
+            for (bearing, enemy, mx, my, boss) in pending {
+                self.spawn_member(&enemy, bearing, mx, my, boss);
             }
         }
 
@@ -1071,22 +1141,33 @@ impl SimState {
     /// Spawn one squad member: record stats, hitbox radius, formation
     /// offset walked in toward the Core at the spawn's rim bearing. The
     /// record lookup is a constructor-bound ref: an unknown member id is a
-    /// data bug and refuses loudly, never a default archetype.
-    fn spawn_member(&mut self, enemy_id: &str, bearing: f64, mx: f64, my: f64) {
+    /// data bug and refuses loudly, never a default archetype. A carrier
+    /// (027 D9/R21) walks in carrying its pool entry: its max health is
+    /// the record's scaled by the hp curve at the wave — armour and resist
+    /// resolve per hit off the entry and the spawn wave.
+    fn spawn_member(&mut self, enemy_id: &str, bearing: f64, mx: f64, my: f64, boss: Option<u8>) {
         let record = Content::shared()
             .enemy(enemy_id)
             .unwrap_or_else(|| panic!("data/game: squad member {enemy_id} has no record"));
         let (x, y) = formation_position(bearing, mx, my);
+        let hp = match boss {
+            Some(idx) => {
+                let entry = &Content::shared().bosses[idx as usize];
+                record.hp * entry.hp_multiplier(Content::shared().boss_tier(self.wave))
+            }
+            None => record.hp,
+        };
         self.enemies.push(Enemy {
             id: self.next_id,
             record,
             x,
             y,
-            hp: record.hp,
+            hp,
             r: hitbox_radius(&record.hitbox),
             speed: record.speed,
             spawn_wave: self.wave,
             elite: false,
+            boss,
             last_hit_by: 0,
         });
         self.next_id += 1;
@@ -1146,7 +1227,7 @@ impl SimState {
             if along < cos_half {
                 continue;
             }
-            self.damage(i, WAVE_DMG, tower);
+            self.damage(i, WAVE_DMG, WeaponFamily::Wave, tower);
         }
     }
 
@@ -1173,7 +1254,8 @@ impl SimState {
     }
 
     /// Hitscan: first enemy along the ray within range and width.
-    fn fire_beam(&mut self, tower: u32, x: f64, y: f64, rad: f64) {
+    /// Crate-visible like `fire_wave`: the sim tests fire it directly.
+    pub(crate) fn fire_beam(&mut self, tower: u32, x: f64, y: f64, rad: f64) {
         let dx = rad.cos();
         let dy = rad.sin();
         let mut best: Option<usize> = None;
@@ -1217,19 +1299,22 @@ impl SimState {
                     cos >= (arc * 0.5).to_radians().cos()
                 };
             if !blocked {
-                self.damage(i, BEAM_DMG, tower);
+                self.damage(i, BEAM_DMG, WeaponFamily::Beam, tower);
             }
         }
     }
 
-    /// Apply damage to enemy index from a tower's shot; credit the hit,
-    /// the tower's damage counter, and kills to the killing blow's tower.
-    /// Crate-visible: the sim tests inject bodies and kill them directly.
-    pub(crate) fn damage(&mut self, i: usize, dmg: f64, tower: u32) {
+    /// Apply damage of one weapon family to enemy index from a tower's
+    /// shot; the carrier's modifier shapes the hit (027 D9/R21), the hit
+    /// and the shaped amount credit the tower's damage counter, and kills
+    /// go to the killing blow's tower. Crate-visible: the sim tests inject
+    /// bodies and kill them directly.
+    pub(crate) fn damage(&mut self, i: usize, dmg: f64, family: WeaponFamily, tower: u32) {
         self.stats.hits += 1;
-        self.tower_damage(tower, dmg);
+        let landed = self.enemies[i].applied_damage(family, dmg);
+        self.tower_damage(tower, landed);
         let e = &mut self.enemies[i];
-        e.hp -= dmg;
+        e.hp -= landed;
         e.last_hit_by = tower;
         if e.hp <= 0.0 {
             let record = e.record;
@@ -1303,23 +1388,30 @@ impl SimState {
                 // Splash: damage every enemy within the radius; dead ones
                 // drain after the pass. Highest index first so removals keep
                 // the other indices valid. Every hit credits the firing
-                // tower's damage counter (027 R27); the kill goes to the
-                // last blow that landed (the drain reads `last_hit_by`).
-                let mut dead: Vec<usize> = Vec::new();
+                // tower's damage counter — the carrier-shaped amount (027
+                // D9/R21) — and the kill goes to the last blow that landed
+                // (the drain reads `last_hit_by`).
+                let mut dead: Vec<(usize, f64)> = Vec::new();
                 for (i, e) in self.enemies.iter().enumerate() {
                     if dist(e.x, e.y, p.x, p.y) <= p.splash + e.r {
-                        dead.push(i);
+                        dead.push((i, e.applied_damage(WeaponFamily::Grenade, p.dmg)));
                     }
                 }
-                for i in dead.into_iter().rev() {
+                for (i, landed) in dead.into_iter().rev() {
                     self.stats.hits += 1;
-                    self.tower_damage(p.tower, p.dmg);
-                    self.enemies[i].hp -= p.dmg;
+                    self.tower_damage(p.tower, landed);
+                    self.enemies[i].hp -= landed;
                     self.enemies[i].last_hit_by = p.tower;
                 }
                 self.drain_dead();
             } else {
-                self.damage(hit, p.dmg, p.tower);
+                // The straight shot: bolt is the bullet family, shell the
+                // grenade family (027 D9's resist axis).
+                let family = match p.kind {
+                    ProjKind::Bolt => WeaponFamily::Bullet,
+                    ProjKind::Shell => WeaponFamily::Grenade,
+                };
+                self.damage(hit, p.dmg, family, p.tower);
             }
         }
         self.projectiles = survivors;

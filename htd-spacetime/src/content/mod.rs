@@ -310,6 +310,97 @@ pub struct Economy {
     pub rate_by_roster_size: Vec<f64>,
 }
 
+/// One boss modifier kind (027 D9/R35). The pool carries exactly one entry
+/// per kind: extra health, armour, or a percentage resistance to one weapon
+/// family.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub enum BossKind {
+    Hp,
+    Armour,
+    Resist,
+}
+
+/// A magnitude curve of the wave (027 R21): the resolved magnitude at a
+/// boss wave is `base + growth × (tier − 1)`, tier 1 at the first boss
+/// wave. Never a flat number — the morning retunes the curve, not code.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BossCurve {
+    pub base: f64,
+    pub growth: f64,
+}
+
+/// One boss pool entry (027 D9/R35): the kind, the resisted family (the
+/// resist entry only), the magnitude curve of the wave, and the tint. The
+/// tint is a data-authored hue disjoint from the player palette and the
+/// chrome hues (R17/R34); the enemy row carries this entry's pool index.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Boss {
+    pub kind: BossKind,
+    /// Authored on the resist entry only — the family whose damage the
+    /// carrier reduces by the magnitude's percentage. Absent on the other
+    /// kinds, on the wire too (the schema's hp/armour arms forbid it).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub family: Option<WeaponFamily>,
+    pub magnitude: BossCurve,
+    /// The carrier's tint, `#rrggbb` (R34).
+    pub tint: String,
+}
+
+impl Boss {
+    /// The catalog row key: the kind's lowercase name (`hp`, `armour`,
+    /// `resist`).
+    pub fn catalog_id(&self) -> String {
+        format!("{:?}", self.kind).to_lowercase()
+    }
+
+    /// hp kind: the max-health multiplier at `tier` (a percentage of the
+    /// carrier's own max). Any other kind passes 1.
+    pub fn hp_multiplier(&self, tier: u32) -> f64 {
+        match self.kind {
+            BossKind::Hp => 1.0 + self.magnitude.at(tier) / 100.0,
+            _ => 1.0,
+        }
+    }
+
+    /// armour kind: the flat damage subtraction at `tier`. Any other kind
+    /// passes 0.
+    pub fn armour(&self, tier: u32) -> f64 {
+        match self.kind {
+            BossKind::Armour => self.magnitude.at(tier),
+            _ => 0.0,
+        }
+    }
+
+    /// resist kind: the percentage reduction at `tier`. Any other kind
+    /// passes 0.
+    pub fn resist_pct(&self, tier: u32) -> f64 {
+        match self.kind {
+            BossKind::Resist => self.magnitude.at(tier),
+            _ => 0.0,
+        }
+    }
+}
+
+impl BossCurve {
+    /// The curve's magnitude at boss `tier` (1 at the first boss wave).
+    fn at(&self, tier: u32) -> f64 {
+        self.base + self.growth * tier.saturating_sub(1) as f64
+    }
+}
+
+/// One planned carrier (027 D9): the flat member slot it lands on — the
+/// wave's squads in fire order, each member counted in authored order —
+/// and the pool index it carries. A pure function of the wave and the
+/// plan's nonce (R30: a re-plan re-rolls).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CarrierPick {
+    pub member: u32,
+    pub boss: u8,
+}
+
 /// A scorecard reference program: a named program with its node list, the
 /// draw test's subject.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -343,6 +434,13 @@ pub struct Manifest {
     pub version: u32,
     pub energy_cap_base: u32,
     pub tower_cap_base: u32,
+    /// The boss cadence (027 D9): every wave this modulus hits zero is a
+    /// boss round — the plan row carries the boss flag and picks carriers.
+    pub boss_wave_every: u32,
+    /// One more carrier every this-many waves past the first boss wave.
+    pub carrier_step: u32,
+    /// The carrier cap: never past this, never past the plan's slots.
+    pub carrier_cap: u32,
     /// The player colour pool (027 R34): exactly the rate table's length of
     /// `#rrggbb` hues — `join` mints from it without replacement, and the
     /// reserved chrome hues (amber, sage, ivory) and the boss tints stay
@@ -363,11 +461,18 @@ pub struct Content {
     pub economy: Economy,
     pub nodes: Vec<NodeDef>,
     pub scorecard: Scorecard,
+    /// The boss pool (027 D9): exactly three entries, one per modifier kind.
+    pub bosses: Vec<Boss>,
     /// The pre-kit energy base; the starting kit's energy I raises it to
     /// the boot cap (the 20 / 24 / 30 ladder).
     pub energy_cap_base: u32,
     /// The tower cap before the tree raises it (4 → 5 → 6).
     pub tower_cap_base: u32,
+    /// The boss cadence, the carrier step and the carrier cap (027 D9's
+    /// count rule), mirrored from the manifest.
+    pub boss_wave_every: u32,
+    pub carrier_step: u32,
+    pub carrier_cap: u32,
     /// The player colour pool (027 R34), mirrored from the manifest.
     pub player_palette: Vec<String>,
 }
@@ -382,6 +487,9 @@ impl Content {
             version: manifest.version,
             energy_cap_base: manifest.energy_cap_base,
             tower_cap_base: manifest.tower_cap_base,
+            boss_wave_every: manifest.boss_wave_every,
+            carrier_step: manifest.carrier_step,
+            carrier_cap: manifest.carrier_cap,
             player_palette: manifest.player_palette.clone(),
             enemies: parse("enemies", include_str!("../../../data/game/enemies.json")),
             squads: parse("squads", include_str!("../../../data/game/squads.json")),
@@ -391,6 +499,7 @@ impl Content {
             economy: parse("economy", include_str!("../../../data/game/economy.json")),
             nodes: parse("nodes", include_str!("../../../data/game/nodes.json")),
             scorecard: parse("scorecard", include_str!("../../../data/game/scorecard.json")),
+            bosses: parse("bosses", include_str!("../../../data/game/bosses.json")),
         };
         content.assert_invariants();
         content
@@ -447,8 +556,40 @@ impl Content {
             version: self.version,
             energy_cap_base: self.energy_cap_base,
             tower_cap_base: self.tower_cap_base,
+            boss_wave_every: self.boss_wave_every,
+            carrier_step: self.carrier_step,
+            carrier_cap: self.carrier_cap,
             player_palette: self.player_palette.clone(),
         }
+    }
+
+    /// Whether `wave` sits on the boss cadence (027 D9).
+    pub fn is_boss_wave(&self, wave: u32) -> bool {
+        wave > 0 && wave % self.boss_wave_every == 0
+    }
+
+    /// The boss round's ordinal at a boss wave: wave 10 is round 1 (the
+    /// boss-round Feed event names round and wave only, R19).
+    pub fn boss_round(&self, wave: u32) -> u32 {
+        wave / self.boss_wave_every
+    }
+
+    /// The boss-round carrier count at `wave` against a plan of `slots`
+    /// (027 D9): zero off the cadence; on it, one carrier at the first
+    /// boss wave and one more every `carrier_step` waves, capped at
+    /// `carrier_cap` and at the plan's slot count.
+    pub fn carrier_count(&self, wave: u32, slots: u32) -> u32 {
+        if !self.is_boss_wave(wave) {
+            return 0;
+        }
+        let extra = (wave - self.boss_wave_every) / self.carrier_step;
+        (1 + extra).min(self.carrier_cap).min(slots.max(1))
+    }
+
+    /// The boss `tier` a wave resolves its magnitudes at (027 R21): 1 at
+    /// the first boss wave, 0 off the cadence.
+    pub fn boss_tier(&self, wave: u32) -> u32 {
+        if self.is_boss_wave(wave) { wave / self.boss_wave_every } else { 0 }
     }
 
     /// The roster cap (027 R11): the rate table's length. `join` refuses
@@ -629,6 +770,7 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         self.assert_glyph_shapes();
         self.assert_program_draws();
         self.assert_session_data();
+        self.assert_bosses();
     }
 
     /// The session data (027 R11/R34): the rate table is non-empty, the
@@ -665,6 +807,75 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         let mut seen = HashSet::new();
         for hue in palette {
             assert!(seen.insert(hue.as_str()), "data/game: duplicate palette hue {hue}");
+        }
+    }
+
+    /// The boss data contract (027 D9/R21/R35, R17/R34): exactly three
+    /// entries, one per modifier kind; only the resist entry authors a
+    /// family; the curves grow with the tier; the tints are distinct
+    /// `#rrggbb` hues disjoint from the player palette and the reserved
+    /// chrome hues — a red player and a red carrier never read the same.
+    fn assert_bosses(&self) {
+        assert_eq!(
+            self.bosses.len(),
+            3,
+            "data/game: the boss pool holds exactly three entries, one per modifier kind (D9)"
+        );
+        let mut kinds: Vec<BossKind> = self.bosses.iter().map(|b| b.kind).collect();
+        let order = |k: BossKind| match k {
+            BossKind::Hp => 0,
+            BossKind::Armour => 1,
+            BossKind::Resist => 2,
+        };
+        kinds.sort_by_key(|k| order(*k));
+        kinds.dedup();
+        assert_eq!(
+            kinds.len(),
+            3,
+            "data/game: the boss pool carries one entry per kind (D9): {:?}",
+            self.bosses.iter().map(|b| b.kind).collect::<Vec<_>>()
+        );
+        for boss in &self.bosses {
+            assert!(
+                (boss.family.is_some()) == (boss.kind == BossKind::Resist),
+                "data/game: only the resist entry authors a family, and it must (D9): kind {:?}",
+                boss.kind
+            );
+            assert!(
+                boss.magnitude.base >= 0.0 && boss.magnitude.growth >= 0.0,
+                "data/game: a boss curve grows with the tier, never shrinks (R21): kind {:?}",
+                boss.kind
+            );
+        }
+        let hue = |t: &str, what: &str| {
+            let bytes = t.as_bytes();
+            assert!(
+                bytes.len() == 7
+                    && bytes[0] == b'#'
+                    && bytes[1..].iter().all(|b| b.is_ascii_hexdigit()),
+                "data/game: boss {what} {t} is not #rrggbb (R34)"
+            );
+        };
+        // The reserved chrome hues (R34) — the watch's shell colours, read
+        // off htd-web/src/tokens.ts: amber (accent, deep, dim), sage, ivory.
+        // A chrome retune that lands on a data hue panics the parse gate
+        // instead of confusing the field.
+        const CHROME_HUES: &[&str] =
+            &["#e0a24a", "#c37f32", "#7d5228", "#a8c288", "#f2e4cf"];
+        let mut seen: HashSet<&str> = HashSet::new();
+        for boss in &self.bosses {
+            hue(&boss.tint, "tint");
+            assert!(seen.insert(boss.tint.as_str()), "data/game: duplicate boss tint {}", boss.tint);
+            assert!(
+                !CHROME_HUES.contains(&boss.tint.as_str()),
+                "data/game: boss tint {} collides with a reserved chrome hue (R34)",
+                boss.tint
+            );
+            assert!(
+                !self.player_palette.contains(&boss.tint),
+                "data/game: boss tint {} collides with the player palette — the palettes are disjoint data sets (R17)",
+                boss.tint
+            );
         }
     }
 

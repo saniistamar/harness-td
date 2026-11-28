@@ -10,10 +10,11 @@ use crate::reducers::{
     tick, FEED_CAP, FEED_MAX_BYTES,
 };
 use crate::tables::{
-    beams, catalog_economy, catalog_enemies, catalog_manifest, catalog_nodes, catalog_scorecard,
-    catalog_squads, catalog_tech_tree, catalog_waves, catalog_weapons, decide_answers,
-    decide_requests, enemies, feed, players, projectiles, rng_secrets, runs, session_secrets,
-    system_auth, tick_schedule, towers, wave_plans, wave_spawns, wave_splits, wave_states, worlds,
+    beams, catalog_bosses, catalog_economy, catalog_enemies, catalog_manifest, catalog_nodes,
+    catalog_scorecard, catalog_squads, catalog_tech_tree, catalog_waves, catalog_weapons,
+    decide_answers, decide_requests, enemies, feed, players, projectiles, rng_secrets, runs,
+    session_secrets, system_auth, tick_schedule, towers, wave_plans, wave_spawns, wave_splits,
+    wave_states, worlds,
     CatalogEconomy, CatalogEnemy, CatalogManifest, CatalogNode, CatalogScorecard, CatalogSquad,
     CatalogTech, CatalogWave, CatalogWeapon, DecideAnswer, DecideAnswerTag, DecideRequest, Enemy,
     FeedRow, Player, SessionPhase, SystemAuth, TickSchedule, Tower, WavePlan, WaveSplit, World,
@@ -637,6 +638,7 @@ fn depleted_health_replans_the_wave_with_progress_kept() {
             r: 10.0,
             speed: 0.0,
             elite: false,
+            boss: None,
         });
         Ok(())
     })
@@ -907,6 +909,7 @@ fn reset_world_restores_boot_state_and_is_idempotent() {
             r: 10.0,
             speed: 0.0,
             elite: false,
+            boss: None,
         });
         Ok(())
     })
@@ -1126,6 +1129,7 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
         speed: 0.0,
         spawn_wave: 8,
         elite: false,
+        boss: None,
         last_hit_by: 0,
     };
     // Back: parked between the tower and the Core — the tower sits in
@@ -1140,6 +1144,7 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
         speed: 0.0,
         spawn_wave: 8,
         elite: false,
+        boss: None,
         last_hit_by: 0,
     };
     state.enemies.push(front);
@@ -1182,12 +1187,13 @@ fn kill_pays_every_player_at_rate() {
             speed: 0.0,
             spawn_wave: state.wave,
             elite: false,
+            boss: None,
             last_hit_by: 0,
         });
         state.next_id += 1;
         let last = state.enemies.len() - 1;
         let before: Vec<f64> = state.players.iter().map(|p| p.credits).collect();
-        state.damage(last, 10.0, 1);
+        state.damage(last, 10.0, crate::content::WeaponFamily::Beam, 1);
         let deltas: Vec<f64> = state
             .players
             .iter()
@@ -1233,11 +1239,12 @@ fn per_player_ceiling_scales() {
             speed: 0.0,
             spawn_wave: state.wave,
             elite: false,
+            boss: None,
             last_hit_by: 0,
         });
         state.next_id += 1;
         let last = state.enemies.len() - 1;
-        state.damage(last, 10.0, 1);
+        state.damage(last, 10.0, crate::content::WeaponFamily::Beam, 1);
         state.players[0].credits
     };
     // A tank pays 1.5 per kill (bounty 3.0 × 0.5): four fill the ceiling.
@@ -1270,11 +1277,12 @@ fn paid_counter_resets_on_death_and_clear() {
             speed: 0.0,
             spawn_wave: state.wave,
             elite: false,
+            boss: None,
             last_hit_by: 0,
         });
         state.next_id += 1;
         let last = state.enemies.len() - 1;
-        state.damage(last, 10.0, 1);
+        state.damage(last, 10.0, crate::content::WeaponFamily::Beam, 1);
         state.players[0].wave_paid
     };
     assert_eq!(pay_for(&mut state), 3.0);
@@ -1310,11 +1318,12 @@ fn paid_counter_resets_on_death_and_clear() {
                 speed: 0.0,
                 spawn_wave: state.wave,
                 elite: false,
+                boss: None,
                 last_hit_by: 0,
             });
             state.next_id += 1;
             let last = state.enemies.len() - 1;
-            state.damage(last, 10.0, 1);
+            state.damage(last, 10.0, crate::content::WeaponFamily::Beam, 1);
         }
         state.step();
         if state.wave != wave {
@@ -1696,6 +1705,8 @@ fn a_delayed_squad_does_not_clear_until_its_members_walk_in() {
         wave: 1,
         started_at: 0,
         nonce: 1,
+        boss: false,
+        carriers: vec![],
         spawns: vec![crate::world::PlannedSpawn {
             tick: 0,
             slot: 0,
@@ -1712,7 +1723,7 @@ fn a_delayed_squad_does_not_clear_until_its_members_walk_in() {
         state.step();
         if tick == 1 {
             assert_eq!(state.enemies.len(), 1, "the delay-0 member walked in on the fire tick");
-            state.damage(0, 1000.0, 1);
+            state.damage(0, 1000.0, crate::content::WeaponFamily::Beam, 1);
             assert!(state.enemies.is_empty(), "the field is empty with members pending");
             killed_zero = true;
         }
@@ -1749,6 +1760,7 @@ fn a_missing_plan_row_holds_on_a_live_field() {
         speed: 0.0,
         spawn_wave: 1,
         elite: false,
+        boss: None,
         last_hit_by: 0,
     });
     state.next_id += 1;
@@ -1760,7 +1772,7 @@ fn a_missing_plan_row_holds_on_a_live_field() {
     assert_eq!(state.enemies.len(), 1, "the held field spawns nothing");
     // The field clears: the wave plans from the emptied field, same wave.
     let last = state.enemies.len() - 1;
-    state.damage(last, 20_000.0, 1);
+    state.damage(last, 20_000.0, crate::content::WeaponFamily::Beam, 1);
     state.step();
     let plan = state.plan.as_ref().expect("the hold released at the clear");
     assert_eq!(plan.wave, 1, "the held wave plans; it does not advance");
@@ -1793,6 +1805,7 @@ fn the_profile_reads_the_player_cap_and_lifetime_leaks() {
         speed: 0.0,
         spawn_wave: 1,
         elite: false,
+        boss: None,
         last_hit_by: 0,
     });
     state.next_id += 1;
@@ -1964,6 +1977,8 @@ fn plan_rows_prune_to_the_last_twenty_waves() {
                 started_at: 0,
                 nonce: wave as u64,
                 spawns: vec![],
+                boss: false,
+                carriers: vec![],
                 fired: 0,
             });
             ctx.db.wave_spawns().insert(crate::tables::WaveSpawn {
@@ -2073,6 +2088,8 @@ fn squads_spawn_their_formation_at_one_bearing_over_the_member_delays() {
         wave: 1,
         started_at: 0,
         nonce: 1,
+        boss: false,
+        carriers: vec![],
         spawns: vec![crate::world::PlannedSpawn {
             tick: 0,
             slot: 0,
@@ -2128,6 +2145,8 @@ fn delayed_members_walk_in_on_their_own_ticks() {
         wave: 1,
         started_at: 0,
         nonce: 1,
+        boss: false,
+        carriers: vec![],
         spawns: vec![crate::world::PlannedSpawn {
             tick: 0,
             slot: 0,
@@ -2210,6 +2229,7 @@ fn enemy_field(test: &TestContext) -> SimState {
             speed: r.speed,
             spawn_wave: r.spawn_wave,
             elite: r.elite,
+            boss: r.boss,
             last_hit_by: 0,
         })
         .collect();
@@ -3562,6 +3582,19 @@ fn the_public_surface_carries_the_catalogs_and_the_wave_marks() {
     let parsed: crate::content::Scorecard =
         serde_json::from_str(&scorecard[0].json).expect("scorecard json parses");
     assert_eq!(&parsed, &c.scorecard);
+    // The boss pool (027 R35): one row per pool entry, keyed by kind.
+    let bosses: Vec<crate::tables::CatalogBoss> =
+        test.db.catalog_bosses().identity().filter(id).collect();
+    assert_eq!(bosses.len(), c.bosses.len());
+    for row in &bosses {
+        let entry = c
+            .bosses
+            .iter()
+            .find(|b| b.catalog_id() == row.id)
+            .expect("the row id is an entry's kind");
+        let parsed: crate::content::Boss = serde_json::from_str(&row.json).expect("boss json parses");
+        assert_eq!(&parsed, entry);
+    }
 
     // The wave marks: the row reads the data ladder's budget and slots, and
     // each slot's mark derives from the fired prefix — first-readies lifted
@@ -4458,6 +4491,7 @@ fn tower_counters_attribute_owner() {
             speed: 0.0,
             spawn_wave: 1,
             elite: false,
+            boss: None,
             last_hit_by: 0,
         });
     }
@@ -4490,4 +4524,480 @@ fn tower_counters_attribute_owner() {
         row.kills,
         row.damage
     );
+}
+
+// ---- the boss rounds (027 P1: D9, R19, R21, R26, R30, R35) ----
+
+/// A fresh context pinned to a fixed instant: the publish timestamp XORs
+/// into the hidden chain key, so the boss waves' nonces — and with them
+/// the carrier picks — replay identically run to run.
+fn boss_ctx() -> TestContext {
+    ctx_at(1_772_000_000_000_000)
+}
+
+/// The plan row for `wave`, if one stands.
+fn plan_row_for(test: &TestContext, wave: u32) -> Option<WavePlan> {
+    let id = spacetimedb::Identity::ZERO;
+    test.db.wave_plans().identity().filter(id).find(|p| p.wave == wave)
+}
+
+/// Move the run onto `wave`: seed (or hollow) that wave's plan row so the
+/// next tick clears it and the boundary plans `wave + 1` with a fresh
+/// nonce — the wave-history jump, kept in one place for the boss tests.
+fn jump_wave(test: &TestContext, wave: u32) {
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let identity = ctx.database_identity();
+        match ctx.db.wave_plans().identity().filter(identity).find(|p| p.wave == wave) {
+            Some(mut row) => {
+                row.started_at = 0;
+                row.spawns = vec![];
+                row.fired = 0;
+                ctx.db.wave_plans().id().update(row);
+            }
+            None => {
+                ctx.db.wave_plans().insert(WavePlan {
+                    id: 0,
+                    identity,
+                    wave,
+                    started_at: 0,
+                    nonce: wave as u64,
+                    spawns: vec![],
+                    boss: false,
+                    carriers: vec![],
+                    fired: 0,
+                });
+            }
+        }
+        let mut w = ctx.db.worlds().identity().find(identity).unwrap();
+        w.wave = wave;
+        w.highest_wave = w.highest_wave.max(wave);
+        ctx.db.worlds().identity().update(w);
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// Step until the world reaches `wave` (bounded — an unheld field leaks
+/// its way clear within a wave's schedule plus its walk-in).
+fn step_until_wave(test: &TestContext, wave: u32) {
+    for _ in 0..4000 {
+        if world_row(test).wave >= wave {
+            return;
+        }
+        step(test, 1);
+    }
+    panic!("the run never reached wave {wave}");
+}
+
+/// Step until a carrier body is on the field, and return it (bounded —
+/// the wave's carriers fire within the spawn schedule and walk in on
+/// their member delays).
+fn step_until_carrier(test: &TestContext) -> Enemy {
+    let id = spacetimedb::Identity::ZERO;
+    for _ in 0..4000 {
+        let found: Option<Enemy> = test
+            .db
+            .enemies()
+            .identity()
+            .filter(id)
+            .find(|e| e.boss.is_some());
+        if let Some(carrier) = found {
+            return carrier;
+        }
+        step(test, 1);
+    }
+    panic!("no carrier walked onto the field");
+}
+
+/// The boss_round rows, in id order.
+fn boss_round_rows(test: &TestContext) -> Vec<FeedRow> {
+    let id = spacetimedb::Identity::ZERO;
+    let mut rows: Vec<FeedRow> = test
+        .db
+        .feed()
+        .identity()
+        .filter(id)
+        .filter(|r| r.kind == "boss_round")
+        .collect();
+    rows.sort_by_key(|r| r.id);
+    rows
+}
+
+#[test]
+fn boss_flag_on_tenth_wave() {
+    let test = boss_ctx();
+    session(&test);
+    // Wave 9's boundary plans wave 10: the flag lands on the plan row —
+    // the enabling datum (D9/R35) — and its public wave-state mirror.
+    jump_wave(&test, 9);
+    step(&test, 1);
+    assert_eq!(world_row(&test).wave, 10);
+    let plan = plan_row_for(&test, 10).expect("wave 10 planned");
+    assert!(plan.boss, "the plan row carries the boss flag");
+    let id = spacetimedb::Identity::ZERO;
+    assert!(
+        test.db.wave_states().identity().find(id).expect("wave state row").boss,
+        "the flag travels on the public wave state for the UI"
+    );
+    // The announcement names round and wave only (R19): nothing of the
+    // modifier — not its kind, not its family, not its tint.
+    let event = boss_round_rows(&test).pop().expect("the boss round announced");
+    assert_eq!(event.details, "round: 1 · wave: 10");
+    assert_eq!(event.text, "boss round 1 · wave 10");
+    for leak in ["hp", "armour", "resist", "beam", "#"] {
+        assert!(
+            !event.text.contains(leak) && !event.details.contains(leak),
+            "the plan never leaks the modifier (R19): {leak}"
+        );
+    }
+    // The jumped wave-9 row is plain: the flag rides the cadence only.
+    assert!(!plan_row_for(&test, 9).expect("wave 9 row").boss);
+    // Crossing the boss wave plans wave 11 plain, and the round stays
+    // announced exactly once.
+    jump_wave(&test, 10);
+    step_until_wave(&test, 11);
+    assert!(!plan_row_for(&test, 11).expect("wave 11 planned").boss);
+    let rounds = boss_round_rows(&test);
+    assert_eq!(rounds.len(), 1, "one announcement per boss round");
+    assert_eq!(rounds[0].details, "round: 1 · wave: 10");
+}
+
+#[test]
+fn carrier_count_rule() {
+    let content = crate::content::Content::shared();
+    // The count rule is data (D9): one carrier at wave 10, one more every
+    // carrier step, capped at six.
+    for (wave, want) in
+        [(10u32, 1u32), (20, 1), (30, 2), (40, 2), (50, 3), (70, 4), (90, 5), (110, 6), (130, 6)]
+    {
+        assert_eq!(content.carrier_count(wave, 6), want, "wave {wave}");
+    }
+    for wave in [1u32, 9, 11, 19, 21, 99] {
+        assert_eq!(content.carrier_count(wave, 6), 0, "wave {wave} is off the cadence");
+    }
+    // The plan's slot count caps the rule.
+    assert_eq!(content.carrier_count(110, 3), 3, "never past the plan's slots");
+    // And the plans carry exactly the rule's carriers, on the cadence only.
+    let candidates: Vec<usize> = (0..content.squads.len()).collect();
+    for (wave, want) in [(10u32, 1u32), (30, 2), (50, 3)] {
+        let plan = plan_for(wave, &candidates, &[DefenseProfile::default()], 0xABCD);
+        assert!(plan.boss, "wave {wave} plans as a boss round");
+        assert_eq!(plan.carriers.len() as u32, want, "wave {wave}");
+    }
+    let plan = plan_for(12, &candidates, &[DefenseProfile::default()], 0xABCD);
+    assert!(!plan.boss && plan.carriers.is_empty(), "off the cadence no carrier rides the plan");
+}
+
+#[test]
+fn nonce_pick_deterministic_per_plan() {
+    let content = crate::content::Content::shared();
+    let candidates: Vec<usize> = (0..content.squads.len()).collect();
+    // The same nonce replays the same carriers — member slots and pool
+    // entries (D9: the plan's nonce picks them).
+    let a = plan_for(30, &candidates, &[DefenseProfile::default()], 7);
+    let b = plan_for(30, &candidates, &[DefenseProfile::default()], 7);
+    assert_eq!(a.carriers, b.carriers, "the pick is a pure function of the nonce");
+    // Every pick is well-formed: distinct member slots inside the wave's
+    // member count, pool indices inside the pool.
+    let member_slots = |plan: &SimPlan| -> u32 {
+        plan.spawns
+            .iter()
+            .map(|s| content.squads[s.squad].members.len() as u32)
+            .sum()
+    };
+    let picks: Vec<Vec<(u32, u8)>> = (0u64..40)
+        .map(|n| {
+            plan_for(30, &candidates, &[DefenseProfile::default()], n)
+                .carriers
+                .iter()
+                .map(|c| (c.member, c.boss))
+                .collect()
+        })
+        .collect();
+    for pick in &picks {
+        assert_eq!(pick.len(), 2, "wave 30 fields two carriers");
+        let mut members: Vec<u32> = pick.iter().map(|c| c.0).collect();
+        members.sort();
+        members.dedup();
+        assert_eq!(members.len(), 2, "carriers ride distinct member slots: {pick:?}");
+        for (member, boss) in pick {
+            assert!(*member < member_slots(&a), "member slot {member} inside the plan");
+            assert!((*boss as usize) < content.bosses.len(), "pool index {boss} inside the pool");
+        }
+    }
+    // And the nonce genuinely re-rolls: not every plan lands the same pick.
+    let first = &picks[0];
+    assert!(
+        picks.iter().any(|p| p != first),
+        "a fresh nonce re-rolls the carriers (R30's fresh luck)"
+    );
+}
+
+#[test]
+fn retry_replans_carriers() {
+    let test = boss_ctx();
+    session(&test);
+    jump_wave(&test, 9);
+    // A near-dead core: the unheld boss wave leaks it dead mid-round, and
+    // the death re-plans the same wave.
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let id = ctx.database_identity();
+        let mut w = ctx.db.worlds().identity().find(id).unwrap();
+        w.health = 5.0;
+        ctx.db.worlds().identity().update(w);
+        Ok(())
+    })
+    .unwrap();
+    step(&test, 1);
+    let attempt = plan_row_for(&test, 10).expect("wave 10 planned");
+    assert_eq!(attempt.carriers.len(), 1, "the count rule holds at wave 10");
+    // The retry: a fresh nonce, fresh carriers — a retry is a new plan
+    // (R30). The round is not re-announced.
+    let restarts = world_row(&test).restarts;
+    let mut retry = None;
+    for _ in 0..4000 {
+        step(&test, 1);
+        let w = world_row(&test);
+        if w.restarts > restarts {
+            assert_eq!(w.wave, 10, "the death restarts the boss wave itself");
+            retry = Some(plan_row_for(&test, 10).expect("the retry's plan"));
+            break;
+        }
+    }
+    let retry = retry.expect("the core died to the boss wave");
+    assert!(retry.boss, "the retry plans a boss round");
+    assert_ne!(retry.nonce, attempt.nonce, "the re-plan draws a fresh nonce");
+    assert_eq!(retry.carriers.len(), 1, "the count rule holds on the retry");
+    assert_ne!(
+        retry.carriers, attempt.carriers,
+        "the retry re-rolls carrier and modifier (R30's fresh luck)"
+    );
+    let rounds = boss_round_rows(&test);
+    assert_eq!(rounds.len(), 1, "the round is announced once, not per attempt");
+    assert_eq!(rounds[0].details, "round: 1 · wave: 10");
+}
+
+#[test]
+fn hp_armour_resist_apply_at_hit_paths() {
+    let content = crate::content::Content::shared();
+    let record = content.enemy("chaser").expect("the chaser record");
+    // One carrier at a time against one path: the shaped hit is the hp
+    // delta, and the tower's damage counter credits the shaped amount
+    // (027 R27).
+    let carrier = |boss: u8, wave: u32| -> SimState {
+        let mut state = SimState::new(SimConfig::live(), expand_key_u64(9), programs::SWEEPER);
+        state.enemies.push(crate::world::Enemy {
+            id: 1,
+            record,
+            x: 150.0,
+            y: 0.0,
+            // A survivable pool: the fixture measures the shaped hit, not
+            // the kill.
+            hp: 100.0,
+            r: 20.0,
+            speed: 0.0,
+            spawn_wave: wave,
+            elite: false,
+            boss: Some(boss),
+            last_hit_by: 0,
+        });
+        state
+    };
+    let hp_idx = content
+        .bosses
+        .iter()
+        .position(|b| b.kind == crate::content::BossKind::Hp).unwrap() as u8;
+    let armour_idx = content
+        .bosses
+        .iter()
+        .position(|b| b.kind == crate::content::BossKind::Armour).unwrap() as u8;
+    let resist_idx = content
+        .bosses
+        .iter()
+        .position(|b| b.kind == crate::content::BossKind::Resist).unwrap() as u8;
+    let tier10 = content.boss_tier(10);
+
+    // hp: no flat, no resist — the full hit lands; the max-health scale is
+    // the spawn-walk's read (tint_index_set_and_disjoint pins the row).
+    let mut state = carrier(hp_idx, 10);
+    state.damage(0, 4.0, crate::content::WeaponFamily::Beam, 1);
+    assert_eq!(100.0 - state.enemies[0].hp, 4.0, "the hp carrier takes the full hit");
+    assert_eq!(state.towers[0].damage, 4.0);
+
+    // armour at the beam's hit path: the flat subtraction, tier 1.
+    let mut state = carrier(armour_idx, 10);
+    state.fire_beam(1, 0.0, 0.0, 0.0);
+    assert_eq!(
+        100.0 - state.enemies[0].hp,
+        4.0 - content.bosses[armour_idx as usize].armour(tier10),
+        "the beam lands the armour-shaped hit"
+    );
+    assert_eq!(state.towers[0].damage, 100.0 - state.enemies[0].hp, "the counter credits the shaped amount");
+
+    // armour at the wave cone's hit path (the cone's chip is 1).
+    let mut state = carrier(armour_idx, 10);
+    state.fire_wave(1, 0.0, 0.0, 0.0);
+    assert_eq!(
+        100.0 - state.enemies[0].hp,
+        1.0 - content.bosses[armour_idx as usize].armour(tier10),
+        "the cone lands the armour-shaped chip"
+    );
+
+    // armour at the bolt's hit path (the chip is 1): the curve at tier 3
+    // (wave 30) eats it whole — the carrier takes zero.
+    let mut state = carrier(armour_idx, 30);
+    state.damage(0, 1.0, crate::content::WeaponFamily::Bullet, 1);
+    assert_eq!(state.enemies[0].hp, 100.0, "the tiered armour eats the bolt");
+
+    // armour at the shell's splash path (grenade, 4): same flat read.
+    let mut state = carrier(armour_idx, 10);
+    state.damage(0, 4.0, crate::content::WeaponFamily::Grenade, 1);
+    assert_eq!(
+        100.0 - state.enemies[0].hp,
+        4.0 - content.bosses[armour_idx as usize].armour(tier10),
+        "the splash lands the armour-shaped hit"
+    );
+
+    // resist at the named family's hit path: beam lands 80% at tier 1
+    // (the /100 curve read rounds — compare within an epsilon).
+    let mut state = carrier(resist_idx, 10);
+    state.fire_beam(1, 0.0, 0.0, 0.0);
+    let want = 4.0 * (1.0 - content.bosses[resist_idx as usize].resist_pct(tier10) / 100.0);
+    assert!(
+        ((100.0 - state.enemies[0].hp) - want).abs() < 1e-9,
+        "the resisted beam lands its reduced share: {} vs {}",
+        100.0 - state.enemies[0].hp,
+        want
+    );
+    // The cone is not the resisted family: full chip.
+    let mut state = carrier(resist_idx, 10);
+    state.fire_wave(1, 0.0, 0.0, 0.0);
+    assert_eq!(100.0 - state.enemies[0].hp, 1.0, "the unresisted family passes whole");
+
+    // A plain body passes every hit whole.
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(9), programs::SWEEPER);
+    state.enemies.push(crate::world::Enemy {
+        id: 1,
+        record,
+        x: 150.0,
+        y: 0.0,
+        hp: 100.0,
+        r: 20.0,
+        speed: 0.0,
+        spawn_wave: 10,
+        elite: false,
+        boss: None,
+        last_hit_by: 0,
+    });
+    state.fire_beam(1, 0.0, 0.0, 0.0);
+    assert_eq!(100.0 - state.enemies[0].hp, 4.0, "a plain body takes the full hit");
+}
+
+#[test]
+fn magnitudes_scale_with_wave() {
+    let content = crate::content::Content::shared();
+    // The tier math (R21: the curve is a curve of the wave, tier 1 at the
+    // first boss wave).
+    assert_eq!(content.boss_tier(10), 1);
+    assert_eq!(content.boss_tier(30), 3);
+    assert_eq!(content.boss_tier(110), 11);
+    assert_eq!(content.boss_tier(12), 0, "off the cadence there is no tier");
+    let kind = |k: crate::content::BossKind| -> &crate::content::Boss {
+        content.bosses.iter().find(|b| b.kind == k).expect("one entry per kind")
+    };
+    let hp = kind(crate::content::BossKind::Hp);
+    let armour = kind(crate::content::BossKind::Armour);
+    let resist = kind(crate::content::BossKind::Resist);
+    assert_eq!(resist.family, Some(crate::content::WeaponFamily::Beam));
+    // hp: a percentage of the carrier's own max, growing with the tier.
+    assert_eq!(hp.hp_multiplier(1), 1.5);
+    assert_eq!(hp.hp_multiplier(3), 1.7);
+    assert_eq!(hp.hp_multiplier(11), 2.5);
+    // armour: flat, growing. resist: a percentage, growing.
+    assert_eq!(armour.armour(1), 0.5);
+    assert_eq!(armour.armour(3), 1.0);
+    assert_eq!(armour.armour(5), 1.5);
+    assert_eq!(resist.resist_pct(1), 20.0);
+    assert_eq!(resist.resist_pct(3), 30.0);
+    assert_eq!(resist.resist_pct(5), 40.0);
+    assert!(hp.hp_multiplier(1) < hp.hp_multiplier(3) && hp.hp_multiplier(3) < hp.hp_multiplier(11));
+    assert!(armour.armour(1) < armour.armour(3) && armour.armour(3) < armour.armour(5));
+    assert!(resist.resist_pct(1) < resist.resist_pct(3) && resist.resist_pct(3) < resist.resist_pct(5));
+    // And the applied reads move with the wave: the same armour carrier
+    // eats a tier-1 bolt by half and a tier-3 bolt whole.
+    let record = content.enemy("chaser").expect("the chaser record");
+    let armour_idx = content.bosses.iter().position(|b| b.kind == crate::content::BossKind::Armour).unwrap() as u8;
+    let bitten = |wave: u32| -> f64 {
+        let mut state = SimState::new(SimConfig::live(), expand_key_u64(9), programs::SWEEPER);
+        state.enemies.push(crate::world::Enemy {
+            id: 1,
+            record,
+            x: 150.0,
+            y: 0.0,
+            hp: record.hp,
+            r: 20.0,
+            speed: 0.0,
+            spawn_wave: wave,
+            elite: false,
+            boss: Some(armour_idx),
+            last_hit_by: 0,
+        });
+        state.damage(0, 1.0, crate::content::WeaponFamily::Bullet, 1);
+        record.hp - state.enemies[0].hp
+    };
+    assert_eq!(bitten(10), 0.5, "tier 1: the bolt still chips");
+    assert_eq!(bitten(30), 0.0, "tier 3: the curve eats the bolt whole");
+    assert!(bitten(10) > bitten(30), "the carrier hardens as the wave climbs");
+}
+
+#[test]
+fn tint_index_set_and_disjoint() {
+    let content = crate::content::Content::shared();
+    // The tints are a disjoint data set (R17/R34): three distinct #rrggbb
+    // hues, outside the player palette and outside the reserved chrome
+    // hues (amber, sage, ivory — the watch's shell colours).
+    let chrome = ["#e0a24a", "#c37f32", "#7d5228", "#a8c288", "#f2e4cf"];
+    let mut tints: Vec<&str> = content.bosses.iter().map(|b| b.tint.as_str()).collect();
+    tints.sort();
+    tints.dedup();
+    assert_eq!(tints.len(), 3, "the pool carries three distinct tints");
+    for tint in &tints {
+        let bytes = tint.as_bytes();
+        assert!(
+            bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(|b| b.is_ascii_hexdigit()),
+            "tint {tint} is #rrggbb"
+        );
+        assert!(
+            !content.player_palette.iter().any(|hue| hue == tint),
+            "tint {tint} never reads as a player colour (R17)"
+        );
+        assert!(!chrome.contains(tint), "tint {tint} never reads as chrome (R34)");
+    }
+    // The enemy row carries the pool index (R35), and a live carrier's
+    // index resolves inside the pool against its spawn wave.
+    let test = boss_ctx();
+    session(&test);
+    jump_wave(&test, 9);
+    step(&test, 1);
+    let carrier = step_until_carrier(&test);
+    let idx = carrier.boss.expect("the carrier rides the pool") as usize;
+    let entry = &content.bosses[idx];
+    let record = content.enemy(&carrier.kind).expect("the carrier's record");
+    let want = record.hp * entry.hp_multiplier(content.boss_tier(carrier.spawn_wave));
+    assert_eq!(carrier.hp, want, "the carrier walked in at its curve-scaled max");
+    assert_eq!(
+        content.boss_round(carrier.spawn_wave),
+        1,
+        "the carrier fields in the first boss round"
+    );
+}
+
+#[test]
+fn scorecard_green_after_rebaseline() {
+    // R26: the harness re-ran under armour and resist — every row crosses
+    // the first boss round (assert_pins pins the crossing) and the
+    // contrast guards hold every situation against the re-baselined
+    // outcomes.
+    let rows = crate::scorecard::all_rows();
+    crate::scorecard::assert_pins(&rows);
 }

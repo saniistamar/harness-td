@@ -1,0 +1,18 @@
+[
+	{
+		"kind": "hp",
+		"magnitude": { "base": 50.0, "growth": 10.0 },
+		"tint": "#e5484d"
+	},
+	{
+		"kind": "armour",
+		"magnitude": { "base": 0.5, "growth": 0.25 },
+		"tint": "#8ea6bf"
+	},
+	{
+		"kind": "resist",
+		"family": "beam",
+		"magnitude": { "base": 20.0, "growth": 5.0 },
+		"tint": "#35c959"
+	}
+]

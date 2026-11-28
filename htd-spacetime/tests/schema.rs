@@ -19,6 +19,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("economy", "economy.schema.json"),
     ("nodes", "nodes.schema.json"),
     ("scorecard", "scorecard.schema.json"),
+    ("bosses", "bosses.schema.json"),
 ];
 
 const SCHEMA_BASE: &str = "https://harness-td.hikayatlabs.dev/schema";

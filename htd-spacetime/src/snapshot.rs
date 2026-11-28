@@ -85,9 +85,12 @@ fn snapshot_path() -> String {
 
 #[cfg(test)]
 fn snapshot_json() -> serde_json::Value {
-    // 019 D7: the snapshot keeps code constants only. The node catalog and
-    // the enum vocabularies live in data/game/nodes.json and weapons.json —
-    // the web reads them there (the editor registry test pins them).
+    // 019 D7: the snapshot keeps code constants and the data the watch must
+    // read to resolve a carrier (R35) — the boss pool and the player
+    // palette travel here from data/game so no TS constant mirrors a tint
+    // or a magnitude curve. The node catalog and the rest of the enum
+    // vocabularies live in data/game/nodes.json and weapons.json — the web
+    // reads them there (the editor registry test pins them).
     // The selection vectors (008 P5 fix pass): (enemy set, mode, tower
     // position) → expected target id, one or more cases per tie-break rule
     // of `TowerReader::select` (world.rs) — strongest hp, advanced
@@ -174,6 +177,17 @@ fn snapshot_json() -> serde_json::Value {
         "maxProgramBytes": MAX_PROGRAM_BYTES,
         "healthMax": HEALTH_MAX,
         "tickMs": TICK_MS,
+        // 027 R35: the watch resolves a carrier's tint and magnitude from
+        // this data, never TS constants. Resolution: tier =
+        // floor(wave / bossWaveEvery); magnitude = base + growth × (tier − 1)
+        // — hp multiplies the carrier's own max health (a percentage),
+        // armour subtracts flat damage, resist reduces the named family's
+        // damage by the percentage. The palette is the join-mint's colour
+        // pool (R34); the boss tints are a disjoint data set (R17).
+        "bossWaveEvery": crate::content::Content::shared().boss_wave_every,
+        "bossPool": serde_json::to_value(crate::content::Content::shared().bosses.clone())
+            .expect("the boss pool serializes"),
+        "playerPalette": crate::content::Content::shared().player_palette.clone(),
         "selectVectors": select_vectors,
         "refusalCodes": REFUSAL_CODES,
     })

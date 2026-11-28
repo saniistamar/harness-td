@@ -2,6 +2,9 @@
 	"version": 1,
 	"energyCapBase": 18,
 	"towerCapBase": 4,
+	"bossWaveEvery": 10,
+	"carrierStep": 20,
+	"carrierCap": 6,
 	"playerPalette": [
 		"#40d0b0",
 		"#3fc9ec",

@@ -192,6 +192,10 @@ pub struct WaveState {
     /// `⌊s·X/S⌋` after the boundary and refills `X` after every fire; a
     /// death re-plan resets the marks with the attempt.
     pub slot_ready: Vec<u32>,
+    /// The live wave's boss flag (027 D9/R35): the enabling datum the UI
+    /// renders. Mirrors the private plan row's flag — the modifier itself
+    /// never rides a public row until a carrier walks on the field (R19).
+    pub boss: bool,
 }
 
 /// One planned spawn of the wave plan (019 D1): squad, slot, wave-relative
@@ -207,6 +211,16 @@ pub struct PlanSpawn {
     pub squad: String,
     /// Rim bearing in radians.
     pub bearing: f64,
+}
+
+/// One planned carrier (027 D9): the flat member slot it lands on — the
+/// wave's squads in fire order, each member counted in authored order —
+/// and the pool index it carries. The row-layer mirror of
+/// `world::CarrierPick`.
+#[derive(Debug, Clone, Copy, PartialEq, SpacetimeType)]
+pub struct CarrierPick {
+    pub member: u32,
+    pub boss: u8,
 }
 
 /// The wave AI's private arrangement (019 D1/P2.3), one row per wave: the
@@ -232,6 +246,14 @@ pub struct WavePlan {
     pub nonce: u64,
     /// The ordered spawns (fire order).
     pub spawns: Vec<PlanSpawn>,
+    /// The boss flag (027 D9/R35): the enabling datum — true on the boss
+    /// cadence. The modifier itself never rides this or any public row
+    /// until a carrier is on the field (R19); the UI renders the flag from
+    /// the public wave-state mirror.
+    pub boss: bool,
+    /// The wave's carriers: flat member slots with their pool indices
+    /// (027 D9), picked by the nonce (R30: a re-plan re-rolls them).
+    pub carriers: Vec<CarrierPick>,
     /// How many of the ordered spawns have fired.
     pub fired: u32,
 }
@@ -446,6 +468,18 @@ pub struct CatalogScorecard {
     pub json: String,
 }
 
+/// One boss pool entry (027 D9/R35): the pool row the enemy row's index
+/// resolves against. `id` is the entry's kind (`hp`, `armour`, `resist`).
+#[table(accessor = catalog_bosses, public)]
+#[derive(Debug, Clone, PartialEq)]
+pub struct CatalogBoss {
+    #[primary_key]
+    pub id: String,
+    #[index(btree)]
+    pub identity: Identity,
+    pub json: String,
+}
+
 /// A deployed tower: position, heading, the active program, the staged hot
 /// swap, and the interpreter frame (current node + captured inputs).
 #[table(accessor = towers, public)]
@@ -522,6 +556,11 @@ pub struct Enemy {
     /// Elite spawn (006 D2): hp/speed on this row are the elite's rolled
     /// stats — never announced at the wave boundary.
     pub elite: bool,
+    /// The boss pool index this body carries (027 D9/R35) — the row is
+    /// where the modifier first becomes public, when the carrier is on the
+    /// field (R19). The tint and the magnitude resolve from the pool entry
+    /// (catalog/snapshot) and the spawn wave. None on a plain body.
+    pub boss: Option<u8>,
 }
 
 #[table(accessor = projectiles, public)]

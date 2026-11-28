@@ -1,8 +1,44 @@
 {
+  "bossPool": [
+    {
+      "kind": "hp",
+      "magnitude": {
+        "base": 50.0,
+        "growth": 10.0
+      },
+      "tint": "#e5484d"
+    },
+    {
+      "kind": "armour",
+      "magnitude": {
+        "base": 0.5,
+        "growth": 0.25
+      },
+      "tint": "#8ea6bf"
+    },
+    {
+      "family": "beam",
+      "kind": "resist",
+      "magnitude": {
+        "base": 20.0,
+        "growth": 5.0
+      },
+      "tint": "#35c959"
+    }
+  ],
+  "bossWaveEvery": 10,
   "generatedFrom": "htd-spacetime",
   "healthMax": 100.0,
   "maxNodes": 256,
   "maxProgramBytes": 65536,
+  "playerPalette": [
+    "#40d0b0",
+    "#3fc9ec",
+    "#6a8df5",
+    "#9b7bf7",
+    "#d477f0",
+    "#ef7ab8"
+  ],
   "refusalCodes": [
     "E_MALFORMED",
     "E_VERSION",
