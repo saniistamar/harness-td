@@ -15,6 +15,7 @@ import {
 	CSS_VARIABLES,
 	FONTS,
 	KEYFRAMES,
+	RAIL,
 	RAMP,
 	WORKSPACE,
 } from "./src/tokens";
@@ -47,12 +48,16 @@ const COMPOSED = [
 	"flap-xl",
 	"flap-md",
 	"flap-sm",
+	"flap-xs",
 	"flap-banner",
 	"flap-banner-compact",
 	"board-down:flap-xl-narrow",
 	"board-down:flap-md-narrow",
 	"board-down:flap-banner-narrow",
 	"board-down:rig-flow",
+	"board-down:ticker-rows",
+	"board-down:stage-clock-mobile",
+	"board-down:rail-modules",
 	"board-down:board-flow",
 	"board-down:records-flow",
 	"board-down:inspector-body-mobile",
@@ -68,12 +73,27 @@ const COMPOSED = [
 	// ticks — ready or refilling.
 	"slot-ready",
 	"slot-refilling",
-	// 024 D7: the rig's stage column and its stamp row.
-	"stage-column",
-	"stamp-row",
-	"records-in-board",
-	// 024 D7: the roster's refused row state.
-	"roster-refused",
+	// The 2026-11-28 composition: rail rows and the strip's hot read.
+	"rail",
+	"rail-vitals",
+	"rail-modules",
+	"rail-module-chip",
+	"module-peek",
+	"module-peek-head",
+	"module-peek-label",
+	"module-peek-line",
+	"module-peek-foot",
+	"module-peek-refused",
+	"rail-ticker-section",
+	"rail-score",
+	"ticker-rows",
+	"ticker-beat",
+	"chat-world",
+	"chat-agent",
+	"stage-clock",
+	"stage-clock-label",
+	"strip-status-hot",
+	"ticker-prose",
 	// 024 D13: the journal's dividers and the refusal consequence mark.
 	"journal-divider",
 	"journal-divider-run",
@@ -272,14 +292,15 @@ export default defineConfig({
 		},
 	],
 	rules: [
-		// ---- the rig: stage + board, one row until 900px ----
+		// ---- the rig: stage + rail, one row until 1100px ----
 		[
 			"rig",
 			{
 				position: "relative",
 				display: "flex",
-				"min-height": "100vh",
-				height: "100dvh",
+				flex: "1",
+				"min-height": "0",
+				height: "auto",
 			},
 		],
 		["rig-stacked", { "flex-direction": "column" }],
@@ -321,6 +342,369 @@ export default defineConfig({
 			},
 		],
 		["arena-mount", { position: "absolute", inset: "0" }],
+		[
+			"stage-clock",
+			{
+				position: "absolute",
+				top: "14px",
+				left: "16px",
+				zIndex: "4",
+				display: "flex",
+				"align-items": "center",
+				gap: "3px",
+				"pointer-events": "none",
+			},
+		],
+		[
+			"stage-clock-label",
+			{
+				"margin-right": `${BOARD.space.sm}px`,
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.16em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+			},
+		],
+		// ---- the run ladder rail (2026-11-28 composition) ----
+		[
+			"rail",
+			{
+				width: `clamp(${RAIL.minPx}px, ${RAIL.preferredVw}vw, ${RAIL.maxPx}px)`,
+				"flex-shrink": "0",
+				display: "flex",
+				"flex-direction": "column",
+				"min-height": "0",
+				overflow: "hidden",
+				background: v("panel"),
+				"border-left": `1px solid ${v("ring")}`,
+			},
+		],
+		[
+			"rail-vitals",
+			{
+				"flex-shrink": "0",
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.sm}px`,
+				padding: "10px 12px",
+				"border-bottom": `1px solid ${v("ring")}`,
+			},
+		],
+		[
+			"rail-label",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"font-weight": RAMP.label.weight,
+				"letter-spacing": "0.16em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"rail-wave",
+			{
+				display: "flex",
+				"align-items": "center",
+				gap: `${BOARD.space.sm}px`,
+			},
+		],
+		[
+			"rail-roll",
+			{
+				"margin-left": "auto",
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.12em",
+				color: v("amber"),
+			},
+		],
+		[
+			"rail-caps-grid",
+			{
+				display: "grid",
+				"grid-template-columns": "repeat(2, minmax(0, 1fr))",
+				gap: `${BOARD.space.md}px`,
+			},
+		],
+		[
+			"rail-cap",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: "2px",
+			},
+		],
+		[
+			"rail-cap-value",
+			{
+				"font-family": RAMP.display.font,
+				"font-size": "26px",
+				"font-weight": 700,
+				"font-variant-numeric": "tabular-nums",
+				"line-height": 1,
+				color: v("amber"),
+			},
+		],
+		[
+			"rail-modules",
+			{
+				position: "relative",
+				"flex-shrink": "0",
+				padding: "8px 12px",
+				"border-bottom": `1px solid ${v("ring-faint")}`,
+			},
+		],
+		[
+			"rail-head",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"font-weight": RAMP.label.weight,
+				"letter-spacing": "0.16em",
+				"text-transform": "uppercase",
+				color: v("ivory"),
+			},
+		],
+		[
+			"rail-module-chips",
+			{
+				display: "flex",
+				"flex-wrap": "wrap",
+				gap: `${BOARD.space.sm}px`,
+				"padding-top": `${BOARD.space.sm}px`,
+			},
+		],
+		[
+			"rail-module-chip",
+			{
+				minWidth: "32px",
+				padding: "4px 8px",
+				background: "transparent",
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.md}px`,
+				cursor: "pointer",
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"module-peek",
+			{
+				position: "absolute",
+				top: "100%",
+				right: `${BOARD.space.md}px`,
+				zIndex: "6",
+				display: "flex",
+				"flex-direction": "column",
+				gap: "3px",
+				width: "260px",
+				padding: `${BOARD.space.sm}px`,
+				"border-radius": `${BOARD.radius.md}px`,
+				border: `1px solid ${v("ring")}`,
+				background: v("surface"),
+				"pointer-events": "none",
+			},
+		],
+		[
+			"module-peek-head",
+			{
+				color: v("amber"),
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.12em",
+				"text-transform": "uppercase",
+			},
+		],
+		[
+			"module-peek-label",
+			{
+				color: v("ivory"),
+				"font-family": RAMP.display.font,
+				"font-size": "17px",
+				"font-weight": 600,
+				"text-transform": "uppercase",
+			},
+		],
+		[
+			"module-peek-line",
+			{ color: v("ivory"), "font-family": RAMP.data.font, "font-size": "11px" },
+		],
+		[
+			"module-peek-foot",
+			{
+				color: v("plate-grey"),
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.1em",
+				"text-transform": "uppercase",
+			},
+		],
+		[
+			"module-peek-refused",
+			{
+				color: v("danger"),
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+			},
+		],
+		[
+			"rail-ticker-section",
+			{
+				flex: "1",
+				"min-height": "0",
+				display: "flex",
+				"flex-direction": "column",
+				padding: "8px 12px",
+				overflow: "hidden",
+			},
+		],
+		[
+			"rail-head-button",
+			{
+				width: "100%",
+				padding: "0 0 6px",
+				background: "transparent",
+				border: "0",
+				"border-bottom": `1px solid ${v("ring")}`,
+				cursor: "pointer",
+				"text-align": "left",
+			},
+		],
+		[
+			"ticker-rows",
+			{
+				flex: "1",
+				"min-height": "0",
+				"overflow-y": "auto",
+				display: "flex",
+				// DOM order is newest first; reverse makes the newest message
+				// sit at the bottom with the scroll already at the live edge.
+				"flex-direction": "column-reverse",
+				gap: `${BOARD.space.sm}px`,
+				"padding-top": `${BOARD.space.sm}px`,
+			},
+		],
+		[
+			"ticker-beat",
+			{
+				display: "grid",
+				"grid-template-columns": "38px 48px minmax(0, 1fr)",
+				gap: "6px",
+				"align-items": "start",
+				padding: "6px 0",
+				"font-family": RAMP.data.font,
+				"font-size": "10.5px",
+				"line-height": 1.45,
+			},
+		],
+		[
+			"chat-world",
+			{
+				"border-bottom": `1px solid ${v("ring-faint")}`,
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"chat-agent",
+			{
+				"margin-left": "12%",
+				padding: "6px 8px",
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.md}px`,
+				background: v("surface"),
+			},
+		],
+		["ticker-tick", { color: v("plate-grey") }],
+		[
+			"ticker-kind",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "8px",
+				"font-weight": RAMP.label.weight,
+				"letter-spacing": "0.1em",
+				color: v("amber"),
+			},
+		],
+		["ticker-text", { color: v("ivory"), "overflow-wrap": "anywhere" }],
+		[
+			"ticker-prose",
+			{
+				"font-family": RAMP.body.font,
+				"font-size": "12px",
+				"font-style": "normal",
+			},
+		],
+		[
+			"rail-score",
+			{
+				"flex-shrink": "0",
+				padding: "10px 12px",
+				"border-top": `1px solid ${v("ring")}`,
+				background: v("cabinet"),
+			},
+		],
+		[
+			"rail-score-grid",
+			{
+				display: "grid",
+				"grid-template-columns": "repeat(4, minmax(0, 1fr))",
+				gap: `${BOARD.space.sm}px`,
+			},
+		],
+		[
+			"rail-score-cell",
+			{ display: "flex", "flex-direction": "column", gap: "2px" },
+		],
+		[
+			"rail-score-label",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "8px",
+				"letter-spacing": "0.12em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"rail-score-value",
+			{
+				"font-family": RAMP.display.font,
+				"font-size": "20px",
+				"font-weight": 700,
+				"font-variant-numeric": "tabular-nums",
+				"line-height": 1,
+				color: v("ivory"),
+			},
+		],
+		[
+			"rail-memory",
+			{
+				"margin-top": `${BOARD.space.sm}px`,
+				"font-family": RAMP.data.font,
+				"font-size": "9.5px",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"rail-ladder",
+			{
+				width: "100%",
+				"margin-top": "6px",
+				padding: "6px 0 0",
+				background: "transparent",
+				border: "0",
+				"border-top": `1px solid ${v("ring-faint")}`,
+				cursor: "pointer",
+				"text-align": "left",
+				"font-family": RAMP.data.font,
+				"font-size": "10px",
+				color: v("amber"),
+			},
+		],
+		["strip-status-hot", { color: v("amber") }],
 		[
 			"board",
 			{
@@ -597,6 +981,16 @@ export default defineConfig({
 				"min-width": "76px",
 				padding: "0 8px",
 				"font-size": "17px",
+			},
+		],
+		[
+			"flap-xs",
+			{
+				height: "24px",
+				"min-width": "20px",
+				padding: "0 4px",
+				"font-size": "16px",
+				"font-weight": 600,
 			},
 		],
 		[
@@ -2197,8 +2591,8 @@ export default defineConfig({
 			"journal-screen-body",
 			{
 				height: "100%",
-				display: "flex",
-				"flex-direction": "column",
+				display: "grid",
+				"grid-template-columns": "minmax(0, 1fr) 260px",
 				gap: `${BOARD.space.md}px`,
 				"min-height": "0",
 			},
@@ -2209,14 +2603,17 @@ export default defineConfig({
 				display: "flex",
 				"flex-direction": "column",
 				"min-height": "0",
+				"max-width": "82ch",
 				gap: `${BOARD.space.sm}px`,
 			},
 		],
 		[
 			"journal-side",
 			{
-				flex: "0 0 auto",
-				"max-height": "28vh",
+				position: "sticky",
+				top: "0",
+				"align-self": "start",
+				"max-height": "100%",
 				"overflow-y": "auto",
 				"min-height": "0",
 			},
@@ -2349,6 +2746,19 @@ export default defineConfig({
 		["journal-screen-body-mobile", { "grid-template-columns": "1fr" }],
 		["screen-strip-mobile", { gap: `${BOARD.space.sm}px` }],
 		["strip-status-mobile", { "margin-left": "0" }],
+		["stage-clock-mobile", { top: "auto", bottom: "14px", left: "14px" }],
+		// The rail becomes a flowing second band; only the page scrolls.
+		[
+			"rail-stacked",
+			{
+				width: "auto",
+				flex: "none",
+				"min-height": "0",
+				overflow: "visible",
+				"border-left": "none",
+				"border-top": `1px solid ${v("ring")}`,
+			},
+		],
 	],
 
 	// The `:root` custom properties and the base/scrollbar preflight, both in

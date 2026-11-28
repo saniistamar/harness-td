@@ -96,33 +96,73 @@ describe("the board clock", () => {
 });
 
 describe("the board screen", () => {
-	test("renders the read-only board and the records summary", () => {
+	test("renders the global strip, the arena and a quiet run ladder", () => {
 		scene(
 			{ update, view },
 			given(modelAt("board")),
 			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
-			expect(
-				text(
-					"the defense is a program the agent writes — watch it hold the line",
-				),
-			).toExist(),
-			expect(text("budget 60 · slots 2")).toExist(),
-			expect(text("module 1")).toExist(),
-			expect(text("LIVE")).toExist(),
-			expect(text("journal")).toExist(),
-			expect(text("tech tree")).toExist(),
+			expect(text("read only")).toExist(),
+			expect(text("13/24")).toExist(),
+			expect(text("2/5")).toExist(),
+			expect(text("journal · latest ↗")).toExist(),
+			expect(text("integrity")).toExist(),
+			expect(text(/tree \d+\/\d+ · next/)).toExist(),
+			expect(text("boot.json")).not.toExist(),
+			expect(text("n2 → beam → nearest")).not.toExist(),
 			expect(text("play — manual override")).not.toExist(),
 		);
 	});
 
-	test("the records summary carries the latest journal and the tree read", () => {
+	test("leaks stay in the module record, not the spectator journal", () => {
+		const filtered = {
+			...modelAt("board"),
+			journal: [
+				{ id: 1, tick: 380, kind: "leak", text: "1 leaked · −5 integrity" },
+				{ id: 2, tick: 390, kind: "leak", text: "1 leaked · −5 integrity" },
+				{
+					id: 3,
+					tick: 400,
+					kind: "agent",
+					text: "the front arc eats the beam; switching.",
+				},
+			],
+		};
 		scene(
 			{ update, view },
-			given(modelAt("board")),
+			given(filtered),
 			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
+			expect(text("1 leaked · −5 integrity")).not.toExist(),
+			expect(text(/leaks ×2/)).not.toExist(),
 			expect(text("the front arc eats the beam; switching.")).toExist(),
-			expect(text("energy")).toExist(),
-			expect(text("1/4")).toExist(),
+		);
+	});
+
+	test("hover opens module detail while the panel stays quiet", () => {
+		const previewing = {
+			...modelAt("board"),
+			previewModule: Option.some(2),
+			journal: [
+				...modelAt("board").journal,
+				{
+					id: 4,
+					tick: 410,
+					kind: "load_accepted",
+					text: "module 2 · guard.json · 6/24 staged",
+				},
+			],
+		};
+		scene(
+			{ update, view },
+			given(previewing),
+			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
+			expect(text("module 02 · 4e")).toExist(),
+			expect(text("guard.json")).toExist(),
+		);
+		scene(
+			{ update, view },
+			given({ ...previewing, previewModule: Option.none() }),
+			Mount.resolveAll([ArenaMount, Message.ClickedRing({ angle: 0 })]),
+			expect(text("guard.json")).not.toExist(),
 		);
 	});
 });

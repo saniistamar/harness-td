@@ -47,6 +47,23 @@ export type Voice = "player" | "world";
 export const voiceOf = (kind: string): Voice =>
 	WORLD_KINDS[kind] === true ? "world" : "player";
 
+/** The web's spectator filter. The module keeps the full authoritative
+ *  journal; the browser drops per-tick leaks and all but the latest tower
+ *  death. What remains is authorship and outcome, not an audit trail. */
+export const spectatorRows = (
+	rows: ReadonlyArray<JournalEntryRow>,
+): ReadonlyArray<JournalEntryRow> => {
+	let lastDeathId = -1;
+	for (const row of rows) {
+		if (row.kind === "tower_death") lastDeathId = row.id;
+	}
+	return rows.filter(
+		(row) =>
+			row.kind !== "leak" &&
+			(row.kind !== "tower_death" || row.id === lastDeathId),
+	);
+};
+
 export const journalRow = (
 	h: HtmlBuilder<Message>,
 	row: JournalEntryRow,
@@ -142,8 +159,8 @@ export const journalRowsView = (
 ): Html => {
 	const runStartTick = model.hud.tick - model.hud.elapsedTicks;
 	const world = hasWorld(model.hud);
-	const rows =
-		limit === null ? model.journal : model.journal.slice(-Math.max(0, limit));
+	const visible = spectatorRows(model.journal);
+	const rows = limit === null ? visible : visible.slice(-Math.max(0, limit));
 	return h.div(
 		[
 			h.Class(
@@ -228,3 +245,75 @@ export const journalScreenBody = (
 			),
 		],
 	);
+
+/** The rail's chat is a short read of authorship and outcome, not a log.
+ *  Leaks and repeated deaths are filtered before this view; each remaining
+ *  row is one message, newest at the bottom. */
+interface Beat {
+	readonly kind: string;
+	readonly tick: number;
+	readonly text: string;
+}
+
+const currentRunRows = (
+	rows: ReadonlyArray<JournalEntryRow>,
+): ReadonlyArray<JournalEntryRow> => {
+	let start = 0;
+	for (let i = 0; i < rows.length; i += 1) {
+		if (rows[i]?.kind === "reset") start = i + 1;
+	}
+	return rows.slice(start);
+};
+
+const beatsForRun = (
+	rows: ReadonlyArray<JournalEntryRow>,
+): ReadonlyArray<Beat> =>
+	rows
+		.slice(-24)
+		.reverse()
+		.map((row) => ({ kind: row.kind, tick: row.tick, text: row.text }));
+
+export const tickerView = (model: Model, h: HtmlBuilder<Message>): Html => {
+	const runStartTick = model.hud.tick - model.hud.elapsedTicks;
+	const beats = beatsForRun(spectatorRows(currentRunRows(model.journal)));
+	return h.div(
+		[
+			h.Class("ticker-rows board-down:ticker-rows"),
+			h.Attribute("role", "log"),
+			h.Attribute("aria-label", "current run beats"),
+		],
+		beats.length === 0
+			? [
+					h.span(
+						[h.Class("journal-empty")],
+						[hasWorld(model.hud) ? "nothing to report yet" : DASH],
+					),
+				]
+			: beats.map((beat) => {
+					const agent = voiceOf(beat.kind) === "player";
+					const danger = DANGER_KINDS[beat.kind] === true;
+					return h.div(
+						[
+							h.Class(
+								[
+									"ticker-beat",
+									agent ? "chat-agent" : "chat-world",
+									agent ? "ticker-prose" : "",
+									danger ? "row-danger" : "",
+								]
+									.filter(Boolean)
+									.join(" "),
+							),
+						],
+						[
+							h.span(
+								[h.Class("ticker-tick")],
+								[elapsedText(beat.tick, runStartTick)],
+							),
+							h.span([h.Class("ticker-kind")], [agent ? "PLAYER" : "WORLD"]),
+							h.span([h.Class("ticker-text")], [beat.text]),
+						],
+					);
+				}),
+	);
+};

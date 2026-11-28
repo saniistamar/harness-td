@@ -161,6 +161,10 @@ export const Message = defineMessageUnion({
 	Navigated: { screen: Screen },
 	SelectedModule: { id: Schema.Number },
 	SelectedTreeNode: { id: Schema.String },
+	// The rail's program preview: hover/focus names the module whose program
+	// the strip shows; the selection still owns the click-through door.
+	PreviewModule: { id: Schema.Number },
+	ClearPreview: {},
 	// The arena's upward channel keeps its read-only click; nothing is
 	// armed, so the shell ignores it.
 	ClickedRing: { angle: Schema.Number },

@@ -1,0 +1,72 @@
+{
+  "url": "http://localhost:5173/",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "intervalMs": 500,
+  "frames": 12,
+  "startedAt": "2026-11-28T09:12:09.152Z",
+  "captures": [
+    {
+      "file": "frame-000.png",
+      "at": "2026-11-28T09:12:09.153Z",
+      "offsetMs": 0
+    },
+    {
+      "file": "frame-001.png",
+      "at": "2026-11-28T09:12:09.751Z",
+      "offsetMs": 500
+    },
+    {
+      "file": "frame-002.png",
+      "at": "2026-11-28T09:12:10.325Z",
+      "offsetMs": 1000
+    },
+    {
+      "file": "frame-003.png",
+      "at": "2026-11-28T09:12:10.911Z",
+      "offsetMs": 1500
+    },
+    {
+      "file": "frame-004.png",
+      "at": "2026-11-28T09:12:11.490Z",
+      "offsetMs": 2000
+    },
+    {
+      "file": "frame-005.png",
+      "at": "2026-11-28T09:12:12.067Z",
+      "offsetMs": 2500
+    },
+    {
+      "file": "frame-006.png",
+      "at": "2026-11-28T09:12:12.648Z",
+      "offsetMs": 3000
+    },
+    {
+      "file": "frame-007.png",
+      "at": "2026-11-28T09:12:13.227Z",
+      "offsetMs": 3500
+    },
+    {
+      "file": "frame-008.png",
+      "at": "2026-11-28T09:12:13.811Z",
+      "offsetMs": 4000
+    },
+    {
+      "file": "frame-009.png",
+      "at": "2026-11-28T09:12:14.397Z",
+      "offsetMs": 4500
+    },
+    {
+      "file": "frame-010.png",
+      "at": "2026-11-28T09:12:14.975Z",
+      "offsetMs": 5000
+    },
+    {
+      "file": "frame-011.png",
+      "at": "2026-11-28T09:12:15.568Z",
+      "offsetMs": 5500
+    }
+  ]
+}

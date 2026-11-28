@@ -26,6 +26,13 @@ body {
 	caret-color: var(--htd-amber);
 }
 
+main {
+	display: flex;
+	flex-direction: column;
+	height: 100dvh;
+	min-height: 100vh;
+}
+
 ::selection {
 	background: var(--htd-amber);
 	color: var(--htd-cabinet);

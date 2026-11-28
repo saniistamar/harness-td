@@ -96,3 +96,30 @@ re-run (the world is pinned by harness-td/024 D7).
   the three full screens' references.
 - FINISH (unchanged): the finish review, the verdict, DESIGN.md, and
   the captures' provenance.
+
+## The run ladder — board composition revision (seed key 2209aeb2)
+
+Council convened 2026-11-28; Anthony's run-ladder framing led, then the
+user narrowed the spectator contract. This block replaces FIRST VIEWPORT
+and STORY; the pinned world above is unchanged.
+
+- THESIS: the rail is a run ladder, not an audit. The stage is the show,
+  the chat journal is authorship and outcome, the scoreline is the score.
+  Per-tick leaks and repeated program state do not serve a spectator.
+- OWN-WORLD: unchanged. One shared strip in the deck's cabinet material
+  serves every screen; no second HUD, no nested plates.
+- STORY: the visitor sees the live arena, numbered module chips, two
+  aligned journal voices and rising numbers. Program detail belongs to
+  hover/focus and the inspector, never to the resting panel.
+- FIRST VIEWPORT: a full-width global strip above a stage and a
+  `clamp(460px, 34vw, 560px)` rail. Rail bands: wave/slots/caps (auto),
+  module chips (auto), spectator chat (1fr, the only scroller), scoreline
+  with tree ladder line (auto). The stopwatch overlays the arena. Stack at
+  1100px.
+- FORM: surface-scope composition inside the pinned pie world. The web
+  filters leaks and all but the latest tower death; the module keeps the
+  authoritative record. Hover or focus a chip for a transient detail card,
+  click for the full program.
+- FINISH: no leak row or program state on the resting panel; journal gets
+  the freed height; docs amended in the same cutover. No commit before the
+  user's rcc.

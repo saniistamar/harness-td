@@ -14,8 +14,9 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 import { ArenaMount } from "../arena/mounts";
 import type { Model } from "../main";
 import type { Message } from "../message";
+import { clockCells } from "./board";
+import { flapCell } from "./flap";
 import { bannerView } from "./overlays";
-
 export const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.section(
 		[h.Class("stage board-down:stage-held")],
@@ -38,6 +39,25 @@ export const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 							h.OnMount(ArenaMount()),
 						],
 						[],
+					),
+					// The stopwatch rides over the arena (the 2026-11-28
+					// revision): one clock, now where the eye already is.
+					h.div(
+						[
+							h.Key("stopwatch"),
+							h.Class("stage-clock board-down:stage-clock-mobile"),
+							h.Attribute("aria-label", "run stopwatch"),
+						],
+						[
+							h.span([h.Class("stage-clock-label")], ["stopwatch"]),
+							...clockCells(model.hud).map((digit) =>
+								flapCell(h, {
+									value: digit,
+									size: "xs",
+									label: `stopwatch ${digit}`,
+								}),
+							),
+						],
 					),
 					// The resume veil (W8) renders persistently: the show
 					// class toggles, so the opacity transition fades BOTH

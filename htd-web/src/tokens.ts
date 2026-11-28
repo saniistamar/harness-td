@@ -144,13 +144,21 @@ export const WARNING = {
 	danger: 25,
 } as const;
 
-/** The Board's layout tokens (008 P7.1, from DESIGN.md): the rig stacks
- *  under 900px; radii are 4px on plates, 6px on the two big windows, 3px
- *  inside editor node inputs; spacing steps xs/sm/md/lg. */
+/** The Board's layout tokens. The rig stacks at 1100px after the 2026-11-28
+ *  composition revision: a 460px rail at 1024px would leave a 544px stage,
+ *  too narrow for the arena's distance read. Radii and spacing stay put. */
 export const BOARD = {
-	breakpointPx: 900,
+	breakpointPx: 1100,
 	radius: { sm: 3, md: 4, lg: 6 },
 	space: { xs: 4, sm: 8, md: 12, lg: 14 },
+} as const;
+
+/** The run-ladder rail's width. Separate from WORKSPACE.miniPx on purpose:
+ *  widening the spectator rail must not resize the workspace miniature. */
+export const RAIL = {
+	minPx: 460,
+	preferredVw: 34,
+	maxPx: 560,
 } as const;
 
 /** The workspace's layout tokens (008 P9.4, the ruled layout): the

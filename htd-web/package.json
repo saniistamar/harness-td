@@ -11,7 +11,8 @@
 		"preview:showcases": "vite preview --config showcases/vite.config.ts",
 		"test": "vitest run",
 		"preview": "vite preview",
-		"capture": "node scripts/capture.mjs"
+		"capture": "node scripts/capture.mjs",
+		"capture:timeline": "node scripts/capture-timeline.mjs"
 	},
 	"dependencies": {
 		"@effect/platform-browser": "4.1.6",

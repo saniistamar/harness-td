@@ -37,11 +37,11 @@ import {
 import { GameDb } from "./shell/db";
 import { feedSubscriptions } from "./shell/feed";
 import { MOTION, SHELL } from "./tokens";
-import { boardView } from "./views/board";
 import { inspectorScreenView } from "./views/inspector-screen";
 import { journalScreenView } from "./views/journal-screen";
+import { railView } from "./views/rail";
 import { stageView } from "./views/stage";
-import { stampRow } from "./views/stamp";
+import { stripView } from "./views/strip";
 import { treeScreenView } from "./views/tree-screen";
 
 // MODEL
@@ -64,6 +64,10 @@ export const Model = Schema.Struct({
 	/** The reading screen: board, inspector, full journal, full tree. */
 	screen: Screen,
 	selectedModule: Schema.Option(Schema.Number),
+	/** The rail's transient program preview. Hover/focus may name a module
+	 *  without taking the selection or leaving the board; the strip falls
+	 *  back to the selected module, then the lowest live id. */
+	previewModule: Schema.Option(Schema.Number),
 	selectedTreeNode: Schema.Option(Schema.String),
 	banner: Schema.Option(BannerRow),
 	veil: Schema.Boolean,
@@ -112,6 +116,7 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		status: ConnectionStatus.Connecting(),
 		screen: "board",
 		selectedModule: Option.none(),
+		previewModule: Option.none(),
 		selectedTreeNode: Option.none(),
 		banner: Option.none(),
 		veil: false,
@@ -259,6 +264,13 @@ const gotGameChange = (
 			shieldSeen: () => shieldSeen,
 			arrivalPending: () => false,
 			selectedModule: () => keepSelected(model, summary),
+			previewModule: () => {
+				const previewId = Option.getOrUndefined(model.previewModule);
+				return previewId !== undefined &&
+					Arr.some(summary.roster, (m) => m.id === previewId)
+					? Option.some(previewId)
+					: Option.none();
+			},
 			cursor: (cursor) => {
 				const last = Arr.last(fresh);
 				return Option.isSome(last) ? last.value.seq : cursor;
@@ -349,6 +361,7 @@ export const update = (model: Model, message: Message) =>
 		Navigated: ({ screen }) => ({
 			model: modifyFields(model, {
 				screen: () => screen,
+				previewModule: () => Option.none(),
 				selectedModule: (current) =>
 					screen === "inspector" ? selectedOrFirst(model) : current,
 			}),
@@ -356,11 +369,18 @@ export const update = (model: Model, message: Message) =>
 		SelectedModule: ({ id }) => ({
 			model: modifyFields(model, {
 				selectedModule: () => Option.some(id),
+				previewModule: () => Option.none(),
 				screen: () => "inspector",
 			}),
 		}),
 		SelectedTreeNode: ({ id }) => ({
 			model: modifyFields(model, { selectedTreeNode: () => Option.some(id) }),
+		}),
+		PreviewModule: ({ id }) => ({
+			model: modifyFields(model, { previewModule: () => Option.some(id) }),
+		}),
+		ClearPreview: () => ({
+			model: modifyFields(model, { previewModule: () => Option.none() }),
 		}),
 		ClickedRing: () => ({ model }),
 	});
@@ -392,16 +412,11 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 		],
 		model.screen === "board"
 			? [
+					stripView(model, h, true),
 					h.keyed("div")(
 						"spectate",
 						[h.Class("rig board-down:rig-stacked board-down:rig-flow")],
-						[
-							h.div(
-								[h.Class("stage-column")],
-								[stageView(model, h), stampRow(model, h)],
-							),
-							boardView(model, h),
-						],
+						[stageView(model, h), railView(model, h)],
 					),
 				]
 			: model.screen === "inspector"

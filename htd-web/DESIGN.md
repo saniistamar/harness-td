@@ -102,11 +102,11 @@ never offers editing, gating or world control.
 The stopwatch is the one clock. The run is endless, so the only time
 read is the run's elapsed time; the tower is the clock face's centre,
 the arena's arrivals and leaks sit on the marks, and the board's slot
-refill marks say when a spawn can happen, never what. The screen model
-is hybrid: the board screen pairs the stage with the board column and a
-records column that summarizes the run — the latest journal rows over a
-tree branch summary — and the inspector, journal and tech tree open as
-full screens from that column. Escape always returns to the board.
+refill marks say when a spawn can happen, never what. The board screen
+pairs the stage with a run-ladder rail — vitals, compact module chips, the
+chat journal and the scoreline — under one global strip that carries the four
+reading doors; the inspector, journal and tech tree open
+as full screens from it. Escape always returns to the board.
 
 **Key characteristics:**
 - Split-flap cells carry announcements; the fold is the only expressive
@@ -192,33 +192,31 @@ a printed reason.
 
 ## Layout
 
-The board screen is the rig: a flex row at full viewport height
-(`100dvh` with a `min-height: 100vh` fallback) — stage (`flex: 1`,
-14px padding) + fixed 344px board column + the records summary column
-(one scroll column beside the board). The stage frame is the arena
-window (1px ring border, 6px radius, near-black ground). The board
-stacks its rows top to bottom: wordmark plate → promise line → wave
-flap → the stopwatch row → the slot refill marks → the roll → the
-module roster → the seven counters (integrity, credits, income/min,
-budget, kills, highest, restarts) → the status plate. The records
-column stacks its two summaries: the latest journal rows over the tree
-branch summary, each one action away from its full screen. At ≤900px
-the rig stacks: stage holds 52vh, the board takes the rest, paddings
-tighten to 10px/8px, flap sizes step down.
+A full-width **strip** carries the brand, the four reading doors, the
+connection truth and the read-only mark on every screen; it is the only
+HUD. Below it the board screen is a flex row at full remaining height:
+the stage (`flex: 1`, 14px padding, the arena window) beside a run-ladder
+rail of `clamp(460px, 34vw, 560px)`. The rail holds four bands: vitals
+(wave, slot marks, caps), compact module chips, the chat journal (the only
+scrolling region), and the fixed scoreline with the tree ladder door. No
+program state sits on the panel at rest: hover or focus a module chip for a
+transient detail card, click for the full inspector. The stopwatch is no
+longer a rail row: it rides as an overlay on the arena frame.
+The stage frame keeps its 1px ring and
+6px radius on the near-black ground.
 
-Three full screens open from the records column; Escape always returns
-to the board. The **inspector** is a full screen: module roster, shared
-energy meter with each module's draw, read-only canvas with the
-executing node marked, ledger, target mode, live node/weapon branch,
-journal panel, empty state. No palette, library, placement or reset
-control exists anywhere in the system. The **journal** screen is the
-run unrolled: the two voices — system facts in mono and agent prose in
-body type — on the run-relative clock, with the wave-clear split table
-beneath the rows. A tower death breaks the feed with the wave-restart
-row and the fresh plan takes over; no countdown returns. The **tech
-tree** screen is a read-only DAG over `data/game/tech-tree.json` with a
-selected-node panel and the branch summary; the ladder tiers render as
-their tier rule.
+Three full screens open from the strip; Escape always returns to the board.
+The **inspector** is a full screen: module roster, shared energy meter with
+each module's draw, read-only canvas with the executing node marked,
+ledger, target mode, live node/weapon branch, journal panel, empty state.
+No palette, library, placement or reset control exists anywhere in the
+system. The **journal** screen is the run unrolled: the two voices — system
+facts in mono and agent prose in body type — on the run-relative clock, in
+a measure capped at 82ch with the wave-clear splits pinned in a sticky
+right column. A tower death breaks the feed with the wave-restart row and
+the fresh plan takes over; no countdown returns. The **tech tree** screen
+is a read-only DAG over `data/game/tech-tree.json` with a selected-node
+panel; the ladder tiers render as their tier rule.
 
 The two showcases live under `htd-web/showcases/`, not in the product
 navigation. The arena showcase is a scripted battle at 60 fps — the
@@ -278,20 +276,23 @@ and the amber-deep band at 50.
 - **Roster row**: mono module id left, a shape mark right — filled
   square for LIVE, hollow for STAGED, dashed danger for REFUSED, dash
   for IDLE. State never rides on hue alone.
-- **Counters**: seven hairline-underlined label/value rows — integrity,
-  credits, income/min, budget, kills, highest, restarts. Integrity
-  alone takes the band colour and a bar; highest and restarts are the
-  run's memory.
-- **Status plate**: the plate names the connection truth (connecting,
-  connected, transport stale, cannot reach) and the oracle-degraded
-  chip; it runs amber whenever it is not calm. The authorship read
-  lives in the journal's load rows and the inspector's live branch —
-  no AI-reason rail prints, ever.
-- **Records summary**: the column's two plates on `records-summary` —
-  the latest journal rows (the feed's tail, system kinds in mono) over
-  the tree branch summary (the owned set's shape: filled owned, hollow
-  available, dashed locked at thumbnail scale). Each names its full
-  screen and opens it; Escape returns to the board.
+- **Program strip**: a persistent read of the focused module — program
+  label, the live node → weapon → target sentence, and draw. Hover or
+  focus another module swaps the strip; click opens the full graph in
+  the inspector. The program is present with no cursor in the frame.
+- **Scoreline**: four large tabular numbers — integrity (with its band),
+  credits, income/min and kills — over one memory line (run, wave,
+  restarts, highest) and the tree ladder door (`tree n/m · next …`).
+  The board's old nine-counter grid is gone.
+- **Connection status**: the global strip names the connection truth
+  (connecting, connected, transport stale, cannot reach) with full copy
+  and amber when it is not calm. The authorship read lives in the journal's
+  load rows; no AI-reason rail prints anywhere.
+- **Chat journal**: two aligned voices, not a log. WORLD messages sit left
+  in mono under a hairline; PLAYER messages indent as a raised plate in body
+  type. The web filters per-tick leaks and all but the latest tower death:
+  what remains is authorship and outcome, not an audit. The module keeps the
+  full authoritative journal.
 - **Journal screen**: two voices — PLAYER (ivory) and WORLD (muted).
   Rows interleave in arrival order on the run-relative clock; the
   wave-clear row carries the split and the squad composition, the reset

@@ -75,15 +75,17 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
   `docs/architecture.md` for the musts, `prototype/README.md` for the
   001 language spec, this file for the map. This repo's authority is
   local; it does not direct a reader to another repo.
-- The browser is read-only: the board screen pairs the board column
-  with the records column (the latest journal rows over a tree branch
-  summary), and the inspector, journal and tech tree open as full
-  screens from the column; Escape returns to the board. `htd-web`
-  offers no editing, gating or world controls; the agent's steering
-  surface is outside this repo's SPA and undecided. The two
-  development-only showcases are built: `showcases/arena`, the
-  scripted battle, and `showcases/canvas`, the only canvas showcase —
-  a read-only program gallery that never mounts an arena.
+- The browser is read-only: a global strip carries the doors and connection
+  truth; the board screen pairs the arena (with its stopwatch overlay) with
+  a run-ladder rail — wave and caps, module chips, a two-voice spectator
+  chat journal, and a fixed scoreline. Hover or focus a chip for transient
+  program detail; click opens the inspector. The inspector, journal and
+  tech tree are full screens from the strip; Escape returns to the board.
+  The web filters per-tick leaks and all but the latest tower death; the
+  module keeps the full journal. No editing, gating or world control exists
+  in the SPA. The two development-only showcases are built:
+  `showcases/arena`, the scripted battle, and `showcases/canvas`, the only
+  canvas showcase — a read-only program gallery that never mounts an arena.
 - The data home: enemies, squads, weapons, the tech tree, the wave
   ladder, the economy and the node catalog are `data/game/` files whose
   shape `data/schema/` owns; the snapshot carries code constants only,
@@ -115,11 +117,22 @@ schema-typed messages), `arena/` (the stage mounts, the FX), `canvas/`
 (the program model: registry, shipped examples, cost, types), `game/` (the database, its codec,
 handlers, projections, motion), `shell/` (connection, feed, db, refusals),
 `styles/`, `views/`, `tokens.ts`; the journal and tech-tree
-views live under `views/`, and the spectate screen seats the records
-column beside the board. `src/module_bindings/` is
+views live under `views/`, and the spectate screen seats the run-ladder
+rail beside the stage. `src/module_bindings/` is
 generated. `tests/` holds the node-side pins: refusals, the Rust
 snapshot, the bindings surface and the `ajv` validation of
 `data/game` against `data/schema`.
+
+**Web UI review practice:** a single screenshot is not enough for a live
+board. Before calling web UI work done, take a real-time frame strip with
+`mise exec -- pnpm run capture:timeline -- --out <dir> --frames 12
+--interval-ms 500 --wait-text connected` from `htd-web/` (add `--width 390
+--height 844` for mobile). The script writes one full-page PNG per frame and
+a `manifest.json` with wall-clock offsets. Read the frames with vision: look
+for flicker, a flash that never clears, a banner that collides with the
+stopwatch, a scrolled feed that stops following, and layout drift between
+states. `scripts/capture.mjs --sequence` is the separate fake-clock sim
+probe; it does not replace this strip.
 
 - The process model: the shell is one foldkit program. Its model holds
   shell state and the HUD summary only. The game world lives in a

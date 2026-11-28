@@ -6,7 +6,7 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
 import type { Screen } from "../message";
 import { Message } from "../message";
-import { connectionText, DASH, hasWorld } from "./board";
+import { connectionText, DASH, hasWorld, plateIsHot } from "./board";
 
 const navButton = (
 	screen: Screen,
@@ -27,7 +27,11 @@ const navButton = (
 		[label],
 	);
 
-export const stripView = (model: Model, h: HtmlBuilder<Message>): Html => {
+export const stripView = (
+	model: Model,
+	h: HtmlBuilder<Message>,
+	boardVariant = false,
+): Html => {
 	const world = hasWorld(model.hud);
 	return h.header(
 		[h.Class("screen-strip board-down:screen-strip-mobile")],
@@ -42,22 +46,39 @@ export const stripView = (model: Model, h: HtmlBuilder<Message>): Html => {
 					navButton("tree", "tree", model, h),
 				],
 			),
+			// The board's rail owns the wave and energy reads. On the reading
+			// screens the strip is the only place they survive.
+			...(boardVariant
+				? []
+				: [
+						h.span(
+							[h.Class("strip-read")],
+							[
+								world
+									? `wave ${String(model.hud.wave).padStart(2, "0")} · budget ${model.hud.budget ?? DASH} · slots ${model.hud.slots ?? DASH}`
+									: "no world yet",
+							],
+						),
+						h.span(
+							[h.Class("strip-read")],
+							[
+								`energy ${model.hud.energy.live + model.hud.energy.reserved}/${model.hud.energy.cap}`,
+							],
+						),
+					]),
 			h.span(
-				[h.Class("strip-read")],
 				[
-					world
-						? `wave ${String(model.hud.wave).padStart(2, "0")} · budget ${model.hud.budget ?? DASH} · slots ${model.hud.slots ?? DASH}`
-						: "no world yet",
+					h.Class(
+						[
+							"strip-status",
+							"board-down:strip-status-mobile",
+							plateIsHot(model) ? "strip-status-hot" : "",
+						]
+							.filter(Boolean)
+							.join(" "),
+					),
+					h.Role("status"),
 				],
-			),
-			h.span(
-				[h.Class("strip-read")],
-				[
-					`energy ${model.hud.energy.live + model.hud.energy.reserved}/${model.hud.energy.cap}`,
-				],
-			),
-			h.span(
-				[h.Class("strip-status board-down:strip-status-mobile")],
 				[connectionText(model)],
 			),
 			h.span([h.Class("strip-read strip-readonly")], ["read only"]),

@@ -87,17 +87,19 @@ the world leaks until an accepted load changes it.
 ## Capabilities and Constraints
 
 - The SPA's runtime dependency is the SpacetimeDB SDK only; the target
-  browser is read-only. The board screen carries the arena stage, the
-  board column and the records column — the latest journal rows over a
-  tree branch summary. The inspector, the journal and the tech tree
-  open as full screens from the column; Escape always returns to the
-  board. There is no editor, gate or world control anywhere. The field
-  is one canvas renderer.
-- The board is the clock face: the stopwatch row over the run, the
-  wave headline, the budget readout, the slot refill marks (when a
-  spawn can happen, never what), the roll and the roster; the seven
-  counters (integrity, credits, income/min, budget, kills, highest,
-  restarts) sit beneath.
+  browser is read-only. A global strip carries the brand, the four
+  reading doors and the connection truth on every screen. The board
+  screen pairs the arena stage with a run-ladder rail: vitals, compact
+  module chips, the chat journal and a fixed scoreline with the tree door.
+  The inspector, the journal and the tech tree open as full screens from the
+  strip; Escape always returns to the board. There is no editor, gate or
+  world control anywhere. The field is one canvas renderer.
+- The rail's vitals carry the wave, budget, slot refill marks and the roll;
+  the stopwatch rides over the arena as one clock. The module lane shows
+  numbered chips only: hover or focus opens a transient program detail,
+  click opens the inspector. No program state sits on the panel at rest.
+  The scoreline carries four large numbers — integrity, credits, income/min,
+  kills — with run memory and the tree ladder line beneath.
 - The inspector is a full screen: the module roster, the shared energy
   meter with each module's draw, a read-only canvas with the executing
   node marked, the ledger, the target mode, the live node/weapon
@@ -111,13 +113,15 @@ the world leaks until an accepted load changes it.
   row, no reason row; the wave-clear row carries the squad composition,
   the reset row divides the runs, and the split table beneath the rows
   is the stopwatch's per-wave memory. A refused load is a row state,
-  and the old program stays live. The full feed is the journal screen;
-  the records summary inside the board column carries the latest rows.
+  and the old program stays live. The browser filters per-tick leaks and
+  all but the latest tower death from the journal it shows — the module
+  keeps the full authoritative record. What remains is authorship and
+  outcome, two aligned voices in the rail's chat.
 - The tech tree is read-only: owned filled, available hollow, locked
-  dashed; the ladder tiers render as their tier rule. The full DAG is
-  the tech tree screen; the records column carries the owned branch
-  summary. The agent buys; the browser watches the credits and the
-  caps.
+  dashed; the ladder tiers render as their tier rule. The full DAG is the
+  tech tree screen; the scoreline's ladder line carries the owned count
+  and the next rung. The agent buys; the browser watches the credits and
+  the caps.
 - Energy is one world pool; the tree raises the shared cap through
   one-off nodes and the repeatable ladders. Energy is a complexity
   cap: it limits the total node draw across all loaded programs, paid
