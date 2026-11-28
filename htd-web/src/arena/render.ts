@@ -140,10 +140,7 @@ const drawGround = (ctx: CanvasRenderingContext2D, vp: Viewport): void => {
 	ctx.fillRect(0, 0, vp.width, vp.height);
 };
 
-const drawRings = (
-	ctx: CanvasRenderingContext2D,
-	vp: Viewport,
-): void => {
+const drawRings = (ctx: CanvasRenderingContext2D, vp: Viewport): void => {
 	ctx.strokeStyle = PALETTE.ringFaint;
 	ctx.lineWidth = Tokens.ring.widthPx;
 	for (const radiusWorld of ARENA.guideRings) {

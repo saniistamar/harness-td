@@ -52,7 +52,12 @@ describe("the seat", () => {
 	test("does not overwrite a seat file on launch", () => {
 		const seat = mkdtempSync(join(tmpdir(), "pie-seat-"));
 		const ws = mkdtempSync(join(tmpdir(), "pie-ws-"));
-		const env = { PIE_HOME: seat, PIE_WORKSPACE: ws, PI_BIN: "/bin/echo" };
+		const env = {
+			PIE_HOME: seat,
+			PIE_WORKSPACE: ws,
+			PI_BIN: "/bin/echo",
+			HTDCTL: join(repo, "htdctl", "dist", "cli.js"),
+		};
 		expect(run([], env).status).toBe(0);
 		writeFileSync(join(seat, "APPEND_SYSTEM.md"), "the player's own prompt\n");
 		expect(run([], env).status).toBe(0);
@@ -73,6 +78,7 @@ describe("the seat", () => {
 			PIE_WORKSPACE: ws,
 			PI_BIN: "/bin/echo",
 			PIE_DISTRO: distro,
+			HTDCTL: join(repo, "htdctl", "dist", "cli.js"),
 		};
 		expect(run([], env).status).toBe(0);
 		const player = "the player's own settings\n";

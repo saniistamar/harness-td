@@ -21,10 +21,10 @@
 
 import { Array as Arr, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
+import { moduleCapOf } from "../game/projections/energy";
 import type { Model } from "../main";
 import { type HudSummaryRow, Message } from "../message";
 import { RUST, WARNING } from "../tokens";
-import { moduleCapOf } from "../game/projections/energy";
 import { flapCell } from "./flap";
 import { recordsView } from "./records";
 
@@ -194,9 +194,14 @@ const rosterRow = (
 				[h.Class("roster-id")],
 				[`module ${entry.id}${entry.restarting ? " · restarting" : ""}`],
 			),
-			h.span([h.Class("roster-state-label")], [
-				entry.refused ? `${entry.program.toUpperCase()} · REFUSED` : entry.program.toUpperCase(),
-			]),
+			h.span(
+				[h.Class("roster-state-label")],
+				[
+					entry.refused
+						? `${entry.program.toUpperCase()} · REFUSED`
+						: entry.program.toUpperCase(),
+				],
+			),
 			moduleMark(entry.program, h),
 		],
 	);

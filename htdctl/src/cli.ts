@@ -14,7 +14,6 @@ import {
 	watchStream,
 } from "./client.js";
 import { statePaths } from "./memory.js";
-import { stampLine } from "./stamp.js";
 import { resolveOrigin } from "./origin.js";
 import {
 	journalLine,
@@ -24,6 +23,7 @@ import {
 	renderPrograms,
 	renderState,
 } from "./render.js";
+import { stampLine } from "./stamp.js";
 import type {
 	BoardData,
 	CatalogData,
@@ -335,11 +335,11 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 			);
 			if (duration !== null) {
 				timer = setTimeout(() => {
-						if (until !== undefined) {
-							print(`--until ${until} not seen in ${forText ?? ""}`);
-						}
-						finish(until === undefined ? 0 : 1);
-					}, duration);
+					if (until !== undefined) {
+						print(`--until ${until} not seen in ${forText ?? ""}`);
+					}
+					finish(until === undefined ? 0 : 1);
+				}, duration);
 			}
 			const stop = (): void => finish(0);
 			process.on("SIGINT", stop);

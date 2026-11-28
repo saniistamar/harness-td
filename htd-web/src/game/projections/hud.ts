@@ -11,13 +11,13 @@ import type { FrameMs } from "../db/clock";
 import {
 	type GameStore,
 	getLastWorldAtMs,
+	readJournalRows,
 	readModules,
 	readRun,
 	readWaveState,
 	readWorld,
 } from "../db/store";
 import { ROSTER_QUERY } from "../schema";
-import { readJournalRows } from "../db/store";
 import { energyPool } from "./energy";
 
 export interface HudRosterEntry {
