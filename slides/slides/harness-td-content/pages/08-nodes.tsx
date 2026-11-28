@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -96,7 +95,6 @@ const Nodes: Page = () => (
 					</div>
 					<div style={{ flex: 1 }} />
 					<div style={{ ...monoStyle, fontSize: 11.5, color: C.muted, borderTop: `1px solid ${C.ring}`, paddingTop: 8 }}>
-						<Claim kind="settled" />
 						dynamic flow cost is exactly flow.wait · flow.move (flow.start is 0); rotate keeps the sim's pinned 6-tick cost and the
 						decide family pays 40 · the only 2-energy value node is value.if · lit = the input also accepts a literal, overridden
 						when a wire lands

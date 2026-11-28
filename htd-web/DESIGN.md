@@ -65,11 +65,6 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ivory}"
     rounded: "{rounded.md}"
-  board-gate:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.amber}"
-    rounded: "{rounded.md}"
-    padding: "12px"
   board-status:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.plate-grey}"
@@ -79,11 +74,13 @@ components:
     backgroundColor: "transparent"
     textColor: "{colors.ivory}"
     padding: "0 0 3px 0"
-  editor-button:
-    backgroundColor: "{colors.surface}"
-    textColor: "{colors.ivory}"
+  records-summary:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.plate-grey}"
     rounded: "{rounded.md}"
-    padding: "4px 10px"
+  full-screen:
+    backgroundColor: "{colors.cabinet}"
+    textColor: "{colors.ivory}"
 ---
 
 # Design System: harness-td web — The Pie Board
@@ -93,26 +90,23 @@ components:
 **Creative North Star: "The Warm Departures Board"**
 
 harness-td's web face is a station board at the Thanksgiving table: a
-matte charcoal cabinet announcing a living world. The arena is the tarmac
-window; the board is its announcer. Every semantic state change arrives
-as a split-flap fold; twenty-hertz simulation noise renders as quiet
-tabular text and never moves. There is exactly one signal colour,
-amber; everything else is ivory glyph on charcoal. The
-anti-reference is the gray developer console: no chip rows, no pinned
-tool panels, no default-styled browser chrome. The browser is read-only;
-editing and the gate are retired.
+matte charcoal cabinet announcing a living world. The arena is the
+tarmac window; the board is its announcer. Every semantic state change
+arrives as a split-flap fold; twenty-hertz simulation noise renders as
+quiet tabular text and never moves. There is exactly one signal colour,
+amber; everything else is ivory glyph on charcoal. The anti-reference is
+the gray developer console: no chip rows, no pinned tool panels, no
+default-styled browser chrome. The browser is read-only: it watches and
+never offers editing, gating or world control.
 
 The stopwatch is the one clock. The run is endless, so the only time
 read is the run's elapsed time; the tower is the clock face's centre,
 the arena's arrivals and leaks sit on the marks, and the board's slot
-refill marks say when a spawn can happen, never what. The tech tree is
-the run's shape — it reads `data/game/tech-tree.json`:
-owned filled, available hollow, locked dashed. The inspector is the
-read-only canvas: the program in force, its draw on the shared energy
-pool and its live branch. Energy is a complexity cap: it limits the
-total node draw across all loaded programs, paid at load, not per
-execution. One wallet pays placement, moves and the tree; bounty is
-flat and each wave's payout caps at half its budget.
+refill marks say when a spawn can happen, never what. The screen model
+is hybrid: the board screen pairs the stage with the board column and a
+records column that summarizes the run — the latest journal rows over a
+tree branch summary — and the inspector, journal and tech tree open as
+full screens from that column. Escape always returns to the board.
 
 **Key characteristics:**
 - Split-flap cells carry announcements; the fold is the only expressive
@@ -124,13 +118,14 @@ flat and each wave's payout caps at half its budget.
 - State by shape: filled live/owned, hollow staged/available, dashed
   refused/locked, dash empty.
 - The two showcases are development-only. They never enter the product
-  navigation; the canvas showcase never mounts an arena.
+  navigation; the canvas showcase is the only canvas showcase and never
+  mounts an arena.
 
 ## Colors
 
-A matte charcoal world with ivory glyphs and a single amber signal;
-all values are the canonical hexes in `src/tokens.ts` (`PALETTE`),
-injected as CSS custom properties by `applyTokens()`.
+A matte charcoal world with ivory glyphs and a single amber signal; all
+values are the canonical hexes in `src/tokens.ts` (`PALETTE`), injected
+as CSS custom properties by `applyTokens()`.
 
 ### Primary
 - **Amber** (#ffbe5c): the one signal — announcements, load results,
@@ -141,12 +136,14 @@ injected as CSS custom properties by `applyTokens()`.
 
 ### Secondary
 - **Sage Live** (#95bd74): program-live only. Roster states use shape,
-  not hue; there is no editor selection. Deliberately quiet next to
+  not hue; there is no selection state. Deliberately quiet next to
   amber. Drives `--ok`.
 
 ### Neutrals
-- **Cabinet** (#101318): page and editor ground (`--bg`).
-- **Panel** (#151a20): board and workspace chrome (`--panel`).
+- **Cabinet** (#101318): page ground and the full screens' ground
+  (`--bg`).
+- **Panel** (#151a20): board, records column and full-screen chrome
+  (`--panel`).
 - **Surface** (#1e242b): raised plates — flap cells, buttons, status
   (`--surface`).
 - **Editor Node** (#12161b): node-graph ground (`--node-bg`).
@@ -162,7 +159,7 @@ injected as CSS custom properties by `applyTokens()`.
   for flow nodes, slate for pure functions.
 - **Danger** (#e2584a): integrity danger band, refusals, loss flash,
   the refused mark. The error family is the one permitted hue on a
-  roster row.
+  roster or journal row.
 - **Amber Dim** (#8a5f26): the accent's furthest shade — the arena's
   rim particles and dim strokes.
 
@@ -175,82 +172,85 @@ each.
   Ramp: 44px/700 wave row (30px ≤900px); 28px/600 clock or slot line
   (21px ≤900px); 17px roll; 14px roster states; 30px banner cascade
   (20px compact, 17px ≤900px); 13px/700 letter-spacing .22em lowercase
-  wordmark; 16px/600 letter-spacing .12em gate. Always uppercase except
-  the brand name, which stays lowercase (`harness-td`).
+  wordmark. Always uppercase except the brand name, which stays
+  lowercase (`harness-td`).
 - **Data — Spline Sans Mono** (400/600): labels, counters, status,
   codes. Labels 10px/600, letter-spacing .14–.18em, uppercase; counters
   15px with `font-variant-numeric: tabular-nums`; status 11px; refusal
   codes 12px.
-- **Body — Saira** (400/600): prose, editor node rows, buttons. Base
-  14px/1.45.
+- **Body — Saira** (400/600): prose, node rows. Base 14px/1.45.
 
 **Distance rule.** The 44px wave row, the 30px banner and the integrity
 ring must parse at 3 m; the 10px mono label plane is for a glance and a
 return, not across the room. The load rows are the second read, not the
 first; the board earns it with the stopwatch, the program and the
-counter read — what a squad is shows through glyph and formation,
-never a printed reason.
+counter read — what a squad is shows through glyph and formation, never
+a printed reason.
 
 ## Layout
 
-The rig is a flex row at full viewport height (`100dvh` with a `min-height:
-100vh` fallback): stage (`flex: 1`, 14px padding) + fixed 344px board
-column + the records column (journal over tech tree, one scroll column
-beside the board). The stage frame is the arena window (1px ring border, 6px radius,
-near-black ground). The board stacks its rows top to bottom: wordmark
-plate → promise line → wave flap → the stopwatch row → the slot refill
-marks → the roll → the module roster → the seven counters (integrity,
-credits, income/min, budget, kills, highest, restarts) → the status
-plate. At ≤900px the rig stacks: stage holds 52vh, the board
-takes the rest, paddings tighten to 10px/8px, flap sizes step down. The
-retired play gate keeps its seat in the incumbent code; the design
-target carries no gate and no play-mode swap.
+The board screen is the rig: a flex row at full viewport height
+(`100dvh` with a `min-height: 100vh` fallback) — stage (`flex: 1`,
+14px padding) + fixed 344px board column + the records summary column
+(one scroll column beside the board). The stage frame is the arena
+window (1px ring border, 6px radius, near-black ground). The board
+stacks its rows top to bottom: wordmark plate → promise line → wave
+flap → the stopwatch row → the slot refill marks → the roll → the
+module roster → the seven counters (integrity, credits, income/min,
+budget, kills, highest, restarts) → the status plate. The records
+column stacks its two summaries: the latest journal rows over the tree
+branch summary, each one action away from its full screen. At ≤900px
+the rig stacks: stage holds 52vh, the board takes the rest, paddings
+tighten to 10px/8px, flap sizes step down.
 
-The inspector replaces the retired workspace: strip, module roster,
-shared energy meter, read-only canvas, ledger, selected-node details and
-journal panel. Palette, library, placement and reset controls have no
-place in the design target. The tech tree is its own read-only screen: a
-full-width DAG over `data/game/tech-tree.json` with a selected-node
-panel and the branch summary; the ladder tiers render as their tier
-rule. The journal is the run unrolled: the two voices — system facts in
-mono and agent prose in body type — on the run-relative clock, with the
-wave-clear split table beneath the rows. A tower death breaks the feed
-with the wave-restart row and the fresh plan takes over; no countdown
-returns.
+Three full screens open from the records column; Escape always returns
+to the board. The **inspector** is a full screen: module roster, shared
+energy meter with each module's draw, read-only canvas with the
+executing node marked, ledger, target mode, live node/weapon branch,
+journal panel, empty state. No palette, library, placement or reset
+control exists anywhere in the system. The **journal** screen is the
+run unrolled: the two voices — system facts in mono and agent prose in
+body type — on the run-relative clock, with the wave-clear split table
+beneath the rows. A tower death breaks the feed with the wave-restart
+row and the fresh plan takes over; no countdown returns. The **tech
+tree** screen is a read-only DAG over `data/game/tech-tree.json` with a
+selected-node panel and the branch summary; the ladder tiers render as
+their tier rule.
 
 The two showcases live under `htd-web/showcases/`, not in the product
 navigation. The arena showcase is a scripted battle at 60 fps — the
 beats run the boundary, the trickle, the pair, the counter wall (the
 legibility gate: glyph and formation read before engagement), the
 leaks, the death with the re-plan, and the wave clear with its split —
-and loops on the next wave, endless like the run. The canvas showcase is
-a read-only program at the board-strip,
-inspector and full-canvas crops. Both build over the shared libs.
+and loops on the next wave, endless like the run. The canvas showcase
+is the only canvas showcase: a read-only program gallery at the
+board-strip, inspector and full-canvas crops. Both build over the
+shared libs.
 
 ## Elevation & Depth
 
 Depth is physical, not layered-UI. Flap cells carry two inset shadows (a
 dark lower lip and a faint upper sheen) plus a 1px dark seam across the
-fold line — they read as plates, not cards. The workspace is the cabinet
-opened up, not a lifted panel: it keeps the flap plates' inset shadows and
-the 1px ring borders — no offset shadow anywhere in the system. The loss
-flash is an inset red bloom on the stage frame. No ambient drop shadows
-anywhere else.
+fold line — they read as plates, not cards. A full screen is the cabinet
+opened up, not a lifted panel: it keeps the flap plates' inset shadows
+and the 1px ring borders — no offset shadow anywhere in the system. The
+loss flash is an inset red bloom on the stage frame. No ambient drop
+shadows anywhere else.
 
 ## Shapes
 
-Radius 4px on everything plate-like (flap cells, buttons, inputs, status,
-toast); 6px only on the two big windows (stage frame, loss flash bounds);
-3px inside editor node inputs. Borders are 1px structural hairlines
-(`--border`); state borders tint the base ring with the state color via
-`color-mix` (never a colored left/right bar). Flap glyphs render through
-`::before { content: attr(data-v) }` clipped to halves — cells own their
-shape, text never overflows the plate.
+Radius 4px on everything plate-like (flap cells, buttons, inputs,
+status, summary plates); 6px only on the two big windows (stage frame,
+loss flash bounds); 3px inside node inputs. Borders are 1px structural
+hairlines (`--border`); state borders tint the base ring with the state
+color via `color-mix` (never a colored left/right bar). Flap glyphs
+render through `::before { content: attr(data-v) }` clipped to halves —
+cells own their shape, text never overflows the plate.
 
 State language: filled live/owned, hollow staged/available, dashed
 refused/locked, dash empty. Refused is the error family and may carry
-danger; every other roster state carries shape alone. The shield enemy is
-ivory like every other glyph; its double outline, not a dim stroke,
+danger; every other roster state carries shape alone. The shield enemy
+is ivory like every other glyph; its double outline, not a dim stroke,
 carries the distinction. The integrity ring takes the danger band at 25
 and the amber-deep band at 50.
 
@@ -258,56 +258,62 @@ and the amber-deep band at 50.
 
 - **Flap cell** (`.flap` with sizes `xl/md/sm/xs`): static top/bottom
   halves plus a folding leaf; the amber under-face glints at the seam
-  mid-fold; `role="img"` with one `aria-label`; honors reduced motion by
-  rendering directly. Folds only on semantic change (wave, stopwatch
-  digit, slot refill, roll,
-  roster state, banner letter).
+  mid-fold; `role="img"` with one `aria-label`; honors reduced motion
+  by rendering directly. Folds only on semantic change (wave, stopwatch
+  digit, slot refill, roll, roster state, banner letter).
 - **Board rows**: mono microlabels left, announcement cells right; the
   wave row carries the wave number and the budget readout.
 - **Stopwatch row**: mm:ss flap cells over the run's elapsed ticks —
-  the only clock on the board and the clock face's centre (R30). The
-  run is endless; no countdown rides it, and a pause never moves it.
+  the only clock on the board and the clock face's centre. The run is
+  endless; no countdown rides it, and a pause never moves it.
 - **Slot refill marks**: one mark per slot, from the wave row's
   `slot_ready`. A ready slot shows nothing (it can fire now); a spent
-  slot shows the second it refills (`+Ns`), amber-deep on the refilling
-  state. The marks say when a spawn can happen, never what; the plan
-  stays hidden until each spawn fires.
-- **Roster row**: mono module id left, a shape mark right — filled square
-  for LIVE, hollow for STAGED, dashed danger for REFUSED, dash for IDLE.
-  State never rides on hue alone.
+  slot shows the second it refills (`+Ns`), amber-deep on the
+  refilling state. The marks say when a spawn can happen, never what;
+  the plan stays hidden until each spawn fires.
+- **Roster row**: mono module id left, a shape mark right — filled
+  square for LIVE, hollow for STAGED, dashed danger for REFUSED, dash
+  for IDLE. State never rides on hue alone.
 - **Counters**: seven hairline-underlined label/value rows — integrity,
-  credits, income/min, budget, kills, highest, restarts.
-  Integrity alone takes the band colour and a bar; highest and restarts
-  are the run's memory.
+  credits, income/min, budget, kills, highest, restarts. Integrity
+  alone takes the band colour and a bar; highest and restarts are the
+  run's memory.
 - **Status plate**: the plate names the connection truth (connecting,
   connected, transport stale, cannot reach) and the oracle-degraded
   chip; it runs amber whenever it is not calm. The authorship read
   lives in the journal's load rows and the inspector's live branch —
   no AI-reason rail prints, ever.
-- **Journal**: two voices — SYSTEM (mono, the ten kinds) and AGENT
-  (body, the posted prose). Rows interleave by tick on the run-relative
-  clock; the wave-clear row carries the split and the squad
-  composition, and the split table beneath the rows is the run's
+- **Records summary**: the column's two plates on `records-summary` —
+  the latest journal rows (the feed's tail, system kinds in mono) over
+  the tree branch summary (the owned set's shape: filled owned, hollow
+  available, dashed locked at thumbnail scale). Each names its full
+  screen and opens it; Escape returns to the board.
+- **Journal screen**: two voices — SYSTEM (mono, the ten kinds) and
+  AGENT (body, the posted prose). Rows interleave by tick on the
+  run-relative clock; the wave-clear row carries the split and the
+  squad composition, and the split table beneath the rows is the run's
   per-wave memory. No AI voice, no spawn row, no reason row: what
   arrived reads at board scale through glyph and formation, and what
   the modules accepted or refused is the load rows' mono text. Refused
-  is a row
-  state, not a voice.
-- **Tech tree**: read-only DAG with filled owned, hollow available,
-  dashed locked nodes. A selected-node panel names cost, effect and
-  prerequisites; the agent buys, the browser reads.
-- **Inspector / canvas**: read-only graph with input/output handles,
-  energy badges, a weapon input port and a live branch line sourced from
-  the execution-state row (live node id, weapon family). The ledger
-  carries peak world energy, ticks/shot, bytes and the diff. No palette,
-  library, gate or write affordance.
-- **Banner**: per-letter flap cascade over the stage (36ms stagger); past
-  24 characters it reads as one plain mono plate. Sub-line mono amber.
-- **Refusal toast**: cabinet plate with danger border and mono code
-  badges, `role="alert"`.
-- **Showcases**: dev-only. The arena showcase scripts the model's beats —
-  the boundary, the trickle, the pair, the counter wall (glyph and
-  formation read before engagement), the leaks, the death with the
+  is a row state, not a voice.
+- **Tech tree screen**: read-only DAG with filled owned, hollow
+  available, dashed locked nodes. A selected-node panel names cost,
+  effect and prerequisites; the agent buys, the browser reads.
+- **Inspector / canvas**: a full screen. Module roster, shared energy
+  meter with each module's draw, then the read-only graph: input/output
+  handles, energy badges, a weapon input port and a live branch line
+  sourced from the execution-state row (live node id, weapon family);
+  the executing node carries the mark. The ledger carries peak world
+  energy, frame ticks, bytes and the diff; the target mode reads beside
+  the roster; a journal panel seats the module's rows; an empty state
+  covers a module with no program. No palette, library or write
+  affordance exists.
+- **Banner**: per-letter flap cascade over the stage (36ms stagger);
+  past 24 characters it reads as one plain mono plate. Sub-line mono
+  amber.
+- **Showcases**: dev-only. The arena showcase scripts the model's
+  beats — the boundary, the trickle, the pair, the counter wall (glyph
+  and formation read before engagement), the leaks, the death with the
   re-plan, the clear with its split — and names Canvas 2D, 60 fps,
   interpolated 20 Hz, solid live strokes and motion tokens. The canvas
   showcase draws the same program at three crops and never mounts an
@@ -322,16 +328,16 @@ and the amber-deep band at 50.
   accent hue (danger red stays the error family).
 - **Do** render the brand lowercase (`harness-td`); **don't** uppercase
   the wordmark.
-- **Do** keep state on shape; **don't** make a live or staged roster row
-  rely on hue.
-- **Don't** use gradients, glass, icon-glyphs-as-unicode, or card grids;
-  depth is the flap plate's own material.
-- **Don't** ship platform-default chrome: selection, caret, focus rings,
-  and scrollbars are themed (amber selection, amber focus ring, thin
-  scrollbars).
+- **Do** keep state on shape; **don't** make a live or staged roster
+  row rely on hue.
+- **Don't** use gradients, glass, icon-glyphs-as-unicode, or card
+  grids; depth is the flap plate's own material.
+- **Don't** ship platform-default chrome: selection, caret, focus
+  rings, and scrollbars are themed (amber selection, amber focus ring,
+  thin scrollbars).
 - **Don't** self-host substitutes: the three faces are Saira Condensed,
   Saira, Spline Sans Mono — no system display stand-ins.
 - **Don't** imply editing, gating or world control from the browser;
-  those affordances belong to the retired workspace, not to this system.
-- **Don't** put the arena in the canvas showcase; the editor core is for
-  reading programs.
+  every screen in this system is a read.
+- **Don't** put the arena in the canvas showcase; the canvas core is
+  for reading programs.

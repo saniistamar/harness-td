@@ -1,4 +1,3 @@
-import Claim, { type ClaimKind } from './Claim';
 import { C, DISPLAY, MONO, monoStyle } from '../theme';
 
 export type EnemyShape = 'triangle' | 'fork' | 'hexagon' | 'ring';
@@ -14,7 +13,6 @@ type EnemyCardProps = {
 	bounty: string;
 	tags: string;
 	note: string;
-	claim?: ClaimKind;
 	hitboxNote?: string;
 };
 
@@ -59,7 +57,6 @@ export default function EnemyCard({
 	bounty,
 	tags,
 	note,
-	claim = 'proposed',
 	hitboxNote = 'authored polygon · sim and renderer share it',
 }: EnemyCardProps) {
 	return (
@@ -84,7 +81,6 @@ export default function EnemyCard({
 			</div>
 			<div style={{ flex: 1, minWidth: 0 }}>
 				<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-					<Claim kind={claim} />
 					<span style={{ fontFamily: DISPLAY, fontSize: 30, fontWeight: 600 }}>{name}</span>
 					<span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--osd-accent)', marginLeft: 'auto' }}>{points} pt</span>
 				</div>

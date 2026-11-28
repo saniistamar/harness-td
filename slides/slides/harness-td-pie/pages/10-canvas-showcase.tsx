@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -103,7 +102,6 @@ const CanvasShowcase: Page = () => (
 						<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '8px 12px' }}>
 							<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
 								<span style={{ ...labelStyle, fontSize: 9 }}>what it exercises</span>
-								<Claim kind="proposed" />
 							</div>
 							<div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 9, marginTop: 5 }}>
 								{EXERCISES.map(([name, note]) => (
@@ -118,13 +116,11 @@ const CanvasShowcase: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="screen" cite="harness-td/014 D6; AGENTS.md § Webapp">
-				<Claim kind="proposed" />
-				The canvas showcase replaces the editor playground as the target. It mounts the editor core
-				read-only at three crops. It never mounts an arena.
+			<Margin kind="screen">
+				The canvas showcase is the gallery of the editor core at the three crops, mounted read-only.
+				It never mounts an arena.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/014 D6">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The product inspector and the showcase import the same canvas. The showcase's job is to make
 				the lib real and to keep the crops honest.
 			</Margin>

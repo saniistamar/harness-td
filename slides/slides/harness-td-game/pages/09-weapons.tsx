@@ -1,6 +1,5 @@
 import type { Page } from '@open-slide/core';
 import { content } from '../../data';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -43,7 +42,7 @@ const Weapons: Page = () => (
 						</div>
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 8, display: 'flex', justifyContent: 'space-between', gap: 14 }}>
 							<span style={{ ...monoStyle, fontSize: 10, color: C.muted }}>
-								<Claim kind="proposed" />variant nodes are a priced re-unlock of the same family record · a stat axis is design, not data
+								variant nodes are a priced re-unlock of the same family record · a stat axis is design, not data
 								<br />
 								both wired weapon nodes count toward the load-time allocation — breadth competes with depth
 								<br />
@@ -57,14 +56,12 @@ const Weapons: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D5">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The fire node has a weapon input, not a projectile enum. A weapon node carries the family, the
 				stats and the energy cost. <span style={{ color: 'var(--osd-accent)' }}>value.if</span> makes
 				the choice a value.
 			</Margin>
-			<Margin kind="source" cite="harness-td/019 D7; harness-td/014 D5">
-				<Claim kind="settled" />
+			<Margin kind="rule">
 				Each family is a value node whose descriptor resolves its weapon record at boot: the node pays
 				its own energy, the wired record adds its draw. The fire node stays in the frame; the weapon
 				changes underneath it.

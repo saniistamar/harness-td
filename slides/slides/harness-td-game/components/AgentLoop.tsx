@@ -1,4 +1,3 @@
-import Claim from './Claim';
 import { C, DISPLAY, MONO, labelStyle, monoStyle } from '../theme';
 
 const QUERIES = [
@@ -21,7 +20,7 @@ const ACTIONS = [
 const TURN = [
 	['01 read', 'query the public state'],
 	['02 decide', 'write or buy'],
-	['03 act', 'call the reducer'],
+	['03 act', 'call the public action'],
 	['04 observe', 'read the refusal or the effect'],
 ] as const;
 
@@ -31,7 +30,6 @@ export default function AgentLoop() {
 			<div style={{ display: 'flex', gap: 14, flex: 1, minHeight: 0 }}>
 				<div style={{ flex: 1, minWidth: 0, border: `1px solid ${C.ring}`, background: C.surface, padding: 14, display: 'flex', flexDirection: 'column' }}>
 					<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-						<Claim kind="proposed" />
 						<span style={{ fontFamily: DISPLAY, fontSize: 25, fontWeight: 600 }}>the agent · outside</span>
 					</div>
 					<div style={{ ...monoStyle, fontSize: 11, color: C.muted, marginTop: 5 }}>
@@ -54,7 +52,6 @@ export default function AgentLoop() {
 				</div>
 				<div style={{ flex: 1, minWidth: 0, border: `1px solid ${C.ring}`, background: C.node, padding: 14, display: 'flex', flexDirection: 'column' }}>
 					<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-						<Claim kind="settled" />
 						<span style={{ fontFamily: DISPLAY, fontSize: 25, fontWeight: 600 }}>the world · inside</span>
 					</div>
 					<div style={{ ...monoStyle, fontSize: 11, color: C.muted, marginTop: 5 }}>

@@ -5,6 +5,7 @@
 // stale plate's proof: the burst is dropped, no summary ships, and the
 // plate keeps its current health.
 
+import { Identity } from "spacetimedb";
 import { describe, expect, test } from "vitest";
 
 import { createGameStore } from "../game/db/store";
@@ -19,7 +20,10 @@ import {
 import type { Message as ShellMessage } from "../message";
 import { createChangeListener } from "./feed";
 
-function rig(offer?: (message: ShellMessage) => void) {
+function rig(
+	offer?: (message: ShellMessage) => void,
+	readJournalCursor: () => number = () => 0,
+) {
 	const db = createGameStore();
 	const { clock, set } = scriptedClock();
 	let cursor = 0;
@@ -32,6 +36,7 @@ function rig(offer?: (message: ShellMessage) => void) {
 			((message) => {
 				offers.push(message);
 			}),
+		readJournalCursor,
 	);
 	db.store.addDidFinishTransactionListener(feed.listener);
 	return {
@@ -79,6 +84,30 @@ describe("the change feed", () => {
 		expect(second?._tag === "GotGameChange" && second.events[0]?.kind).toBe(
 			"gone",
 		);
+	});
+
+	test("a same-tick journal fold re-ships the row past the cursor", async () => {
+		const r = rig(undefined, () => 1);
+		r.h.markApplied();
+		const row = {
+			id: 1n,
+			identity: Identity.zero(),
+			tick: 5n,
+			kind: "leak",
+			text: "1 leaked",
+		};
+		r.h.journalInserted(row);
+		await flush();
+		const first = r.offers.at(-1);
+		expect(
+			first?._tag === "GotGameChange" ? first.journal?.[0]?.text : undefined,
+		).toBe("1 leaked");
+		r.h.journalInserted({ ...row, text: "1 leaked · 2 leaked" });
+		await flush();
+		const second = r.offers.at(-1);
+		expect(
+			second?._tag === "GotGameChange" ? second.journal?.[0]?.text : undefined,
+		).toBe("1 leaked · 2 leaked");
 	});
 
 	test("an empty transaction ships nothing", () => {

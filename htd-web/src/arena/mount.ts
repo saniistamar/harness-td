@@ -298,6 +298,7 @@ export const createArenaLoop = <E = ArenaEmit>(
 						key: moduleKey(m.id),
 						program: programOf(m),
 						heading: m.heading,
+						weapon: m.frameWeapon,
 					})),
 					placing,
 					reduced: deps.reduced(),

@@ -1,41 +1,39 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
-import { content } from '../../data';
 import { C, DISPLAY, MONO, base, monoStyle } from '../theme';
 
 const QUESTIONS: Array<[string, string, string]> = [
 	[
 		'wave horizon',
 		'The tree and the caps are finite; the budget keeps climbing and the last authored anchor is wave 10. Does the run converge to a wall, a plateau, or a reset that carries something?',
-		'debt 11 · docs/architecture.md',
+		'waves.json · tech-tree.json',
 	],
 	[
 		'histogram home',
-		"The folds are designed expectations; the cargo tests pin the prototype roster. Where does the new roster's histogram live — a post-wave panel, journal rows, or harness-only output? The producing rows do not exist yet.",
-		'the scorecard contract · debt 12',
+		"The folds are designed expectations; the harness measures them. Where does the new roster's histogram live — a post-wave panel, journal rows, or harness-only output? The producing rows do not exist yet.",
+		'scorecard.json',
 	],
 	[
 		'reference-program pressure',
-		`The six fixtures are hand-priced; the mixed fixture draws 19 of the boot kit's cap 20 — nodes plus its two wired weapon records (R42). Does one mixed program crowd the shared cap, and what axis measures several cheap programs against it?`,
-		'tests/content.rs · debt 18',
+		`The six fixtures are hand-priced; the mixed fixture draws 20 of the boot kit's cap 20 — nodes plus its two wired weapon records. Does one mixed program crowd the shared cap, and what axis measures several cheap programs against it?`,
+		'scorecard.json · nodes.json',
 	],
 	[
 		'per-family lead',
 		'Lead is one factor per weapon — bullet 14, shell 8, beam and wave 0. Does a family-wide factor hold across squad speeds and hulls, or does targeting need per-pair tuning?',
-		'weapons[].lead · the dominance debt',
+		'weapons.json',
 	],
 	[
 		'value-node pricing',
 		'Every value node draws 1 energy and pays no ticks; value.if draws 2. Is pure-function pricing the right deal, or does the select node set a precedent the arithmetic must follow?',
-		'nodes[].ticks, nodes[].energy',
+		'nodes.json',
 	],
 	[
 		'web editor wasm',
-		'The browser reads the data and validates it with ajv; the authoring desk is retired. Authoring stays with the agent — is there any reviewed write path worth wanting back?',
-		'debt 17 · the mirror snapshot',
+		'The browser reads the data and validates it with ajv; authoring stays with the agent — is there any reviewed write path worth wanting back?',
+		'nodes.json · weapons.json',
 	],
 ];
 
@@ -66,7 +64,6 @@ const Open: Page = () => (
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
 									<span style={{ fontFamily: MONO, fontSize: 11, color: C.muted }}>{String(i + 1).padStart(2, '0')}</span>
 									<span style={{ fontFamily: DISPLAY, fontSize: 23, fontWeight: 600 }}>{name}</span>
-									<Claim kind="question" />
 								</div>
 								<div style={{ fontFamily: MONO, fontSize: 12, lineHeight: 1.45, color: C.muted, marginTop: 7, flex: 1 }}>{body}</div>
 							<div style={{ fontFamily: MONO, fontSize: 10.5, color: 'var(--osd-accent)', marginTop: 6, borderTop: `1px solid ${C.ringFaint}`, paddingTop: 5 }}>
@@ -76,8 +73,7 @@ const Open: Page = () => (
 						))}
 					</div>
 					<div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 12, paddingTop: 8, borderTop: `1px solid ${C.ring}` }}>
-						<Claim kind="settled" />the deck reads · the schemas gate · the docs rule — when review and source disagree, the
-						source wins
+						this deck is a generated review · the schemas gate · where review and source disagree, the data wins over the deck
 					</div>
 				</div>
 			</Frame>

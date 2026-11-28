@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -66,24 +65,21 @@ const Palette: Page = () => (
             <div style={{ flex: 1 }} />
             <div style={{ ...monoStyle, fontSize: 13, color: C.muted, borderTop: `1px solid ${C.ring}`, paddingTop: 12 }}>
               <div>
-                <Claim kind="proposed" />roast ground replaces charcoal; glyphs and roles stay. Every value above reads from theme.ts.
+                roast ground replaces charcoal; glyphs and roles stay. Every value above reads from the theme.
               </div>
               <div style={{ marginTop: 5 }}>
-                state is shape, not hue · the incumbent's live colour leaves the roster
+                state is shape, not hue · hue leaves the roster
               </div>
             </div>
           </div>
         </Frame>
       }
     >
-      <Margin kind="system" cite="DESIGN.md § Colors; § Typography">
-        <Claim kind="settled" />
+      <Margin kind="system">
         Amber stays the single signal. Danger red means refusals and integrity bands.
-        <Claim kind="proposed" />Roster state moves from hue to shape — filled, hollow, dashed — and
-        the Board's type roles are unchanged.
+        Roster state is carried by shape — filled, hollow, dashed — and the board's type roles are unchanged.
       </Margin>
-      <Margin kind="skin" cite="harness-td-pie · this spread">
-        <Claim kind="proposed" />
+      <Margin kind="skin">
         The warm shift lives in the ground and the glyph. No gradient, glass or second accent enters
         the UI's state language.
       </Margin>

@@ -22,10 +22,9 @@
 import { Array as Arr, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
-import type { HudSummaryRow, Message } from "../message";
+import { type HudSummaryRow, Message } from "../message";
 import { MOTION, RUST, WARNING } from "../tokens";
 import { flapCell } from "./flap";
-import { gateView } from "./gate";
 
 /** W7: wave 0 is the projection's no-world answer — the board renders "—"
  *  until a world row lands. */
@@ -38,7 +37,7 @@ export const DASH = "—";
 
 const COUNTER_LABELS = [
 	"integrity",
-	"resource",
+	"credits",
 	"income/min",
 	"budget",
 	"kills",
@@ -170,32 +169,38 @@ export const sampleHighlight = (
 	}, intervalMs);
 };
 
+const moduleMark = (
+	state: "live" | "staged" | "idle",
+	h: HtmlBuilder<Message>,
+): Html =>
+	h.span(
+		[h.Class(`module-mark mark-${state}`), h.Attribute("aria-hidden", "true")],
+		[],
+	);
+
 const rosterRow = (
 	h: HtmlBuilder<Message>,
 	entry: HudSummaryRow["roster"][number],
 	selected: Option.Option<number>,
 ): Html => {
-	const id = `module ${entry.id}${entry.restarting ? " · restarting" : ""}`;
-	return h.div(
+	const isSelected = Option.isSome(selected) && selected.value === entry.id;
+	return h.button(
 		[
 			h.Class(
-				[
-					"roster-row",
-					Option.isSome(selected) && selected.value === entry.id
-						? "roster-selected"
-						: "",
-				]
+				["roster-row", isSelected ? "roster-selected" : ""]
 					.filter((part) => part.length > 0)
 					.join(" "),
 			),
+			h.Attribute("aria-pressed", String(isSelected)),
+			h.OnClick(Message.SelectedModule({ id: entry.id })),
 		],
 		[
-			h.span([h.Class("roster-id")], [id]),
-			flapCell(h, {
-				value: entry.program,
-				size: "xs",
-				class: `roster-state roster-${entry.program}`,
-			}),
+			h.span(
+				[h.Class("roster-id")],
+				[`module ${entry.id}${entry.restarting ? " · restarting" : ""}`],
+			),
+			h.span([h.Class("roster-state-label")], [entry.program.toUpperCase()]),
+			moduleMark(entry.program, h),
 		],
 	);
 };
@@ -205,21 +210,43 @@ const counterRow = (
 	label: string,
 	value: string,
 	bandClass: string,
+	barPct: number | null,
 ): Html =>
 	h.div(
 		[h.Class("counter-row")],
 		[
-			h.b([h.Class("counter-label")], [label]),
-			h.span(
+			h.div(
+				[h.Class("counter-line")],
 				[
-					h.Class(
-						["counter-value", bandClass]
-							.filter((part) => part.length > 0)
-							.join(" "),
+					h.b([h.Class("counter-label")], [label]),
+					h.span(
+						[
+							h.Class(
+								["counter-value", bandClass]
+									.filter((part) => part.length > 0)
+									.join(" "),
+							),
+						],
+						[value],
 					),
 				],
-				[value],
 			),
+			...(barPct === null
+				? []
+				: [
+						h.div(
+							[h.Class(["counter-bar", bandClass].filter(Boolean).join(" "))],
+							[
+								h.div(
+									[
+										h.Class("counter-fill"),
+										h.Attribute("style", `width: ${barPct}%`),
+									],
+									[],
+								),
+							],
+						),
+					]),
 		],
 	);
 
@@ -263,16 +290,14 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const world = hasWorld(model.hud);
 	return h.aside(
 		[
-			h.Class("board board-down:board-stacked"),
+			h.Class("board board-down:board-stacked board-down:board-flow"),
 			h.Attribute("aria-label", "world announcements"),
 		],
 		[
 			h.div([h.Class("board-plate")], ["harness-td"]),
 			h.div(
 				[h.Class("board-promise")],
-				[
-					"the tower runs the defense as a program — rewrite its modules to survive",
-				],
+				["the defense is a program the agent writes — watch it hold the line"],
 			),
 			h.div(
 				[h.Class("board-row")],
@@ -283,6 +308,14 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 						size: "xl",
 						label: `wave ${world ? model.hud.wave : DASH}`,
 					}),
+					h.span(
+						[h.Class("board-wave-meta")],
+						[
+							world
+								? `budget ${model.hud.budget ?? DASH} · slots ${model.hud.slots ?? DASH}`
+								: DASH,
+						],
+					),
 				],
 			),
 			// The stopwatch (019 D5/P6.2): the run's elapsed time, the only
@@ -337,10 +370,13 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 						label,
 						values[i] ?? DASH,
 						// W1's bands are a live-world reading: the honest dash
-						// carries no band (008 P7.5, Tynan).
+						// carries no band.
 						world && label === "integrity"
 							? integrityClass(model.hud.counters.integrity)
 							: "",
+						world && label === "integrity"
+							? (model.hud.counters.integrity / RUST.integrityMax) * 100
+							: null,
 					),
 				),
 			),
@@ -348,9 +384,6 @@ export const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
 				[h.Class(plateClass(model)), h.Role("status")],
 				statusLines(model, h),
 			),
-			// The gate, seated from the one shared builder (P9.4: one gate,
-			// two seats — the strip renders the same builder).
-			gateView(model, h),
 		],
 	);
 };

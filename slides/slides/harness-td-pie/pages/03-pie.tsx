@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -68,13 +67,11 @@ const PieDetail: Page = () => (
         </Frame>
       }
     >
-      <Margin kind="rule" cite="harness-td/019 D2">
-        <Claim kind="settled" />
+      <Margin kind="rule">
         At zero the field clears, integrity refills to 100 and the wave re-plans with nothing rolled back — its number stays, the
         clock keeps running. The drawing shows a retry; it does not show a repair rule.
       </Margin>
-      <Margin kind="skin" cite="harness-td-pie · this spread">
-        <Claim kind="proposed" />
+      <Margin kind="skin">
         The wedge mark is a visual note, not a bite timer. Damage remains one fixed subtraction on
         contact.
       </Margin>

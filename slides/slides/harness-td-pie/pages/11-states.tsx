@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -66,7 +65,7 @@ const States: Page = () => (
 							</div>
 							<div style={{ flex: 1, border: `1px solid ${C.ring}`, background: C.surface, padding: 14 }}>
 								<div style={{ ...labelStyle, display: 'flex', alignItems: 'baseline', gap: 6 }}>
-									<Claim kind="proposed" />journal states
+									journal states
 								</div>
 								{JOURNAL_STATES.map(([name, note, danger]) => (
 									<div key={name} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontFamily: MONO, fontSize: 11, color: C.muted, marginTop: 7 }}>
@@ -75,12 +74,12 @@ const States: Page = () => (
 									</div>
 								))}
 								<div style={{ ...monoStyle, fontSize: 10, color: C.muted, marginTop: 10 }}>
-									<Claim kind="proposed" />no reason row · no spawn row · rows aggregate per event kind per tick
+									no reason row · no spawn row · rows aggregate per event kind per tick
 								</div>
 							</div>
 							<div style={{ flex: 1, border: `1px solid var(--osd-accent)`, background: C.node, padding: 14 }}>
 								<div style={{ ...labelStyle, display: 'flex', alignItems: 'baseline', gap: 6 }}>
-									<Claim kind="proposed" />planner states · two hidden
+									planner states · two hidden
 								</div>
 								{PLAN_STATES.map(([name, note]) => (
 									<div key={name} style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 6, marginTop: 6 }}>
@@ -104,20 +103,18 @@ const States: Page = () => (
 						</div>
 						<div style={{ flex: 1 }} />
 						<div style={{ ...monoStyle, fontSize: 11, color: C.muted, borderTop: `1px solid ${C.ring}`, paddingTop: 10 }}>
-							<Claim kind="proposed" />the run advances only while watched · paused holds the plan and the stopwatch · a live module with no shot in N slots reads quiet
+							the run advances only while watched · paused holds the plan and the stopwatch · a live module with no shot in N slots reads quiet
 						</div>
 					</div>
 				</Frame>
 			}
 		>
-			<Margin kind="screen" cite="htd-web/DESIGN.md § Components; harness-td-pie · this spread">
-				<Claim kind="proposed" />
+			<Margin kind="screen">
 				Roster, journal and planner states are read-only plates; no button writes to the world.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/019 D1; harness-td/019 D5">
-				<Claim kind="settled" />
+			<Margin kind="rule">
 				Stale retries on its own; cannot-reach needs a reload. Degradation is world state and clears
-				only on a jev answer. The plan stays hidden until each spawn fires; the chain never surfaces.
+				only on an oracle answer. The plan stays hidden until each spawn fires; the chain never surfaces.
 			</Margin>
 		</Spread>
 		<Footer />

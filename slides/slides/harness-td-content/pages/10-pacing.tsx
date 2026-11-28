@@ -1,12 +1,11 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
 import { content } from '../../data';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle, plateStyle, proseStyle } from '../theme';
 
-// ---- the flat income model (019 D3) ----
+// ---- the flat income model ----
 // Every spawn buys the point-cheapest squad, all bodies die, a kill pays
 // bounty — flat, points / 2 — and the wave pays out at most half its
 // budget. The budget interpolates linearly between the authored anchors
@@ -21,19 +20,18 @@ const perKill = cheapest.members.reduce((sum, m) => sum + (enemyBy.get(m.enemy)?
 const lastAnchor = anchors[anchors.length - 1];
 const COOLDOWN = content.waves.cooldownTicks;
 
-// Authored here — it duplicates the module's content::wave_params resolver
-// (linear between anchors; the +12 extrapolation past the last anchor is
-// this page's own model, not the module's).
+// The model behind page 10's chart — linear between anchors, +12 past the
+// last; this page's own model, not the module's. Slots round down.
 const anchorAt = (wave: number): { budget: number; slots: number } => {
 	if (wave <= lastAnchor.wave) {
 		const lower = [...anchors].reverse().find((a) => a.wave <= wave) ?? anchors[0];
 		const upper = anchors.find((a) => a.wave >= wave) ?? lastAnchor;
 		if (lower.wave === upper.wave) return { budget: lower.budget, slots: lower.slots };
 		const t = (wave - lower.wave) / (upper.wave - lower.wave);
-		return { budget: lower.budget + t * (upper.budget - lower.budget), slots: lower.slots + t * (upper.slots - lower.slots) };
+		return { budget: lower.budget + t * (upper.budget - lower.budget), slots: Math.floor(lower.slots + t * (upper.slots - lower.slots)) };
 	}
-	// Past the last anchor (019 D4): +12 per wave, slots track the budget
-	// through the last anchor's points per slot, g floors at one tick.
+	// Past the last anchor: +12 per wave, slots track the budget
+	// through the last anchor's points per slot, floored.
 	const budget = lastAnchor.budget + 12 * (wave - lastAnchor.wave);
 	return { budget, slots: Math.max(2, Math.floor(budget / lastAnchor.pointsPerSlot)) };
 };
@@ -190,7 +188,7 @@ const Pacing: Page = () => (
 				<div style={{ ...plateStyle, padding: 16 }}>
 					<div style={labelStyle}>the model</div>
 					<p style={{ ...proseStyle, fontSize: 16, margin: '8px 0 0', lineHeight: 1.45 }}>
-						<Claim kind="settled" />every spawn buys the {cheapest.cost}-point cheapest squad ({bodies} bodies, {perKill} credits a
+						every spawn buys the {cheapest.cost}-point cheapest squad ({bodies} bodies, {perKill} credits a
 						kill), all bodies die, a kill pays bounty — flat, points / 2 — and the wave pays out at most half its
 						budget. No pay rise: income grows with the wave budget alone ({COOLDOWN}-tick slot cooldown; past w10 the
 						ladder adds +12 per wave). Recomputed from the data.
@@ -199,14 +197,12 @@ const Pacing: Page = () => (
 				<div style={{ ...plateStyle, padding: 16 }}>
 					<div style={labelStyle}>what the shape says</div>
 					<div style={{ ...monoStyle, fontSize: 12.5, color: C.muted, marginTop: 8, lineHeight: 1.6 }}>
-						<Claim kind="proposed" />
 						the first tier is affordable by wave {firstTier} · {treeComplete > 0 ? `the bounded set clears around wave ${treeComplete}` : 'the bounded set does not clear by wave 10'} · the energy ladder never completes — tier prices double while income grows linearly, and the wall is intended
 					</div>
 				</div>
 				<div style={{ ...plateStyle, padding: 16, flex: 1 }}>
 					<div style={labelStyle}>the honest caveat</div>
 					<p style={{ ...proseStyle, fontSize: 16, margin: '8px 0 0', lineHeight: 1.45 }}>
-						<Claim kind="question" />
 						The model spends nothing on placements or moves, always buys the cheapest squad, and the pool never binds it.
 						Real runs are slower than the amber line; the shape, not the date, is the review.
 					</p>

@@ -1,6 +1,5 @@
 import type { Page } from '@open-slide/core';
 import { content } from '../../data';
-import Claim from '../components/Claim';
 import EnemyCard, { type EnemyShape } from '../components/EnemyCard';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
@@ -60,14 +59,12 @@ const Enemies: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D2">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				Enemies are data, not code. A new enemy is a new record and a new hitbox, not a new branch in
 				the sim. The records are public: the agent queries them, the AI reads them, the browser draws them.
 			</Margin>
-			<Margin kind="source" cite="htd-web DESIGN.md § Shapes; harness-td/019 R31">
-				<Claim kind="settled" />
-				The current four shapes and their stats are the first records. The authored hitbox is the shape
+			<Margin kind="rule">
+				The first records are the four shapes and their stats. The authored hitbox is the shape
 				grammar — the shield's arc encodes its front arc; the renderer draws it.
 			</Margin>
 		</Spread>

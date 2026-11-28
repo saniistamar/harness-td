@@ -1,19 +1,14 @@
-// The tech tree view (019 P6.4): read-only, drawn straight from
-// data/game/tech-tree.json. The authored tiers render as authored: the
-// one-off nodes in their branch tier order, and the repeatable ladders
-// (energyTier — cost doubles per tier, unbounded; moduleTier — bounded by
-// the authored bound) rendered as their tier rule, not as one node. Owned
-// nodes fill (the world row's owned set); everything else is hollow. No
-// purchase UI: the agent buys, the browser reads. Pure in the model —
-// the data import is the authored tree, the owned set rides the summary.
+// The tech-tree data and the records-column summary. The full DAG lives in
+// views/tree-screen.ts; this module reads the authored tree and states the
+// owned/available/locked rule both surfaces share.
 
-import { Array as Arr } from "effect";
+import { Array as Arr, Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import techTreeJson from "../../../data/game/tech-tree.json";
 import type { Model } from "../main";
-import type { Message } from "../message";
-/** One authored tree record — the schema's shape (the fields the view
- *  draws; the sim reads the rest). */
+import { Message } from "../message";
+
+/** One authored tree record — the schema's shape. */
 export interface TechRecord {
 	id: string;
 	label: string;
@@ -22,18 +17,15 @@ export interface TechRecord {
 	cost: number;
 	prerequisites: string[];
 	tier: number;
-	/** The repeatable cap ladders: cost multiplies by `growth` per tier
-	 *  past 1; `bound` caps a ladder's purchases (moduleTier), an absent
-	 *  bound is unbounded (energyTier). */
+	/** The repeatable cap ladders: cost multiplies by `growth` per tier past
+	 *  1; `bound` caps a ladder's purchases. */
 	ladder?: { growth: number; bound?: number };
 }
 
 export const TREE: ReadonlyArray<TechRecord> = techTreeJson;
 
-const BRANCHES = ["energy", "modules", "weapons", "utility"] as const;
+export const BRANCHES = ["energy", "modules", "weapons", "utility"] as const;
 
-/** The authored branch labels for the ladder ids (the two cap ladders sit
- *  beside their branch's one-offs). */
 export const ladderCostText = (node: TechRecord): string => {
 	if (node.ladder === undefined) return `${node.cost}`;
 	const bound =
@@ -43,7 +35,6 @@ export const ladderCostText = (node: TechRecord): string => {
 	return `${node.cost} ×${node.ladder.growth} per tier · ${bound}`;
 };
 
-/** The effect line, from the data. */
 export const effectText = (node: TechRecord): string => {
 	if (node.effect.kind === "raiseEnergyCap")
 		return `cap +${node.effect.amount}`;
@@ -56,7 +47,7 @@ export const effectText = (node: TechRecord): string => {
 };
 
 /** The owned ids split the tree: filled owned, hollow available, dashed
- *  locked (a prerequisite not yet owned — DESIGN.md's state language). */
+ *  locked. */
 export const nodeState = (
 	node: TechRecord,
 	owned: ReadonlyArray<string>,
@@ -67,79 +58,54 @@ export const nodeState = (
 		: "locked";
 };
 
-const nodeRow = (
+const branchLine = (
+	model: Model,
+	branch: (typeof BRANCHES)[number],
 	h: HtmlBuilder<Message>,
-	node: TechRecord,
-	owned: ReadonlyArray<string>,
 ): Html => {
-	const state = nodeState(node, owned);
-	const ladder = node.ladder !== undefined;
+	const nodes = Arr.filter(TREE, (node) => node.branch === branch);
+	const owned = Arr.filter(nodes, (node) =>
+		model.hud.ownedTechs.includes(node.id),
+	);
+	const next = Arr.findFirst(
+		nodes,
+		(node) => nodeState(node, model.hud.ownedTechs) === "available",
+	);
 	return h.div(
+		[h.Class("tree-summary-row")],
 		[
-			h.Class(
-				[
-					"tree-node",
-					state === "owned"
-						? "tree-owned"
-						: state === "available"
-							? "tree-available"
-							: "tree-locked",
-				].join(" "),
-			),
-			h.Attribute(
-				"aria-label",
-				`${node.label} — ${ladderCostText(node)} — ${effectText(node)} — ${state}`,
-			),
-		],
-		[
-			h.span([h.Class("tree-label")], [node.label]),
+			h.span([h.Class("tree-summary-branch")], [branch]),
 			h.span(
-				[h.Class("tree-effect")],
+				[h.Class("tree-summary-count")],
+				[`${owned.length}/${nodes.length}`],
+			),
+			h.span(
+				[h.Class("tree-summary-next")],
 				[
-					`${effectText(node)}${ladder ? ` · ${ladderCostText(node)}` : ` · ${node.cost}`}`,
+					Option.isSome(next)
+						? `next · ${next.value.label}`
+						: owned.length === nodes.length
+							? "complete"
+							: "locked",
 				],
 			),
-			node.prerequisites.length > 0
-				? h.span(
-						[h.Class("tree-prereq")],
-						[`← ${node.prerequisites.join(", ")}`],
-					)
-				: h.span([h.Class("tree-prereq")], [""]),
 		],
 	);
 };
 
-const branchView = (
-	h: HtmlBuilder<Message>,
-	branch: (typeof BRANCHES)[number],
-	nodes: ReadonlyArray<TechRecord>,
-	owned: ReadonlyArray<string>,
-): Html =>
-	h.div(
-		[h.Class("tree-branch"), h.Attribute("aria-label", `${branch} branch`)],
+/** The records-column summary: a header that opens the full DAG and the
+ *  branch read. */
+export const treeSummaryView = (model: Model, h: HtmlBuilder<Message>): Html =>
+	h.section(
+		[h.Class("tree tree-summary"), h.Attribute("aria-label", "tech tree")],
 		[
-			h.div([h.Class("journal-head")], [branch]),
-			// Tier order is the authored order within a branch; the tiers
-			// render with their authored number (019 P6.4: as authored).
-			...[...nodes]
-				.sort((a, b) => a.tier - b.tier)
-				.map((node) => nodeRow(h, node, owned)),
+			h.button(
+				[
+					h.Class("records-head"),
+					h.OnClick(Message.Navigated({ screen: "tree" })),
+				],
+				["tech tree"],
+			),
+			...BRANCHES.map((branch) => branchLine(model, branch, h)),
 		],
 	);
-
-export const treeView = (model: Model, h: HtmlBuilder<Message>): Html => {
-	const owned = model.hud.ownedTechs;
-	return h.aside(
-		[
-			h.Class("tree board-down:tree-stacked"),
-			h.Attribute("aria-label", "tech tree"),
-		],
-		[
-			h.div([h.Class("board-plate")], ["tech tree"]),
-			...BRANCHES.flatMap((branch) => {
-				const nodes = Arr.filter(TREE, (n) => n.branch === branch);
-				return nodes.length === 0 ? [] : [branchView(h, branch, nodes, owned)];
-			}),
-		],
-	);
-};

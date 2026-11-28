@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -40,7 +39,7 @@ const Upgrades: Page = () => (
 						</div>
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 8, display: 'flex', justifyContent: 'space-between', gap: 14 }}>
 							<span style={{ ...monoStyle, fontSize: 10, color: C.muted }}>
-								<Claim kind="proposed" />purchases persist through a wave clear and through a tower death · nothing rolls back · reset_world starts a new run and re-owns the starting kit
+								purchases persist through a wave clear and through a tower death · nothing rolls back · a reset starts a new run and re-owns the starting kit
 							</span>
 							<span style={{ ...monoStyle, fontSize: 10, color: 'var(--osd-accent)' }}>
 								the browser reads owned · available · locked
@@ -50,18 +49,16 @@ const Upgrades: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/019 D3; harness-td/019 R20">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The tree is the run’s shape: one-time unlocks plus repeatable cap tiers. The energy ladder is
 				unbounded (first tier 40, each next doubles); the module ladder is bounded (first tier 60,
 				growth ×2, four tiers). Geometric costs against linear income wall the ladder — the wall is
 				intended: the tree is the mid-game ladder, not the shop.
 			</Margin>
-			<Margin kind="source" cite="htd-web/DESIGN.md § Layout; harness-td/019 D2">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The web screen is a read-only tree. Owned is filled, available hollow, locked dashed. The
 				state language is the roster’s shape language, not a second hue. A death leaves the tree
-				owned; only reset_world re-owns the kit.
+				owned; only a reset re-owns the kit.
 			</Margin>
 		</Spread>
 		<Footer />

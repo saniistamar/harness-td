@@ -1,6 +1,5 @@
 import type { Page } from '@open-slide/core';
 import { content } from '../../data';
-import Claim from '../components/Claim';
 import type { EnemyShape } from '../components/EnemyCard';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
@@ -71,7 +70,6 @@ const Squads: Page = () => (
 						<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '11px 14px', flex: 1, minHeight: 0 }}>
 							<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
 								<span style={labelStyle}>the composite profile is the AI’s read</span>
-								<Claim kind="proposed" />
 								<span style={{ ...monoStyle, fontSize: 10, color: C.muted, marginLeft: 'auto' }}>one slot · one squad · one cost</span>
 							</div>
 							<div style={{ display: 'grid', gridTemplateColumns: '1fr 1.1fr 1.1fr', gap: '5px 14px', marginTop: 9 }}>
@@ -99,15 +97,13 @@ const Squads: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D1; harness-td/019 D1">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				A squad is data: members, offsets, delays, profile tags, an authored score, point cost. Cost is
 				member points plus a formation premium. The planner never invents a formation; it chooses
 				squads the designer authored, within the budget, cheapest-first.
 			</Margin>
-			<Margin kind="source" cite="harness-td/006 D2; harness-td/019 D1">
-				<Claim kind="settled" />
-				The old elite and event flavor moves here: an elite escort is a squad profile, not a separate
+			<Margin kind="rule">
+				The elite and event flavor moves here: an elite escort is a squad profile, not a separate
 				wave roll. The hidden chain breaks the top-band tie; the nonce seeds the bearings.
 			</Margin>
 		</Spread>

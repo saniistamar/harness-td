@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -57,7 +56,7 @@ const ArenaShowcase: Page = () => (
 							</div>
 							<div style={{ width: 290, display: 'flex', flexDirection: 'column', gap: 8 }}>
 								<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: 9 }}>
-									<div style={{ ...labelStyle, fontSize: 9 }}><Claim kind="proposed" />the cue sheet</div>
+									<div style={{ ...labelStyle, fontSize: 9 }}>the cue sheet</div>
 									{CUES.map(([n, name, note]) => (
 										<div key={n} style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 3, marginTop: 3 }}>
 											<div style={{ display: 'flex', gap: 7, alignItems: 'baseline' }}>
@@ -86,13 +85,11 @@ const ArenaShowcase: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="screen" cite="harness-td/014 D6; AGENTS.md § Webapp">
-				<Claim kind="proposed" />
+			<Margin kind="screen">
 				The arena showcase is a development bench, not a product route. It mounts the real arena and
-				FX; a scripted world drives the cues. No SpacetimeDB, no game database, no controls.
+				FX; a scripted world drives the cues. No world rows, no controls.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/014 D6">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The showcase exists to force the arena lib out of the shell. If the product and the showcase
 				both mount it, the lib is real.
 			</Margin>

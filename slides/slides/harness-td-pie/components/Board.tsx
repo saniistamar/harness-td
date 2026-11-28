@@ -1,4 +1,3 @@
-import Claim from './Claim';
 import type { ModuleState } from './Pie';
 import { C, DISPLAY, MONO } from '../theme';
 
@@ -19,7 +18,7 @@ type BoardProps = {
 	restarts: string;
 	status?: string;
 	mode?: string;
-	author?: { lastLoad: string; slot: string };
+	records?: { journal: string; tree: string };
 };
 
 export function ModuleMark({ state, size = 10 }: { state: ModuleState; size?: number }) {
@@ -86,7 +85,7 @@ export default function Board({
 	restarts,
 	status = 'connected · 20 Hz',
 	mode = 'read only · last wave 4/4',
-	author = { lastLoad: 'sentry', slot: 's02' },
+	records = { journal: 'wave 4 clear · split 04:09', tree: 'energy II owned · 2 families unlocked' },
 }: BoardProps) {
 	const health = band(integrity);
 	const [usedRaw, totalRaw] = slots.split('/');
@@ -169,19 +168,27 @@ export default function Board({
 					</div>
 				))}
 			</div>
-			<div style={{ border: `1px solid ${C.ring}`, borderRadius: 'var(--osd-radius)', background: C.node, padding: '7px 9px', marginTop: 9 }}>
-				<div style={{ fontFamily: MONO, fontSize: 8, letterSpacing: '0.12em', color: C.muted }}>
-					<Claim kind="proposed" />author outside this page
+			<div style={{ borderTop: `1px solid ${C.ring}`, marginTop: 9, paddingTop: 7 }}>
+				<div style={{ fontFamily: MONO, fontSize: 9, letterSpacing: '0.14em', color: C.muted }}>RECORDS</div>
+				<div style={{ border: `1px solid ${C.ring}`, borderRadius: 'var(--osd-radius)', background: C.node, padding: '6px 9px', marginTop: 6 }}>
+					<div style={{ fontFamily: MONO, fontSize: 8, letterSpacing: '0.12em', color: C.muted }}>journal · latest</div>
+					<div style={{ fontFamily: MONO, fontSize: 10, color: C.ivory, marginTop: 3 }}>{records.journal}</div>
 				</div>
-				<div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontSize: 10.5, marginTop: 4 }}>
-					<span>last load · {author.lastLoad}</span>
-					<span style={{ color: 'var(--osd-accent)' }}>{author.slot}</span>
+				<div style={{ border: `1px solid ${C.ring}`, borderRadius: 'var(--osd-radius)', background: C.node, padding: '6px 9px', marginTop: 6 }}>
+					<div style={{ fontFamily: MONO, fontSize: 8, letterSpacing: '0.12em', color: C.muted }}>tree · branches</div>
+					<div style={{ fontFamily: MONO, fontSize: 10, color: C.ivory, marginTop: 3 }}>{records.tree}</div>
 				</div>
-				<div style={{ fontFamily: MONO, fontSize: 9, color: C.muted, marginTop: 2 }}>
-					loaded by · player
-				</div>
-				<div style={{ fontFamily: MONO, fontSize: 9, color: 'var(--osd-accent)', marginTop: 2 }}>
-					program · beam → grenade
+				<div style={{ border: `1px solid var(--osd-accent)`, borderRadius: 'var(--osd-radius)', padding: '6px 9px', marginTop: 6 }}>
+					<div style={{ display: 'flex', gap: 6, fontFamily: MONO, fontSize: 9.5, letterSpacing: '0.1em', color: 'var(--osd-accent)', textTransform: 'uppercase' }}>
+						<span>inspector</span>
+						<span style={{ color: C.muted }}>·</span>
+						<span>journal</span>
+						<span style={{ color: C.muted }}>·</span>
+						<span>tech tree</span>
+					</div>
+					<div style={{ fontFamily: MONO, fontSize: 8.5, color: C.muted, marginTop: 3 }}>
+						full screens from this column · escape returns to the board
+					</div>
 				</div>
 			</div>
 			<div style={{ flex: 1 }} />

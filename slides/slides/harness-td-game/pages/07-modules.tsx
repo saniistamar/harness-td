@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -34,7 +33,6 @@ const Modules: Page = () => (
 							<div>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
 									<span style={labelStyle}>the cap ladder</span>
-									<Claim kind="proposed" />
 								</div>
 								<div style={{ display: 'flex', gap: 8, marginTop: 9 }}>
 									{CAPS.map(([name, cap, cost]) => (
@@ -49,7 +47,6 @@ const Modules: Page = () => (
 							<div>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
 									<span style={labelStyle}>placement cost by count</span>
-									<Claim kind="settled" />
 								</div>
 								<div style={{ display: 'flex', gap: 6, marginTop: 9 }}>
 									{COSTS.map((cost, i) => (
@@ -66,7 +63,6 @@ const Modules: Page = () => (
 							<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 12 }}>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
 									<span style={labelStyle}>the roster reads shape</span>
-									<Claim kind="settled" />
 								</div>
 								<div style={{ display: 'flex', gap: 14, marginTop: 9, ...monoStyle, fontSize: 12, color: C.muted }}>
 									<span>■ live</span>
@@ -84,14 +80,12 @@ const Modules: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D4">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				Module cap is a tech-tree branch. A purchase raises the count; placements still cost the
 				exponential ladder. The one wallet makes a second module compete with an energy tier; its
 				program also draws from the shared pool.
 			</Margin>
-			<Margin kind="source" cite="harness-td/019 R19; harness-td/019 R45">
-				<Claim kind="settled" />
+			<Margin kind="rule">
 				Placement is server-authorized, uses the keepout and arena clamp, and refunds nothing on
 				removal. The cap gates at its home: E_MODULE_CAP at placement against the live cap, E_ENERGY
 				at the load.

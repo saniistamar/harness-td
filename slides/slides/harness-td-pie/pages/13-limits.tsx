@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -34,7 +33,7 @@ const Limits: Page = () => (
 								<span style={{ fontFamily: DISPLAY, fontSize: 22, color: C.muted, textDecoration: 'line-through' }}>{claim}</span>
 								<span style={{ fontFamily: MONO, fontSize: 16, color: C.danger }}>×</span>
 								<span style={{ display: 'flex', alignItems: 'baseline', ...monoStyle, fontSize: 11, color: 'var(--osd-accent)' }}>
-									<Claim kind={i > 3 ? 'proposed' : 'settled'} />{truth}
+									{truth}
 								</span>
 							</div>
 						))}
@@ -46,12 +45,10 @@ const Limits: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="screen" cite="harness-td-pie · this spread">
-				<Claim kind="proposed" />
+			<Margin kind="screen">
 				The crimped edge suggests loss; it must never suggest a bite timer, a repair or a second life.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/014 D1, D4; docs/architecture.md § The debts">
-				<Claim kind="settled" />
+			<Margin kind="rule">
 				These are stood-out decisions in the game, not pending features. The skin must not hint they
 				are coming.
 			</Margin>

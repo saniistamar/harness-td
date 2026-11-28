@@ -31,9 +31,9 @@ pub const DECIDE_TICKS: u32 = 40;
 
 /// The sim's implemented weapons — the ids `flow.fire` delivers at runtime,
 /// each through a shape the sim implements (beam hitscan, bolt projectile,
-/// shell splash; the cone is the recorded gap, R8's post-P4.3 reading). The
-/// content constructor pins every id to a `weapons.json` record.
-pub const PROJECTILES: &[&str] = &["bolt", "shell", "beam"];
+/// shell splash, wave cone). The content constructor pins every id to a
+/// `weapons.json` record with that shape.
+pub const PROJECTILES: &[&str] = &["bolt", "shell", "beam", "wave"];
 
 /// The target-selection policies — the selectors `ModuleReader::select`
 /// implements; `flow.target`'s authored options pin to this list, and the

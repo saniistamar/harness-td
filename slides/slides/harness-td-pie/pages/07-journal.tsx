@@ -1,11 +1,10 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
 import Margin from '../components/Margin';
 import Spread from '../components/Spread';
-import { C, DISPLAY, MONO, base, labelStyle, monoStyle, proseStyle } from '../theme';
+import { C, MONO, base, labelStyle, monoStyle, proseStyle } from '../theme';
 
 type Row = {
 	slot: string;
@@ -93,7 +92,7 @@ const Journal: Page = () => (
 								<div style={{ flex: 1, minWidth: 0, padding: '7px 12px', display: 'flex', flexDirection: 'column' }}>
 									<div style={{ display: 'grid', gridTemplateColumns: '50px 70px 62px 1fr', gap: 9, fontFamily: MONO, fontSize: 8, letterSpacing: '0.12em', color: C.muted, paddingBottom: 4 }}>
 										<span>slot</span>
-										<span><Claim kind="proposed" />clock</span>
+										<span>clock</span>
 										<span>voice</span>
 										<span>row · consequence</span>
 									</div>
@@ -119,13 +118,13 @@ const Journal: Page = () => (
 										})}
 									</div>
 									<div style={{ ...monoStyle, fontSize: 9, color: C.muted, borderTop: `1px solid ${C.ring}`, paddingTop: 5 }}>
-										the clock column is the run’s stopwatch · <Claim kind="proposed" />ticks exclude pauses · wall time is the author’s, never the world’s
+										the clock column is the run’s stopwatch · ticks exclude pauses · wall time is the author’s, never the world’s
 									</div>
 								</div>
 							</div>
 							<div style={{ width: 204, display: 'flex', flexDirection: 'column', gap: 8 }}>
 								<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: 9, flex: 1 }}>
-									<div style={{ ...labelStyle, fontSize: 9 }}><Claim kind="proposed" />the voices</div>
+									<div style={{ ...labelStyle, fontSize: 9 }}>the voices</div>
 									{VOICES.map(([voice, note, color]) => (
 										<div key={voice} style={{ marginTop: 8 }}>
 											<div style={{ fontFamily: MONO, fontSize: 10, color }}>{voice}</div>
@@ -143,7 +142,7 @@ const Journal: Page = () => (
 									</div>
 								</div>
 								<div style={{ border: `1px solid var(--osd-accent)`, background: C.surface, padding: 9, ...monoStyle, fontSize: 9, color: C.muted }}>
-									<Claim kind="proposed" />opened from the records column beside the board
+									a full screen · opened from the records column · escape returns to the board
 								</div>
 							</div>
 						</div>
@@ -151,13 +150,12 @@ const Journal: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="screen" cite="harness-td/019 D6; harness-td/012 D2">
-				<Claim kind="proposed" />
-				The screen is named journal. Mono rows are module facts, body rows are agent prose. Two voices:
-				no AI rows, no spawn rows; the wave-clear row carries the split and the squad multiset.
+			<Margin kind="screen">
+				The screen is named journal, a full screen from the records column. Mono rows are module
+				facts, body rows are agent prose. Two voices: no AI rows, no spawn rows; the wave-clear row
+				carries the split and the squad multiset.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/019 D5; harness-td/019 R51">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The slot lane is the dial, cropped as arena bearing, board track and journal ruler. Rows
 				aggregate per event kind per tick — a leak row carries the count and the damage — and the
 				stopwatch is the only time read.

@@ -309,10 +309,10 @@ pub struct Economy {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RefProgram {
     pub name: String,
-    /// False for a design fixture the 002/006 runtime cannot load yet:
-    /// the wave program wires a 014 weapon family the legacy `flow.fire`
-    /// enum does not carry. The catalog states the gap instead of blessing
-    /// an unrunnable program.
+    /// False for a design fixture the runtime cannot load yet — the catalog
+    /// states the gap instead of blessing an unrunnable program. The
+    /// constructor only checks a program's enum fields against the catalog
+    /// when its record is implemented.
     pub implemented: bool,
     pub program: Program,
 }
@@ -447,17 +447,17 @@ impl Content {
 
     /// The wave plan's budget and slot count at `wave` (019 D1/P2.5):
     /// anchors exactly, linear interpolation between anchors (both values
-    /// round to nearest), and past the last anchor the budget grows +12 per
+    /// round down), and past the last anchor the budget grows +12 per
     /// wave with slots tracking it through that anchor's points per slot.
     pub fn wave_params(&self, wave: u32) -> (u32, u32) {
         let anchors = &self.waves.anchors;
         let last = anchors.last().expect("data/game: the ladder has anchors");
         if wave >= last.wave {
             // Extrapolation (019 D4): P += 12 per wave past the last
-            // anchor; S = round(P / pps_last). Keeps growing forever — the
+            // anchor; S = ⌊P / pps_last⌋. Keeps growing forever — the
             // run is endless.
             let budget = last.budget + 12 * (wave - last.wave);
-            let slots = (budget as f64 / last.points_per_slot).round() as u32;
+            let slots = (budget as f64 / last.points_per_slot).floor() as u32;
             return (budget, slots.max(1));
         }
         let lower = anchors.iter().rev().find(|a| a.wave <= wave).expect("anchored at wave 1");
@@ -466,8 +466,8 @@ impl Content {
             return (lower.budget, lower.slots);
         }
         let t = (wave - lower.wave) as f64 / (upper.wave - lower.wave) as f64;
-        let budget = (lower.budget as f64 + t * (upper.budget - lower.budget) as f64).round() as u32;
-        let slots = (lower.slots as f64 + t * (upper.slots - lower.slots) as f64).round() as u32;
+        let budget = (lower.budget as f64 + t * (upper.budget - lower.budget) as f64).floor() as u32;
+        let slots = (lower.slots as f64 + t * (upper.slots - lower.slots) as f64).floor() as u32;
         (budget, slots.max(1))
     }
 
@@ -595,9 +595,30 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         self.assert_references();
         self.assert_wave_ladder();
         self.assert_bounty_yield();
+        self.assert_squad_costs();
         self.assert_cap_ladders();
         self.assert_glyph_shapes();
         self.assert_program_draws();
+    }
+
+    /// The squad premium (019 D1): a squad's cost covers its members' point
+    /// total — the formation premium is non-negative. A cost under the
+    /// member sum would let the planner buy bodies below their points.
+    fn assert_squad_costs(&self) {
+        for squad in &self.squads {
+            let points: u32 = squad
+                .members
+                .iter()
+                .map(|m| self.enemy(&m.enemy).map_or(0, |e| e.points))
+                .sum();
+            assert!(
+                squad.cost >= points,
+                "data/game: {} costs {} under its members' {} points — the premium is non-negative",
+                squad.id,
+                squad.cost,
+                points
+            );
+        }
     }
 
     /// Every id and key is unique: enemies, squads, weapons, tech nodes,
@@ -609,15 +630,6 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
             assert_eq!(set.len(), names.len(), "data/game: duplicate {what}: {names:?}");
         };
         unique(&self.enemies.iter().map(|e| e.id.clone()).collect::<Vec<_>>(), "enemy id");
-        // The sim's enemy kernel resolves record ids (019 P2.1): the
-        // vocabulary is exactly the four archetypes.
-        for enemy in &self.enemies {
-            assert!(
-                ["chaser", "swarm", "tank", "shield"].contains(&enemy.id.as_str()),
-                "data/game: enemy id {} is not a sim archetype",
-                enemy.id
-            );
-        }
         unique(&self.squads.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), "squad id");
         unique(&self.weapons.iter().map(|w| w.id.clone()).collect::<Vec<_>>(), "weapon id");
         unique(&self.tech_tree.iter().map(|t| t.id.clone()).collect::<Vec<_>>(), "tech id");
@@ -768,8 +780,8 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         }
         // The implemented vocabulary (R8's ruling, post-P4.3): the runtime
         // delivers these ids, each through a shape the sim implements
-        // (hitscan, projectile, splash). The cone is the recorded gap.
-        let implemented_shapes = ["hitscan", "projectile", "splash"];
+        // (hitscan, projectile, cone, splash).
+        let implemented_shapes = ["hitscan", "projectile", "cone", "splash"];
         for id in PROJECTILES {
             let weapon = self
                 .weapons
@@ -1121,7 +1133,7 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
 
     /// Every reference program's draw fits the boot kit's energy cap (the
     /// data base plus the starting kit's raise) — a fresh world can load
-    /// every fixture (019 P4.5's pool, the scorecard rig's ceiling). The
+    /// every fixture (019 P4.5's pool, the scorecard's ceiling). The
     /// cap sums over `self` — the constructor runs inside the
     /// `Content::shared()` LazyLock, so the world-level helpers (which
     /// re-enter the singleton) are off-limits here.

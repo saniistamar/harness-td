@@ -236,10 +236,15 @@ fn squad_members_reference_enemies() {
     let c = content();
     assert_eq!(c.squads.len(), 8, "the scorecard roster's eight situations");
     for squad in &c.squads {
+        // The formation premium is non-negative (the constructor pins it):
+        // cost ≥ the members' point sum.
+        let points: u32 =
+            squad.members.iter().map(|m| c.enemy(&m.enemy).unwrap().points).sum();
         assert!(
-            squad.cost as f64 >= squad.members.len() as f64,
-            "{} cost covers its members",
-            squad.id
+            squad.cost >= points,
+            "{} cost {} under its members' {points} points",
+            squad.id,
+            squad.cost
         );
         for member in &squad.members {
             assert!(
@@ -334,8 +339,8 @@ fn program_type_keys_and_field_values_resolve() {
         .find(|p| p.name == "wave")
         .expect("the wave fixture exists");
     assert!(
-        !wave.implemented,
-        "the wave fixture is a design target until the weapon-input cutover"
+        wave.implemented,
+        "the wave cone is delivered: the fixture loads like any program"
     );
 }
 
@@ -444,19 +449,19 @@ fn wave_params_interpolate_between_the_anchors() {
     assert_eq!(c.wave_params(5), (60, 5));
     assert_eq!(c.wave_params(8), (84, 5));
     assert_eq!(c.wave_params(10), (120, 6));
-    // Linear interpolation, both values to the nearest.
-    assert_eq!(c.wave_params(2), (18, 3), "w2 is halfway between w1 and w3");
+    // Linear interpolation, both values rounding down.
+    assert_eq!(c.wave_params(2), (18, 2), "w2 is halfway between w1 and w3: 2.5 slots floor");
     assert_eq!(c.wave_params(4), (42, 4));
     assert_eq!(c.wave_params(6), (68, 5));
     assert_eq!(c.wave_params(7), (76, 5));
-    assert_eq!(c.wave_params(9), (102, 6));
+    assert_eq!(c.wave_params(9), (102, 5), "w9 is halfway between w8 and w10: 5.5 slots floor");
 }
 
 #[test]
 fn the_extrapolation_grows_budget_and_tracks_slots_past_the_last_anchor() {
     let c = content();
-    // 019 D4: past w10 P += 12 per wave; S = round(P / pps10).
-    assert_eq!(c.wave_params(11), (132, 7), "132/20 rounds to 7");
+    // 019 D4: past w10 P += 12 per wave; S = ⌊P / pps10⌋.
+    assert_eq!(c.wave_params(11), (132, 6), "132/20 floors to 6");
     assert_eq!(c.wave_params(15), (180, 9));
     assert_eq!(c.wave_params(20), (240, 12));
     assert_eq!(c.wave_params(30), (360, 18));
@@ -465,7 +470,7 @@ fn the_extrapolation_grows_budget_and_tracks_slots_past_the_last_anchor() {
 /// The trickle test (019 P7.1): the slot machinery holds across the whole
 /// endless run. Every wave keeps S ≥ 2 and the base cadence
 /// g = max(1, ⌊X/S⌋) ≥ 1 with the feasibility rule intact, and the
-/// extrapolated plans — through the S = X crossing (S reaches 40 at w66)
+/// extrapolated plans — through the S = X crossing (S reaches 40 at w68)
 /// and past it — still book per-slot gaps ≥ X with at most one pair.
 #[test]
 fn the_trickle_holds_across_the_extrapolation() {
@@ -488,8 +493,8 @@ fn the_trickle_holds_across_the_extrapolation() {
     }
     // The plan-level trickle on the extrapolation: per-slot gaps ≥ X, the
     // ⌊s·X/S⌋ first-readies, at most one spawn per tick except the single
-    // pair. w66 is the crossing (P 792 over S 40); w67+ run past it.
-    for wave in [31u32, 45, 65, 66, 67, 80, 100] {
+    // pair. w68 is the crossing (P 804 over S 40); w69+ run past it.
+    for wave in [31u32, 45, 65, 67, 68, 69, 80, 100] {
         let (_, slots) = c.wave_params(wave);
         let candidates: Vec<usize> = (0..c.squads.len()).collect();
         let plan =
@@ -644,7 +649,7 @@ fn reference_program_draws_fit_the_energy_cap() {
         ("bullet", 4.0 + 3.0),
         ("wave", 4.0 + 4.0),
         ("grenade", 4.0 + 5.0),
-        ("mixed", 8.0 + 6.0 + 5.0),
+        ("mixed", 9.0 + 6.0 + 5.0),
         ("boot", 2.0),
     ];
     for reference in &c.scorecard.programs {
@@ -702,7 +707,7 @@ fn fire_and_lead_take_weapons_and_target_stays_the_policy_node() {
             panic!("implemented weapon {id} is a weapons.json record")
         });
         assert!(
-            ["hitscan", "projectile", "splash"].contains(&weapon.shape_key()),
+            ["hitscan", "projectile", "cone", "splash"].contains(&weapon.shape_key()),
             "{} delivers through shape {}",
             weapon.id,
             weapon.shape_key()

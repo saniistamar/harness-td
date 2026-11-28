@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Stat from '../components/Stat';
 import { content } from '../../data';
@@ -7,7 +6,7 @@ import { C, DISPLAY, base, citeStyle, kickerStyle, labelStyle, monoStyle, plateS
 
 const Cover: Page = () => (
 	<div style={base}>
-		<div style={kickerStyle}>THE ARTIFACT · VERSION {content.version} · 2026-11-27</div>
+		<div style={kickerStyle}>GENERATED REPORT · VERSION {content.version} · 2026-11-27</div>
 		<h1
 			style={{
 				fontFamily: DISPLAY,
@@ -21,9 +20,11 @@ const Cover: Page = () => (
 			the game data
 		</h1>
 		<p style={{ ...proseStyle, fontSize: 23, maxWidth: 1250, margin: '18px 0 0' }}>
-			One authored copy of harness-td's game data. <span style={{ fontFamily: '"Spline Sans Mono", ui-monospace, monospace' }}>data/game</span> carries
-			the nine collections; <span style={{ fontFamily: '"Spline Sans Mono", ui-monospace, monospace' }}>data/schema</span>'s hand-written JSON Schema is
-			the shape authority; the module parses the data directly. This deck is a review pass over that data.
+			A generated read of harness-td's game data — a report, not an authority: every number here is
+			re-derived from <span style={{ fontFamily: '"Spline Sans Mono", ui-monospace, monospace' }}>data/game</span>, and
+			on any disagreement the data wins over this deck. The nine collections carry the values;
+			<span style={{ fontFamily: '"Spline Sans Mono", ui-monospace, monospace' }}> data/schema</span>'s hand-written JSON
+			Schema is the shape authority. This deck reviews that data.
 		</p>
 		<div style={{ display: 'flex', gap: 34, marginTop: 30, flex: 1, minHeight: 0 }}>
 			<div style={{ flex: 1.35, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -39,8 +40,7 @@ const Cover: Page = () => (
 					<Stat value={content.scorecard.programs.length} label="ref programs" accent />
 				</div>
 				<div style={{ ...monoStyle, fontSize: 13, color: C.muted, marginTop: 16 }}>
-					<Claim kind="settled" />the counts are load-time assertions in the module’s content constructor —
-					the deck derives them from the data, never restates them by hand
+					the counts are derived from the files at build time — the deck derives them from the data, never restates them by hand
 				</div>
 				<div style={{ flex: 1 }} />
 				<div style={{ ...citeStyle, borderTop: `1px solid ${C.ring}`, paddingTop: 10 }}>
@@ -56,25 +56,24 @@ const Cover: Page = () => (
 					</p>
 				</div>
 				<div style={{ ...plateStyle, padding: 16 }}>
-					<div style={labelStyle}>the gate</div>
+					<div style={labelStyle}>the gates it reviews</div>
 					<p style={{ ...proseStyle, fontSize: 17, margin: '8px 0 0' }}>
-						<Claim kind="settled" />Two gates: the schemas own required fields, enums and shapes
-						(deny_unknown_fields at the parse); the module’s constructor owns the cross-file arithmetic
-						the schema cannot express — the feasibility rule, the cap sums, the flat yield. Nothing here
-						re-checks the data — it reviews what the gates already pin.
+						Two gates stand between the data and the code: the schemas own required fields, enums and
+						shapes (deny_unknown_fields at the parse); the module’s constructor owns the cross-file
+						arithmetic the schema cannot express — the feasibility rule, the cap sums, the flat yield.
+						Nothing here re-checks the data — it reviews what the gates already pin.
 					</p>
 				</div>
 				<div style={{ ...plateStyle, padding: 16, borderColor: 'var(--osd-accent)' }}>
 					<div style={labelStyle}>the sources</div>
 					<p style={{ ...proseStyle, fontSize: 17, margin: '8px 0 0' }}>
-						<Claim kind="settled" /><span style={{ fontFamily: '"Spline Sans Mono", ui-monospace, monospace', fontSize: 15 }}>data/game/</span> is
+						<span style={{ fontFamily: '"Spline Sans Mono", ui-monospace, monospace', fontSize: 15 }}>data/game/</span> is
 						the only source; <span style={{ fontFamily: '"Spline Sans Mono", ui-monospace, monospace', fontSize: 15 }}>data/schema/</span> pins
-						the shapes. The decks reassemble the nine files through <span style={{ fontFamily: '"Spline Sans Mono", ui-monospace, monospace', fontSize: 15 }}>slides/slides/data.ts</span>;
-						the client imports the same files and validates with ajv.
+						the shapes. This deck reassembles the nine files through <span style={{ fontFamily: '"Spline Sans Mono", ui-monospace, monospace', fontSize: 15 }}>slides/slides/data.ts</span>.
 					</p>
 				</div>
 				<div style={{ ...citeStyle, marginTop: 'auto' }}>
-					sources: data/game/ · data/schema/ · docs/architecture.md
+					generated from data/game/ · data/schema/ pins the shapes · this report is not an authority
 				</div>
 			</div>
 		</div>

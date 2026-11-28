@@ -16,7 +16,7 @@ import { design } from './theme';
 export { design };
 
 export const meta: SlideMeta = {
-	title: 'the game data',
+	title: 'the game data · generated review',
 	createdAt: '2026-11-27',
 };
 

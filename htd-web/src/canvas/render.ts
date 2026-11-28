@@ -19,7 +19,13 @@ import {
 	PROGRAM_VERSION,
 	type ProgramJson,
 } from "../editor/types";
-import { contentExtents, fitScale, pinPoint, wirePath } from "./geometry";
+import {
+	contentExtents,
+	FIT_MIN_SCALE,
+	fitScale,
+	pinPoint,
+	wirePath,
+} from "./geometry";
 
 /** One placed node the renderer tracks while it draws: the definition,
  *  the program row, and the element it built. */
@@ -57,6 +63,8 @@ export const renderCanvas = (
 	host: Element,
 	program: ProgramJson,
 	note = "read-only",
+	highlight: string | null = null,
+	fit: "width" | "contain" = "width",
 ): void => {
 	host.textContent = "";
 	const root = document.createElement("div");
@@ -99,7 +107,10 @@ export const renderCanvas = (
 		}
 		const pins = pinsFor(def, json.fields);
 		const el = document.createElement("div");
-		el.className = "node";
+		el.className =
+			highlight !== null && highlight === json.id
+				? "node node-executing"
+				: "node";
 		el.dataset.id = json.id;
 		el.style.left = `${json.x}px`;
 		el.style.top = `${json.y}px`;
@@ -195,7 +206,10 @@ export const renderCanvas = (
 			rows: p.pins.length + (p.def.fields?.length ?? 0),
 		})),
 	);
-	const scale = fitScale(host.clientWidth || 1, extents.x);
+	const widthScale = fitScale(host.clientWidth || 1, extents.x);
+	const heightScale =
+		fit === "contain" ? (host.clientHeight || 1) / extents.y : Infinity;
+	const scale = Math.max(Math.min(widthScale, heightScale), FIT_MIN_SCALE);
 	graph.style.transformOrigin = "0 0";
 	graph.style.height = `${extents.y}px`;
 	graph.style.width = `${extents.x}px`;

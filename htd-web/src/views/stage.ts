@@ -14,7 +14,7 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 import { ArenaMount } from "../arena/mounts";
 import type { Model } from "../main";
 import type { Message } from "../message";
-import { bannerView, toastView } from "./overlays";
+import { bannerView } from "./overlays";
 
 export const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.section(
@@ -79,13 +79,6 @@ export const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 						],
 						[],
 					),
-					// The refusal toast (W4): alert role, code badges, raw
-					// transport lines — a refused push never renders calm.
-					// The shared builder; the workspace anchors the same
-					// surface at its status rail.
-					Option.isSome(model.toast)
-						? toastView(model.toast.value, h)
-						: h.empty,
 				],
 			),
 		],

@@ -19,7 +19,7 @@ use crate::tables::{
     WavePlan, WaveSpawn, WaveSplit, WaveState, World,
 };
 use crate::world::{
-    self, Beam as CoreBeam, Enemy as CoreEnemy, EnemyKind, ModuleUnit, PlannedSpawn,
+    self, Beam as CoreBeam, Enemy as CoreEnemy, ModuleUnit, PlannedSpawn,
     ProjKind, Projectile as CoreProjectile, SimConfig, SimState, Stats, WavePlan as CorePlan,
     expand_key_u64,
 };
@@ -587,9 +587,6 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         config: SimConfig {
             waves_enabled: true,
             integrity_enabled: true,
-            // Live worlds field the whole squad roster (019 P4.7: the rig
-            // seam stays out of the tick path).
-            rig_squad: None,
         },
         tick_no: world_row.tick_no,
         integrity: world_row.integrity,
@@ -622,6 +619,8 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         projectiles: projectile_rows.iter().map(|r| projectile_core(r)).collect(),
         beams: beam_rows.iter().map(beam_core).collect(),
         stats: Stats::default(),
+        // The delivered-squad outbox is tick-scoped: nothing to hydrate.
+        squad_spawns: Vec::new(),
     };
 
     state.step();
@@ -671,7 +670,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
 
     // The live marks (019 P5.4) re-read every tick — budget, slots and
     // each slot's next ready tick for the board. The boundary rolls ride
-    // neutral NONE: the rig presets are gone, the planner drives.
+    // neutral NONE: the planner drives.
     let mut ws = wave_row;
     ws.modifier = none_modifier_row();
     ws.elites_spawned = 0;
@@ -1144,7 +1143,11 @@ fn write_runtime(row: &mut Module, unit: &ModuleUnit) {
             row.frame_deg = f.deg;
             row.frame_t = f.t;
             row.frame_cond = f.cond;
-            row.frame_weapon = f.weapon.to_owned();
+            // The weapon in force is the last fire's descriptor; a
+            // non-fire frame must not reset it to the registry default.
+            if f.key == registry::FIRE {
+                row.frame_weapon = f.weapon.to_owned();
+            }
             row.frame_mode = f.mode.to_owned();
             row.frame_tx = f.tx;
             row.frame_ty = f.ty;
@@ -1158,7 +1161,9 @@ fn write_runtime(row: &mut Module, unit: &ModuleUnit) {
             row.frame_deg = 0.0;
             row.frame_t = 0.0;
             row.frame_cond = false;
-            row.frame_weapon.clear();
+            if row.program_json.is_empty() {
+                row.frame_weapon.clear();
+            }
             row.frame_mode.clear();
             row.frame_tx = 0.0;
             row.frame_ty = 0.0;
@@ -1263,7 +1268,12 @@ impl HasId for Beam {
 fn enemy_core(row: &Enemy) -> CoreEnemy {
     CoreEnemy {
         id: row.id,
-        kind: EnemyKind::parse(&row.kind),
+        // The row's kind string resolves to its authored record. An unknown
+        // id is corrupted data: it refuses loudly — it never defaults to
+        // another archetype.
+        record: Content::shared()
+            .enemy(&row.kind)
+            .unwrap_or_else(|| panic!("enemies: row kind {} has no record", row.kind)),
         x: row.x,
         y: row.y,
         hp: row.hp,
@@ -1278,7 +1288,7 @@ fn enemy_row(e: &CoreEnemy, identity: Identity) -> Enemy {
     Enemy {
         id: e.id,
         identity,
-        kind: e.kind.as_str().to_owned(),
+        kind: e.record.id.clone(),
         spawn_wave: e.spawn_wave,
         x: e.x,
         y: e.y,
@@ -1310,7 +1320,7 @@ fn decision_answer_tag(answer: DecisionAnswer) -> DecideAnswerTag {
 }
 
 /// The row-layer NONE modifier (019 P4.7): live worlds carry NONE all wave
-/// — the planner drives the pressure; the retired rig presets are gone.
+/// — the planner drives the pressure.
 fn none_modifier_row() -> WaveModifier {
     WaveModifier {
         event: WaveEvent::None,
@@ -1412,6 +1422,12 @@ pub(crate) const JOURNAL_MAX_BYTES: usize = 1024;
 /// prunes the oldest ids past 256 per world. Both voices land here — the
 /// system posts from the reducers and the tick, agent prose through
 /// `post_journal`.
+///
+/// System rows aggregate per kind per tick (019 R51): a second post of the
+/// same kind on the same tick folds into the first row's text instead of
+/// landing a second row — a burst of placements reads one `place` row, a
+/// tick's moves one `move` row, and the leak row carries its count and
+/// damage. Agent prose is the second voice: every post stays its own row.
 fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: String) {
     let tick = ctx
         .db
@@ -1420,6 +1436,19 @@ fn post_system_row(ctx: &ReducerContext, identity: Identity, kind: &str, text: S
         .find(identity)
         .map(|w| w.tick_no)
         .unwrap_or(0);
+    if kind != "agent" {
+        if let Some(mut row) = ctx
+            .db
+            .journal()
+            .identity()
+            .filter(identity)
+            .find(|r| r.tick == tick && r.kind == kind)
+        {
+            row.text = format!("{} · {text}", row.text);
+            ctx.db.journal().id().update(row);
+            return;
+        }
+    }
     ctx.db.journal().insert(JournalRow {
         id: 0,
         identity,

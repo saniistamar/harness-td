@@ -1,5 +1,5 @@
-// The data home, assembled into the artifact shape the decks read
-// (019 D7). The files under data/game are the only source; this module
+// The data home, assembled into the artifact shape the decks read.
+// The files under data/game are the only source; this module
 // adds no data of its own — a drift is the schema gate's, not the decks'.
 import economy from '../../data/game/economy.json';
 import enemies from '../../data/game/enemies.json';

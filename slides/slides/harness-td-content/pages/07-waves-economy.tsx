@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -46,7 +45,7 @@ const WavesEconomy: Page = () => (
 							])}
 						/>
 						<div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 14 }}>
-							<Claim kind="settled" />every anchor satisfies budget == slots × pts/slot, and every budget covers its slots at
+							every anchor satisfies budget == slots × pts/slot, and every budget covers its slots at
 							the {cheapest}-point cheapest squad — both are load-time assertions
 						</div>
 						<div style={{ flex: 1 }} />
@@ -77,7 +76,7 @@ const WavesEconomy: Page = () => (
 						<div style={{ fontFamily: DISPLAY, fontSize: 42, fontWeight: 700, color: 'var(--osd-accent)', marginTop: 6 }}>
 							{content.economy.walletStart}
 						</div>
-						<div style={{ ...monoStyle, fontSize: 11, color: C.muted, marginTop: 4 }}>two placements and change</div>
+						<div style={{ ...monoStyle, fontSize: 11, color: C.muted, marginTop: 4 }}>the first two placements, exactly</div>
 					</div>
 					<div style={{ ...plateStyle, padding: '14px 16px' }}>
 						<div style={labelStyle}>pre-kit energy base</div>
@@ -103,7 +102,7 @@ const WavesEconomy: Page = () => (
 				<div style={{ ...plateStyle, padding: '14px 16px', flex: 1 }}>
 					<div style={labelStyle}>the tension</div>
 					<div style={{ ...monoStyle, fontSize: 12.5, color: C.muted, marginTop: 8, lineHeight: 1.5 }}>
-						<Claim kind="proposed" />one wallet: a module now or a tier now. The wave ladder sets income; the tree sets depth;
+						one wallet: a module now or a tier now. The wave ladder sets income; the tree sets depth;
 						the shared cap sets how much program the credits may run.
 					</div>
 				</div>

@@ -1,11 +1,8 @@
-// The journal view (019 P6.3): the wave lane unrolled. The two voices the
-// table carries (019 D6) — the system rows (mono, the ten kinds) and the
-// agent prose (body type, the `agent` kind posted through post_journal).
-// No AI voice, no reason row: the composition reads through the journal's
-// wave-clear row and the fired spawns, never a printed reason. Beneath the
-// rows, the wave-clear split: the run's cleared waves and the tick each
-// cleared on — the split the stopwatch reads (019 D5, R48: a wave's own
-// deaths are the difference against the previous split's restart count).
+// The journal view: the wave lane unrolled. The two voices the table
+// carries — the system rows (mono, the ten kinds) and the agent prose
+// (body type, the `agent` kind posted through post_journal). No AI voice,
+// no reason row. Beneath the rows, the wave-clear split: the run's cleared
+// waves and the tick each cleared on.
 //
 // Pure in the model: rows and splits ride the model's cursor-incremental
 // append; this view reads them and never the store.
@@ -13,13 +10,12 @@
 import { Array as Arr } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
-import type { JournalEntryRow, Message } from "../message";
+import type { JournalEntryRow } from "../message";
+import { Message } from "../message";
 import { RUST } from "../tokens";
 import { DASH, hasWorld } from "./board";
 
-/** mm:ss over run-relative ticks: the journal's clock is the world's, and
- *  the world's clock is the run (019 D5). A row before the run row's zero
- *  (none today — init issues run 1 at tick 0) reads absolute. */
+/** mm:ss over run-relative ticks: the journal's clock is the run. */
 export function elapsedText(tick: number, runStartTick: number): string {
 	const secs = Math.max(
 		0,
@@ -28,9 +24,8 @@ export function elapsedText(tick: number, runStartTick: number): string {
 	return `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
 }
 
-/** One journal line: kind label, voice class. The agent kind is the prose
- *  voice; every system kind renders mono. The danger kinds (leak, tower
- *  death, wave restart, load refusal) carry the error family. */
+/** The danger kinds (leak, tower death, wave restart, load refusal) carry
+ *  the error family; the agent kind is the prose voice. */
 const DANGER_KINDS: Record<string, true> = {
 	leak: true,
 	tower_death: true,
@@ -41,7 +36,7 @@ const DANGER_KINDS: Record<string, true> = {
 export const voiceOf = (kind: string): "system" | "agent" =>
 	kind === "agent" ? "agent" : "system";
 
-const journalRow = (
+export const journalRow = (
 	h: HtmlBuilder<Message>,
 	row: JournalEntryRow,
 	runStartTick: number,
@@ -72,7 +67,7 @@ const journalRow = (
 };
 
 /** The wave-clear split: the run's cleared waves, each with its clear time
- *  and its own deaths (the difference against the previous split — R48). */
+ *  and its own deaths (the difference against the previous split). */
 export const splitText = (
 	wave: number,
 	clearTick: number,
@@ -84,7 +79,7 @@ export const splitText = (
 		restarts - prevRestarts
 	} restarts`;
 
-const splitsView = (model: Model, h: HtmlBuilder<Message>): Html => {
+export const splitsView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const runSplits = Arr.filter(
 		model.splits,
 		(split) => split.run === model.hud.runOrdinal,
@@ -94,8 +89,6 @@ const splitsView = (model: Model, h: HtmlBuilder<Message>): Html => {
 		runSplits.length === 0
 			? [h.span([h.Class("journal-empty")], [DASH])]
 			: runSplits.map((split, i) => {
-					// R48: the wave's own deaths are the difference against the
-					// previous split (0 at the run's first wave).
 					const prev = i > 0 ? (runSplits[i - 1]?.restarts ?? 0) : 0;
 					return h.div(
 						[h.Class("split-row")],
@@ -121,23 +114,75 @@ const splitsView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	);
 };
 
-export const journalView = (model: Model, h: HtmlBuilder<Message>): Html => {
+/** The rows container. `limit` trims to the latest rows for the records
+ *  summary; `full` lifts the scroll cap on the journal screen. */
+export const journalRowsView = (
+	model: Model,
+	h: HtmlBuilder<Message>,
+	limit: number | null,
+	full: boolean,
+	extraClass = "",
+): Html => {
 	const runStartTick = model.hud.tick - model.hud.elapsedTicks;
 	const world = hasWorld(model.hud);
-	return h.aside(
+	const rows =
+		limit === null ? model.journal : model.journal.slice(-Math.max(0, limit));
+	return h.div(
 		[
-			h.Class("journal board-down:journal-stacked"),
+			h.Class(
+				["journal-rows", full ? "journal-rows-full" : "", extraClass]
+					.filter(Boolean)
+					.join(" "),
+			),
+			h.Attribute("role", "log"),
+		],
+		rows.length === 0
+			? [h.span([h.Class("journal-empty")], [world ? "no rows yet" : DASH])]
+			: rows.map((row) => journalRow(h, row, runStartTick)),
+	);
+};
+
+/** The records-column summary: a header that opens the full journal and the
+ *  latest rows. */
+export const journalSummaryView = (
+	model: Model,
+	h: HtmlBuilder<Message>,
+): Html =>
+	h.section(
+		[
+			h.Class("journal journal-summary"),
 			h.Attribute("aria-label", "run journal"),
 		],
 		[
-			h.div([h.Class("board-plate")], ["journal"]),
-			splitsView(model, h),
-			h.div(
-				[h.Class("journal-rows"), h.Attribute("role", "log")],
-				model.journal.length === 0
-					? [h.span([h.Class("journal-empty")], [world ? "no rows yet" : DASH])]
-					: model.journal.map((row) => journalRow(h, row, runStartTick)),
+			h.button(
+				[
+					h.Class("records-head"),
+					h.OnClick(Message.Navigated({ screen: "journal" })),
+				],
+				["journal"],
+			),
+			journalRowsView(model, h, 6, false),
+		],
+	);
+
+/** The full journal screen body: the lane and the splits. */
+export const journalScreenBody = (
+	model: Model,
+	h: HtmlBuilder<Message>,
+): Html =>
+	h.div(
+		[h.Class("journal-screen-body board-down:journal-screen-body-mobile")],
+		[
+			h.section(
+				[h.Class("journal-main"), h.Attribute("aria-label", "run journal")],
+				[
+					h.div([h.Class("journal-head")], ["journal"]),
+					journalRowsView(model, h, null, true),
+				],
+			),
+			h.aside(
+				[h.Class("journal-side"), h.Attribute("aria-label", "wave splits")],
+				[splitsView(model, h)],
 			),
 		],
 	);
-};

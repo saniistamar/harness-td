@@ -1,19 +1,20 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
 import Table, { type Col } from '../components/Table';
 import { content } from '../../data';
-import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
+import { C, MONO, base, labelStyle, monoStyle } from '../theme';
 
 type Program = (typeof content.scorecard.programs)[number]['program'];
 
 const defBy = new Map(content.nodes.map((n) => [n.key, n]));
-const weaponBy = new Map(content.weapons.map((w) => [w.id, w]));
+// Descriptor nodes resolve weapon records by family — weapon.<family> is
+// the wire key, so the record lookup must key on family, not id.
+const weaponByFamily = new Map(content.weapons.map((w) => [w.family, w]));
 const squadBy = new Map(content.squads.map((s) => [s.id, s]));
 
-// The data's draw model (R42): catalogue energy of every node, plus each
+// The data's draw model: catalogue energy of every node, plus each
 // weapon record wired in over an edge from a weapon.* descriptor into a
 // flow.fire / value.lead — wired weapons draw whether or not their branch
 // runs.
@@ -37,7 +38,7 @@ const bootCap =
 
 const draw = (program: Program): number =>
 	program.nodes.reduce((sum, n) => sum + (defBy.get(n.typeKey)?.energy ?? 0), 0) +
-	wired(program).reduce((sum, k) => sum + (weaponBy.get(k)?.energy ?? 0), 0);
+	wired(program).reduce((sum, family) => sum + (weaponByFamily.get(family)?.energy ?? 0), 0);
 
 const situationCols: Col[] = [
 	{ key: 'situation', label: 'situation', width: 0.9 },
@@ -55,21 +56,12 @@ const programCols: Col[] = [
 	{ key: 'head', label: 'headroom', width: 0.55, align: 'center' },
 ];
 
-const FOLDS: Array<[string, string]> = [
-	['beam', 'folds to shield wall'],
-	['bullet', 'folds to swarm line'],
-	['wave', 'folds to tank column'],
-	['grenade', 'folds to fast'],
-	['mixed', 'holds most, pays for both branches'],
-	['boot', 'leaks by design'],
-];
-
 const Scorecard: Page = () => (
 	<div style={base}>
 		<Head
 			kicker="09 · the scorecard"
 			title="eight situations, six programs"
-			lede="The roster is data; the outcomes are the stdb harness's to measure. What the data pins here: who fights whom, and what each reference program draws."
+			lede="The roster is data; the outcomes are the harness's to measure. What the data pins here: the squad each situation resolves to, and what each reference program draws."
 		/>
 		<div style={{ display: 'flex', gap: 34, marginTop: 24, flex: 1, minHeight: 0 }}>
 			<div style={{ flex: 1, minWidth: 0 }}>
@@ -83,7 +75,7 @@ const Scorecard: Page = () => (
 							})}
 						/>
 						<div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 14 }}>
-							<Claim kind="settled" />each situation resolves to a squad id — the gate refuses any roster entry without a
+							each situation resolves to a squad id — the gate refuses any roster entry without a
 							catalogue squad behind it
 						</div>
 					</div>
@@ -133,30 +125,16 @@ const Scorecard: Page = () => (
 						</div>
 						<div style={{ flex: 1 }} />
 						<div style={{ ...monoStyle, fontSize: 12, color: C.muted }}>
-							<Claim kind="settled" />wired weapons draw whether or not their branch runs — the draw is the nodes plus the wired records (R42: descriptor 1e + record): mixed pays for beam and shell at once
+							wired weapons draw whether or not their branch runs — the draw is the nodes plus the wired
+							records (descriptor 1e + record): mixed pays for beam and shell at once, 20 of the boot kit's 20
 						</div>
 					</div>
 				</Frame>
 			</div>
 		</div>
-		<div
-			style={{
-				display: 'grid',
-				gridTemplateColumns: 'repeat(6, 1fr)',
-				gap: 10,
-				marginTop: 14,
-			}}
-		>
-			{FOLDS.map(([name, fold]) => (
-				<div key={name} style={{ border: `1px solid ${C.ring}`, background: C.node, borderRadius: 'var(--osd-radius)', padding: '8px 12px' }}>
-					<div style={{ fontFamily: DISPLAY, fontSize: 18, fontWeight: 600 }}>{name}</div>
-					<div style={{ fontFamily: MONO, fontSize: 10.5, color: name === 'boot' || name === 'mixed' ? 'var(--osd-accent)' : C.danger, marginTop: 2 }}>{fold}</div>
-				</div>
-			))}
-		</div>
-		<div style={{ ...monoStyle, fontSize: 11.5, color: C.muted, marginTop: 8 }}>
-			the pinned folds, from the scorecard contract in docs/architecture.md — bounds, not exact zeros; the matrix outcomes live in
-			the stdb harness, not the data
+		<div style={{ ...monoStyle, fontSize: 11.5, color: C.muted, marginTop: 14, borderTop: `1px solid ${C.ring}`, paddingTop: 8 }}>
+			the data carries the roster and the programs — not the outcomes. The matrix outcomes are bounds measured by the
+			harness; this report derives the roster and the draws, never the results.
 		</div>
 		<Footer />
 	</div>

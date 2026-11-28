@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -106,9 +105,8 @@ const TechTree: Page = () => (
 				<div style={{ ...plateStyle, padding: 16, flex: 1 }}>
 					<div style={labelStyle}>cheapest entry</div>
 					<div style={{ ...monoStyle, fontSize: 12.5, color: C.muted, marginTop: 10, lineHeight: 1.5 }}>
-						<Claim kind="settled" />
 						the first purchasable node costs <span style={{ color: 'var(--osd-accent)' }}>{purchasable[0]?.cost}</span> (
-						{purchasable[0]?.label}) — the gate pins modeled income through wave 5 against exactly this number
+						{purchasable[0]?.label}) — the pacing model on page 10 buys against exactly this number
 					</div>
 				</div>
 			</div>

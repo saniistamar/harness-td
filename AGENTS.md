@@ -13,7 +13,6 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 - A valid load hot-swaps mid-wave: the server validates it, the module
   interprets it every tick, and the next boundary's wave plan is the
   first AI read that sees it.
-  The Lua plan is retired.
 - Waves are planned at the boundary over slot cooldowns: data enemies
   with authored hitboxes, premade squads with authored scores, one
   global cooldown `X`, and a hidden plan per wave that surfaces as each
@@ -24,11 +23,9 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
   repeatable cap ladders. Energy is a complexity cap: it limits the
   total node draw across all loaded programs, paid at load, not per
   execution.
-- The ruleset is built in its 019 form
-  (`journals/harness-td/019-the-run-the-clock-and-the-data-home.md`):
-  `data/game/` holds the collections, `data/schema/` is the shape
-  authority, and the docs state the running model.
-  `docs/architecture.md` § Design status is the boundary.
+- The ruleset runs as built: `data/game/` holds the collections,
+  `data/schema/` is the shape authority, and `docs/architecture.md`
+  states the musts.
 - The play loop: one fly.io sprite boots the whole game from one
   setup script (the appliance). A SpacetimeDB module holds the world,
   a Phoenix frontman serves the SPA and proxies the database API, and
@@ -46,46 +43,47 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 
 ## Map
 
-| Path                         | Holds                                                                                                                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `data/game/`                 | The nine authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest).                                                                           |
-| `data/schema/`               | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                                                                                             |
-| `prototype/`                 | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                               |
-| `htd-spacetime/`             | The game module (Rust): node language, world sim, reducers, scorecard.                                                                                                                     |
-| `htd-server/`                | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                                    |
-| `htd-web/`                   | The SPA. Design target: read-only board, records column (journal and tree), inspector/canvas; the incumbent code still carries the retired editor.                                         |
-| `htd-web/editor-playground/` | Incumbent development bench around the editor core; no server, world, or product controls.                                                                                                 |
-| `htd-web/showcases/`         | Development-only arena and canvas showcases over the shared libs; never product routes.                                                                                                    |
-| `scripts/`                   | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package.                                                                                                    |
-| `docs/`                      | `architecture.md`, the design record.                                                                                                                                                      |
-| `references/`                | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`. |
-| `README.md`                  | How to run, develop, and deploy. The mechanical authority.                                                                                                                                 |
-| `slides/`                    | Sketches: illustrations of authority, not authority. Change usually begins here.                                                                                                           |
+| Path                 | Holds                                                                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data/game/`         | The nine authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest).                                                                                |
+| `data/schema/`       | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                                                                                                  |
+| `prototype/`         | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                                    |
+| `htd-spacetime/`     | The game module (Rust): node language, world sim, reducers, scorecard.                                                                                                                          |
+| `htd-server/`        | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                                         |
+| `htd-web/`           | The SPA. Read-only spectator: the board screen (board + records column) with the inspector, journal and tech tree as full screens.                                                              |
+| `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only program gallery that never mounts an arena). Never product routes. |
+| `scripts/`           | `push-program.mjs` (headless API proof) and `setup-sprite.sh` (deploy). A pnpm package.                                                                                                         |
+| `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                     |
+| `references/`        | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`.      |
+| `README.md`          | How to run, develop, and deploy.                                                                                                                                                                |
+| `slides/`            | Sketches: the intent. The docs state the requirements.                                                                                                                                          |
 
 ## Orientation
 
-- Authority order: `README.md` for runs and checks, `docs/architecture.md`
-  for design, `prototype/README.md` for the 001 language spec, this
-  file for intent and map. This repo's authority is local; it does not
-  direct a reader to another repo.
-- Sketches in `slides/` are illustrations of that authority, never
-  authority themselves. Change usually begins in a sketch, then lands
-  in the docs.
-- Sketches and docs lead; code lands when the work needs it. Authority
-  stays in docs and journal entries, never in a sketch.
-- The browser design is read-only: board, records column (journal and
-  tech tree) and the
-  inspector (the read-only canvas). `htd-web` offers no editing, gating
-  or world controls; the agent's steering surface is outside this repo's
-  SPA and undecided. The editor playground is the incumbent bench; the
-  two development-only showcases are built: `showcases/arena` (a
-  scripted battle) and `showcases/canvas` (a read-only program gallery).
-  The canvas showcase never mounts an arena.
+- The authority map: the sketches in `slides/` carry the intent; the
+  docs state the requirements and the docs win a conflict;
+  `docs/architecture.md` states the musts; the code on HEAD is the
+  runtime for local dev — what it does is a fact, not a vote on the
+  design; the workshop journal is history, and no reader needs it; a
+  content report is generated output, never intent or authority;
+  `data/schema/` owns the data shapes.
+- Day-to-day order: `README.md` for runs and checks,
+  `docs/architecture.md` for the musts, `prototype/README.md` for the
+  001 language spec, this file for the map. This repo's authority is
+  local; it does not direct a reader to another repo.
+- The browser is read-only: the board screen pairs the board column
+  with the records column (the latest journal rows over a tree branch
+  summary), and the inspector, journal and tech tree open as full
+  screens from the column; Escape returns to the board. `htd-web`
+  offers no editing, gating or world controls; the agent's steering
+  surface is outside this repo's SPA and undecided. The two
+  development-only showcases are built: `showcases/arena`, the
+  scripted battle, and `showcases/canvas`, the only canvas showcase —
+  a read-only program gallery that never mounts an arena.
 - The data home: enemies, squads, weapons, the tech tree, the wave
   ladder, the economy and the node catalog are `data/game/` files whose
   shape `data/schema/` owns; the snapshot carries code constants only,
-  not the catalogs. The docs are authority; the sketches lead them in
-  time.
+  not the catalogs.
 - `references/` holds read-only pinned upstream source. Never edit
   inside it. Bump a pointer deliberately: the SpacetimeDB pin pairs
   with the `spacetimedb` dependency pins in `htd-web/package.json`,
@@ -103,19 +101,18 @@ tower defense game. The event brief: https://fly.io/hacksgiving/.
 `htd-web/` runs on foldkit (the shell) with UnoCSS and a TinyBase game
 database. The product application is `htd-web/index.html`: it boots
 `htd-web/src/entry.ts` and the product build emits `index.html` only.
-`htd-web/editor-playground/` is the incumbent, development-only Foldkit
-entry that mounts the editor core with no shell, game database, or
-server; run it with `pnpm dev:editor` from `htd-web`. The development
-showcases — `showcases/arena` and `showcases/canvas` — build over the
-shared arena and canvas libs, and the canvas showcase never mounts an
-arena (`pnpm dev:showcases`). The tree
+The development showcases — `showcases/arena`, the scripted battle,
+and `showcases/canvas`, the only canvas showcase — build over the
+shared arena and canvas libs (`pnpm dev:showcases`); the canvas
+showcase never mounts an arena. The tree
 under `src/`: `entry.ts`, `main.ts` (the shell), `message.ts` (the
-schema-typed messages), `arena/` (the stage mounts, the FX), `editor/`
-(the editor core and its canvas mount), `game/` (the database, its codec,
-handlers, projections, motion), `shell/` (connection, feed, commands,
-refusals), `styles/`, `views/`, `tokens.ts`; the journal and tech-tree
-views live under `views/`, and the spectate face seats them in the
-records column beside the board. `src/module_bindings/` is
+schema-typed messages), `arena/` (the stage mounts, the FX), `canvas/`
+(the read-only renderer and the inspector mount), `editor/`
+(the program model: registry, shipped examples, cost, types), `game/` (the database, its codec,
+handlers, projections, motion), `shell/` (connection, feed, db, refusals),
+`styles/`, `views/`, `tokens.ts`; the journal and tech-tree
+views live under `views/`, and the spectate screen seats the records
+column beside the board. `src/module_bindings/` is
 generated. `tests/` holds the node-side pins: refusals, the Rust
 snapshot, the bindings surface and the `ajv` validation of
 `data/game` against `data/schema`.
@@ -124,8 +121,8 @@ snapshot, the bindings surface and the `ajv` validation of
   shell state and the HUD summary only. The game world lives in a
   TinyBase database outside the model. The connection is a managed
   resource; the arena and the canvas are their own processes the shell
-  mounts — the stage on the spectate screen, the canvas read-only in the
-  inspector. The play mode and its live miniature are retired. Props go
+  mounts — the stage on the board screen, the canvas read-only in the
+  inspector. Props go
   down as captured-at-mount args and element commands; messages come up.
   The connection's handlers are the only writers of the game database,
   created exactly once at entry start. The tech tree and journal are
@@ -171,10 +168,9 @@ snapshot, the bindings surface and the `ajv` validation of
 
 ## Open questions
 
-- The authoritative list is `docs/architecture.md` § The Debts. The
-  headline open items: the run horizon, the agent's decision cadence
-  mid-wave, a multi-module score axis, the single-tenant door, and
-  the missing authoring desk.
+- The design risks are `htd-web/PRODUCT.md` § Design risks: the run
+  horizon, the single-tenant public door, and the missing multi-module
+  score axis.
 - Client reach is solved for the sprite: the frontman's allowlisted
   `/stdb` proxy carries the whole SDK surface (see `docs/architecture.md`
-  § The frontman's door).
+  § The appliance).

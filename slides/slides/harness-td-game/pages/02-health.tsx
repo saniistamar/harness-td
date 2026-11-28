@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -33,7 +32,6 @@ const Health: Page = () => (
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 14 }}>
 							<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
 								<span style={labelStyle}>leak value · authored per enemy</span>
-								<Claim kind="proposed" />
 								<span style={{ ...monoStyle, fontSize: 11, color: C.muted, marginLeft: 'auto' }}>not an archetype switch</span>
 							</div>
 							<div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
@@ -65,15 +63,13 @@ const Health: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/019 D2">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				A death restarts the wave; nothing rolls back. The wave number stays. The wallet, placements,
 				programs and tree purchases stay as they are. The field clears, integrity refills, every slot
 				is ready, and the AI re-plans with a fresh nonce. The clock keeps running: a death is a legal
 				concede that costs time.
 			</Margin>
-			<Margin kind="source" cite="harness-td/011 D3; harness-td/019 D2">
-				<Claim kind="settled" />
+			<Margin kind="rule">
 				Movement ends on contact. The enemy is removed and its authored leak value leaves integrity.
 				The values are authored data, not an archetype switch.
 			</Margin>

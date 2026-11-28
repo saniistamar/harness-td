@@ -2,48 +2,31 @@
 
 An agentic incremental tower defense. The agent is a player outside the
 system: it calls the public API to read the world, load programs, place
-modules, buy upgrades and post to the journal. The browser is a read-only
-spectator: live arena, journal, tech tree, and the inspector (the
-read-only canvas). Waves are point budgets spent by a squad AI. The whole
-game boots on one fly.io sprite with one script: a SpacetimeDB module
-holds the world, a Phoenix frontman serves the client and proxies the
-database API, and the browser SPA renders the arena. `prototype/` holds
-the 001 language prototype, and `prototype/README.md` is the language
-spec reference. Authoritative design lives in `docs/architecture.md`.
-Sketches in `slides/` illustrate that record; they are not authority.
-
-Incremental here means the run-scoped tree and the wave ladder, not idle
-accrual. The world freezes when unwatched; returning resumes the same
-lane. The run horizon is an open decision.
-
-The 014/015/016 ruleset runs in its 019 form
-(`journals/harness-td/019-the-run-the-clock-and-the-data-home.md`): the
-collections live in `data/game/` and the hand-written JSON Schema under
-`data/schema/` is the shape authority. Enemies carry authored hitboxes;
-squads are premade and the wave AI plans each wave at the boundary over
-slot cooldowns — the plan stays hidden until each spawn fires. The run
-is endless: bounty is flat (points / 2, capped by the wave's pool), the
-tree is repriced with repeatable cap tiers, and the only clock is the
-stopwatch over the run — `reset_world` starts a new run. The journal
-keeps two voices, system rows and agent prose; the reason row and the
-AI voice are retired. Energy is a complexity cap: it limits the total
-node draw across all loaded programs, paid at load, not per execution.
+modules, buy upgrades and post to the journal. The browser is a
+read-only spectator: the board screen with its records column, plus the
+inspector, journal and tech tree as full screens. Waves are point
+budgets spent by a squad AI. The whole game boots on one fly.io sprite
+with one script: a SpacetimeDB module holds the world, a Phoenix
+frontman serves the client and proxies the database API, and the
+browser SPA renders the arena. `prototype/` holds the 001 language
+prototype, and `prototype/README.md` is the language spec reference.
+`docs/architecture.md` states the design requirements; `AGENTS.md`
+maps the authorities.
 
 ## Layout
 
-| Path                         | Holds                                                                                                                       |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `data/game/`                 | The nine authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest).            |
-| `data/schema/`               | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                              |
-| `prototype/`                 | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                |
-| `htd-spacetime/`             | The game module (Rust): node language, world sim, reducers, scorecard.                                                      |
-| `htd-server/`                | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                     |
-| `htd-web/`                   | The SPA: the foldkit shell, the game database, the arena and its FX, the read-only inspector/canvas, journal and tech tree. |
-| `htd-web/editor-playground/` | Incumbent development bench for the editor core; no server, world, or product controls.                                     |
-| `htd-web/showcases/`         | Development-only arena and canvas showcases over the shared libs; never product routes.                                     |
-| `scripts/`                   | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client).                                                     |
-| `docs/`                      | `architecture.md`, the design record.                                                                                       |
-| `AGENTS.md`                  | Project intent and repo facts.                                                                                              |
+| Path                 | Holds                                                                                                                                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data/game/`         | The nine authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest).                                                                                |
+| `data/schema/`       | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                                                                                                  |
+| `prototype/`         | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                                    |
+| `htd-spacetime/`     | The game module (Rust): node language, world sim, reducers, scorecard.                                                                                                                          |
+| `htd-server/`        | The frontman (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                                         |
+| `htd-web/`           | The SPA: the foldkit shell, the game database, the arena and its FX, the read-only board screen (board + records column), and the inspector, journal and tech tree screens.                     |
+| `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only program gallery that never mounts an arena). Never product routes. |
+| `scripts/`           | `setup-sprite.sh` (deploy) and `push-program.mjs` (program API client).                                                                                                                         |
+| `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                     |
+| `AGENTS.md`          | The authority map and repo facts.                                                                                                                                                               |
 
 Pinned upstream references (SpacetimeDB `v2.16.3`, pi `v1.6.1`,
 sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`,
@@ -103,18 +86,14 @@ mise exec -- pnpm test     # story, scene, refusals, rust-snapshot, bindings
 mise exec -- pnpm run build
 mise exec -- pnpm exec tsc -p tsconfig.json --noEmit          # strict, hand-written code
 mise exec -- pnpm exec tsc -p tsconfig.bindings.json --noEmit # base flags, generated tree
-mise exec -- pnpm run dev:editor   # isolated editor at http://localhost:5174
-mise exec -- pnpm run build:editor # typecheck + bundle to dist-editor/
 ```
 
-The editor playground is the incumbent bench, not a second product
-surface: it mounts the real editor core without the shell, game database,
-or server. The two development showcases live in `htd-web/showcases/`:
-`arena` (a scripted battle that forces the arena lib) and `canvas` (a
-read-only program gallery that forces the editor lib and never mounts an
-arena). Run them with `pnpm run dev:showcases` and build with
-`pnpm run build:showcases` from `htd-web`; they never enter the product
-navigation. The product inspector mounts the canvas read-only.
+The two development showcases live in `htd-web/showcases/`: `arena` is
+the scripted battle, and `canvas` is the only canvas showcase — a
+read-only program gallery that never mounts an arena. Run them with
+`pnpm run dev:showcases` and build with `pnpm run build:showcases` from
+`htd-web`; they never enter the product navigation. The product
+inspector mounts the canvas read-only.
 
 The client talks to `<origin>/stdb/` only. In dev, vite proxies that to
 the frontman, so the browser never needs a second origin. The strict
@@ -350,16 +329,13 @@ consumed `decide.score` answer as a number.
 inside the tick. Any answer ingested with `source = fallback` also sets
 it: no gateway, over budget, a gateway error, a give-up deadline. A
 `source = jev` answer clears it. The HUD shows the "oracle degraded /
-random fallback" chip while the bit is set. The editor marks decide
-nodes.
+random fallback" chip while the bit is set.
 
 The answer rows are public and carry `source` and the answering `model`.
 The request rows and the question state stay private.
 
-`docs/architecture.md` records the design: the appliance shape, the
-hidden stream, the language model, the wave model, the economy, the
-journal, the player API,
-the oracle queue, the sandbox boundary, the client, the showcases and
-the open debts. The code runs the model; where they differ, the doc
-records it (see `docs/architecture.md` § Design status and § The
-debts).
+`docs/architecture.md` states the design requirements: the appliance
+shape, the hidden stream, the language model, the wave model, the
+economy, the journal, the scorecard, the player API, the oracle queue,
+the sandbox boundary and the client. Where the code differs, the
+document states the target.

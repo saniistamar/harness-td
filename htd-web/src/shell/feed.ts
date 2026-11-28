@@ -94,8 +94,19 @@ export function createChangeListener(
 				// rows past the model's cursors, ascending — absent when the
 				// cursors already cover the tables (the 20 Hz world ticks
 				// must not re-ship 256 rows a second).
-				const freshJournal = readJournalRows(db)
-					.filter((row) => row.id > readJournalCursor())
+				// A same-tick fold updates the row in place; its id stays below
+				// the cursor. Re-ship the current tick's rows so the model can
+				// merge the folded text by id (the model dedupes by id).
+				const journalRows = readJournalRows(db);
+				const latestTick = journalRows.reduce(
+					(max, row) => Math.max(max, Number(row.tick)),
+					-1,
+				);
+				const freshJournal = journalRows
+					.filter(
+						(row) =>
+							row.id > readJournalCursor() || Number(row.tick) === latestTick,
+					)
 					.map((row) => ({
 						id: Number(row.id),
 						tick: Number(row.tick),

@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -64,14 +63,12 @@ const Programs: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/015 D1">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				Energy is one global pool, not a per-program budget. A load is measured against every
 				live program’s draw plus its own. The tree raises the shared cap. The agent can query
 				world usage and the catalog before it loads.
 			</Margin>
-			<Margin kind="source" cite="docs/architecture.md § The language model; 006 D3">
-				<Claim kind="settled" />
+			<Margin kind="rule">
 				Compile validates before staging; a refused load leaves the old program. Hot-swap still carries
 				the frame by node id. Decide nodes keep their tick and oracle cost.
 			</Margin>

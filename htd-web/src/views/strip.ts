@@ -1,61 +1,66 @@
-// The compact Board strip (008 P7.3, D13): the workspace's one-line Board —
-// the wave, the roll, the counters inline, and the status plate's
-// connection truth beside them. P9.4 lays the strip into the workspace; the
-// strip itself is a pure view over the same model the Board reads, with the
-// same W7 honesty: no world, no numbers.
+// The reading screens' top strip: the world's current read, the screen
+// nav, the connection truth and the read-only mark. No gate, no control.
+// Pure in the model.
 
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
-import type { Message } from "../message";
-import { connectionText, DASH, hasWorld, plateIsHot, rollValue } from "./board";
-import { flapCell } from "./flap";
-import { gateView } from "./gate";
+import type { Screen } from "../message";
+import { Message } from "../message";
+import { connectionText, DASH, hasWorld } from "./board";
+
+const navButton = (
+	screen: Screen,
+	label: string,
+	model: Model,
+	h: HtmlBuilder<Message>,
+): Html =>
+	h.button(
+		[
+			h.Class(
+				["screen-nav-button", model.screen === screen ? "nav-active" : ""]
+					.filter((part) => part.length > 0)
+					.join(" "),
+			),
+			h.Attribute("aria-current", model.screen === screen ? "page" : "false"),
+			h.OnClick(Message.Navigated({ screen })),
+		],
+		[label],
+	);
 
 export const stripView = (model: Model, h: HtmlBuilder<Message>): Html => {
-	const hud = model.hud;
-	const roll = rollValue(hud);
-	return h.div(
-		[h.Class("strip board-down:strip-narrow")],
+	const world = hasWorld(model.hud);
+	return h.header(
+		[h.Class("screen-strip board-down:screen-strip-mobile")],
 		[
-			h.span([h.Class("strip-plate")], ["harness-td"]),
-			flapCell(h, {
-				value: hasWorld(hud) ? String(hud.wave).padStart(2, "0") : DASH,
-				size: "sm",
-				label: `wave ${hasWorld(hud) ? hud.wave : DASH}`,
-			}),
-			flapCell(h, {
-				value: roll,
-				size: "xs",
-				label: `roll ${roll}`,
-				class: roll === DASH ? "" : "roll-hot",
-			}),
-			h.span(
-				[h.Class("strip-counters board-down:strip-counters-narrow")],
+			h.span([h.Class("strip-brand")], ["harness-td"]),
+			h.nav(
+				[h.Class("screen-nav"), h.Attribute("aria-label", "reading screens")],
 				[
-					hasWorld(hud)
-						? `integrity ${Math.round(hud.counters.integrity)} · resource ${Math.floor(hud.counters.resource)} · kills ${hud.counters.kills} · ${
-								hud.incomePerMin === null ? DASH : `+${hud.incomePerMin}/min`
-							} · restarts ${hud.restarts}`
+					navButton("board", "board", model, h),
+					navButton("inspector", "inspector", model, h),
+					navButton("journal", "journal", model, h),
+					navButton("tree", "tree", model, h),
+				],
+			),
+			h.span(
+				[h.Class("strip-read")],
+				[
+					world
+						? `wave ${String(model.hud.wave).padStart(2, "0")} · budget ${model.hud.budget ?? DASH} · slots ${model.hud.slots ?? DASH}`
 						: "no world yet",
 				],
 			),
 			h.span(
+				[h.Class("strip-read")],
 				[
-					h.Class(
-						[
-							"strip-status",
-							"board-down:strip-status-narrow",
-							plateIsHot(model) ? "plate-hot" : "",
-						]
-							.filter((part) => part.length > 0)
-							.join(" "),
-					),
+					`energy ${model.hud.energy.live + model.hud.energy.reserved}/${model.hud.energy.cap}`,
 				],
+			),
+			h.span(
+				[h.Class("strip-status board-down:strip-status-mobile")],
 				[connectionText(model)],
 			),
-			// The gate's second seat (P9.4): the workspace's top rail carries
-			// the same builder the Board renders — one gate, two seats.
-			gateView(model, h),
+			h.span([h.Class("strip-read strip-readonly")], ["read only"]),
 		],
 	);
 };

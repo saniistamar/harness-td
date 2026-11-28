@@ -1,6 +1,5 @@
 import type { Page } from '@open-slide/core';
 import { content } from '../../data';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -8,7 +7,7 @@ import Margin from '../components/Margin';
 import Spread from '../components/Spread';
 import { C, DISPLAY, MONO, base, labelStyle, monoStyle } from '../theme';
 
-// The module's tick quantum (htd-spacetime snapshot.rs; not part of data/game).
+// The module's tick quantum · not part of data/game.
 const TICK_MS = 50;
 const W1 = content.waves.anchors[0];
 const COOLDOWN = content.waves.cooldownTicks;
@@ -71,7 +70,7 @@ const Premise: Page = () => (
 						<div style={{ flex: 1 }} />
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 12, display: 'flex', justifyContent: 'space-between', gap: 18 }}>
 							<span style={{ ...monoStyle, fontSize: 12, color: C.muted }}>
-								<Claim kind="proposed" />the point-budget ruleset replaces the fixed wave curve
+								the point-budget ruleset replaces the fixed wave curve
 							</span>
 							<span style={{ ...monoStyle, fontSize: 12, color: 'var(--osd-accent)' }}>
 								the world reads the defense, never the author
@@ -81,15 +80,13 @@ const Premise: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D1">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The agent is a player outside the system. It reads public state and takes public actions; the
 				world holds no agent runtime and never reads a transcript.
 			</Margin>
-			<Margin kind="source" cite="AGENTS.md § The hard barrier; docs/architecture.md § The appliance">
-				<Claim kind="settled" />
-				The authoritative game runs in the SpacetimeDB module on the sprite. A sprite may change
-				freely; it cannot corrupt the game. The browser is read-only.
+			<Margin kind="rule">
+				The world is authoritative in the module; a sprite may change freely and cannot corrupt it.
+				The browser is read-only.
 			</Margin>
 		</Spread>
 		<Footer />

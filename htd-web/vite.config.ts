@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 
 // The tests and the views read the data home (data/game, data/schema)
 // directly (019 D7); the dev server must serve those out-of-root files
-// (the editor-playground config is the precedent).
+// (the showcases config is the precedent).
 const repo = fileURLToPath(new URL("..", import.meta.url));
 
 export default defineConfig({

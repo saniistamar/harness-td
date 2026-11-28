@@ -71,6 +71,7 @@ function bindRowCallbacks(conn: DbConnection, handlers: Handlers): void {
 	db.runs.onUpdate((_ctx, _old, row) => handlers.runUpserted(row));
 	db.waveSplits.onInsert((_ctx, row) => handlers.waveSplitInserted(row));
 	db.journal.onInsert((_ctx, row) => handlers.journalInserted(row));
+	db.journal.onUpdate((_ctx, _old, row) => handlers.journalInserted(row));
 	db.modules.onInsert((_ctx, row) => handlers.moduleUpserted(row));
 	db.modules.onUpdate((_ctx, _old, row) => handlers.moduleUpserted(row));
 	db.modules.onDelete((_ctx, row) => handlers.moduleDeleted(row));

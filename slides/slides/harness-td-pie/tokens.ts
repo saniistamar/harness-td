@@ -22,7 +22,7 @@ export function loadFonts(linkId: string): void {
   if (link.href !== FONT_HREF) link.href = FONT_HREF;
 }
 
-// The warm temperature. Token names match htd-web's Board roles so the
+// The warm temperature. Token names keep the Board roles so the
 // copied layout primitives keep their semantics: ivory is glyph, amberDeep
 // is the darker integrity band, danger stays the error and refusal family.
 // Sage remains a token for program-live rows elsewhere; this deck carries

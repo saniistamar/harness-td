@@ -82,6 +82,13 @@ fn world_row(test: &TestContext) -> World {
     test.db.worlds().identity().find(id).expect("world row exists")
 }
 
+/// The authored record behind an enemy id — the fixture bodies' `record`.
+fn record(id: &str) -> &'static crate::content::Enemy {
+    crate::content::Content::shared()
+        .enemy(id)
+        .unwrap_or_else(|| panic!("data/game: {id} has a record"))
+}
+
 /// Pin the wallet directly — purchases and placements read the row.
 fn fund(test: &TestContext, amount: f64) {
     test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
@@ -186,6 +193,24 @@ fn push_program_refuses_invalid_and_keeps_the_old_running() {
     assert_eq!(row.program_json, programs::SWEEPER, "applied");
     assert!(row.pending_json.is_empty(), "swap consumed");
     assert!(!row.current_node.is_empty(), "interpreter is running the new program");
+}
+
+
+#[test]
+fn the_live_branch_keeps_the_last_fired_weapon_across_a_wait_frame() {
+    // The weapon family is the last fire's descriptor; a non-fire frame
+    // must not reset the live branch to the registry default. The wave
+    // program is the smallest case with a non-bolt weapon.
+    let test = ctx();
+    boot(&test);
+    push(
+        &test,
+        r#"{"version":1,"nodes":[{"id":"n1","type":"flow.start","x":40,"y":180},{"id":"n2","type":"flow.rotate","x":280,"y":160,"fields":{"deg":30}},{"id":"n3","type":"flow.fire","x":520,"y":160},{"id":"n4","type":"flow.wait","x":740,"y":160,"fields":{"t":10}},{"id":"w1","type":"weapon.wave","x":40,"y":1040}],"edges":[{"from":{"node":"n1","pin":"next"},"to":{"node":"n2","pin":"in"}},{"from":{"node":"n2","pin":"next"},"to":{"node":"n3","pin":"in"}},{"from":{"node":"n3","pin":"next"},"to":{"node":"n4","pin":"in"}},{"from":{"node":"w1","pin":"out"},"to":{"node":"n3","pin":"weapon"}}]}"#,
+    )
+    .expect("a wave program fits the boot pool");
+    step(&test, 20);
+    let row = &module_rows(&test)[0];
+    assert_eq!(row.frame_weapon, "wave", "the last fired weapon persists");
 }
 
 #[test]
@@ -810,9 +835,9 @@ fn tick_records_last_tick_at_and_the_gap_guard_recovers_from_a_pause() {
 #[test]
 fn live_window_holds_with_guard_at_seed_2026() {
     // The loop-proof contrast, pinned against tuning drift: the LIVE wave
-    // model (plan-driven squads from data, integrity on — not the scorecard
-    // rig) with guard never leaks and never loses an integrity point while
-    // the run climbs by clears (019 D1/D2).
+    // model (plan-driven squads from data, integrity on) with guard never
+    // leaks and never loses an integrity point while the run climbs by
+    // clears (019 D1/D2).
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(2026), programs::GUARD);
     for _ in 0..7200 {
         state.step();
@@ -859,17 +884,17 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
     // the tower side it faces — shrugs every beam off: tracers draw, no
     // damage lands, no hit is credited. A beam from behind the shield's
     // facing lands like on any body.
-    use crate::world::EnemyKind;
+    use crate::world::SimConfig;
     // The pure fixture: no waves, no plan — only the two injected shields.
     let mut state = SimState::new(
-        crate::world::SimConfig { waves_enabled: false, integrity_enabled: false, rig_squad: None },
+        SimConfig { waves_enabled: false, integrity_enabled: false },
         expand_key_u64(5),
         programs::GUARD,
     );
     // Front: parked east of the module, facing the tower (and the module).
     let mut front = crate::world::Enemy {
         id: 9_999,
-        kind: EnemyKind::Shield,
+        record: record("shield"),
         x: 400.0,
         y: 0.0,
         hp: 16.0,
@@ -882,7 +907,7 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
     // the shield's rear arc.
     let back = crate::world::Enemy {
         id: 9_998,
-        kind: EnemyKind::Shield,
+        record: record("shield"),
         x: 100.0,
         y: 0.0,
         hp: 16.0,
@@ -911,14 +936,13 @@ fn shield_front_arc_blocks_beams_and_the_back_takes_damage() {
 #[test]
 fn kills_pay_the_flat_bounty() {
     // 019 D3: a kill pays the record bounty (points / 2) — no wave
-    // multiplier. The same kind pays the same at wave 1 and wave 9.
-    use crate::world::EnemyKind;
+    // multiplier. The same record pays the same at wave 1 and wave 9.
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(11), programs::SWEEPER);
-    let pay_for = |state: &mut SimState, kind: EnemyKind| -> f64 {
+    let pay_for = |state: &mut SimState, enemy: &'static crate::content::Enemy| -> f64 {
         let before = state.resource;
         state.enemies.push(crate::world::Enemy {
             id: state.next_id,
-            kind,
+            record: enemy,
             x: 400.0,
             y: 0.0,
             hp: 1.0,
@@ -933,12 +957,12 @@ fn kills_pay_the_flat_bounty() {
         state.resource - before
     };
     state.wave = 1;
-    assert_eq!(pay_for(&mut state, EnemyKind::Chaser), 1.0);
+    assert_eq!(pay_for(&mut state, record("chaser")), 1.0);
     state.wave = 9;
-    assert_eq!(pay_for(&mut state, EnemyKind::Chaser), 1.0, "no wave multiplier");
-    assert_eq!(pay_for(&mut state, EnemyKind::Swarm), 0.5, "swarm is points / 2");
-    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 3.0);
-    assert_eq!(pay_for(&mut state, EnemyKind::Shield), 4.0);
+    assert_eq!(pay_for(&mut state, record("chaser")), 1.0, "no wave multiplier");
+    assert_eq!(pay_for(&mut state, record("swarm")), 0.5, "swarm is points / 2");
+    assert_eq!(pay_for(&mut state, record("tank")), 3.0);
+    assert_eq!(pay_for(&mut state, record("shield")), 4.0);
 }
 
 #[test]
@@ -946,13 +970,12 @@ fn the_wave_pool_caps_the_payout_and_a_death_pays_the_remainder() {
     // 019 D3: the wave pays out at most half its budget; a death restart
     // keeps the paid counter (the re-attempt only fills the unearned
     // remainder), and an exhausted pool pays nothing.
-    use crate::world::EnemyKind;
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(12), programs::SWEEPER);
-    let pay_for = |state: &mut SimState, kind: EnemyKind| -> f64 {
+    let pay_for = |state: &mut SimState, enemy: &'static crate::content::Enemy| -> f64 {
         let before = state.resource;
         state.enemies.push(crate::world::Enemy {
             id: state.next_id,
-            kind,
+            record: enemy,
             x: 400.0,
             y: 0.0,
             hp: 1.0,
@@ -967,7 +990,7 @@ fn the_wave_pool_caps_the_payout_and_a_death_pays_the_remainder() {
         state.resource - before
     };
     state.wave = 3; // budget 24 → the pool is 12
-    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 3.0);
+    assert_eq!(pay_for(&mut state, record("tank")), 3.0);
     assert_eq!(state.wave_bounty_paid, 3.0);
     // A death restarts the wave; the paid counter survives it (D2 + D3).
     state.integrity = 0.0;
@@ -977,12 +1000,12 @@ fn the_wave_pool_caps_the_payout_and_a_death_pays_the_remainder() {
     assert_eq!(state.wave_bounty_paid, 3.0, "the pool survives the death");
     // The re-attempt only fills the unearned remainder: 9.0 more tops the
     // pool at 12, and everything past it pays nothing.
-    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 3.0);
-    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 3.0);
-    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 3.0);
+    assert_eq!(pay_for(&mut state, record("tank")), 3.0);
+    assert_eq!(pay_for(&mut state, record("tank")), 3.0);
+    assert_eq!(pay_for(&mut state, record("tank")), 3.0);
     assert_eq!(state.wave_bounty_paid, 12.0, "the pool is spent");
-    assert_eq!(pay_for(&mut state, EnemyKind::Tank), 0.0, "nothing past the pool");
-    assert_eq!(pay_for(&mut state, EnemyKind::Shield), 0.0);
+    assert_eq!(pay_for(&mut state, record("tank")), 0.0, "nothing past the pool");
+    assert_eq!(pay_for(&mut state, record("shield")), 0.0);
 }
 
 #[test]
@@ -990,7 +1013,6 @@ fn the_wave_clear_refills_the_pool() {
     // 019 D3: the paid counter is per-wave — the clear refills the pool.
     // The boot sweeper leaks the field clear, so the run advances on its
     // own; injected tanks keep the pool exercised along the way.
-    use crate::world::EnemyKind;
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(13), programs::SWEEPER);
     let mut paid_seen = 0.0f64;
     let wave = state.wave;
@@ -999,7 +1021,7 @@ fn the_wave_clear_refills_the_pool() {
         if state.enemies.len() < 3 {
             state.enemies.push(crate::world::Enemy {
                 id: state.next_id,
-                kind: EnemyKind::Tank,
+                record: record("tank"),
                 x: 500.0,
                 y: 0.0,
                 hp: 1.0,
@@ -1060,7 +1082,7 @@ fn spawn_sequence(state: &SimState) -> Vec<(String, f64)> {
     let mut rows: Vec<(u64, String, f64)> = state
         .enemies
         .iter()
-        .map(|e| (e.id, e.kind.as_str().to_owned(), e.y.atan2(e.x)))
+        .map(|e| (e.id, e.record.id.to_owned(), e.y.atan2(e.x)))
         .collect();
     rows.sort_by_key(|(id, _, _)| *id);
     rows.into_iter().map(|(_, kind, angle)| (kind, angle)).collect()
@@ -1436,12 +1458,11 @@ fn a_delayed_squad_does_not_clear_until_its_members_walk_in() {
 fn a_missing_plan_row_holds_on_a_live_field() {
     // 019 R26: a missing private plan row with a live field holds — no
     // fresh plan onto a live field. It re-plans at the field's clear.
-    use crate::world::EnemyKind;
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(10), programs::SWEEPER);
     // The partial-wipe shape: a live field, no plan row.
     state.enemies.push(crate::world::Enemy {
         id: state.next_id,
-        kind: EnemyKind::Tank,
+        record: record("tank"),
         x: 400.0,
         y: 0.0,
         hp: 10_000.0,
@@ -1472,7 +1493,6 @@ fn the_profile_reads_the_live_cap_and_lifetime_leaks() {
     // 019 R29: the profile's module cap is the live cap (the data base plus
     // the owned raises), and its leaks read is the persistent lifetime
     // counter — not a tick-local residue.
-    use crate::world::EnemyKind;
     let mut state = SimState::new(SimConfig::live(), expand_key_u64(21), programs::SWEEPER);
     let base_cap = crate::world::module_cap(&state.owned_techs);
     state.owned_techs.push("moduleTier".into());
@@ -1487,7 +1507,7 @@ fn the_profile_reads_the_live_cap_and_lifetime_leaks() {
     // (and the profile's read) carries it.
     state.enemies.push(crate::world::Enemy {
         id: state.next_id,
-        kind: EnemyKind::Chaser,
+        record: record("chaser"),
         x: 35.0,
         y: 0.0,
         hp: 100.0,
@@ -1504,6 +1524,36 @@ fn the_profile_reads_the_live_cap_and_lifetime_leaks() {
         state.leaks_lifetime,
         "the profile reads the lifetime counter"
     );
+}
+
+#[test]
+fn the_profile_peak_energy_is_the_allocation_with_staged_reservations() {
+    // 019 P4.5/R51: peak energy is the allocation — every live draw plus
+    // every staged reservation — the same read the shared meter and the
+    // load gate use, never the largest single program draw.
+    let mut state = SimState::new(SimConfig::live(), expand_key_u64(31), programs::SWEEPER);
+    let sweep = crate::world::program_draw(programs::SWEEPER).unwrap();
+    let staged_draw = crate::world::program_draw(programs::RELOCATE).unwrap();
+    assert!(staged_draw > sweep, "the staged fixture outdraws the sweep");
+    assert_eq!(state.defense_profile().peak_energy, sweep, "the live allocation is the sweep's draw");
+    // A staged hot swap reserves its draw on top of the live one until the
+    // swap lands.
+    state.modules[0].rt.pending = Some(crate::world::compiled(programs::RELOCATE).unwrap());
+    let profile = state.defense_profile();
+    assert_eq!(
+        profile.peak_energy,
+        sweep + staged_draw,
+        "the staged reservation rides on the live draw"
+    );
+    assert!(
+        profile.peak_energy > staged_draw,
+        "the allocation is not the largest single program draw: {} vs {staged_draw}",
+        profile.peak_energy
+    );
+    // The swap lands: the reservation frees, the draw replaces the sweep.
+    state.modules[0].rt.program = crate::world::compiled(programs::RELOCATE).unwrap();
+    state.modules[0].rt.pending = None;
+    assert_eq!(state.defense_profile().peak_energy, staged_draw);
 }
 
 #[test]
@@ -1773,7 +1823,7 @@ fn squads_spawn_their_formation_at_one_bearing_over_the_member_delays() {
             .iter()
             .find(|e| (e.x - want.0).abs() < 1e-9 && (e.y - want.1).abs() < 1e-9)
             .unwrap_or_else(|| panic!("member {j} stands at its walked-in offset"));
-        assert_eq!(e.kind.as_str(), member.enemy, "member {j} is the authored body");
+        assert_eq!(e.record.id, member.enemy, "member {j} is the authored body");
         assert_eq!(e.hp, record.hp, "member {j} prices from the record");
         assert_eq!(e.speed, record.speed, "member {j} prices from the record");
     }
@@ -1839,7 +1889,7 @@ fn planned_waves_replay_identically_under_a_fixed_seed() {
             for e in &state.enemies {
                 if e.id > seen {
                     seen = e.id;
-                    spawns.push((e.id, e.kind.as_str().to_owned(), e.x, e.y));
+                    spawns.push((e.id, e.record.id.to_owned(), e.x, e.y));
                 }
             }
             if state.wave != wave {
@@ -1868,7 +1918,9 @@ fn enemy_field(test: &TestContext) -> SimState {
         .into_iter()
         .map(|r| crate::world::Enemy {
             id: r.id,
-            kind: crate::world::EnemyKind::parse(&r.kind),
+            record: crate::content::Content::shared()
+                .enemy(&r.kind)
+                .unwrap_or_else(|| panic!("enemies: row kind {} has no record", r.kind)),
             x: r.x,
             y: r.y,
             hp: r.hp,
@@ -2829,6 +2881,62 @@ fn post_journal_refuses_bad_prose_and_caps_the_table() {
     );
 }
 
+/// 019 R51: system rows aggregate per kind per tick — two placements inside
+/// one tick land one `place` row carrying both texts, two moves in one tick
+/// land one `move` row, and agent prose never folds (the two voices stay
+/// separate).
+#[test]
+fn the_system_rows_aggregate_per_kind_per_tick() {
+    let test = ctx();
+    boot(&test);
+    let journal_rows = |test: &TestContext, kind: &str| -> Vec<JournalRow> {
+        let id = spacetimedb::Identity::ZERO;
+        let mut rows: Vec<JournalRow> = test.db.journal().identity().filter(id).collect();
+        rows.retain(|r| r.kind == kind);
+        rows.sort_by_key(|r| r.id);
+        rows
+    };
+    // Two placements inside one tick window: one row, both texts joined.
+    fund(&test, 1_000.0);
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, 600.0, 0.0))
+        .expect("placed");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_module(ctx, -600.0, 0.0))
+        .expect("placed");
+    let place_rows = journal_rows(&test, "place");
+    assert_eq!(place_rows.len(), 1, "the tick's placements fold into one row");
+    assert!(
+        place_rows[0].text.contains("module 2") && place_rows[0].text.contains("module 3"),
+        "the folded row carries both placements: {}",
+        place_rows[0].text
+    );
+    // The leak row keeps its count-and-damage shape (the tick posts it
+    // once, already aggregated).
+    step(&test, 900);
+    let leaks = journal_rows(&test, "leak");
+    assert!(
+        leaks.iter().all(|r| r.text.contains("leaked") && r.text.contains("integrity")),
+        "leak rows carry the count and the damage: {:?}",
+        leaks.iter().map(|r| r.text.clone()).collect::<Vec<_>>()
+    );
+    // One leak row per leaking tick: the tick's leaks fold, the ticks don't.
+    let mut ticks: Vec<u64> = leaks.iter().map(|r| r.tick).collect();
+    ticks.sort();
+    let before = ticks.len();
+    ticks.dedup();
+    assert_eq!(ticks.len(), before, "one leak row per tick: {:?}", leaks.iter().map(|r| (r.tick, r.text.clone())).collect::<Vec<_>>());
+    // Agent prose never folds: each post stays its own row.
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+        post_journal(ctx, "first prose".to_owned())
+    })
+    .expect("prose accepted");
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
+        post_journal(ctx, "second prose".to_owned())
+    })
+    .expect("prose accepted");
+    let agent_rows = journal_rows(&test, "agent");
+    assert_eq!(agent_rows.len(), 2, "agent prose stays per-post");
+}
+
 /// P5.4: the public read surface. One catalog table per collection with one
 /// row per record whose JSON round-trips to the exact record; the wave row
 /// carries the budget, the slots and each slot's ready tick; the module row
@@ -3041,3 +3149,10 @@ fn the_refusal_codes_are_covered_at_their_gates() {
     let err = push(&test, &"x".repeat(crate::reducers::MAX_PROGRAM_BYTES + 1)).unwrap_err();
     assert!(err.contains("E_TOO_LARGE"), "{err}");
 }
+
+
+
+
+
+
+

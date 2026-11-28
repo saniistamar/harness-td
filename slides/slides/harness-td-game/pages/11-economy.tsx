@@ -1,6 +1,5 @@
 import type { Page } from '@open-slide/core';
 import { content } from '../../data';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -24,7 +23,7 @@ const Economy: Page = () => (
 		<Head
 			kicker="11 · the economy"
 			title="one wallet, three sinks"
-			lede={`Kills pay credits — flat. A kill pays the enemy's bounty, exactly its points over two, and the wave pays out at most half its budget. Placement, moves and the tech tree spend the same credits. Boot starts at ${economy.walletStart} — enough for two placements.`}
+			lede={`Kills pay credits — flat. A kill pays the enemy's bounty, exactly its points over two, and the wave pays out at most half its budget. Placement, moves and the tech tree spend the same credits.`}
 		/>
 		<Spread
 			frame={
@@ -50,7 +49,6 @@ const Economy: Page = () => (
 						<div>
 							<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
 								<span style={labelStyle}>one yield rule · {economy.payoutRule}</span>
-								<Claim kind="settled" />
 							</div>
 							<div style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr 0.8fr', gap: 8, marginTop: 10 }}>
 								<span style={{ fontFamily: MONO, fontSize: 11, color: C.muted }}>enemy</span>
@@ -80,7 +78,7 @@ const Economy: Page = () => (
 						<div style={{ flex: 1 }} />
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 10, display: 'flex', justifyContent: 'space-between', gap: 16 }}>
 							<span style={{ ...monoStyle, fontSize: 11, color: C.muted }}>
-								<Claim kind="proposed" />the board’s counters are world facts · no income meter, no idle accrual
+								the board’s counters are world facts · no income meter, no idle accrual
 							</span>
 							<span style={{ ...monoStyle, fontSize: 11, color: 'var(--osd-accent)' }}>
 								no second currency · no idle accrual
@@ -90,17 +88,15 @@ const Economy: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/019 D3">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				One wallet is the tension: a module now or a tier now. The tier prices are balance knobs; the
 				ladders double per tier — an unbounded energy ladder, a bounded module ladder. The deck shows
 				the shape, not a pinned tune.
 			</Margin>
-			<Margin kind="source" cite="harness-td/019 D3; harness-td/019 R2">
-				<Claim kind="settled" />
-				The wallet starts at 30. The pay rise per wave retires: bounty is flat and the wave pool caps
-				the payout at half the budget. Staying on a wave on purpose retires with it — the clear gates
-				the wave end, the clock keeps running, and a wave you linger on leaks integrity for nothing.
+			<Margin kind="rule">
+				Bounty is flat and the wave pool caps the payout at half the budget: no pay rise per wave, and
+				staying on a wave on purpose is unprofitable, not blocked — the clear gates the wave end, the
+				clock keeps running, and a wave you linger on leaks integrity for nothing.
 			</Margin>
 		</Spread>
 		<Footer />

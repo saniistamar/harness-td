@@ -117,8 +117,7 @@ pub struct WaveModifier {
 pub struct WaveState {
     #[primary_key]
     pub identity: Identity,
-    /// NONE live — the planner drives the pressure; the rig's pinned
-    /// presets surface here in scorecard worlds only.
+    /// NONE live — the planner drives the pressure; nothing rolls presets.
     pub modifier: WaveModifier,
     /// Retired with the live elite rolls (019 D1). Always 0.
     pub elites_spawned: u32,

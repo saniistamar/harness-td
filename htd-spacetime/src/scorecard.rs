@@ -1,20 +1,21 @@
-//! The pinned scorecard — re-aimed at the live planner (019 P4.7). The six
-//! reference programs of `data/game/scorecard.json` (in the 016 language:
-//! weapons ride descriptor values into `flow.fire` / `value.lead`) × the
-//! eight squad situations, 3000 ticks, seed 2026, all through the same pure
-//! sim core the scheduled tick runs. Each situation fields ONLY its squad's
-//! pool: `SimConfig::rig` narrows the planner's candidates to that squad,
-//! so the wave is a real boundary plan against the program's defense
-//! profile — the same planner live worlds run, pinned per attack pattern.
+//! The pinned scorecard — the live planner against the whole roster (019
+//! P4.7, the situation seam removed). The six reference programs of
+//! `data/game/scorecard.json` (in the 016 language: weapons ride descriptor
+//! values into `flow.fire` / `value.lead`) run through the same pure sim
+//! core the scheduled tick runs: 3000 ticks each, and every wave fields the
+//! WHOLE squad roster — the planner reads the program's defense profile at
+//! each boundary and answers with the squads its hidden weights score
+//! highest. The eight situations seed the eight runs of a program (seed =
+//! base + index), so a row is one sample of the planner's answer and the
+//! composition column shows what actually fielded.
 //!
-//! The contrast contract is the language's whole-check: the aimed programs
-//! hold the situations that match them, the shell paths hold the shield
-//! wall the beam-only programs fold against, the unimplemented cone fires
-//! nothing, and the boot fixture (which never fires) posts the table's
-//! worst leak count. Bounds were re-taken for the live planner: the draws
-//! come from the keyed ChaCha12 chain and the wave composition is the
-//! plan's business, so the matrix pins who holds, who folds, and who is
-//! worst — never the fixed-interval spawn columns of the legacy rig.
+//! The contrast contract binds the weapon families to their reads: the wave
+//! cone clears the packs that walk its arc and folds to the tank column the
+//! planner fields against it; grenade — full-coverage splash — still
+//! resolves armor and clumps but leaks past the fast flood the planner
+//! fields against a grenade-only draw; mixed pays for both branches in
+//! energy and holds what the single-family reads fold; boot leaks by
+//! design. The pins are bounds over the eight samples, not exact zeros.
 
 use crate::content::Content;
 use crate::world::{program_to_wire, run_scenario, ScenarioRow};
@@ -22,8 +23,9 @@ use crate::world::{program_to_wire, run_scenario, ScenarioRow};
 const TICKS: u32 = 3000;
 const SEED: u64 = 2026;
 
-/// The eight squad situations, in the content's order — each is a squad id
-/// (the invariant pins `scorecard.situations` to the squad roster).
+/// The eight situations, in the content's order — each names one seed of
+/// the whole-roster planner (the invariant pins `scorecard.situations` to
+/// the squad roster).
 const SITUATIONS: &[&str] = &[
     "swarm-line",
     "shield-wall",
@@ -35,22 +37,14 @@ const SITUATIONS: &[&str] = &[
     "mixed",
 ];
 
-fn squad_index(id: &str) -> usize {
-    Content::shared()
-        .squads
-        .iter()
-        .position(|s| s.id == id)
-        .unwrap_or_else(|| panic!("situation {id} is a squad id"))
-}
-
 fn all_rows() -> Vec<ScenarioRow> {
     let content = Content::shared();
     let mut rows = Vec::new();
     for reference in &content.scorecard.programs {
         let name: &'static str = reference.name.as_str();
         let wire = program_to_wire(&reference.program);
-        for sit in SITUATIONS {
-            rows.push(run_scenario(name, &wire, squad_index(sit), TICKS, SEED));
+        for (index, sit) in SITUATIONS.iter().enumerate() {
+            rows.push(run_scenario(name, &wire, sit, TICKS, SEED + index as u64));
         }
     }
     rows
@@ -73,6 +67,23 @@ fn emit(s: &str) {
     let _ = out.flush();
 }
 
+/// The row's fielded composition: `id ×n` in walk-in order, folded over
+/// repeats.
+fn composition(r: &ScenarioRow) -> String {
+    let mut counts: Vec<(String, u32)> = Vec::new();
+    for squad in &r.squads {
+        match counts.iter_mut().find(|(id, _)| id == squad) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((squad.clone(), 1)),
+        }
+    }
+    counts
+        .iter()
+        .map(|(id, n)| format!("{id} ×{n}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 #[test]
 fn scorecard_table_is_pinned() {
     use std::fmt::Write as _;
@@ -81,22 +92,25 @@ fn scorecard_table_is_pinned() {
     let mut text = String::new();
     let _ = writeln!(
         text,
-        "{:<8} {:<14} {:>6} {:>5} {:>5} {:>6} {:>6} {:>5} {:>8}",
-        "program", "situation", "spawn", "kill", "leak", "leak%", "shots", "acc%", "1st kill"
+        "{:<8} {:<14} {:>6} {:>5} {:>5} {:>6} {:>5} {:>6} {:>5} {:>8}  {}",
+        "program", "situation", "spawn", "kill", "leak", "leak%", "wave", "shots", "acc%",
+        "1st kill", "fielded"
     );
     for r in &rows {
         let _ = writeln!(
             text,
-            "{:<8} {:<14} {:>6} {:>5} {:>5} {:>6} {:>6} {:>5} {:>8}",
+            "{:<8} {:<14} {:>6} {:>5} {:>5} {:>6} {:>5} {:>6} {:>5} {:>8}  {}",
             r.program,
             r.situation,
             r.spawned,
             r.killed,
             r.leaked,
             pct(r.leaked, r.spawned),
+            r.waves,
             r.shots,
             pct(r.hits, r.shots),
             r.first_kill_tick.map(|t| t.to_string()).unwrap_or_else(|| "—".into()),
+            composition(r),
         );
     }
     emit(&text);
@@ -111,119 +125,171 @@ fn scorecard_table_is_pinned() {
             .cloned()
             .expect("row exists")
     };
+    let all = |program: &str| -> Vec<ScenarioRow> {
+        SITUATIONS.iter().map(|sit| get(program, sit)).collect()
+    };
+    let sum = |rows: &[ScenarioRow], f: fn(&ScenarioRow) -> u32| -> u32 {
+        rows.iter().map(|r| f(r)).sum()
+    };
 
-    // ---- the fixtures that cannot fire ----
+    // ---- boot: the do-nothing fixture ----
     //
-    // boot (start then wait) and wave (the cone — the recorded gap) never
-    // deliver a shot: nobody dies by their hand, and in every situation
-    // they leak strictly more than any program that fires back. The wave
-    // only advances past bodies that die or leak, so a do-nothing module
-    // also sees the smallest war.
+    // start then wait: it never fires, never kills, and leaks strictly
+    // more than any program that fires back at the same seed.
     for sit in SITUATIONS {
         let boot = get("boot", sit);
-        let wave = get("wave", sit);
         assert_eq!(boot.killed, 0, "boot {sit} kills nothing");
         assert_eq!(boot.shots, 0, "boot {sit} never fires");
-        assert_eq!(wave.shots, 0, "the cone delivers no shot in {sit}");
-        assert_eq!(wave.killed, 0, "the cone kills nothing in {sit}");
-        assert_eq!(boot.leaked, wave.leaked, "{sit}: neither fixture changes the field");
-        assert_eq!(boot.spawned, wave.spawned, "{sit}: neither fixture advances the wave");
-        for r in rows.iter().filter(|r| r.situation == *sit) {
+        for r in rows.iter().filter(|r| r.situation == *sit && r.program != "boot") {
             assert!(
                 r.leaked <= boot.leaked,
                 "{} leaks {} more than the do-nothing fixture in {sit}",
                 r.program,
                 r.leaked
             );
-            assert!(
-                r.spawned >= boot.spawned,
-                "{} sees a smaller war than the do-nothing fixture in {sit}",
-                r.program
-            );
         }
     }
 
-    // ---- grenade: the splash answer ----
+    // ---- wave: the cone clears packs, folds to the tank column ----
     //
-    // Splash ignores the shield arc and catches packs: the only program
-    // that holds EVERY situation at zero leaks.
-    for sit in SITUATIONS {
-        let r = get("grenade", sit);
-        assert!(r.killed > 0, "grenade {sit} resolves bodies: {}", r.killed);
-        assert!(r.first_kill_tick.is_some(), "grenade engages in {sit}");
-        assert_eq!(r.leaked, 0, "grenade holds {sit}: {} leaked", r.leaked);
-    }
-    // Clearing advances the wave: the holder sees the whole war the
-    // do-nothing fixtures never reach.
+    // The cone is short range, multi-hit, low per-target damage: the packs
+    // whose arc-crossing it covers die to two passes, armor soaks the
+    // passes and the far hemisphere walks in untouched. The planner
+    // answers a cone-only draw with the tank column (the tankColumn tag
+    // reads the wave family), and the wave leaks somewhere in every run
+    // while still resolving bodies cheaply.
+    let wave_rows = all("wave");
+    assert!(wave_rows.iter().all(|r| r.shots > 0), "the cone fires");
+    assert!(sum(&wave_rows, |r| r.killed) > 0, "the cone resolves bodies");
     assert!(
-        get("grenade", "swarm-line").spawned > get("boot", "swarm-line").spawned,
-        "the swarm-line flood only reaches a defense that clears"
+        wave_rows.iter().any(|r| r.first_kill_tick.is_some_and(|t| t < 1200)),
+        "the cone engages a pack early somewhere: {:?}",
+        wave_rows.iter().map(|r| r.first_kill_tick).collect::<Vec<_>>()
+    );
+    assert!(
+        wave_rows.iter().all(|r| r.hits > r.killed),
+        "the cone chips: several hits per kill (low per-target damage) — {:?}",
+        wave_rows.iter().map(|r| (r.killed, r.hits)).collect::<Vec<_>>()
+    );
+    let wave_squads: Vec<&String> = wave_rows.iter().flat_map(|r| r.squads.iter()).collect();
+    assert!(
+        wave_squads.iter().any(|s| s.as_str() == "tank-column"),
+        "the planner answers the cone with armor: {:?}",
+        wave_squads
+    );
+    assert!(
+        sum(&wave_rows, |r| r.leaked) > 0,
+        "the cone folds to the tank column: leaks {:?}",
+        wave_rows.iter().map(|r| r.leaked).collect::<Vec<_>>()
     );
 
-    // ---- mixed: breadth pays ----
+    // ---- grenade: full-coverage splash whose worst read is fast ----
     //
-    // The split program (beam gate inside 300, shell gate outside) kills
-    // at least as much as the stock beam-only program in every situation —
-    // the M3 contrast that justifies the shell branch and its energy.
+    // Splash ignores the shield arc and resolves clumps and armor — but
+    // the slow shell's tight burst cannot clear the wide fast flood the
+    // planner fields against a grenade-only draw, and it still resolves
+    // far more than it leaks everywhere.
+    let grenade_rows = all("grenade");
+    let grenade_squads: Vec<&String> =
+        grenade_rows.iter().flat_map(|r| r.squads.iter()).collect();
+    assert!(
+        grenade_squads.iter().any(|s| s.as_str() == "fast"),
+        "the planner answers grenade with the fast flood: {:?}",
+        grenade_squads
+    );
+    let grenade_fast = get("grenade", "fast");
+    for r in grenade_rows.iter().filter(|r| r.situation != "fast") {
+        assert!(
+            grenade_fast.leaked > r.leaked,
+            "grenade's worst read is fast: {} leaks {} past the fast flood while {} holds {}",
+            r.situation,
+            r.leaked,
+            "fast",
+            grenade_fast.leaked
+        );
+    }
+    assert!(
+        sum(&grenade_rows, |r| r.killed) > 3 * sum(&grenade_rows, |r| r.leaked),
+        "grenade still resolves the field: {} killed vs {} leaked",
+        sum(&grenade_rows, |r| r.killed),
+        sum(&grenade_rows, |r| r.leaked)
+    );
+    assert!(
+        grenade_rows.iter().all(|r| r.first_kill_tick.is_some_and(|t| t < 600)),
+        "grenade engages everywhere inside 600: {:?}",
+        grenade_rows.iter().map(|r| r.first_kill_tick).collect::<Vec<_>>()
+    );
+
+    // ---- mixed: breadth pays, and pays in energy ----
+    //
+    // The split program (beam gate inside 300, shell gate outside) draws
+    // the most energy and resolves at least the beam-only read everywhere.
     for sit in SITUATIONS {
         let m = get("mixed", sit);
         let b = get("beam", sit);
-        assert!(m.killed >= b.killed, "mixed {sit} resolves at least the beam-only read: {} vs {}", m.killed, b.killed);
         assert!(m.killed > 0, "mixed {sit} connects: {}", m.killed);
-        assert!(m.leaked <= 2, "mixed holds {sit}: {} leaked", m.leaked);
+        assert!(
+            m.killed >= b.killed,
+            "mixed {sit} resolves at least the beam-only read: {} vs {}",
+            m.killed,
+            b.killed
+        );
     }
-    let m_shield = get("mixed", "shield-wall");
-    let b_shield = get("beam", "shield-wall");
+    // The energy is the price: the split program draws strictly more than
+    // either single-family read (beam 9, wave 7, grenade 8, mixed 15).
+    let draw = |name: &str| -> f64 {
+        let content = Content::shared();
+        let reference =
+            content.scorecard.programs.iter().find(|p| p.name == name).expect("reference");
+        content.program_energy_draw(&reference.program)
+    };
     assert!(
-        m_shield.killed > b_shield.killed,
-        "the mixed program resolves more of the wall than the stock read: {} vs {}",
-        m_shield.killed,
-        b_shield.killed
+        draw("mixed") > draw("beam") && draw("mixed") > draw("grenade"),
+        "the mixed program pays for both branches: {} vs beam {} / grenade {}",
+        draw("mixed"),
+        draw("beam"),
+        draw("grenade")
     );
 
     // ---- beam: the cheap aimed wall ----
     //
-    // Holds the unarmored flood far better than the chipping bullet, but
-    // resolves less of the shield wall than either shell path.
-    let b_swarm = get("beam", "swarm-line");
-    let bu_swarm = get("bullet", "swarm-line");
-    assert!(b_swarm.killed > 0, "beam connects: {}", b_swarm.killed);
-    assert!(b_swarm.leaked < bu_swarm.leaked, "the aimed wall holds the swarm line better: {} vs {}", b_swarm.leaked, bu_swarm.leaked);
-    let g_shield = get("grenade", "shield-wall");
+    // Holds the flood far better than the chipping bullet, and the planner
+    // answers a beam-only draw with the shield wall the beam cannot crack.
+    let beam_rows = all("beam");
+    let bullet_rows = all("bullet");
     assert!(
-        b_shield.killed < g_shield.killed,
-        "the front arc costs the beam-only program the wall: {} vs {}",
-        b_shield.killed,
-        g_shield.killed
+        sum(&beam_rows, |r| r.leaked) < sum(&bullet_rows, |r| r.leaked),
+        "the aimed wall holds better than the chips: {} vs {}",
+        sum(&beam_rows, |r| r.leaked),
+        sum(&bullet_rows, |r| r.leaked)
+    );
+    let beam_squads: Vec<&String> = beam_rows.iter().flat_map(|r| r.squads.iter()).collect();
+    assert!(
+        beam_squads.iter().any(|s| s.as_str() == "shield-wall"),
+        "the planner answers beam with the shield wall: {:?}",
+        beam_squads
     );
 
     // ---- bullet: connects, cannot keep pace ----
     //
-    // One damage per bolt: the swarm line leaks past it where the aimed
-    // beam holds, and the tank column resolves slower than any splash
-    // path.
-    assert!(bu_swarm.hits > 30, "bullet connects: {} hits", bu_swarm.hits);
-    assert!(bu_swarm.leaked > 0, "the swarm line leaks past the chips: {}", bu_swarm.leaked);
-    let bu_tanks = get("bullet", "tank-column");
-    let g_tanks = get("grenade", "tank-column");
+    // One damage per bolt: it lands hits everywhere and still leaks more
+    // than any aimed or splash read.
+    assert!(sum(&bullet_rows, |r| r.hits) > 30, "bullet connects: {} hits", sum(&bullet_rows, |r| r.hits));
     assert!(
-        bu_tanks.killed < g_tanks.killed,
-        "the tank column falls to splash faster than to chips: {} vs {}",
-        bu_tanks.killed,
-        g_tanks.killed
+        sum(&bullet_rows, |r| r.leaked) > 0,
+        "the chips cannot keep pace: {} leaked",
+        sum(&bullet_rows, |r| r.leaked)
+    );
+    assert!(
+        sum(&bullet_rows, |r| r.leaked) > sum(&grenade_rows, |r| r.leaked),
+        "splash out-resolves the chips: {} vs {}",
+        sum(&bullet_rows, |r| r.leaked),
+        sum(&grenade_rows, |r| r.leaked)
     );
 
     // ---- the aimed programs engage early where they hold ----
-    for (program, sit, bound) in [
-        ("beam", "swarm-line", 600),
-        ("mixed", "swarm-line", 600),
-        ("grenade", "shield-wall", 600),
-    ] {
-        let r = get(program, sit);
-        assert!(
-            r.first_kill_tick.is_some_and(|t| t < bound),
-            "{program} engages {sit} inside {bound}: {:?}",
-            r.first_kill_tick
-        );
+    for (program, bound) in [("beam", 1200), ("mixed", 1200)] {
+        let engaged = all(program).iter().filter(|r| r.first_kill_tick.is_some_and(|t| t < bound)).count();
+        assert!(engaged >= 4, "{program} engages early in most runs: {engaged}/8");
     }
 }

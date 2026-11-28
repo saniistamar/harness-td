@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -39,7 +38,6 @@ const WaveAI: Page = () => (
 							<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '12px 14px' }}>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
 									<span style={{ ...labelStyle, fontSize: 10 }}>01 · read</span>
-									<Claim kind="proposed" />
 								</div>
 								<div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 10 }}>
 									{READ.map(([k, v]) => (
@@ -58,7 +56,6 @@ const WaveAI: Page = () => (
 							<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '12px 14px', minWidth: 0 }}>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
 									<span style={{ ...labelStyle, fontSize: 10 }}>02 · score the affordable squads</span>
-									<Claim kind="proposed" />
 								</div>
 								<div style={{ display: 'grid', gridTemplateColumns: '92px repeat(4, 1fr)', gap: 5, marginTop: 10 }}>
 									<span />
@@ -94,7 +91,6 @@ const WaveAI: Page = () => (
 							<div style={{ border: `1px solid var(--osd-accent)`, background: C.node, padding: '12px 14px' }}>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
 									<span style={{ ...labelStyle, fontSize: 10 }}>03 · fire the plan</span>
-									<Claim kind="proposed" />
 								</div>
 								<div style={{ fontFamily: DISPLAY, fontSize: 25, fontWeight: 600, marginTop: 9 }}>shield wall</div>
 								<div style={{ fontFamily: MONO, fontSize: 10, color: 'var(--osd-accent)', marginTop: 3 }}>22 pt · shield-front · slot 3</div>
@@ -116,7 +112,7 @@ const WaveAI: Page = () => (
 						</div>
 						<div style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 10, display: 'flex', justifyContent: 'space-between', gap: 16 }}>
 							<span style={{ ...monoStyle, fontSize: 11, color: C.muted }}>
-								<Claim kind="proposed" />the planner receives a typed defense profile · no prose, prompts or journal handle
+								the planner receives a typed defense profile · no prose, prompts or journal handle
 							</span>
 							<span style={{ ...monoStyle, fontSize: 11, color: 'var(--osd-accent)' }}>
 								a mid-wave load shapes the next attempt’s or wave’s plan, never the plan in flight
@@ -126,15 +122,13 @@ const WaveAI: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/019 D1; harness-td/019 D6">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The planner is old-fashioned: a scoring table over authored squads, not a model. It reacts to
 				the defense, so a balanced program can force a bad plan. Squad profiles are public; the
-				weights are not. The reason row retires: each squad must read as a counter at game speed
+				weights are not. There is no reason row: each squad must read as a counter at game speed
 				through glyph and formation. The matrix on this page is the designer’s sketch.
 			</Margin>
-			<Margin kind="source" cite="harness-td/006 D1; harness-td/019 R56">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The hidden chain breaks the top-band tie and sets the bearings, seeded by a per-attempt nonce.
 				The plan’s boundary is private, so no honest pressure read exists — the slot marks own the
 				timing; the rim never explains.

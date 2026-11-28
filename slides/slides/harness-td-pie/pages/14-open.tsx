@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -32,7 +31,6 @@ const Open: Page = () => (
 						{QUESTIONS.map((q, i) => (
 							<div key={q} style={{ display: 'flex', gap: 12, alignItems: 'baseline', padding: '9px 0', borderTop: i === 0 ? undefined : `1px solid ${C.ring}` }}>
 								<span style={{ fontFamily: MONO, fontSize: 12, color: C.muted }}>0{i + 1}</span>
-								<Claim kind="question" />
 								<span style={{ ...proseStyle, fontSize: 17 }}>{q}</span>
 							</div>
 						))}
@@ -42,20 +40,18 @@ const Open: Page = () => (
 								one skin for the same world — never a second ruleset
 							</div>
 							<div style={{ ...monoStyle, fontSize: 11, color: C.muted, marginTop: 6 }}>
-								sources win · dated 2026-11-27
+								dated 2026-11-27
 							</div>
 						</div>
 					</div>
 				</Frame>
 			}
 		>
-			<Margin kind="screen" cite="harness-td/014 D6; htd-web/DESIGN.md § Do's and Don'ts">
-				<Claim kind="settled" />
-				The incumbent forbids gradients, glass and a second accent. Any answer that adds one must
-				supersede that decision, not quietly ignore it.
+			<Margin kind="screen">
+				No gradients, glass or second accent. Any answer that adds one must supersede the rule, not
+				quietly ignore it.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/014 D7; htd-web/PRODUCT.md § Brand Commitments">
-				<Claim kind="settled" />
+			<Margin kind="rule">
 				The name stays lowercase harness-td and the voice stays present-tense and unadorned. The skin
 				changes neither. The open questions stay here, not in the rules.
 			</Margin>

@@ -67,14 +67,6 @@ export const labelStyle: CSSProperties = {
 	textTransform: 'uppercase',
 };
 
-export const citeStyle: CSSProperties = {
-	fontFamily: MONO,
-	fontSize: 12,
-	lineHeight: 1.4,
-	color: C.muted,
-	letterSpacing: '0.02em',
-};
-
 export const tagStyle: CSSProperties = {
 	position: 'absolute',
 	fontFamily: MONO,

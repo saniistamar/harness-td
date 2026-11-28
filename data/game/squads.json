@@ -45,9 +45,9 @@
 	},
 	{
 		"id": "tank-column",
-		"score": 3,
+		"score": 4,
 		"name": "tank column",
-		"cost": 20,
+		"cost": 18,
 		"profile": ["tankColumn"],
 		"read": "punishes a short-range cone",
 		"members": [
@@ -74,18 +74,24 @@
 	},
 	{
 		"id": "fast",
-		"score": 2,
+		"score": 4,
 		"name": "fast",
-		"cost": 12,
+		"cost": 24,
 		"profile": ["fast"],
 		"read": "punishes a slow splash",
 		"members": [
-			{ "enemy": "chaser", "x": 70, "y": 80, "delay": 0.0 },
-			{ "enemy": "chaser", "x": 110, "y": 64, "delay": 0.4 },
-			{ "enemy": "chaser", "x": 150, "y": 80, "delay": 0.8 },
-			{ "enemy": "chaser", "x": 190, "y": 64, "delay": 1.2 },
-			{ "enemy": "chaser", "x": 230, "y": 80, "delay": 1.6 },
-			{ "enemy": "chaser", "x": 150, "y": 120, "delay": 2.0 }
+			{ "enemy": "chaser", "x": 55, "y": 70, "delay": 0.0 },
+			{ "enemy": "chaser", "x": 95, "y": 64, "delay": 0.3 },
+			{ "enemy": "chaser", "x": 135, "y": 70, "delay": 0.6 },
+			{ "enemy": "chaser", "x": 175, "y": 64, "delay": 0.9 },
+			{ "enemy": "chaser", "x": 215, "y": 70, "delay": 1.2 },
+			{ "enemy": "chaser", "x": 245, "y": 64, "delay": 1.5 },
+			{ "enemy": "chaser", "x": 75, "y": 110, "delay": 1.6 },
+			{ "enemy": "chaser", "x": 115, "y": 116, "delay": 1.8 },
+			{ "enemy": "chaser", "x": 155, "y": 122, "delay": 2.0 },
+			{ "enemy": "chaser", "x": 195, "y": 116, "delay": 2.2 },
+			{ "enemy": "chaser", "x": 235, "y": 110, "delay": 2.4 },
+			{ "enemy": "chaser", "x": 150, "y": 148, "delay": 2.6 }
 		]
 	},
 	{

@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -56,21 +55,19 @@ const Invariants: Page = () => (
 				<div style={{ ...plateStyle, padding: 16, borderColor: 'var(--osd-accent)' }}>
 					<div style={labelStyle}>the cap enforcement gap</div>
 					<p style={{ ...proseStyle, fontSize: 16, margin: '8px 0 0', lineHeight: 1.45 }}>
-						<Claim kind="question" />
-						The data prices the reference programs against the base cap only — the dearest draw is mixed at 17 of{' '}
-						{content.energyCapBase}. Raised caps are data; the refusal surface is the module’s: E_MODULE_CAP gates
-						placement against the live cap, E_ENERGY gates the load. A program the data blesses at the base cap can
-						still be refused at a real load against a smaller live pool.
+						The data prices the reference programs against the base cap only — the dearest draw is mixed at 19 of{' '}
+						the boot kit's cap 20 (base {content.energyCapBase} + the kit's +2). Raised caps are data; the refusal
+						surface is the module's: E_MODULE_CAP gates placement against the live cap, E_ENERGY gates the load. A
+						program the data blesses at the base cap can still be refused at a real load against a smaller live pool.
 					</p>
 				</div>
 				<div style={{ ...plateStyle, padding: 16, flex: 1 }}>
 					<div style={labelStyle}>the data home</div>
 					<p style={{ ...proseStyle, fontSize: 16, margin: '8px 0 0', lineHeight: 1.45 }}>
-						<Claim kind="settled" />
-					<span style={{ fontFamily: MONO, fontSize: 14 }}>data/game</span> is the only source; the hand-written schemas under{' '}
-					<span style={{ fontFamily: MONO, fontSize: 14 }}>data/schema</span> are the shape authority. The module parses the
-					files directly — serde structs with deny_unknown_fields, one shared content value, the invariants inside the
-					constructor. The old kernel, its generated schema and the six-copy sync are retired.
+						<span style={{ fontFamily: MONO, fontSize: 14 }}>data/game</span> is the only source; the hand-written schemas under{' '}
+						<span style={{ fontFamily: MONO, fontSize: 14 }}>data/schema</span> are the shape authority. The module parses the
+						files directly — serde structs with deny_unknown_fields, one shared content value, the invariants inside the
+						constructor.
 					</p>
 					<div style={{ ...monoStyle, fontSize: 11.5, color: C.muted, marginTop: 10 }}>
 						this deck imports data/game through the reassembly module — the records derive, but the pacing

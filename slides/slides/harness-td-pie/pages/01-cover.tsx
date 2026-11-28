@@ -1,9 +1,8 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Pie from '../components/Pie';
-import { C, DISPLAY, base, citeStyle, kickerStyle, labelStyle, monoStyle, plateStyle, proseStyle } from '../theme';
+import { C, DISPLAY, base, kickerStyle, labelStyle, monoStyle, plateStyle, proseStyle } from '../theme';
 
 const Cover: Page = () => (
   <div style={base}>
@@ -25,7 +24,7 @@ const Cover: Page = () => (
       The mechanics live in the game design document.
     </p>
     <div style={{ ...monoStyle, fontSize: 15, color: C.muted, marginTop: 12, maxWidth: 1080 }}>
-      <Claim kind="proposed" />one wave lane, one mark per slot — cropped three ways: arena spawn ring ·
+      one wave lane, one mark per slot — cropped three ways: arena spawn ring ·
       board slot track · journal ruler
     </div>
     <div style={{ display: 'flex', gap: 34, marginTop: 26, flex: 1, minHeight: 0 }}>
@@ -51,22 +50,18 @@ const Cover: Page = () => (
           </p>
         </div>
         <div style={{ ...plateStyle, padding: 18 }}>
-          <div style={labelStyle}>the marks</div>
+          <div style={labelStyle}>the screens</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 12, ...proseStyle, fontSize: 17 }}>
-            <span><Claim kind="settled" />True of the game today.</span>
-            <span><Claim kind="proposed" />The skin proposes this drawing or name.</span>
-            <span><Claim kind="question" />A decision left open.</span>
+            <span>The board beside a records column; the inspector, the journal and the tech tree open as full screens from it.</span>
+            <span>Escape returns to the board.</span>
+            <span>Every screen is read-only; the agent acts through the public API.</span>
           </div>
         </div>
-        <div style={{ ...plateStyle, padding: 18, borderColor: 'var(--osd-accent)' }}>
+        <div style={{ ...plateStyle, padding: 18, borderColor: 'var(--osd-accent)', marginTop: 'auto' }}>
           <div style={labelStyle}>the promise</div>
           <div style={{ fontFamily: DISPLAY, fontSize: 26, fontWeight: 600, lineHeight: 1.2, marginTop: 8 }}>
-            <Claim kind="proposed" />a player steers the agent · the browser watches the defense
+            a player steers the agent · the browser watches the defense
           </div>
-          <div style={{ ...citeStyle, marginTop: 10 }}>harness-td/014 D1 · this sketch</div>
-        </div>
-        <div style={{ ...citeStyle, marginTop: 'auto', borderTop: `1px solid ${C.ring}`, paddingTop: 10 }}>
-          sources: htd-web/DESIGN.md · htd-web/PRODUCT.md · docs/architecture.md · AGENTS.md
         </div>
       </div>
     </div>

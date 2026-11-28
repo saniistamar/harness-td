@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -32,7 +31,7 @@ function Node({ x, y, kind, title, cost }: { x: number; y: number; kind: 'flow' 
 
 const LEDGER = [
 	['energy', '28e / 30e'],
-	['ticks / shot', '50'],
+	['frame ticks', '10'],
 	['bytes used', '41,204 / 65,536'],
 	['diff vs running', 'rotate retyped · +3 nodes'],
 ] as const;
@@ -55,7 +54,7 @@ const Inspector: Page = () => (
 		<Head
 			kicker="05 · the inspector screen"
 			title="the read-only canvas"
-			lede="No editor, no gate, no controls. The canvas renders the program in force; the inspector reads energy, the weapon wiring and the journal."
+			lede="No editor, no gate, no controls. The canvas renders the program in force; the inspector reads the module roster, the shared energy meter, the ledger and the journal."
 		/>
 		<Spread
 			frame={
@@ -76,7 +75,7 @@ const Inspector: Page = () => (
 							<span>world · harness-td</span>
 							<span>w05 · 60 points · 3/5 slots · cooldown 2 s</span>
 							<span>energy · 28/30</span>
-							<span style={{ color: 'var(--osd-accent)' }}>read-only · 20 Hz</span>
+							<span style={{ color: 'var(--osd-accent)' }}>read-only · full screen · escape returns to the board</span>
 						</div>
 						<div style={{ display: 'flex', gap: 8, flex: 1, minHeight: 0 }}>
 							<div style={{ width: 208, display: 'flex', flexDirection: 'column', gap: 8, minHeight: 0 }}>
@@ -106,7 +105,7 @@ const Inspector: Page = () => (
 								</div>
 								<div style={{ flex: 1 }} />
 								<div style={{ border: `1px solid var(--osd-accent)`, background: C.surface, padding: 9, ...monoStyle, fontSize: 10, color: C.muted }}>
-									<Claim kind="proposed" />steering lives outside this screen
+									steering lives outside this screen
 								</div>
 							</div>
 							<div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -126,7 +125,7 @@ const Inspector: Page = () => (
 								</div>
 								<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '6px 10px' }}>
 									<div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontSize: 8, letterSpacing: '0.12em', color: C.muted }}>
-										<span><Claim kind="proposed" />ledger</span>
+										<span>ledger</span>
 										<span>sentry · w05</span>
 									</div>
 									<div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginTop: 4 }}>
@@ -141,7 +140,7 @@ const Inspector: Page = () => (
 								<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '7px 11px' }}>
 									<div style={{ display: 'flex', justifyContent: 'space-between', ...monoStyle, fontSize: 10, color: C.muted }}>
 										<span style={{ color: 'var(--osd-accent)' }}>SELECTED NODE · fire</span>
-										<span><Claim kind="proposed" />details on select</span>
+										<span>details on select</span>
 									</div>
 									<div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 9, marginTop: 6 }}>
 										{[['kind', 'flow'], ['cost', '4t · 1e'], ['input', 'weapon'], ['target mode', 'strongest'], ['output', 'shot']].map(([k, v]) => (
@@ -161,7 +160,7 @@ const Inspector: Page = () => (
 							</div>
 							<div style={{ width: 222, display: 'flex', flexDirection: 'column', gap: 8 }}>
 								<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: 9, flex: 1 }}>
-									<div style={{ ...labelStyle, fontSize: 9 }}><Claim kind="proposed" />journal · latest · w05</div>
+									<div style={{ ...labelStyle, fontSize: 9 }}>journal · latest · w05</div>
 									{TRACE.map((entry) => (
 										<div key={entry.slot} style={{ borderTop: `1px solid ${C.ring}`, paddingTop: 6, marginTop: 6 }}>
 											<div style={{ display: 'flex', justifyContent: 'space-between', fontFamily: MONO, fontSize: 8, color: C.muted }}>
@@ -174,7 +173,7 @@ const Inspector: Page = () => (
 									))}
 								</div>
 								<div style={{ border: `1px solid ${C.ring}`, background: C.node, padding: 9, ...monoStyle, fontSize: 9, color: C.muted }}>
-									the canvas is the editor core, mounted read-only. No arena, no write path.
+									the canvas is read-only. No arena, no write path.
 								</div>
 							</div>
 						</div>
@@ -182,15 +181,14 @@ const Inspector: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="screen" cite="harness-td-pie · this spread">
-				<Claim kind="proposed" />
-				Strip, module roster, shared energy meter, canvas, ledger, details and journal replace the workspace.
-				The live arena is the board screen, not this one.
+			<Margin kind="screen">
+				Strip, module roster, shared energy meter, canvas, ledger, details and journal panel: the
+				inspector screen. A full screen from the records column; escape returns to the board. The live
+				arena is the board screen, not this one.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/014 D5; AGENTS.md § What this is">
-				<Claim kind="settled" />Headless authoring is real. <Claim kind="proposed" />The canvas is a
-				read-only mount of the editor core; the weapon input and energy badge are the new parts. No
-				write control is drawn.
+			<Margin kind="rule">
+				The canvas renders the program in force; the weapon input and the energy badge are the new
+				parts. No write control is drawn.
 			</Margin>
 		</Spread>
 		<Footer />

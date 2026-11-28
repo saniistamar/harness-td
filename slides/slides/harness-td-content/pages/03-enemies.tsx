@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Glyph, { type GlyphName } from '../components/Glyph';
@@ -78,7 +77,7 @@ const Enemies: Page = () => (
 						}}
 					>
 						<span style={{ ...monoStyle, fontSize: 12, color: C.muted }}>
-							<Claim kind="settled" />the tag axis, exactly as value.target_tag binds it:{' '}
+							the tag axis, exactly as value.target_tag binds it:{' '}
 							<span style={{ color: 'var(--osd-accent)' }}>{tagOptions.join(' · ')}</span>
 						</span>
 						<span style={{ ...monoStyle, fontSize: 12, color: C.muted }}>

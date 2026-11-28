@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -30,7 +29,7 @@ const TechTreeScreen: Page = () => (
 							<span>world · harness-td</span>
 							<span>credits · 76</span>
 							<span>energy cap · 20 · modules · 5</span>
-							<span style={{ color: 'var(--osd-accent)' }}>read-only</span>
+							<span style={{ color: 'var(--osd-accent)' }}>read-only · full screen · escape returns to the board</span>
 						</div>
 						<div style={{ flex: 1, minHeight: 0, border: `1px solid ${C.ring}`, background: C.surface, padding: 8 }}>
 							<TechTree />
@@ -38,7 +37,7 @@ const TechTreeScreen: Page = () => (
 						<div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 8 }}>
 							<div style={{ border: `1px solid var(--osd-accent)`, background: C.node, padding: '9px 12px' }}>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
-									<span style={{ ...labelStyle, fontSize: 9 }}><Claim kind="proposed" />selected · energy II</span>
+									<span style={{ ...labelStyle, fontSize: 9 }}>selected · energy II</span>
 									<span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--osd-accent)', marginLeft: 'auto' }}>35c</span>
 								</div>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginTop: 4 }}>
@@ -70,15 +69,14 @@ const TechTreeScreen: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="screen" cite="harness-td/014 D4; htd-web/DESIGN.md § Shapes">
-				<Claim kind="proposed" />
+			<Margin kind="screen">
 				The tree uses the same shape language as the roster: filled owned, hollow available, dashed
-				locked. No new hue. The screen is a reading surface, not a purchase surface.
+				locked. No new hue. A full screen from the records column; escape returns to the board. The
+				screen is a reading surface, not a purchase surface.
 			</Margin>
-			<Margin kind="rule" cite="harness-td/019 D3; harness-td/019 R62">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				Energy cap, module cap, weapon unlocks and utility nodes share one credit wallet. Purchases
-				persist through a wave clear and through a tower death — nothing rolls back; reset_world
+				persist through a wave clear and through a tower death — nothing rolls back; a reset
 				starts a new run and re-owns the kit. The tier ladders double per tier: energy unbounded,
 				modules bounded at four.
 			</Margin>

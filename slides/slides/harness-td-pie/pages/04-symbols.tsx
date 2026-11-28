@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -33,7 +32,6 @@ const Panel = ({ s }: { s: (typeof SYMBOLS)[number] }) => (
 		</svg>
 		<div style={{ minWidth: 0 }}>
 			<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-				<Claim kind="proposed" />
 				<span style={{ fontFamily: DISPLAY, fontSize: 34, fontWeight: 600 }}>{s.name}</span>
 				<span style={{ fontFamily: MONO, fontSize: 13, color: 'var(--osd-accent)', marginLeft: 'auto' }}>{s.points}</span>
 			</div>
@@ -64,15 +62,13 @@ const Symbols: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/014 D2; harness-td/019 R31">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The enemy is a record: glyph, hitbox, stats, point cost, tags. The sim and the renderer read
 				the same outline. The shield’s front arc is the first tactical hitbox.
 			</Margin>
-			<Margin kind="skin" cite="harness-td-pie · this spread">
-				<Claim kind="proposed" />
-				The shape vocabulary stays: triangle, fork, hexagon, ring. The dashed amber outline is new and
-				marks the authored collision shape.
+			<Margin kind="skin">
+				The shape vocabulary stays: triangle, fork, hexagon, ring. The dashed amber outline marks the
+				authored collision shape.
 			</Margin>
 		</Spread>
 		<Footer />

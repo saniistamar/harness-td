@@ -1,6 +1,5 @@
 import type { EnemyShape } from './EnemyCard';
 import { EnemyGlyph } from './EnemyCard';
-import Claim, { type ClaimKind } from './Claim';
 import { C, DISPLAY, MONO, monoStyle } from '../theme';
 
 export type SquadMember = {
@@ -16,10 +15,9 @@ type SquadCardProps = {
 	profile: string;
 	read: string;
 	members: SquadMember[];
-	claim?: ClaimKind;
 };
 
-export default function SquadCard({ name, cost, profile, read, members, claim = 'proposed' }: SquadCardProps) {
+export default function SquadCard({ name, cost, profile, read, members }: SquadCardProps) {
 	return (
 		<div
 			style={{
@@ -34,7 +32,6 @@ export default function SquadCard({ name, cost, profile, read, members, claim = 
 			}}
 		>
 			<div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
-				<Claim kind={claim} />
 				<span style={{ fontFamily: DISPLAY, fontSize: 22, fontWeight: 600 }}>{name}</span>
 				<span style={{ fontFamily: MONO, fontSize: 11, color: 'var(--osd-accent)', marginLeft: 'auto' }}>{cost} pt</span>
 			</div>

@@ -175,6 +175,7 @@ const paintFrame = (
 			key: string;
 			program: "live" | "staged" | "idle";
 			heading: number;
+			weapon: string;
 		}>;
 		reduced?: boolean;
 		placing?: boolean;
@@ -317,7 +318,9 @@ describe("the paint order that is law", () => {
 			frame,
 			integrity: 80,
 			bearings: new Map(),
-			modules: [{ key: "modules:1", program: "live", heading: 0 }],
+			modules: [
+				{ key: "modules:1", program: "live", heading: 0, weapon: "beam" },
+			],
 			placing: false,
 			reduced: false,
 			now: 5000,
@@ -575,12 +578,16 @@ describe("the module plates", () => {
 
 	test("idle plates rest at their token alpha; live plates do not", () => {
 		const idle = paintFrame(frameWith(moduleEntity("modules:1")), {
-			modules: [{ key: "modules:1", program: "idle", heading: 0 }],
+			modules: [
+				{ key: "modules:1", program: "idle", heading: 0, weapon: "beam" },
+			],
 		});
 		const idleFill = idle.calls.find((call) => call.op === "fill");
 		expect(idleFill?.state.globalAlpha).toBe(Tokens.module.idleAlpha);
 		const live = paintFrame(frameWith(moduleEntity("modules:2")), {
-			modules: [{ key: "modules:2", program: "live", heading: 0 }],
+			modules: [
+				{ key: "modules:2", program: "live", heading: 0, weapon: "beam" },
+			],
 		});
 		const liveFill = live.calls.find((call) => call.op === "fill");
 		expect(liveFill?.state.globalAlpha).toBe(1);
@@ -588,7 +595,9 @@ describe("the module plates", () => {
 
 	test("staged plates outline amber with the breathing pulse; live plates tower-steel", () => {
 		const staged = paintFrame(frameWith(moduleEntity("modules:1")), {
-			modules: [{ key: "modules:1", program: "staged", heading: 0 }],
+			modules: [
+				{ key: "modules:1", program: "staged", heading: 0, weapon: "beam" },
+			],
 			now: 5000,
 		});
 		const strokes = staged.calls.filter((call) => call.op === "stroke");
@@ -600,7 +609,9 @@ describe("the module plates", () => {
 			),
 		).toBe(true);
 		const live = paintFrame(frameWith(moduleEntity("modules:1")), {
-			modules: [{ key: "modules:1", program: "live", heading: 0 }],
+			modules: [
+				{ key: "modules:1", program: "live", heading: 0, weapon: "beam" },
+			],
 			now: 5000,
 		});
 		const liveStrokes = live.calls.filter((call) => call.op === "stroke");
@@ -619,7 +630,9 @@ describe("the module plates", () => {
 			fx.sampleOccupancy(Tokens.occupancy.sampleMs, Tokens.occupancy.sampleMs);
 		};
 		const busy = paintFrame(frameWith(moduleEntity("modules:1")), {
-			modules: [{ key: "modules:1", program: "live", heading: 0 }],
+			modules: [
+				{ key: "modules:1", program: "live", heading: 0, weapon: "beam" },
+			],
 			seedFx: seedHeat,
 		});
 		const pip = busy.calls.find(
@@ -627,7 +640,9 @@ describe("the module plates", () => {
 		);
 		expect(pip?.state.globalAlpha).toBeGreaterThan(0);
 		const idle = paintFrame(frameWith(moduleEntity("modules:1")), {
-			modules: [{ key: "modules:1", program: "idle", heading: 0 }],
+			modules: [
+				{ key: "modules:1", program: "idle", heading: 0, weapon: "beam" },
+			],
 			seedFx: seedHeat,
 		});
 		expect(

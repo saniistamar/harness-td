@@ -53,11 +53,17 @@ const COMPOSED = [
 	"board-down:flap-xl-narrow",
 	"board-down:flap-md-narrow",
 	"board-down:flap-banner-narrow",
+	"board-down:rig-flow",
+	"board-down:board-flow",
+	"board-down:records-flow",
+	"board-down:inspector-body-mobile",
+	"board-down:inspector-center-mobile",
+	"board-down:ledger-grid-mobile",
+	"board-down:journal-screen-body-mobile",
+	"board-down:screen-strip-mobile",
+	"board-down:strip-status-mobile",
 	// board.ts compositions
 	"roll-hot",
-	"roster-live",
-	"roster-staged",
-	"roster-idle",
 	"roster-selected",
 	// 019 P6.2: the slot refill marks compose from the wave row's ready
 	// ticks — ready or refilling.
@@ -69,9 +75,6 @@ const COMPOSED = [
 	"row-danger",
 	// 019 P6.4: the tree's owned/available/locked states compose from the
 	// owned set.
-	"tree-owned",
-	"tree-available",
-	"tree-locked",
 	// 019 P6.5: the pool meter's segments compose from the allocation.
 	"pool-seg-live",
 	"pool-seg-reserved",
@@ -79,12 +82,10 @@ const COMPOSED = [
 	"counter-danger",
 	"plate-hot",
 	"plate-dead",
-	"gate-open",
 	// stage.ts show states
 	"banner-show",
 	"veil-show",
 	"flash-show",
-	"toast-show",
 	// The editor's runtime compositions (P9): the header family and the
 	// wire kinds are interpolated from data — the workspace's editor walk
 	// (uno-safelist.test.ts) proves them against the generator at build
@@ -95,11 +96,80 @@ const COMPOSED = [
 	"node-header-value",
 	"wire-exec",
 	"wire-number",
-	"wire-selected",
 	// 019 P4.3/P4.4: the weapon and any wires compose from data like the
 	// rest of the kind family.
 	"wire-weapon",
 	"wire-any",
+	// The read-only screens' runtime compositions.
+	"module-mark",
+	"mark-live",
+	"mark-staged",
+	"mark-idle",
+	"roster-state-label",
+	"counter-bar",
+	"counter-fill",
+	"records-head",
+	"screen",
+	"screen-strip",
+	"screen-nav",
+	"screen-nav-button",
+	"nav-active",
+	"strip-brand",
+	"strip-read",
+	"strip-readonly",
+	"strip-status",
+	"inspector-screen",
+	"inspector-body",
+	"inspector-left",
+	"inspector-center",
+	"inspector-right",
+	"inspector-modules",
+	"inspector-module",
+	"inspector-module-selected",
+	"inspector-draw",
+	"inspector-head",
+	"inspector-empty",
+	"inspector-canvas-head",
+	"canvas-host",
+	"canvas-empty",
+	"energy-panel",
+	"ledger",
+	"ledger-head",
+	"ledger-grid",
+	"ledger-cell",
+	"ledger-label",
+	"ledger-value",
+	"live-branch",
+	"live-branch-label",
+	"inspector-journal",
+	"journal-summary",
+	"journal-rows",
+	"journal-rows-full",
+	"journal-rows-inspector",
+	"journal-screen-view",
+	"journal-screen-main",
+	"journal-screen-body",
+	"journal-main",
+	"journal-side",
+	"tree-summary",
+	"tree-summary-row",
+	"tree-summary-branch",
+	"tree-summary-count",
+	"tree-summary-next",
+	"tree-screen-view",
+	"tree-screen-main",
+	"tree-canvas",
+	"tree-svg",
+	"tree-svg-node",
+	"tree-svg-selected",
+	"tree-detail",
+	"tree-detail-head",
+	"tree-detail-kicker",
+	"tree-detail-cost",
+	"tree-detail-title",
+	"tree-detail-body",
+	"tree-detail-note",
+	"board-wave-meta",
 ];
 
 /** The `board-down:` variant: the rig stacks at ≤ 900px (BOARD.breakpointPx).
@@ -136,10 +206,6 @@ export default defineConfig({
 			// F4).
 			include: [
 				/\/src\/.*\.[jt]s($|\?)/,
-				// The editor playground is a second, isolated Foldkit entry. Its
-				// `src/` tree already matches the rule above; this keeps any
-				// future playground file outside `src/` in the scan too.
-				/\/editor-playground\/.*\.[jt]s($|\?)/,
 				// The dev showcases (019 P8): same treatment — the showcases'
 				// own files join the scan, the lib files under `src/` they
 				// import are already covered.
@@ -188,15 +254,11 @@ export default defineConfig({
 			"board-status":
 				"mt-auto min-h-[36px] [overflow-wrap:anywhere] rounded-md border border-ring bg-surface font-mono text-[11px] leading-normal text-plate-grey",
 		},
-		// counter-row: one hairline-underlined label/value row.
+		// counter-row: one hairline-underlined label/value row, with an
+		// optional integrity bar beneath it.
 		{
 			"counter-row":
-				"flex items-baseline justify-between gap-[8px] border-b border-ring bg-transparent pb-[3px] text-ivory",
-		},
-		// editor-button: the editor's chrome buttons (the workspace, P9).
-		{
-			"editor-button":
-				"cursor-pointer rounded-md border border-ring bg-surface px-[10px] py-[4px] text-[12px] text-ivory",
+				"flex flex-col gap-[3px] border-b border-ring bg-transparent pb-[3px] text-ivory",
 		},
 	],
 	rules: [
@@ -399,21 +461,6 @@ export default defineConfig({
 			},
 		],
 		[
-			"roster-live",
-			{
-				color: v("sage-live"),
-				"border-color": `color-mix(in srgb, ${v("sage-live")} 45%, ${v("ring")})`,
-			},
-		],
-		[
-			"roster-staged",
-			{
-				color: v("amber"),
-				"border-color": `color-mix(in srgb, ${v("amber")} 55%, ${v("ring")})`,
-			},
-		],
-		["roster-idle", { color: v("plate-grey") }],
-		[
 			"board-counters",
 			{
 				display: "grid",
@@ -453,16 +500,6 @@ export default defineConfig({
 		],
 		// R4: a dead-process line reads in the danger family.
 		["plate-dead", { color: v("danger") }],
-		// The gate's open state recedes: editing lives in the workspace, not
-		// the rail.
-		[
-			"gate-open",
-			{
-				color: v("ivory"),
-				"border-color": v("ring"),
-				background: v("panel"),
-			},
-		],
 		[
 			"gate-hover",
 			{ background: `color-mix(in srgb, ${v("amber")} 12%, ${v("surface")})` },
@@ -784,53 +821,6 @@ export default defineConfig({
 			},
 		],
 		["flash-show", { opacity: "1" }],
-		[
-			"toast-anchor",
-			{
-				position: "absolute",
-				left: "0",
-				right: "0",
-				bottom: "12px",
-				display: "flex",
-				"justify-content": "center",
-				"pointer-events": "none",
-				"z-index": "6",
-			},
-		],
-		[
-			"refusal-surface",
-			{
-				background: `color-mix(in srgb, ${v("panel")} 94%, transparent)`,
-				border: `1px solid ${v("danger")}`,
-				"border-radius": `${BOARD.radius.md}px`,
-				padding: "6px 12px",
-				"max-width": "80%",
-				"font-family": RAMP.data.font,
-				"font-size": "12px",
-				opacity: "0",
-				transform: "translateY(6px)",
-				transition:
-					"opacity var(--htd-dur-refusal-fade) ease-out, transform var(--htd-dur-refusal-fade) ease-out",
-			},
-		],
-		[
-			"toast-show",
-			{
-				opacity: "1",
-				transform: "translateY(0)",
-				animation: "toast-in var(--htd-dur-refusal-fade) ease-out",
-			},
-		],
-		[
-			"refusal-line",
-			{
-				display: "flex",
-				gap: `${BOARD.space.sm}px`,
-				"align-items": "baseline",
-				padding: "1px 0",
-			},
-		],
-		["refusal-code", { color: v("danger"), "font-weight": "600" }],
 
 		// ---- the compact Board strip (the workspace's one-line Board, D13) ----
 		[
@@ -949,15 +939,6 @@ export default defineConfig({
 		["wire-exec", { stroke: v("wire-exec"), "stroke-width": "2.5" }],
 		["wire-number", { stroke: v("amber"), "stroke-width": "2" }],
 		["wire-bool", { stroke: v("amber-deep"), "stroke-width": "2" }],
-		[
-			"wire-selected",
-			{
-				// The selected state must beat the later equal-specificity
-				// wire-temp and wire-bool rules, hence the !important — the
-				// old stylesheet carried the same beat.
-				stroke: `${v("sage-live")} !important`,
-			},
-		],
 		[
 			"wire-temp",
 			{
@@ -1355,13 +1336,6 @@ export default defineConfig({
 		["tree-owned", { background: v("surface"), borderColor: v("amber-dim") }],
 		["tree-available", { background: "transparent" }],
 		[
-			"tree-locked",
-			{
-				"border-style": "dashed",
-				color: v("plate-grey"),
-			},
-		],
-		[
 			"tree-label",
 			{
 				"font-family": RAMP.data.font,
@@ -1678,7 +1652,642 @@ export default defineConfig({
 			"crash-reload",
 			{ "margin-top": `${BOARD.space.xs}px`, "font-size": "14px" },
 		],
+		// ---- the read-only screens (2026-11-28) ----
+		[
+			"counter-line",
+			{
+				display: "flex",
+				"align-items": "baseline",
+				"justify-content": "space-between",
+				gap: `${BOARD.space.sm}px`,
+			},
+		],
+		[
+			"counter-bar",
+			{
+				height: "3px",
+				background: v("ring-faint"),
+				"border-radius": "1px",
+				overflow: "hidden",
+				color: v("amber"),
+			},
+		],
+		["counter-fill", { height: "100%", background: "currentColor" }],
+		[
+			"module-mark",
+			{
+				width: "10px",
+				height: "10px",
+				"box-sizing": "border-box",
+				border: `1px solid ${v("ivory")}`,
+				display: "inline-block",
+				"flex-shrink": "0",
+			},
+		],
+		["mark-live", { background: v("ivory") }],
+		["mark-staged", { background: "transparent" }],
+		[
+			"mark-idle",
+			{
+				height: "2px",
+				border: "0",
+				background: v("plate-grey"),
+				"align-self": "center",
+			},
+		],
+		[
+			"roster-state-label",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.08em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"roster-row",
+			{
+				display: "flex",
+				"align-items": "center",
+				gap: `${BOARD.space.sm}px`,
+				width: "100%",
+				padding: "4px 0",
+				background: "transparent",
+				border: "0",
+				"border-bottom": `1px solid ${v("ring-faint")}`,
+				color: "inherit",
+				font: "inherit",
+				cursor: "pointer",
+				"text-align": "left",
+			},
+		],
+		[
+			"roster-selected",
+			{
+				color: v("amber"),
+			},
+		],
+		[
+			"roster-selected",
+			{
+				"border-color": v("amber-dim"),
+			},
+		],
+		[
+			"board-wave-meta",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.08em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+				"margin-left": "auto",
+				"text-align": "right",
+				"white-space": "nowrap",
+			},
+		],
+		[
+			"records-head",
+			{
+				width: "100%",
+				padding: "0 0 4px",
+				background: "transparent",
+				border: "0",
+				"border-bottom": `1px solid ${v("ring")}`,
+				cursor: "pointer",
+				"text-align": "left",
+				"font-family": RAMP.label.font,
+				"font-size": `${RAMP.label.size}px`,
+				"font-weight": RAMP.label.weight,
+				"letter-spacing": "0.14em",
+				"text-transform": "uppercase",
+				color: v("ivory"),
+			},
+		],
+		[
+			"screen",
+			{
+				height: "100dvh",
+				"min-height": "100vh",
+				overflow: "hidden",
+				background: v("cabinet"),
+			},
+		],
+		[
+			"screen-strip",
+			{
+				display: "flex",
+				"align-items": "center",
+				gap: `${BOARD.space.lg}px`,
+				padding: "10px 14px",
+				"border-bottom": `1px solid ${v("ring")}`,
+				background: v("panel"),
+				"flex-wrap": "wrap",
+			},
+		],
+		[
+			"strip-brand",
+			{
+				"font-family": RAMP.display.font,
+				"font-size": "13px",
+				"font-weight": 700,
+				"letter-spacing": "0.22em",
+				color: v("plate-grey"),
+			},
+		],
+		["screen-nav", { display: "flex", gap: "2px" }],
+		[
+			"screen-nav-button",
+			{
+				padding: "4px 8px",
+				background: "transparent",
+				border: "1px solid transparent",
+				cursor: "pointer",
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.12em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+			},
+		],
+		["nav-active", { color: v("amber"), "border-color": v("amber-dim") }],
+		[
+			"strip-read",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "10px",
+				color: v("plate-grey"),
+				"white-space": "nowrap",
+			},
+		],
+		[
+			"strip-readonly",
+			{
+				color: v("amber"),
+				"text-transform": "uppercase",
+				"letter-spacing": "0.12em",
+			},
+		],
+		[
+			"strip-status",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "10px",
+				color: v("plate-grey"),
+				"margin-left": "auto",
+				"overflow-wrap": "anywhere",
+			},
+		],
+		[
+			"inspector-screen",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				height: "100%",
+				"min-height": "0",
+			},
+		],
+		[
+			"journal-screen-view",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				height: "100%",
+				"min-height": "0",
+			},
+		],
+		[
+			"tree-screen-view",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				height: "100%",
+				"min-height": "0",
+			},
+		],
+		[
+			"inspector-body",
+			{
+				flex: "1",
+				"min-height": "0",
+				display: "grid",
+				"grid-template-columns": "260px minmax(0, 1fr) 280px",
+				gap: `${BOARD.space.lg}px`,
+				padding: `${BOARD.space.lg}px`,
+				overflow: "hidden",
+			},
+		],
+		[
+			"inspector-left",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.md}px`,
+				"min-height": "0",
+				"overflow-y": "auto",
+			},
+		],
+		[
+			"inspector-right",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.md}px`,
+				"min-height": "0",
+				"overflow-y": "auto",
+			},
+		],
+		[
+			"inspector-center",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.sm}px`,
+				"min-height": "0",
+			},
+		],
+		[
+			"inspector-modules",
+			{
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.md}px`,
+				padding: `${BOARD.space.sm}px`,
+				background: v("surface"),
+			},
+		],
+		[
+			"energy-panel",
+			{
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.md}px`,
+				padding: `${BOARD.space.sm}px`,
+				background: v("surface"),
+			},
+		],
+		[
+			"ledger",
+			{
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.md}px`,
+				padding: `${BOARD.space.sm}px`,
+				background: v("surface"),
+			},
+		],
+		[
+			"inspector-head",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": `${RAMP.label.size}px`,
+				"font-weight": RAMP.label.weight,
+				"letter-spacing": "0.14em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+				"margin-bottom": `${BOARD.space.xs}px`,
+			},
+		],
+		[
+			"inspector-module",
+			{
+				display: "flex",
+				"align-items": "center",
+				gap: `${BOARD.space.sm}px`,
+				width: "100%",
+				padding: "5px 0",
+				background: "transparent",
+				border: "0",
+				"border-bottom": `1px solid ${v("ring-faint")}`,
+				color: "inherit",
+				font: "inherit",
+				cursor: "pointer",
+				"text-align": "left",
+			},
+		],
+		["inspector-module-selected", { color: v("amber") }],
+		[
+			"inspector-draw",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "10px",
+				color: v("amber"),
+				"margin-left": "auto",
+			},
+		],
+		[
+			"inspector-empty",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "10px",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"inspector-canvas-head",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.12em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"canvas-host",
+			{
+				flex: "1",
+				"min-height": "320px",
+				position: "relative",
+				display: "flex",
+				overflow: "auto",
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.lg}px`,
+				background: v("cabinet"),
+			},
+		],
+		[
+			"canvas-empty",
+			{
+				position: "absolute",
+				inset: "0",
+				display: "flex",
+				"align-items": "center",
+				"justify-content": "center",
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"ledger-head",
+			{
+				display: "flex",
+				"justify-content": "space-between",
+				gap: `${BOARD.space.sm}px`,
+				paddingBottom: `${BOARD.space.xs}px`,
+				"border-bottom": `1px solid ${v("ring")}`,
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.1em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"ledger-grid",
+			{
+				display: "grid",
+				"grid-template-columns": "repeat(4, minmax(0, 1fr))",
+				gap: `${BOARD.space.sm}px`,
+				"margin-top": `${BOARD.space.sm}px`,
+			},
+		],
+		[
+			"ledger-label",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "8px",
+				"letter-spacing": "0.1em",
+				"text-transform": "uppercase",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"ledger-value",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "11px",
+				color: v("ivory"),
+				"margin-top": "2px",
+			},
+		],
+		[
+			"live-branch",
+			{
+				display: "flex",
+				gap: `${BOARD.space.sm}px`,
+				"align-items": "baseline",
+				"font-family": RAMP.data.font,
+				"font-size": "10px",
+				color: v("plate-grey"),
+			},
+		],
+		[
+			"live-branch-label",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.12em",
+				"text-transform": "uppercase",
+				color: v("amber"),
+				"white-space": "nowrap",
+			},
+		],
+		[
+			"inspector-journal",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				"min-height": "0",
+				flex: "1",
+			},
+		],
+		[
+			"journal-summary",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.sm}px`,
+			},
+		],
+		[
+			"tree-summary",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.sm}px`,
+			},
+		],
+		[
+			"tree-summary-row",
+			{
+				display: "grid",
+				"grid-template-columns": "1fr auto",
+				gap: "2px 8px",
+				padding: "4px 0",
+				"border-bottom": `1px solid ${v("ring-faint")}`,
+				"font-family": RAMP.data.font,
+				"font-size": "10px",
+				color: v("plate-grey"),
+			},
+		],
+		["tree-summary-branch", { color: v("ivory") }],
+		["tree-summary-count", { color: v("amber"), "text-align": "right" }],
+		[
+			"tree-summary-next",
+			{ "grid-column": "1 / -1", "font-size": "9px", color: v("plate-grey") },
+		],
+		[
+			"journal-screen-main",
+			{ flex: "1", "min-height": "0", padding: `${BOARD.space.lg}px` },
+		],
+		[
+			"journal-screen-body",
+			{
+				height: "100%",
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.md}px`,
+				"min-height": "0",
+			},
+		],
+		[
+			"journal-main",
+			{
+				display: "flex",
+				"flex-direction": "column",
+				"min-height": "0",
+				gap: `${BOARD.space.sm}px`,
+			},
+		],
+		[
+			"journal-side",
+			{
+				flex: "0 0 auto",
+				"max-height": "28vh",
+				"overflow-y": "auto",
+				"min-height": "0",
+			},
+		],
+		[
+			"journal-rows-full",
+			{ "max-height": "none", flex: "1", "min-height": "0" },
+		],
+		[
+			"journal-rows-inspector",
+			{
+				"max-height": "none",
+				flex: "1",
+				"min-height": "0",
+				"overflow-y": "auto",
+			},
+		],
+		[
+			"tree-screen-main",
+			{
+				flex: "1",
+				"min-height": "0",
+				display: "flex",
+				"flex-direction": "column",
+				gap: `${BOARD.space.md}px`,
+				padding: `${BOARD.space.lg}px`,
+			},
+		],
+		[
+			"tree-canvas",
+			{
+				flex: "1",
+				"min-height": "0",
+				overflow: "auto",
+				border: `1px solid ${v("ring")}`,
+				"border-radius": `${BOARD.radius.lg}px`,
+				background: v("surface"),
+				padding: `${BOARD.space.sm}px`,
+			},
+		],
+		[
+			"tree-svg",
+			{ width: "100%", "min-width": "900px", height: "auto", display: "block" },
+		],
+		["tree-svg-node", { cursor: "pointer" }],
+		[
+			"tree-detail",
+			{
+				border: `1px solid ${v("amber-dim")}`,
+				"border-radius": `${BOARD.radius.md}px`,
+				padding: "10px 12px",
+				background: v("surface"),
+			},
+		],
+		[
+			"tree-detail-head",
+			{
+				display: "flex",
+				"justify-content": "space-between",
+				gap: `${BOARD.space.sm}px`,
+			},
+		],
+		[
+			"tree-detail-kicker",
+			{
+				"font-family": RAMP.label.font,
+				"font-size": "9px",
+				"letter-spacing": "0.12em",
+				"text-transform": "uppercase",
+				color: v("amber"),
+			},
+		],
+		[
+			"tree-detail-cost",
+			{ "font-family": RAMP.data.font, "font-size": "12px", color: v("amber") },
+		],
+		[
+			"tree-detail-title",
+			{
+				"font-family": RAMP.display.font,
+				"font-size": "24px",
+				"font-weight": 600,
+				color: v("ivory"),
+				"margin-top": "2px",
+			},
+		],
+		[
+			"tree-detail-body",
+			{
+				display: "flex",
+				"flex-wrap": "wrap",
+				gap: "4px 14px",
+				"font-family": RAMP.data.font,
+				"font-size": "10px",
+				color: v("plate-grey"),
+				"margin-top": "4px",
+			},
+		],
+		[
+			"tree-detail-note",
+			{
+				"font-family": RAMP.data.font,
+				"font-size": "9px",
+				color: v("plate-grey"),
+				"margin-top": "6px",
+			},
+		],
+		["rig-flow", { height: "auto !important", "min-height": "100dvh" }],
+		[
+			"board-flow",
+			{
+				flex: "none !important",
+				"max-height": "none",
+				"overflow-y": "visible !important",
+			},
+		],
+		[
+			"records-flow",
+			{ flex: "none !important", "overflow-y": "visible !important" },
+		],
+		[
+			"inspector-body-mobile",
+			{ "grid-template-columns": "1fr", "overflow-y": "auto" },
+		],
+		["inspector-center-mobile", { "min-height": "52vh" }],
+		[
+			"ledger-grid-mobile",
+			{ "grid-template-columns": "repeat(2, minmax(0, 1fr))" },
+		],
+		["journal-screen-body-mobile", { "grid-template-columns": "1fr" }],
+		["screen-strip-mobile", { gap: `${BOARD.space.sm}px` }],
+		["strip-status-mobile", { "margin-left": "0" }],
 	],
+
 	// The `:root` custom properties and the base/scrollbar preflight, both in
 	// the generated stylesheet — the page loads virtual:uno.css and nothing
 	// else.

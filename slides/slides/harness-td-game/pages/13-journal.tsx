@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -61,7 +60,6 @@ const Journal: Page = () => (
 								<div key={source.tag} style={{ flex: 1, border: `1px solid ${C.ring}`, background: C.surface, padding: '8px 11px', minWidth: 0 }}>
 									<div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
 										<span style={{ fontFamily: MONO, fontSize: 10, letterSpacing: '0.1em', color: 'var(--osd-accent)' }}>{source.tag}</span>
-										<Claim kind="proposed" />
 									</div>
 									<div style={{ fontFamily: DISPLAY, fontSize: 19, fontWeight: 600, marginTop: 2 }}>{source.title}</div>
 									<div style={{ ...monoStyle, fontSize: 9, color: C.muted, marginTop: 2 }}>{source.note}</div>
@@ -89,17 +87,15 @@ const Journal: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/019 D6; harness-td/019 R51">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The journal is the memory of the loop, in two voices. System rows aggregate per event kind per
 				tick — a leak row carries the count and the damage — and cap at 256 rows per world. The
 				wave-clear row carries the split and the wave’s composition (the squad multiset), never a
 				per-spawn history; empty prose refuses.
 			</Margin>
-			<Margin kind="source" cite="AGENTS.md § What this is; docs/architecture.md § The module">
-				<Claim kind="settled" />
+			<Margin kind="rule">
 				The module owns world writes and publishes public rows. The prose note arrives through a
-				reducer, never through a transcript read.
+				public action, never through a transcript read.
 			</Margin>
 		</Spread>
 		<Footer />

@@ -81,9 +81,16 @@ export function programDraw(programJson: string): number {
 	return draw;
 }
 
-/** The pool as the rows carry it (P6.5): the live programs' committed
- *  draw, the staged reservations on top (a staged load reserves its draw
- *  until the swap lands — 019 P4.5), and the cap the owned tree buys. */
+/** One module's contribution to the pool. */
+export interface ModuleDraw {
+	readonly live: number;
+	readonly reserved: number;
+}
+
+/** The pool as the rows carry it: the live programs' committed draw, the
+ *  staged reservations on top (a staged load reserves its draw until the
+ *  swap lands), the cap the owned tree buys, and each module's own draw for
+ *  the roster and the inspector. One parse per program per frame. */
 export function energyPool(
 	modules: ReadonlyArray<Module>,
 	ownedTechs: ReadonlyArray<string>,
@@ -91,12 +98,19 @@ export function energyPool(
 	live: number;
 	reserved: number;
 	cap: number;
+	draws: ReadonlyArray<ModuleDraw>;
 } {
 	let live = 0;
 	let reserved = 0;
+	const draws: ModuleDraw[] = [];
 	for (const m of modules) {
-		if (m.programJson.length > 0) live += programDraw(m.programJson);
-		if (m.pendingJson.length > 0) reserved += programDraw(m.pendingJson);
+		const moduleLive =
+			m.programJson.length > 0 ? programDraw(m.programJson) : 0;
+		const moduleReserved =
+			m.pendingJson.length > 0 ? programDraw(m.pendingJson) : 0;
+		live += moduleLive;
+		reserved += moduleReserved;
+		draws.push({ live: moduleLive, reserved: moduleReserved });
 	}
-	return { live, reserved, cap: energyCapOf(ownedTechs) };
+	return { live, reserved, cap: energyCapOf(ownedTechs), draws };
 }

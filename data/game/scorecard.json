@@ -28,7 +28,7 @@
 						"x": 280,
 						"y": 120,
 						"fields": {
-							"deg": 180
+							"deg": 30
 						}
 					},
 					{
@@ -91,7 +91,7 @@
 						"x": 280,
 						"y": 120,
 						"fields": {
-							"deg": 180
+							"deg": 15
 						}
 					},
 					{
@@ -138,7 +138,7 @@
 		},
 		{
 			"name": "wave",
-			"implemented": false,
+			"implemented": true,
 			"program": {
 				"version": 1,
 				"nodes": [
@@ -154,7 +154,7 @@
 						"x": 280,
 						"y": 120,
 						"fields": {
-							"deg": 90
+							"deg": 45
 						}
 					},
 					{
@@ -217,7 +217,7 @@
 						"x": 280,
 						"y": 120,
 						"fields": {
-							"deg": 180
+							"deg": 30
 						}
 					},
 					{
@@ -320,11 +320,26 @@
 						"typeKey": "weapon.grenade",
 						"x": 40,
 						"y": 700
+					},
+					{
+						"id": "n5",
+						"typeKey": "flow.rotate",
+						"x": 40,
+						"y": 40,
+						"fields": {
+							"deg": 30
+						}
 					}
 				],
 				"edges": [
 					{
 						"from": "n1",
+						"to": "n5",
+						"fromPort": "next",
+						"toPort": "in"
+					},
+					{
+						"from": "n5",
 						"to": "n2",
 						"fromPort": "next",
 						"toPort": "in"
@@ -337,7 +352,7 @@
 					},
 					{
 						"from": "n3",
-						"to": "n2",
+						"to": "n5",
 						"fromPort": "next",
 						"toPort": "in"
 					},
@@ -349,7 +364,7 @@
 					},
 					{
 						"from": "n4",
-						"to": "n2",
+						"to": "n5",
 						"fromPort": "next",
 						"toPort": "in"
 					},

@@ -1,5 +1,4 @@
 import type { Page } from '@open-slide/core';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Glyph, { type GlyphName } from '../components/Glyph';
@@ -78,15 +77,17 @@ const Squads: Page = () => (
 									<span style={{ fontFamily: MONO, fontSize: 9.5, color: 'var(--osd-accent)', letterSpacing: '0.05em' }}>
 										{s.profile.join(' · ')}
 									</span>
-									<span style={{ fontFamily: MONO, fontSize: 9.5, color: C.muted }}>+{premium(s)} premium</span>
+									<span style={{ fontFamily: MONO, fontSize: 9.5, color: C.muted }}>
+										{premium(s) > 0 ? `+${premium(s)} premium` : 'cost = member points'}
+									</span>
 								</div>
 								<div style={{ fontFamily: MONO, fontSize: 10.5, lineHeight: 1.3, color: C.muted, marginTop: 3 }}>{s.read}</div>
 							</div>
 						))}
 					</div>
 					<div style={{ ...monoStyle, fontSize: 12, color: C.muted, marginTop: 12, paddingTop: 8, borderTop: `1px solid ${C.ring}` }}>
-						<Claim kind="settled" />
-						the eight situations of the scorecard are exactly these eight squad ids — the roster and the catalogue are one list
+						cost ≥ member points on every record — the premium is the difference · the eight situations of the scorecard
+						are exactly these eight squad ids: the roster and the catalogue are one list
 					</div>
 				</div>
 			</Frame>

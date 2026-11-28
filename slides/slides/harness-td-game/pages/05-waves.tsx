@@ -1,6 +1,5 @@
 import type { Page } from '@open-slide/core';
 import { content } from '../../data';
-import Claim from '../components/Claim';
 import Footer from '../components/Footer';
 import Frame from '../components/Frame';
 import Head from '../components/Head';
@@ -17,7 +16,7 @@ const EXAMPLE = content.waves.anchors.find((wave) => wave.wave === 5)!;
 const SHAPE = [[`w${EXAMPLE.wave}`, `${EXAMPLE.budget}`, `${EXAMPLE.slots}`, perSlot(EXAMPLE)]] as const;
 const SPAN = `${content.waves.anchors[0].budget} → ${content.waves.anchors[content.waves.anchors.length - 1].budget} points`;
 const X = content.waves.cooldownTicks;
-// The module's tick quantum (htd-spacetime snapshot.rs; not part of data/game).
+// The module's tick quantum · not part of data/game.
 const TICK_MS = 50;
 const SECONDS = (X * TICK_MS) / 1000;
 
@@ -48,7 +47,6 @@ const Waves: Page = () => (
 							<div style={{ border: `1px solid ${C.ring}`, background: C.surface, padding: '13px 15px' }}>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
 									<span style={labelStyle}>difficulty is two numbers</span>
-									<Claim kind="proposed" />
 								</div>
 								<div style={{ display: 'grid', gridTemplateColumns: '50px 1fr 1fr 1.2fr', gap: 6, marginTop: 10 }}>
 									<span />
@@ -73,7 +71,6 @@ const Waves: Page = () => (
 							<div style={{ border: `1px solid ${C.ring}`, background: C.node, padding: '13px 15px' }}>
 								<div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
 									<span style={labelStyle}>when the wave ends</span>
-									<Claim kind="proposed" />
 								</div>
 								<div style={{ ...monoStyle, fontSize: 11, color: C.ivory, marginTop: 8, lineHeight: 1.55 }}>
 									every planned spawn fired · every member arrived · the field clears
@@ -106,14 +103,12 @@ const Waves: Page = () => (
 				</Frame>
 			}
 		>
-			<Margin kind="rule" cite="harness-td/019 D1">
-				<Claim kind="proposed" />
+			<Margin kind="rule">
 				The wave is arranged at the boundary over slot cooldowns. When the previous field clears, the
 				AI reads the typed defense profile and plans the whole wave: squad, slot, tick and bearing per
 				spawn. The plan lives in a private row per wave; a fired spawn becomes a public row.
 			</Margin>
-			<Margin kind="source" cite="harness-td/019 R13; harness-td/006 D1">
-				<Claim kind="settled" />
+			<Margin kind="rule">
 				Readiness and stagger are different clocks: all slots are ready at the boundary; the
 				⌊s·X/S⌋ first-readies are the plan’s scheduling stagger. A host pause advances the sim one
 				tick, never the plan. The hidden chain keeps the tick.

@@ -51,6 +51,7 @@ export interface PaintInput {
 		readonly key: string;
 		readonly program: "live" | "staged" | "idle";
 		readonly heading: number;
+		readonly weapon: string;
 	}>;
 	readonly placing: boolean;
 	readonly reduced: boolean;
@@ -491,7 +492,12 @@ const drawModule = (
 	vp: Viewport,
 	input: PaintInput,
 	fx: Fx,
-	module: { key: string; program: "live" | "staged" | "idle"; heading: number },
+	module: {
+		key: string;
+		program: "live" | "staged" | "idle";
+		heading: number;
+		weapon: string;
+	},
 	heat: number,
 ): void => {
 	const entity = input.frame.entities.find(
@@ -505,6 +511,29 @@ const drawModule = (
 	const staged = module.program === "staged";
 	const swap = fx.marks.swapHeat(module.key, input.now, input.reduced);
 	const swapping = fx.marks.swapping(module.key, input.now);
+
+	// The wave family's cone: the live weapon read, synthesized from the
+	// module row (the client does not subscribe to shots). Short range,
+	// wide fan; the plate sits on top of the origin.
+	if (!idle && module.weapon === "wave") {
+		const needle = -((module.heading * Math.PI) / 180);
+		const range = len(vp, 220);
+		ctx.globalAlpha = 0.16;
+		ctx.fillStyle = PALETTE.accent;
+		ctx.beginPath();
+		ctx.moveTo(sx, sy);
+		ctx.arc(sx, sy, range, needle - 0.42, needle + 0.42);
+		ctx.closePath();
+		ctx.fill();
+		ctx.globalAlpha = 0.42;
+		ctx.strokeStyle = PALETTE.accent;
+		ctx.lineWidth = Math.max(Tokens.minGlyphPx / 2, 1);
+		ctx.beginPath();
+		ctx.moveTo(sx, sy);
+		ctx.arc(sx, sy, range, needle - 0.42, needle + 0.42);
+		ctx.closePath();
+		ctx.stroke();
+	}
 
 	// The plate: rounded, idle at low alpha, staged outlined amber, live
 	// in the tower's ivory-steel; a swap beat keeps the amber outline.
