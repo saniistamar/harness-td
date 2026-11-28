@@ -35,20 +35,24 @@ import {
 
 // Import all reducer arg schemas
 import BuyTechReducer from "./buy_tech_reducer.ts";
+import JoinReducer from "./join_reducer.ts";
 import LoadProgramReducer from "./load_program_reducer.ts";
 import PlaceTowerReducer from "./place_tower_reducer.ts";
 import PostFeedReducer from "./post_feed_reducer.ts";
 import RemoveTowerReducer from "./remove_tower_reducer.ts";
 import ResetWorldReducer from "./reset_world_reducer.ts";
+import StartReducer from "./start_reducer.ts";
 import SubmitAnswerReducer from "./submit_answer_reducer.ts";
 
 // Import all procedure arg schemas
 import * as ClaimSystemProcedure from "./claim_system_procedure.ts";
 import * as PendingJobsProcedure from "./pending_jobs_procedure.ts";
 import * as RotateSeedProcedure from "./rotate_seed_procedure.ts";
+import * as SetJoinCodeProcedure from "./set_join_code_procedure.ts";
 
 // Import all table schema definitions
 import BeamsRow from "./beams_table.ts";
+import CatalogBossesRow from "./catalog_bosses_table.ts";
 import CatalogEconomyRow from "./catalog_economy_table.ts";
 import CatalogEnemiesRow from "./catalog_enemies_table.ts";
 import CatalogManifestRow from "./catalog_manifest_table.ts";
@@ -61,6 +65,7 @@ import CatalogWeaponsRow from "./catalog_weapons_table.ts";
 import DecideAnswersRow from "./decide_answers_table.ts";
 import EnemiesRow from "./enemies_table.ts";
 import FeedRow from "./feed_table.ts";
+import PlayersRow from "./players_table.ts";
 import ProjectilesRow from "./projectiles_table.ts";
 import RunsRow from "./runs_table.ts";
 import TowersRow from "./towers_table.ts";
@@ -87,6 +92,20 @@ const tablesSchema = __schema({
       { name: 'beams_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, BeamsRow),
+  catalogBosses: __table({
+    name: 'catalog_bosses',
+    indexes: [
+      { accessor: 'id', name: 'catalog_bosses_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'catalog_bosses_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'catalog_bosses_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, CatalogBossesRow),
   catalogEconomy: __table({
     name: 'catalog_economy',
     indexes: [
@@ -258,6 +277,20 @@ const tablesSchema = __schema({
       { name: 'feed_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, FeedRow),
+  players: __table({
+    name: 'players',
+    indexes: [
+      { accessor: 'id', name: 'players_id_idx_btree', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { accessor: 'identity', name: 'players_identity_idx_btree', algorithm: 'btree', columns: [
+        'identity',
+      ] },
+    ],
+    constraints: [
+      { name: 'players_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, PlayersRow),
   projectiles: __table({
     name: 'projectiles',
     indexes: [
@@ -355,11 +388,13 @@ const tablesSchema = __schema({
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
   __reducerSchema("buy_tech", BuyTechReducer),
+  __reducerSchema("join", JoinReducer),
   __reducerSchema("load_program", LoadProgramReducer),
   __reducerSchema("place_tower", PlaceTowerReducer),
   __reducerSchema("post_feed", PostFeedReducer),
   __reducerSchema("remove_tower", RemoveTowerReducer),
   __reducerSchema("reset_world", ResetWorldReducer),
+  __reducerSchema("start", StartReducer),
   __reducerSchema("submit_answer", SubmitAnswerReducer),
 );
 
@@ -368,10 +403,13 @@ const proceduresSchema = __procedures(
   __procedureSchema("claim_system", ClaimSystemProcedure.params, ClaimSystemProcedure.returnType),
   __procedureSchema("pending_jobs", PendingJobsProcedure.params, PendingJobsProcedure.returnType),
   __procedureSchema("rotate_seed", RotateSeedProcedure.params, RotateSeedProcedure.returnType),
+  __procedureSchema("set_join_code", SetJoinCodeProcedure.params, SetJoinCodeProcedure.returnType),
 );
 
 type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "tables"> & {
   tables: typeof tablesSchema.schemaType.tables & {
+    /** @deprecated Use `catalogBosses` instead. This alias will be removed in the next major version. */
+    readonly "catalog_bosses": Omit<typeof tablesSchema.schemaType.tables["catalogBosses"], "accessorName"> & { readonly accessorName: "catalog_bosses" };
     /** @deprecated Use `catalogEconomy` instead. This alias will be removed in the next major version. */
     readonly "catalog_economy": Omit<typeof tablesSchema.schemaType.tables["catalogEconomy"], "accessorName"> & { readonly accessorName: "catalog_economy" };
     /** @deprecated Use `catalogEnemies` instead. This alias will be removed in the next major version. */
@@ -416,6 +454,7 @@ const REMOTE_MODULE = {
 >;
 
 const tableAccessorAliases = {
+  "catalog_bosses": "catalogBosses",
   "catalog_economy": "catalogEconomy",
   "catalog_enemies": "catalogEnemies",
   "catalog_manifest": "catalogManifest",
@@ -451,6 +490,8 @@ export type DbView = __DbConnectionImpl<typeof REMOTE_MODULE>["db"];
 
 type __TablesBase = __QueryBuilder<typeof tablesSchema.schemaType>;
 export type Tables = __TablesBase & {
+  /** @deprecated Use `catalogBosses` instead. This alias will be removed in the next major version. */
+  readonly "catalog_bosses": __TablesBase["catalogBosses"];
   /** @deprecated Use `catalogEconomy` instead. This alias will be removed in the next major version. */
   readonly "catalog_economy": __TablesBase["catalogEconomy"];
   /** @deprecated Use `catalogEnemies` instead. This alias will be removed in the next major version. */

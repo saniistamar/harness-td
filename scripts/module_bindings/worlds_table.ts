@@ -9,11 +9,19 @@ import {
   type AlgebraicTypeType as __AlgebraicTypeType,
   type Infer as __Infer,
 } from "spacetimedb";
+import {
+  SessionPhase,
+} from "./types.ts";
+
 
 export default __t.row({
   identity: __t.identity().primaryKey(),
   health: __t.f64(),
-  resource: __t.f64(),
+  get phase() {
+    return SessionPhase;
+  },
+  rate: __t.f64(),
+  nextPlayerId: __t.u32().name("next_player_id"),
   wave: __t.u32(),
   highestWave: __t.u32().name("highest_wave"),
   tickNo: __t.u64().name("tick_no"),
@@ -27,7 +35,5 @@ export default __t.row({
   kills: __t.u64(),
   leaks: __t.u32(),
   waveKills: __t.u32().name("wave_kills"),
-  waveBountyPaid: __t.f64().name("wave_bounty_paid"),
-  ownedTechs: __t.array(__t.string()).name("owned_techs"),
   oracleDegraded: __t.bool().name("oracle_degraded"),
 });

@@ -21,6 +21,19 @@ export const Beam = __t.object("Beam", {
 });
 export type Beam = __Infer<typeof Beam>;
 
+export const CarrierPick = __t.object("CarrierPick", {
+  member: __t.u32(),
+  boss: __t.u8(),
+});
+export type CarrierPick = __Infer<typeof CarrierPick>;
+
+export const CatalogBoss = __t.object("CatalogBoss", {
+  id: __t.string(),
+  identity: __t.identity(),
+  json: __t.string(),
+});
+export type CatalogBoss = __Infer<typeof CatalogBoss>;
+
 export const CatalogEconomy = __t.object("CatalogEconomy", {
   id: __t.string(),
   identity: __t.identity(),
@@ -116,6 +129,7 @@ export const Enemy = __t.object("Enemy", {
   r: __t.f64(),
   speed: __t.f64(),
   elite: __t.bool(),
+  boss: __t.option(__t.u8()),
 });
 export type Enemy = __Infer<typeof Enemy>;
 
@@ -124,7 +138,9 @@ export const FeedRow = __t.object("FeedRow", {
   identity: __t.identity(),
   tick: __t.u64(),
   kind: __t.string(),
+  actor: __t.u32(),
   text: __t.string(),
+  details: __t.string(),
 });
 export type FeedRow = __Infer<typeof FeedRow>;
 
@@ -149,10 +165,27 @@ export const PlanSpawn = __t.object("PlanSpawn", {
 });
 export type PlanSpawn = __Infer<typeof PlanSpawn>;
 
+export const Player = __t.object("Player", {
+  id: __t.u32(),
+  identity: __t.identity(),
+  paletteIndex: __t.u32(),
+  name: __t.string(),
+  colour: __t.string(),
+  credits: __t.f64(),
+  energyCap: __t.u32(),
+  energyUsed: __t.f64(),
+  towerCap: __t.u32(),
+  energyTier: __t.u32(),
+  towerTier: __t.u32(),
+  wavePaid: __t.f64(),
+});
+export type Player = __Infer<typeof Player>;
+
 export const Projectile = __t.object("Projectile", {
   id: __t.u64(),
   identity: __t.identity(),
   kind: __t.string(),
+  tower: __t.u32(),
   x: __t.f64(),
   y: __t.f64(),
   vx: __t.f64(),
@@ -168,8 +201,17 @@ export const Run = __t.object("Run", {
   identity: __t.identity(),
   runStartTick: __t.u64(),
   restarts: __t.u64(),
+  roster: __t.u32(),
+  rate: __t.f64(),
 });
 export type Run = __Infer<typeof Run>;
+
+// The tagged union or sum type for the algebraic type `SessionPhase`.
+export const SessionPhase = __t.enum("SessionPhase", {
+  Pregame: __t.unit(),
+  Running: __t.unit(),
+});
+export type SessionPhase = __Infer<typeof SessionPhase>;
 export const TickSchedule = __t.object("TickSchedule", {
   scheduledId: __t.u64(),
   identity: __t.identity(),
@@ -180,6 +222,10 @@ export type TickSchedule = __Infer<typeof TickSchedule>;
 export const Tower = __t.object("Tower", {
   id: __t.u32(),
   identity: __t.identity(),
+  owner: __t.u32(),
+  placedCost: __t.f64(),
+  kills: __t.u32(),
+  damage: __t.f64(),
   x: __t.f64(),
   y: __t.f64(),
   heading: __t.f64(),
@@ -256,13 +302,18 @@ export const WaveState = __t.object("WaveState", {
   budget: __t.u32(),
   slots: __t.u32(),
   slotReady: __t.array(__t.u32()),
+  boss: __t.bool(),
 });
 export type WaveState = __Infer<typeof WaveState>;
 
 export const World = __t.object("World", {
   identity: __t.identity(),
   health: __t.f64(),
-  resource: __t.f64(),
+  get phase() {
+    return SessionPhase;
+  },
+  rate: __t.f64(),
+  nextPlayerId: __t.u32(),
   wave: __t.u32(),
   highestWave: __t.u32(),
   tickNo: __t.u64(),
@@ -276,8 +327,6 @@ export const World = __t.object("World", {
   kills: __t.u64(),
   leaks: __t.u32(),
   waveKills: __t.u32(),
-  waveBountyPaid: __t.f64(),
-  ownedTechs: __t.array(__t.string()),
   oracleDegraded: __t.bool(),
 });
 export type World = __Infer<typeof World>;

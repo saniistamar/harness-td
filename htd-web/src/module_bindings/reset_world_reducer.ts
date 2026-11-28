@@ -10,4 +10,7 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {};
+export default {
+  code: __t.string(),
+  playerId: __t.u32(),
+};

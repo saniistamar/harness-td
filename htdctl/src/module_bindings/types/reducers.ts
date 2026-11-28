@@ -7,18 +7,22 @@ import { type Infer as __Infer } from "spacetimedb";
 
 // Import all reducer arg schemas
 import BuyTechReducer from "../buy_tech_reducer.js";
+import JoinReducer from "../join_reducer.js";
 import LoadProgramReducer from "../load_program_reducer.js";
 import PlaceTowerReducer from "../place_tower_reducer.js";
 import PostFeedReducer from "../post_feed_reducer.js";
 import RemoveTowerReducer from "../remove_tower_reducer.js";
 import ResetWorldReducer from "../reset_world_reducer.js";
+import StartReducer from "../start_reducer.js";
 import SubmitAnswerReducer from "../submit_answer_reducer.js";
 
 export type BuyTechParams = __Infer<typeof BuyTechReducer>;
+export type JoinParams = __Infer<typeof JoinReducer>;
 export type LoadProgramParams = __Infer<typeof LoadProgramReducer>;
 export type PlaceTowerParams = __Infer<typeof PlaceTowerReducer>;
 export type PostFeedParams = __Infer<typeof PostFeedReducer>;
 export type RemoveTowerParams = __Infer<typeof RemoveTowerReducer>;
 export type ResetWorldParams = __Infer<typeof ResetWorldReducer>;
+export type StartParams = __Infer<typeof StartReducer>;
 export type SubmitAnswerParams = __Infer<typeof SubmitAnswerReducer>;
 

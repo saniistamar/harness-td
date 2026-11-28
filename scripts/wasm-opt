@@ -7,7 +7,7 @@
 # external kind`. `-g -O2` without `-all` is valid. Strip only the
 # all-features flag and forward the rest to the real binary.
 #
-# Put this directory first in PATH for a host-side publish:
+# Put this directory first in PATH for a host-side publish or generate:
 #   PATH="$PWD/scripts:$PATH" mise run spacetime publish …
 set -euo pipefail
 

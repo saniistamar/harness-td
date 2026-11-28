@@ -11,5 +11,7 @@ import {
 } from "spacetimedb";
 
 export default {
+  code: __t.string(),
+  playerId: __t.u32(),
   nodeId: __t.string(),
 };

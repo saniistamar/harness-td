@@ -15,4 +15,6 @@ export default __t.row({
   identity: __t.identity(),
   runStartTick: __t.u64().name("run_start_tick"),
   restarts: __t.u64(),
+  roster: __t.u32(),
+  rate: __t.f64(),
 });

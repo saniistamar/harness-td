@@ -14,6 +14,7 @@ export default __t.row({
   id: __t.u64().primaryKey(),
   identity: __t.identity(),
   kind: __t.string(),
+  tower: __t.u32(),
   x: __t.f64(),
   y: __t.f64(),
   vx: __t.f64(),

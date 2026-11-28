@@ -23,4 +23,5 @@ export default __t.row({
   budget: __t.u32(),
   slots: __t.u32(),
   slotReady: __t.array(__t.u32()).name("slot_ready"),
+  boss: __t.bool(),
 });

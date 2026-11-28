@@ -13,6 +13,10 @@ import {
 export default __t.row({
   id: __t.u32().primaryKey(),
   identity: __t.identity(),
+  owner: __t.u32(),
+  placedCost: __t.f64().name("placed_cost"),
+  kills: __t.u32(),
+  damage: __t.f64(),
   x: __t.f64(),
   y: __t.f64(),
   heading: __t.f64(),

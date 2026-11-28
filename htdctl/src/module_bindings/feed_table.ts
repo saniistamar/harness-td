@@ -15,5 +15,7 @@ export default __t.row({
   identity: __t.identity(),
   tick: __t.u64(),
   kind: __t.string(),
+  actor: __t.u32(),
   text: __t.string(),
+  details: __t.string(),
 });

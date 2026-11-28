@@ -263,9 +263,9 @@ build script.
 a schema change: publish the sim to a local server, then generate once
 per out-dir.
 
-- The local publish needs `scripts/wasm-opt` on PATH:
-  `PATH="$PWD/scripts:$PATH"`. Without it the publish fails schema
-  inspection.
+- The local publish and generate need `scripts/wasm-opt` on PATH:
+  `PATH="$PWD/scripts:$PATH"`. Without it both fail schema
+  inspection (`invalid leading byte (0x7f)`).
 - `mise run spacetime` executes its task from the repo root, which
   breaks the config-relative `--module-path`. Run the CLI with cwd
   `scripts/` so `spacetime.json` resolves.

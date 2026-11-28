@@ -9,6 +9,7 @@ import { type Infer as __Infer } from "spacetimedb";
 import * as ClaimSystemProcedure from "../claim_system_procedure.js";
 import * as PendingJobsProcedure from "../pending_jobs_procedure.js";
 import * as RotateSeedProcedure from "../rotate_seed_procedure.js";
+import * as SetJoinCodeProcedure from "../set_join_code_procedure.js";
 
 export type ClaimSystemArgs = __Infer<typeof ClaimSystemProcedure.params>;
 export type ClaimSystemResult = __Infer<typeof ClaimSystemProcedure.returnType>;
@@ -16,4 +17,6 @@ export type PendingJobsArgs = __Infer<typeof PendingJobsProcedure.params>;
 export type PendingJobsResult = __Infer<typeof PendingJobsProcedure.returnType>;
 export type RotateSeedArgs = __Infer<typeof RotateSeedProcedure.params>;
 export type RotateSeedResult = __Infer<typeof RotateSeedProcedure.returnType>;
+export type SetJoinCodeArgs = __Infer<typeof SetJoinCodeProcedure.params>;
+export type SetJoinCodeResult = __Infer<typeof SetJoinCodeProcedure.returnType>;
 

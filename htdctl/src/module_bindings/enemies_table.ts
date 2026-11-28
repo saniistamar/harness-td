@@ -21,4 +21,5 @@ export default __t.row({
   r: __t.f64(),
   speed: __t.f64(),
   elite: __t.bool(),
+  boss: __t.option(__t.u8()),
 });
