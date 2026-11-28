@@ -1,0 +1,23 @@
+#!/bin/sh
+# htd — the player's door shim (027 D13). play/setup.sh drops it at the
+# workspace root, baking in the clone's path (__HTD_CLONE__); HTD_REPO
+# overrides. Runs the repo clone's htdctl through mise; `htd init` is the
+# register (the clone's play/init.ts), every other verb is the door.
+set -eu
+
+clone=${HTD_REPO:-__HTD_CLONE__}
+cli="$clone/htdctl/dist/cli.js"
+if [ ! -f "$cli" ]; then
+	echo "htd: no door at $cli — run the workspace setup script first" >&2
+	exit 2
+fi
+
+case "${1:-}" in
+	init)
+		shift
+		exec mise exec -- node "$clone/play/init.ts" "$@"
+		;;
+	*)
+		exec mise exec -- node "$cli" "$@"
+		;;
+esac

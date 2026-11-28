@@ -1,0 +1,5 @@
+# The player workspace toolchain (027 D13): what the `htd` shim needs to
+# run the door from the clone. Mirrors the repo's own pins (mise.toml).
+[tools]
+node = "24.22.1"
+pnpm = "12.23.0"

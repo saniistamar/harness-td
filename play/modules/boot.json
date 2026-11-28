@@ -1,0 +1,35 @@
+{
+	"version": 1,
+	"nodes": [
+		{ "id": "n1", "type": "flow.start", "x": 40, "y": 180 },
+		{
+			"id": "n2",
+			"type": "flow.rotate",
+			"x": 280,
+			"y": 160,
+			"fields": { "deg": 15 }
+		},
+		{
+			"id": "n3",
+			"type": "flow.fire",
+			"x": 520,
+			"y": 160,
+			"fields": { "projectile": "bolt" }
+		},
+		{ "id": "w1", "type": "weapon.bullet", "x": 40, "y": 1040 }
+	],
+	"edges": [
+		{
+			"from": { "node": "n1", "pin": "next" },
+			"to": { "node": "n2", "pin": "in" }
+		},
+		{
+			"from": { "node": "n2", "pin": "next" },
+			"to": { "node": "n3", "pin": "in" }
+		},
+		{
+			"from": { "node": "w1", "pin": "out" },
+			"to": { "node": "n3", "pin": "weapon" }
+		}
+	]
+}

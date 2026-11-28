@@ -1,0 +1,28 @@
+// Type check for the workspace's TypeScript (play/init.ts). The check runs
+// against the generated script bindings, which keep the repo's relaxed
+// flags (htdctl/tsconfig.bindings.json); `spacetimedb` and `@types/node`
+// resolve through htdctl's install, the only copy in a clone.
+{
+	"compilerOptions": {
+		"target": "ES2022",
+		"module": "NodeNext",
+		"moduleResolution": "NodeNext",
+		"lib": ["ES2024"],
+		"types": ["node"],
+		"typeRoots": ["../htdctl/node_modules/@types"],
+		"paths": {
+			"spacetimedb": ["../htdctl/node_modules/spacetimedb/dist/index.d.ts"]
+		},
+		"strict": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true,
+		"noFallthroughCasesInSwitch": true,
+		"forceConsistentCasingInFileNames": true,
+		"skipLibCheck": true,
+		"isolatedModules": true,
+		"allowImportingTsExtensions": true,
+		"noEmit": true
+	},
+	"include": ["**/*.ts"],
+	"exclude": ["node_modules"]
+}
