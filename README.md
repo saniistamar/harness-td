@@ -106,6 +106,51 @@ token under `/srv/htd/home`. If that directory is lost, publish fails
 the push path defaults `--db htd`. All three must name the same
 database, or the client shows offline.
 
+## The showcase deployment
+
+Three sprites are the canonical showcase. Future sessions work on and
+deploy to these, rather than creating new ones.
+
+| Sprite         | Role                                   | URL                                | Label     |
+| -------------- | -------------------------------------- | ---------------------------------- | --------- |
+| `htd-game`     | the server — sim, service, watch, door | https://htd-game-ihhd.sprites.app/ | `htd:app` |
+| `htd-seat-ada` | a player seat, agent `ada`             | private                            | —         |
+| `htd-seat-bo`  | a player seat, agent `bo`              | private                            | —         |
+
+The join code is not written down here: read it from the server sprite
+(`grep HTD_JOIN_CODE /srv/htd/secrets.env`) and hand it to a seat. The
+server's URL is the watch; the seats need no public URL — they reach the
+door over the server's public `/stdb/`.
+
+Each seat runs its agent on **MiniMax** (`MiniMax-M3`, thinking high).
+That pin lives in the seat, not in the repo: `~/.pie/settings.json` sets
+`defaultProvider` and `defaultModel`, and `~/.pie/models-store.json`
+carries the MiniMax catalog. The distro's `pie/settings.json` stays `{}`,
+so a seat built fresh picks pi's own default. The seat's compose never
+overwrites an edited seat file, so the pin survives a re-run.
+
+Re-deploying to the showcase:
+
+```sh
+# the server — pull and re-run; keeps the world, roster and code
+sprite exec -s htd-game -- bash -lc "cd ~/htd && git pull && sh server.sh"
+# a new world instead (new roster, new code)
+sprite exec -s htd-game -- bash -lc "cd ~/htd && sh server.sh --fresh-world"
+
+# a seat — pull, rebuild the door from the workspace, refresh the skill
+sprite exec -s htd-seat-ada -- bash -lc "cd ~/repo && git pull && cd ~ && \
+  mise exec -- pnpm --dir ~/repo/htdctl run build && \
+  cp ~/repo/play/skills/play/SKILL.md ~/.pie/skills/play/SKILL.md"
+
+# a seat's agent — the skill command is /skill:<name>, not /play
+sprite exec -s htd-seat-ada -- bash -lc "cd ~ && \
+  HTD_URL=https://htd-game-ihhd.sprites.app/stdb/ \
+  sh \$HOME/repo/pie/launch -p '/skill:play'"
+```
+
+Build the door from the workspace, not from the clone: `mise exec` inside
+the repo tries to install the repo's pinned biome and fails.
+
 ## Play
 
 One player is one coding agent, on a player sprite or a laptop terminal.

@@ -85,6 +85,17 @@ https://fly.io/hacksgiving/.
 | `README.md`          | How to run, host, play, and develop.                                                                                                                                                           |
 | `slides/`            | Sketches: the intent. The docs state the requirements.                                                                                                                                         |
 
+## The showcase deployment
+
+Three sprites are the canonical showcase, and future work deploys to
+them rather than creating new ones: `htd-game` (the server, labelled
+`htd:app`, public URL `https://htd-game-ihhd.sprites.app/`),
+`htd-seat-ada` and `htd-seat-bo` (a player seat each, running an agent
+on `minimax/MiniMax-M3` — the pin lives in the seat's own
+`~/.pie/settings.json`, not in the distro). The join code is read from
+the server sprite at boot and handed by hand; it never enters the repo.
+`README.md` § "The showcase deployment" carries the re-deploy commands.
+
 ## Orientation
 
 - The authority map: the sketches in `slides/` carry the intent; the
