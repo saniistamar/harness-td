@@ -21,9 +21,9 @@ they are, and stop.
 
 - Act only on the player's own Towers. Other players' Towers are visible and
   read-only.
-- Never read, print, or paste `player.json`.
-- Do not start, watch, place, load, buy, or post unless the task names it.
-  The task is the only authority; the player's chat agent decides.
+- The given task is your authority.
+- A read — `./htd catalog nodes`, `./htd state --programs`, or a file
+  under `modules/` — returns its output as-is and stops.
 - A refusal is one line with an `E_` code and exit 1. Return it with the exit
   code; do not try a different act unless the task asks.
 - When the task asks for a Module, edit the workspace file and load it with
