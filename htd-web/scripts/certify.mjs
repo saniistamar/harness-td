@@ -1,26 +1,30 @@
-// The certification capture (027 R48/R49): the re-strip that exercises the
-// beats and PIXEL-VALIDATES them from the frame's OWN screenshot. One
+// The certification capture (027 R48/R49/R50): the re-strip that exercises
+// the beats and PIXEL-VALIDATES them from the frame's OWN screenshot. One
 // session per viewport: the harness boots its own world from PREGAME
 // (republishes the sim with cleared data, claims the loopback, mints the
 // code, joins two players, stages two towers with the boot Module, and the
 // plate's button starts the run — the browser's one mutation), runs combat
-// for the kill/archetype beats, then STARVES the field (removes the
-// towers) so a leak-burst collapse lands with the Health band fired at
-// ≤ 50. A real browser at each rig viewport photographs the screen.
+// past the archetype wave and wave 6's clear, then STARVES the field
+// (removes the towers) so a leak-burst collapse lands with the Health band
+// fired at ≤ 50. A real browser at each rig viewport photographs the screen.
 //
 // DOM truth alone no longer passes a beat: a banner beat asserts painted
-// flap pixels in its own crop at its frame; the selection beat asserts the
-// inspector's plate filled; the Health band beat asserts the amber-deep and
-// danger hues at the Health read. notes[] carries the anomalies instead of
-// silence: kills frozen > 30s, death bursts, health rises in a death
-// burst, banners emitted but never pixel-validated, doubled wave folds.
+// flap pixels in its own crop at its frame; the archetype and wave-6-clear
+// beats (R50) assert their own pixels too, or carry the sim-plan reason in
+// notes[] when the plan chose no shield-wall squad / wave 6 never cleared.
+// The selection beat asserts the inspector's plate filled; the Health band
+// beat asserts the amber-deep and danger hues at the Health read. notes[]
+// carries anomalies instead of silence: kills frozen > 30s, death bursts,
+// health rises in a death burst, banners emitted but never pixel-validated,
+// doubled wave folds.
 //
 // The strips land beside the siege briefs and overwrite in place. Beats
 // the window never saw fail the run: chrome-only certification is void.
 //
 // Usage (from htd-web, against a live loopback stack):
 //   mise exec -- node scripts/certify.mjs --url http://127.0.0.1:8080 \
-//     --stdb http://127.0.0.1:3000 --code <join code> --seconds 100
+//     --stdb http://127.0.0.1:3000 --code <join code> --seconds 100 \
+//     --starve-ms 195000 --max-seconds 600
 
 import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -54,10 +58,11 @@ const base = flag("url", "http://127.0.0.1:8080");
 const stdb = flag("stdb", "http://127.0.0.1:3000");
 const code = flag("code", "");
 const seconds = Math.max(90, Number(flag("seconds", "100")));
-// The collapse window: the session keeps capturing past `seconds` until
-// the starved collapse lands (deaths ≥ 5 with the danger band fired) or
-// this cap — the collapse rode ~4 minutes in the council's strip.
-const maxSeconds = Math.max(seconds, Number(flag("max-seconds", "420")));
+// R50: the window runs past the archetype wave and wave 6's clear before
+// starvation — the collapse still lands, but after both beats had their
+// chance. The cap bounds the two windows (one per viewport).
+const starveMs = Math.max(60_000, Number(flag("starve-ms", "195000")));
+const maxSeconds = Math.max(seconds, Number(flag("max-seconds", "600")));
 const intervalMs = Math.max(500, Number(flag("interval-ms", "3000")));
 const settleMs = Number(flag("settle-ms", "1500"));
 const freshWorld = !hasFlag("no-fresh");
@@ -96,6 +101,24 @@ const call = async (reducer, argsList) => {
 		throw new Error(`certify: ${reducer} refused: ${JSON.stringify(body)}`);
 	}
 	return body;
+};
+
+/** The sim's own rows, for R50's honest reason when a beat never fired:
+ *  a plan without shield-wall is the planner's choice, not the
+ *  announcer's; a wave 6 clear absent from the sim is a wave that never
+ *  cleared, not a missing rail row. */
+const sqlRows = async (query) => {
+	const response = await fetch(`${stdb}/v1/database/htd/sql`, {
+		method: "POST",
+		headers: { "Content-Type": "text/plain" },
+		body: query,
+	});
+	const envelope = await response.json();
+	const table = Array.isArray(envelope) ? envelope[0] : envelope;
+	const columns = table.schema.elements.map((e) => e.name.some);
+	return table.rows.map((row) =>
+		Object.fromEntries(columns.map((name, index) => [name, row[index]])),
+	);
 };
 
 /** Republishes the sim with cleared data — a fresh world, in pregame,
@@ -333,6 +356,22 @@ const probe = (page) =>
 			bannerRect: rectOf(".wave-banner"),
 			inspectorRect: rectOf(".inspector"),
 			healthRect: rectOf(".stats-row .stat .stat-value"),
+			// R50: the wave-6-clear row's own box, for pixel validation.
+			wave6Rect: (() => {
+				const row = [...document.querySelectorAll(".feed-row")].find((el) =>
+					el
+						.querySelector(".feed-text")
+						?.textContent?.trim()
+						.startsWith("wave 6 cleared"),
+				);
+				const box = row?.getBoundingClientRect();
+				return box === undefined
+					? null
+					: { x: box.x, y: box.y, width: box.width, height: box.height };
+			})(),
+			wave6Cleared: [...document.querySelectorAll(".feed-row .feed-text")].some(
+				(el) => el.textContent?.trim().startsWith("wave 6 cleared"),
+			),
 		};
 	});
 
@@ -352,6 +391,12 @@ const run = async () => {
 		selectionPixels: null,
 		banner: [],
 		bannerPixels: null,
+		archetype: null,
+		archetypeViews: [],
+		wave6Views: [],
+		archetypePixels: null,
+		wave6Cleared: null,
+		wave6Pixels: null,
 		healthMidPixels: null,
 		healthDangerPixels: null,
 		deaths: null,
@@ -454,7 +499,7 @@ const run = async () => {
 				// mutation is still start) and the leaks write the collapse.
 				// A core death may already have cleared the field — that is
 				// starved too, so a missing tower is not a harness failure.
-				if (!starved && beats.kill !== null && offsetMs >= 45_000) {
+				if (!starved && beats.kill !== null && offsetMs >= starveMs) {
 					for (const [playerId, towerId] of [
 						[2, 2],
 						[1, 1],
@@ -647,6 +692,46 @@ const run = async () => {
 					}
 				}
 
+				// R50: the archetype's own beat — the same flap pixels, but
+				// pinned to the banner that teaches the new enemy. Its
+				// absence is explained from the sim's wave plans at the end
+				// of the session (a plan choice, never the announcer's).
+				if (
+					read.banner === "new archetype: shield" &&
+					!beats.archetypeViews.some((v) => v.viewport === viewport.name)
+				) {
+					beats.archetype ??= { at, viewport: viewport.name };
+					const counts = bannerPlatePixels(frameImg, read.bannerRect);
+					if (counts.plates >= 300 && counts.ink >= 40) {
+						const beat = {
+							at,
+							viewport: viewport.name,
+							...counts,
+						};
+						beats.archetypeViews.push(beat);
+						beats.archetypePixels ??= beat;
+					}
+				}
+
+				// R50: wave 6's cleared row — DOM truth AND the row's own
+				// ink pixels, in the rail's viewport at rest.
+				if (
+					read.wave6Cleared &&
+					!beats.wave6Views.some((v) => v.viewport === viewport.name)
+				) {
+					beats.wave6Cleared ??= { at, viewport: viewport.name };
+					const ink = countPixels(
+						frameImg,
+						read.wave6Rect,
+						(_r, _g, _b, lum) => lum >= 150,
+					);
+					if (ink >= 40) {
+						const beat = { at, viewport: viewport.name, ink };
+						beats.wave6Views.push(beat);
+						beats.wave6Pixels ??= beat;
+					}
+				}
+
 				// The Health band's pixel truth at the pinned thresholds
 				// (027 R49: mid ≤ 85 amber-deep, danger ≤ 50).
 				if (health !== null) {
@@ -683,6 +768,49 @@ const run = async () => {
 				}
 			}
 
+			// R50: an unvalidated beat carries the sim's own reason. A
+			// shield-wall squad that never appeared is the planner's choice;
+			// a wave 6 that never cleared is a wave, not a rail defect. The
+			// inverse (sim event landed, no pixels) IS a defect and fails.
+			const spawns = await sqlRows("SELECT * FROM wave_spawns");
+			const shieldWaves = [
+				...new Set(
+					spawns
+						.filter((row) => String(row.squad).includes("shield"))
+						.map((row) => row.wave),
+				),
+			];
+			if (!beats.archetypeViews.some((v) => v.viewport === viewport.name)) {
+				if (shieldWaves.length === 0) {
+					notes.push(
+						`${viewport.name}: archetype banner did not appear — the sim planned no shield-wall squad in this window`,
+					);
+				} else {
+					notes.push(
+						`${viewport.name}: shield-wall planned in wave ${shieldWaves.join("/")} but no painted archetype banner — announcer defect`,
+					);
+					process.exitCode = 1;
+				}
+			}
+			const clears = await sqlRows(
+				"SELECT * FROM feed WHERE kind = 'wave_clear'",
+			);
+			const wave6Cleared = clears.some((row) =>
+				String(row.details).includes("wave: 6"),
+			);
+			if (!beats.wave6Views.some((v) => v.viewport === viewport.name)) {
+				if (!wave6Cleared) {
+					notes.push(
+						`${viewport.name}: wave 6's cleared row did not appear — wave 6 never cleared in this window (last wave ${lastWave})`,
+					);
+				} else {
+					notes.push(
+						`${viewport.name}: wave 6 cleared sim-side but no in-viewport rail pixels — rail defect`,
+					);
+					process.exitCode = 1;
+				}
+			}
+
 			await writeFile(
 				resolve(dir, "manifest.json"),
 				`${JSON.stringify(manifest, null, 2)}\n`,
@@ -714,7 +842,12 @@ const run = async () => {
 			process.exitCode = 1;
 		} else {
 			console.log(
-				`certify: all beats pixel-validated — banner "${beats.bannerPixels?.main}" (${beats.bannerPixels?.ink} ink px), selection ${beats.selectionPixels?.ink} ink px, mid band ${beats.healthMidPixels?.warn} px @ health ${beats.healthMidPixels?.health}, danger band ${beats.healthDangerPixels?.danger} px @ health ${beats.healthDangerPixels?.health}, rail followed at ${beats.railFollows?.at}`,
+				`certify: R49 beats pixel-validated — banner "${beats.bannerPixels?.main}" (${beats.bannerPixels?.ink} ink px), selection ${beats.selectionPixels?.ink} ink px, mid band ${beats.healthMidPixels?.warn} px @ health ${beats.healthMidPixels?.health}, danger band ${beats.healthDangerPixels?.danger} px @ health ${beats.healthDangerPixels?.health}, rail followed at ${beats.railFollows?.at}`,
+			);
+			const describe = (views, label) =>
+				`${label}: ${views.length === 0 ? "not-appearing (reason noted)" : views.map((v) => `${v.viewport} ${v.ink} ink px`).join(", ")}`;
+			console.log(
+				`certify: R50 beats per viewport — ${describe(beats.archetypeViews, "archetype")}; ${describe(beats.wave6Views, "wave 6 cleared")}`,
 			);
 		}
 		for (const main of unvalidatedBanners) {
