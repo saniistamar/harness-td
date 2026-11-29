@@ -68,7 +68,14 @@ bash "$repo/play/setup.sh" --url "$repo_url" --clone "$repo" --yes \
 log "opencode 2.4.2"
 npm i -g --allow-scripts=@opencode/cli @opencode/cli@2.4.2 2>&1 | tail -1
 oc=$(command -v opencode || true)
-[ -n "$oc" ] || die "opencode did not land on PATH after npm i -g"
+if [ -z "$oc" ]; then
+	prefix=$(npm prefix -g 2>/dev/null || true)
+	if [ -n "$prefix" ] && [ -x "$prefix/bin/opencode" ]; then
+		oc="$prefix/bin/opencode"
+	fi
+fi
+[ -n "$oc" ] || die "opencode did not land on PATH or under the npm global prefix after npm i -g"
+"$oc" --version >/dev/null || die "opencode at $oc does not exec"
 
 log "the /play command and the config"
 mkdir -p "$HOME/.config/opencode/commands" "$HOME/.config/opencode/skills/play"
