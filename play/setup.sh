@@ -5,18 +5,30 @@
 # toolchain template, the `htd` shim and the boot Module into the workspace,
 # builds the door, and hands over to `htd init`.
 #
-# Usage: setup.sh [--url <repo-url>] [--clone <dir>] [--yes] [<repo-url>]
+# The clone URL and the world's door URL are two different things: --url is
+# where the REPO comes from, --world-url is the door the player knocks on
+# (the game sprite's /stdb/ base). With no --world-url, `htd init` asks for
+# the URL and the code itself (027 D13).
+#
+# Usage: setup.sh [--url <repo-url>] [--clone <dir>] [--yes]
+#                 [--world-url <door>] [--code <code>]
+#                 [--name <name> | --player <name>] [<repo-url>]
 # Exit codes: 0 done · 1 unmet · 2 usage.
 set -euo pipefail
 
 usage() {
-	echo "usage: setup.sh [--url <repo-url>] [--clone <dir>] [--yes] [<repo-url>]" >&2
+	echo "usage: setup.sh [--url <repo-url>] [--clone <dir>] [--yes]" \
+		"[--world-url <door>] [--code <code>] [--name <name> | --player <name>] [<repo-url>]" >&2
 	exit 2
 }
 
 url=''
 clone_dir=''
 assume_yes=0
+world_url=''
+code=''
+new_name=''
+adopt_name=''
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--url)
@@ -27,6 +39,26 @@ while [ $# -gt 0 ]; do
 	--clone)
 		[ $# -ge 2 ] || usage
 		clone_dir=$2
+		shift 2
+		;;
+	--world-url)
+		[ $# -ge 2 ] || usage
+		world_url=$2
+		shift 2
+		;;
+	--code)
+		[ $# -ge 2 ] || usage
+		code=$2
+		shift 2
+		;;
+	--name)
+		[ $# -ge 2 ] || usage
+		new_name=$2
+		shift 2
+		;;
+	--player)
+		[ $# -ge 2 ] || usage
+		adopt_name=$2
 		shift 2
 		;;
 	--yes | -y)
@@ -129,8 +161,15 @@ echo "== build the door"
 ln -sfn ../htdctl/node_modules "$clone/scripts/node_modules"
 
 echo "== htd init"
-if [ -t 0 ]; then
-	exec "$ws/htd" init --url "$url"
+init_args=()
+[ -n "$world_url" ] && init_args+=(--url "$world_url")
+[ -n "$code" ] && init_args+=(--code "$code")
+[ -n "$new_name" ] && init_args+=(--name "$new_name")
+[ -n "$adopt_name" ] && init_args+=(--player "$adopt_name")
+if [ ${#init_args[@]} -gt 0 ]; then
+	exec "$ws/htd" init "${init_args[@]}"
+elif [ -t 0 ]; then
+	exec "$ws/htd" init
 else
-	exec "$ws/htd" init --url "$url" < /dev/tty
+	exec "$ws/htd" init < /dev/tty
 fi
