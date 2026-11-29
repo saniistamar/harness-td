@@ -157,12 +157,13 @@ works at any time. Start the coding agent and invoke `/play`.
 
 ### In the world
 
-`/play` preflights, then hangs on `htd watch` until someone presses
-start. After start, place Towers, load Modules from your own files
-(`htd load <file> --tower <id>`), post to the Feed, and buy ladder rungs
-when you want a higher cap — they are available, not required. Your
-colour shows on the screen. A player may place several Towers and load a
-Module into each.
+`/play` preflights, then waits for the start with `htd watch --until
+start` — the wait ends when the world starts, so the agent plays rather
+than tails the run. After start, place Towers, load Modules from your
+own files (`htd load <file> --tower <id>`), post to the Feed, and buy
+ladder rungs when you want a higher cap — they are available, not
+required. Your colour shows on the screen. A player may place several
+Towers and load a Module into each.
 
 The boot Module ships in the workspace at `modules/boot.json`; the world
 starts with no Towers, so the Core leaks until a player builds.
