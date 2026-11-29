@@ -22,12 +22,10 @@ import { chromium, firefox } from "playwright";
 import { createServer } from "vite";
 
 const here = dirname(fileURLToPath(import.meta.url));
-// htd-web/scripts → the clone root → projects/ → the workshop root → the
-// siege's capture directory beside the briefs.
-const CAPTURES_DIR = resolve(
-	here,
-	"../../../../.agents/work/htd-fold/captures",
-);
+// htd-web/scripts → the clone root; captures land in the clone's scratch.
+const CAPTURES_DIR = process.env.HTD_CAPTURES_DIR
+	? resolve(process.env.HTD_CAPTURES_DIR)
+	: resolve(here, "../../.agents/work/captures");
 
 /** The scenarios wait this long for world state; the honest face captures
  *  regardless. */

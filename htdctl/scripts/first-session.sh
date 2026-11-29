@@ -7,7 +7,7 @@ set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
-out=${FIRST_SESSION_OUT:-"$root/../../../.agents/work/harness-td-agent/proof/first-session"}
+out=${FIRST_SESSION_OUT:-"$root/.agents/work/proof/first-session"}
 mkdir -p "$out"
 
 url=${HTD_URL:-http://127.0.0.1:8080/stdb/}

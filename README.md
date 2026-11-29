@@ -527,8 +527,8 @@ Tape: the daemon appends every Feed row it sees to a JSONL file, so
 
 Proofs: `htdctl/scripts/proof.sh` runs every verb and asserts the exit
 codes and the stamp; `htdctl/scripts/first-session.sh` boots a fresh
-world and plays the first act. Both take `--url`, and both write their
-transcripts under `.agents/work/harness-td-agent/proof/`.
+world and plays the first act. Both take `--url`; the first session
+writes its transcripts under `.agents/work/` (gitignored).
 
 ## Oracle nodes
 

@@ -37,13 +37,12 @@ import { chromium } from "playwright";
 const execFileP = promisify(execFile);
 
 const here = dirname(fileURLToPath(import.meta.url));
-// htd-web/scripts → the repo root (the sim, the boot Module) and the
-// siege's strip directory beside the briefs.
+// htd-web/scripts → the repo root (the sim, the boot Module); strips land
+// in the clone's scratch unless HTD_STRIPS_DIR says otherwise.
 const REPO_ROOT = resolve(here, "../..");
-const STRIPS_DIR = resolve(
-	here,
-	"../../../../.agents/work/htd-coop-recut/strips",
-);
+const STRIPS_DIR = process.env.HTD_STRIPS_DIR
+	? resolve(process.env.HTD_STRIPS_DIR)
+	: resolve(here, "../../.agents/work/strips");
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {

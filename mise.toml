@@ -1,4 +1,4 @@
-# harness-td execution host. Mirrors the workshop pins.
+# harness-td execution host. The pins are the repo's own.
 [tools]
 node = "24.22.1"
 pnpm = "12.23.0"
@@ -7,8 +7,8 @@ erlang = "26.2.5.18"
 "npm:@biomejs/biome" = "2.6.9"
 
 # The SpacetimeDB CLI builds from the pinned reference source (references/spacetimedb).
-# The release tarball binary does not exec on this workstation (workshop entry
-# harness-td/002 R20), so a source build is the only local path.
+# The release tarball binary does not exec on this workstation, so a source
+# build is the only local path.
 [tasks.spacetime-build]
 description = "Build the pinned SpacetimeDB CLI and standalone server from references/spacetimedb"
 sources = [

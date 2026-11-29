@@ -61,7 +61,7 @@ SERVICE_NAME=htd-service
 PHX_HOST=${PHX_HOST:-}             # environment wins; otherwise discovered from sprite-env info below
 
 SPACETIME_TAR_URL="https://github.com/clockworklabs/SpacetimeDB/releases/download/v2.16.3/spacetime-x86_64-unknown-linux-gnu.tar.gz"
-# sha256 pinned at download (execution-notes.md; .agents/work/htd-first-pass/p6-probe/tools/sha256.txt)
+# sha256 pinned at download
 SPACETIME_SHA256="e2731e956a339d01a75500b164e7922fa3dd02a7315aecd35ed22d61a13fb338"
 
 RELEASE_TAR=$PAYLOAD/htd_service.tar.gz
