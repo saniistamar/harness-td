@@ -23,7 +23,11 @@ const navButton = (
 ): Html =>
 	h.button(
 		[
-			h.Class(["nav-door", model.screen === screen ? "nav-active" : ""].filter(Boolean).join(" ")),
+			h.Class(
+				["nav-door", model.screen === screen ? "nav-active" : ""]
+					.filter(Boolean)
+					.join(" "),
+			),
 			h.Attribute("aria-current", model.screen === screen ? "page" : "false"),
 			h.OnClick(Message.Navigated({ screen })),
 		],
@@ -31,6 +35,14 @@ const navButton = (
 	);
 
 export const navbarView = (model: Model, h: HtmlBuilder<Message>): Html => {
+	// R44: the pregame band renders bare — no wordmark, no doors, no
+	// truth (the wireframe's "navbar only"); the plate is the screen.
+	if (model.hud.phase === "Pregame") {
+		return h.header(
+			[h.Class("navbar"), h.Attribute("aria-hidden", "true")],
+			[],
+		);
+	}
 	const truth = connectionTruth(model);
 	return h.header(
 		[h.Class("navbar")],
@@ -46,7 +58,9 @@ export const navbarView = (model: Model, h: HtmlBuilder<Message>): Html => {
 					h.span([h.Class("nav-truth-text")], [truth.text]),
 					h.i([
 						h.Class(
-							["nav-dot", truth.calm ? "" : "nav-dot-hot"].filter(Boolean).join(" "),
+							["nav-dot", truth.calm ? "" : "nav-dot-hot"]
+								.filter(Boolean)
+								.join(" "),
 						),
 						h.Attribute("aria-hidden", "true"),
 					]),

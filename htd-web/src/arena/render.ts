@@ -52,6 +52,9 @@ export interface PaintInput {
 		readonly program: "live" | "staged" | "idle";
 		readonly heading: number;
 		readonly weapon: string;
+		/** The owner's minted hue (027 R34/R46): a live tower wears it as
+		 *  its fill wash; staged/idle stay hollow. */
+		readonly colour: string | null;
 	}>;
 	readonly reduced: boolean;
 	readonly now: number;
@@ -257,15 +260,15 @@ const drawTracers = (
 	frame: Frame,
 	fx: Fx,
 	input: PaintInput,
-	occupancyHeat: ReadonlyMap<string, number>,
 ): void => {
-	// Beams: the tracers themselves, fading over the service ttl budget.
+	// Beams: the tracers themselves, fading over the service ttl budget —
+	// motion strokes, amber-dim (R46).
 	ctx.lineCap = "round";
 	for (const beam of frame.beams) {
 		const age = beamAge(beam, fx.beamSeen(), input.now);
 		if (age >= 1) continue;
 		ctx.globalAlpha = CURVES.linear(age) * Tokens.beam.alpha;
-		ctx.strokeStyle = PALETTE.accent;
+		ctx.strokeStyle = PALETTE.accentDim;
 		ctx.lineWidth = Math.max(Tokens.minGlyphPx / 2, GLYPH.beamW * vp.scale * 4);
 		ctx.beginPath();
 		ctx.moveTo(toScreenX(vp, beam.x1), toScreenY(vp, beam.y1));
@@ -276,36 +279,28 @@ const drawTracers = (
 	ctx.globalAlpha = 1;
 
 	// The compact profile drops the ribbons and the approach trails
-	// (008 P9); the beam tracers and the target dashes above stay.
+	// (008 P9); the beam tracers stay.
 	if (input.profile !== "compact") {
-		// Projectile ribbons: the last rendered positions (D6), tapering;
-		// shell amber-deep, bolt amber.
-		for (const [key, history] of fx.ribbons()) {
+		// Projectile ribbons: the last rendered positions (D6), tapering —
+		// motion strokes, on the amber-dim budget (R46).
+		for (const history of fx.ribbons().values()) {
 			const head = history.points[history.points.length - 1];
 			if (head === undefined || history.points.length < 2) continue;
-			const entity = frame.entities.find(
-				(e) => e.key === key && e.kind === "projectile",
-			);
-			const deep = entity?.glyph.shape === "shell";
 			strokeTrail(
 				ctx,
 				vp,
 				history,
-				deep ? PALETTE.warn : PALETTE.accent,
+				PALETTE.accentDim,
 				Tokens.ribbon.headAlpha,
 				Tokens.ribbon.tailAlpha,
 				Tokens.ribbon.widthPx,
 			);
 		}
 
-		// The enemy approach trail: inside the final-approach ring, tinted
-		// toward danger — the trail half of "about to hit". The speed gate
-		// reads motion, not history age.
-		const tint = mixHex(
-			PALETTE.accent,
-			PALETTE.danger,
-			Tokens.enemyTrail.dangerMix,
-		);
+		// The enemy approach trail: inside the final-approach ring — the
+		// trail half of "about to hit". The speed gate reads motion, not
+		// history age. A motion stroke: amber-dim (R46), never a second
+		// hue.
 		for (const history of fx.trails().values()) {
 			const points = history.points;
 			const first = points[0];
@@ -321,33 +316,12 @@ const drawTracers = (
 				ctx,
 				vp,
 				history,
-				tint,
+				PALETTE.accentDim,
 				Tokens.enemyTrail.headAlpha,
 				Tokens.enemyTrail.tailAlpha,
 				Tokens.enemyTrail.widthPx,
 			);
 		}
-	}
-
-	// Target dashes: tower → selected enemy at rendered positions; the
-	// alpha rides the occupancy heat and flashes on the hot-swap beat (W11).
-	for (const line of frame.targetLines) {
-		const heat = occupancyHeat.get(line.towerKey) ?? 0;
-		const swap = fx.marks.swapHeat(line.towerKey, input.now, input.reduced);
-		const alpha = Math.min(
-			1,
-			Tokens.target.alpha + heat * (1 - Tokens.target.alpha) + swap,
-		);
-		ctx.globalAlpha = alpha;
-		ctx.strokeStyle = PALETTE.accent;
-		ctx.lineWidth = Tokens.target.widthPx + swap * Tokens.swap.dashBoostPx;
-		ctx.setLineDash(Tokens.target.dash);
-		ctx.beginPath();
-		ctx.moveTo(toScreenX(vp, line.from.x), toScreenY(vp, line.from.y));
-		ctx.lineTo(toScreenX(vp, line.to.x), toScreenY(vp, line.to.y));
-		ctx.stroke();
-		ctx.setLineDash([]);
-		ctx.globalAlpha = 1;
 	}
 };
 
@@ -528,6 +502,7 @@ const drawTower = (
 		program: "live" | "staged" | "idle";
 		heading: number;
 		weapon: string;
+		colour: string | null;
 	},
 	heat: number,
 ): void => {
@@ -566,10 +541,16 @@ const drawTower = (
 		ctx.stroke();
 	}
 
-	// The plate: rounded, idle at low alpha, staged outlined amber, live
-	// in the core's ivory-steel; a swap beat keeps the amber outline.
+	// The plate (R46): hollow while staged/idle — the ring fill, idle at
+	// low alpha, staged outlined amber (the swap beat keeps it) — and
+	// FILLED with the owner's minted hue when live: the ownership read at
+	// TV distance. The stroke stays the core's ivory-steel on a live
+	// tower; the hue is the fill, the shape stays the state.
 	ctx.globalAlpha = idle ? Tokens.tower.idleAlpha : 1;
-	ctx.fillStyle = PALETTE.ring;
+	ctx.fillStyle =
+		tower.program === "live" && tower.colour !== null
+			? tower.colour
+			: PALETTE.ring;
 	ctx.strokeStyle = staged || swapping ? PALETTE.accent : PALETTE.core;
 	ctx.lineWidth = staged
 		? Tokens.tower.strokeStagedPx
@@ -883,13 +864,14 @@ export const paint = (
 		fx.lights.draw(ctx, input.vp, sprites, input.now);
 	}
 
-	drawTracers(ctx, input.vp, input.frame, fx, input, occupancy);
+	drawTracers(ctx, input.vp, input.frame, fx, input);
 
-	// Glyphs: projectiles → enemies → towers → core.
+	// Glyphs: projectiles → enemies → towers → core. Projectiles are
+	// motion — the amber-dim budget (R46); bright amber stays signal.
 	for (const entity of input.frame.entities) {
 		if (entity.kind !== "projectile") continue;
 		const isShell = entity.glyph.shape === "shell";
-		ctx.fillStyle = isShell ? PALETTE.warn : PALETTE.accent;
+		ctx.fillStyle = PALETTE.accentDim;
 		ctx.beginPath();
 		ctx.arc(
 			toScreenX(input.vp, entity.x),

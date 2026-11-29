@@ -11,7 +11,6 @@ import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
 import type { FeedEntryRow, HudPlayer } from "../message";
 import { Message } from "../message";
-import { RUST } from "../tokens";
 
 /** The web's spectator filter. The sim keeps the full authoritative
  *  feed; the browser drops per-tick leaks and all but the latest core
@@ -35,7 +34,13 @@ export const spectatorRows = (
  *  kind follows its author. */
 export const rowClass = (row: FeedEntryRow): "comment" | "action" | "event" => {
 	if (row.kind === "agent") return "comment";
-	const actions = ["place", "load_accepted", "load_refused", "remove", "purchase"];
+	const actions = [
+		"place",
+		"load_accepted",
+		"load_refused",
+		"remove",
+		"purchase",
+	];
 	if (Arr.contains(actions, row.kind)) return "action";
 	return row.actor === 0 ? "event" : "action";
 };
@@ -51,15 +56,6 @@ const authorOf = (
 	return { name: "world", colour: null };
 };
 
-/** mm:ss over run-relative ticks: the feed's clock is the run. */
-export const elapsedText = (tick: number, runStartTick: number): string => {
-	const secs = Math.max(
-		0,
-		Math.floor(((tick - runStartTick) * RUST.tickMs) / 1000),
-	);
-	return `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;
-};
-
 const DANGER_KINDS: Record<string, true> = {
 	leak: true,
 	core_death: true,
@@ -69,7 +65,6 @@ const DANGER_KINDS: Record<string, true> = {
 export const feedRow = (
 	h: HtmlBuilder<Message>,
 	row: FeedEntryRow,
-	runStartTick: number,
 	players: ReadonlyArray<HudPlayer>,
 ): Html => {
 	const kind = rowClass(row);
@@ -108,36 +103,18 @@ export const feedRow = (
 			...(row.details.length > 0
 				? [h.span([h.Class("feed-details")], [row.details])]
 				: []),
-			h.span(
-				[h.Class("feed-tick")],
-				[elapsedText(row.tick, runStartTick)],
-			),
 		],
 	);
 };
 
 /** The rail's body: the arrival-ordered timeline, newest at the bottom —
  *  toward the working area. */
-export const feedRowsView = (
-	model: Model,
-	h: HtmlBuilder<Message>,
-): Html => {
-	const runStartTick = model.hud.tick - model.hud.elapsedTicks;
+export const feedRowsView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const rows = spectatorRows(model.feed);
+	// R44: an empty state renders empty — no teaching copy.
 	return h.div(
 		[h.Class("feed-rows"), h.Attribute("role", "log")],
-		rows.length === 0
-			? [
-					h.span(
-						[h.Class("feed-empty")],
-						[
-							model.hud.wave !== 0
-								? "no rows yet"
-								: "the feed arrives with the world",
-						],
-					),
-				]
-			: rows.map((row) => feedRow(h, row, runStartTick, model.hud.players)),
+		rows.map((row) => feedRow(h, row, model.hud.players)),
 	);
 };
 
@@ -146,16 +123,17 @@ export const feedRowsView = (
 export const feedRailView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.aside(
 		[
-			h.Class(["feed-rail", model.railOpen ? "" : "feed-rail-closed"].filter(Boolean).join(" ")),
+			h.Class(
+				["feed-rail", model.railOpen ? "" : "feed-rail-closed"]
+					.filter(Boolean)
+					.join(" "),
+			),
 			h.Attribute("aria-label", "feed"),
 		],
 		[
 			h.div(
 				[h.Class("feed-scroll")],
-				[
-					h.div([h.Class("feed-head")], ["feed"]),
-					feedRowsView(model, h),
-				],
+				[h.div([h.Class("feed-head")], ["feed"]), feedRowsView(model, h)],
 			),
 			h.button(
 				[

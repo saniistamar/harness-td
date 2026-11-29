@@ -64,7 +64,12 @@ export const ConnectionStatus = defineTaggedUnion({
 });
 export type ConnectionStatus = typeof ConnectionStatus.Type;
 
-const BannerRow = Schema.Struct({ main: Schema.String, sub: Schema.String });
+const BannerRow = Schema.Struct({
+	main: Schema.String,
+	sub: Schema.String,
+	/** A tower event's owner hue (R46): the sub-line's colour chip. */
+	subColour: Schema.NullOr(Schema.String),
+});
 
 export const Model = Schema.Struct({
 	status: ConnectionStatus,
@@ -88,7 +93,15 @@ export const Model = Schema.Struct({
 	/** The Modules screen's loaded/not toggle: on, the list drops the idle
 	 *  towers and reads only what runs. */
 	modulesLoadedOnly: Schema.Boolean,
+	/** The banner showing now (R46): the queue's head. */
 	banner: Schema.Option(BannerRow),
+	/** The banners waiting their hold (R46: the queue — a burst lands
+	 *  every announcement sequentially, no fold drops). */
+	bannerQueue: Schema.Array(BannerRow),
+	/** The pregame plate's connection lines (R45): the capture harness
+	 *  injects them as query params; empty renders nothing. */
+	joinUrl: Schema.String,
+	joinCode: Schema.String,
 	veil: Schema.Boolean,
 	/** The first change after a (re)connect is the replay: it lays the
 	 *  baseline and announces nothing (F2 — a mid-run join never
@@ -123,6 +136,17 @@ const emptySummary: Summary = {
 
 // INIT
 
+/** R45: the pregame plate's URL and code, injected as query params (`url`,
+ *  `code`) — the capture harness's channel; the sim needs nothing. */
+const plateParams = (): { joinUrl: string; joinCode: string } => {
+	if (typeof location === "undefined") return { joinUrl: "", joinCode: "" };
+	const params = new URLSearchParams(location.search);
+	return {
+		joinUrl: params.get("url") ?? "",
+		joinCode: params.get("code") ?? "",
+	};
+};
+
 export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 	model: {
 		status: ConnectionStatus.Connecting(),
@@ -135,6 +159,9 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		modulesPlayer: Option.none(),
 		modulesLoadedOnly: false,
 		banner: Option.none(),
+		bannerQueue: [],
+		joinUrl: plateParams().joinUrl,
+		joinCode: plateParams().joinCode,
 		veil: false,
 		synced: false,
 		hud: emptySummary,
@@ -149,11 +176,15 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 // TIMER COMMANDS
 
 export const HoldBanner = Command.define("HoldBanner", {
-	args: { main: Schema.String, sub: Schema.String },
+	args: {
+		main: Schema.String,
+		sub: Schema.String,
+		subColour: Schema.NullOr(Schema.String),
+	},
 	messages: [Message.CompletedBannerHold],
-	execute: ({ main, sub }) =>
+	execute: ({ main, sub, subColour }) =>
 		Effect.sleep(Duration.millis(SHELL.bannerMs)).pipe(
-			Effect.as(Message.CompletedBannerHold({ main, sub })),
+			Effect.as(Message.CompletedBannerHold({ main, sub, subColour })),
 		),
 });
 
@@ -250,25 +281,37 @@ const gotGameChange = (
 	// the run's voice, and the run begins at start.
 	const live = model.synced && summary.phase === "Running";
 
-	let banner = model.banner;
+	// The banners this change announces (R46): every beat lands — the
+	// queue holds them and the stage plays them sequentially, so a burst
+	// never drops a fold. The tower event's sub-line pins its owner
+	// (name + colour chip).
+	const banners: Array<typeof BannerRow.Type> = [];
 	if (live && model.hud.wave !== 0 && summary.wave !== model.hud.wave) {
-		banner = Option.some({ main: `wave ${summary.wave}`, sub: "" });
+		banners.push({ main: `wave ${summary.wave}`, sub: "", subColour: null });
 	}
 	if (
 		live &&
 		model.hud.restarts !== 0 &&
 		summary.restarts > model.hud.restarts
 	) {
-		banner = Option.some({
+		banners.push({
 			main: "wave lost — the core rebuilds",
 			sub: `restarts: ${summary.restarts}`,
+			subColour: null,
 		});
 	}
 	const swap = Arr.findLast(fresh, (event) => event.kind === "swapped");
 	if (live && Option.isSome(swap)) {
-		banner = Option.some({
+		// The tower's owner (R46): the roster row joins the event's tower
+		// id to the owning player's name and hue.
+		const owner = model.hud.roster.find(
+			(entry) => entry.id === Number(swap.value.id),
+		)?.owner;
+		const player = model.hud.players.find((p) => p.id === owner);
+		banners.push({
 			main: `tower ${swap.value.id} program live`,
-			sub: "",
+			sub: player?.name ?? "",
+			subColour: player?.colour ?? null,
 		});
 	}
 	const debut = Arr.findFirst(
@@ -278,11 +321,31 @@ const gotGameChange = (
 	let shieldSeen = model.shieldSeen;
 	if (live && Option.isSome(debut) && !shieldSeen) {
 		shieldSeen = true;
-		banner = Option.some({
+		banners.push({
 			main: "new archetype: shield",
 			sub: "beams splash off it — shells bite",
+			subColour: null,
 		});
 	}
+	// Only the banners the shell has not already shown or queued land; the
+	// head shows now, the rest wait their hold.
+	const additions = banners.filter(
+		(b) =>
+			!(
+				Option.isSome(model.banner) &&
+				model.banner.value.main === b.main &&
+				model.banner.value.sub === b.sub
+			) && !model.bannerQueue.some((q) => q.main === b.main && q.sub === b.sub),
+	);
+	const head = additions[0];
+	const showing = Option.isSome(model.banner)
+		? model.banner
+		: head !== undefined
+			? Option.some(head)
+			: Option.none();
+	const queue = Option.isSome(model.banner)
+		? [...model.bannerQueue, ...additions]
+		: additions.slice(1);
 
 	// A same-tick fold updates the row in place; merge by id so the folded
 	// text replaces the earlier row and the feed's re-ship never duplicates.
@@ -308,7 +371,8 @@ const gotGameChange = (
 	return {
 		model: modifyFields(model, {
 			hud: () => summary,
-			banner: () => banner,
+			banner: () => showing,
+			bannerQueue: () => queue,
 			shieldSeen: () => shieldSeen,
 			synced: () => true,
 			selection: () => (enemyGone ? Option.none() : kept.selection),
@@ -324,8 +388,19 @@ const gotGameChange = (
 			},
 		}),
 		commands: [
-			...(Option.isSome(banner)
-				? [HoldBanner({ main: banner.value.main, sub: banner.value.sub })]
+			// Re-hold only on a change: a still-showing banner keeps its
+			// timer, a fresh head arms its own (the queue never restarts a
+			// hold it did not move).
+			...(Option.isSome(showing) &&
+			!Option.isSome(model.banner) &&
+			head !== undefined
+				? [
+						HoldBanner({
+							main: head.main,
+							sub: head.sub,
+							subColour: head.subColour,
+						}),
+					]
 				: []),
 		],
 	};
@@ -382,14 +457,35 @@ export const update = (model: Model, message: Message) =>
 				deadProcesses: (dead) => [...dead, name],
 			}),
 		}),
-		CompletedBannerHold: ({ main, sub }) => ({
-			model:
-				Option.isSome(model.banner) &&
-				model.banner.value.main === main &&
-				model.banner.value.sub === sub
-					? modifyFields(model, { banner: () => Option.none() })
-					: model,
-		}),
+		CompletedBannerHold: ({ main, sub }) => {
+			const showing = model.banner;
+			if (
+				!Option.isSome(showing) ||
+				showing.value.main !== main ||
+				showing.value.sub !== sub
+			) {
+				// A stale beat cannot clear a younger banner.
+				return { model };
+			}
+			const [next, ...rest] = model.bannerQueue;
+			return {
+				model: modifyFields(model, {
+					banner: () =>
+						next !== undefined ? Option.some(next) : Option.none(),
+					bannerQueue: () => rest,
+				}),
+				commands:
+					next !== undefined
+						? [
+								HoldBanner({
+									main: next.main,
+									sub: next.sub,
+									subColour: next.subColour,
+								}),
+							]
+						: [],
+			};
+		},
 		Navigated: ({ screen }) => ({
 			model: modifyFields(model, { screen: () => screen }),
 		}),

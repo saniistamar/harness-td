@@ -246,16 +246,15 @@ pub fn join(ctx: &ReducerContext, code: String, name: String) -> Result<(), Stri
         tower_tier: 0,
         wave_paid: 0.0,
     });
+    // R47: the headline speaks party wording — the name only; the colour
+    // rides the row's author chip and the roster, never hex on the rail.
     post_system_row(
         ctx,
         identity,
         player_id,
         "join",
-        format!("player {player_id} joined as {name} · colour {}", palette[palette_index as usize]),
-        format!(
-            "player: {player_id} · name: {name} · colour: {}",
-            palette[palette_index as usize]
-        ),
+        format!("{name} joined"),
+        String::new(),
     );
     Ok(())
 }
@@ -392,13 +391,6 @@ pub fn load_program(
             row.pending_json = staged.clone();
             ctx.db.towers().id().update(row);
             let draw = world::program_draw(&staged).unwrap_or(0.0);
-            let cap = ctx
-                .db
-                .players()
-                .id()
-                .find(player_id)
-                .map(|p| p.energy_cap)
-                .unwrap_or(0);
             let mut details = format!("tower: {tower_id}");
             if !label.is_empty() {
                 details.push_str(&format!(" · module: {label}"));
@@ -409,7 +401,9 @@ pub fn load_program(
                 identity,
                 player_id,
                 "load_accepted",
-                format!("tower {tower_id}{tagged} · {draw}/{cap} staged"),
+                // R47: the headline is the party fact — the program is live
+                // on the tower; the module and its draw are the details.
+                format!("tower {tower_id} program live"),
                 details,
             );
             Ok(())
@@ -537,8 +531,10 @@ pub fn place_tower(ctx: &ReducerContext, code: String, player_id: u32, x: f64, y
         identity,
         player_id,
         "place",
-        format!("tower {new_id} placed at ({cx:.0}, {cy:.0}) · cost {cost}"),
-        format!("tower: {new_id} · cost: {cost}"),
+        // R47: the headline drops the sim coordinates; the price is the
+        // detail that adds.
+        format!("tower {new_id} placed"),
+        format!("cost: {cost}"),
     );
     Ok(())
 }
@@ -1181,14 +1177,16 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
             .collect::<Vec<_>>()
             .join(" · ");
         // The split rides the event's details (027 R36): the wave's clear
-        // time in seconds against the run's own clock.
+        // time in seconds against the run's own clock. R47: the tick number
+        // is a sim coordinate — it stays off the rail; the split is the
+        // party's read.
         let split_s = state.tick_no.saturating_sub(run_start_tick) as f64 * world::TICK_MS as f64 / 1000.0;
         post_system_row(
             ctx,
             identity,
             0,
             "wave_clear",
-            format!("wave {cleared} cleared · tick {} · {composition}", state.tick_no),
+            format!("wave {cleared} cleared · {composition}"),
             format!("wave: {cleared} · split: {split_s:.1}"),
         );
         // The boss-round event (027 D9/R19): names the round and the wave

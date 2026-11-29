@@ -86,8 +86,8 @@ const modelAt = (overrides: Partial<typeof base> = {}): typeof base => ({
 			tick: 380,
 			kind: "load_accepted",
 			actor: 1,
-			text: "tower 1 · boot.json live",
-			details: "tower: 1 · module: boot",
+			text: "tower 1 program live",
+			details: "tower: 1 · module: boot.json · draw: 12",
 		},
 		{
 			id: 2,
@@ -179,8 +179,10 @@ describe("feed-rail-renders-actor-and-details", () => {
 			given(modelAt()),
 			Mount.resolveAll(...MOUNTS),
 			expect(text("ada")).toExist(),
-			expect(text("tower 1 · boot.json live")).toExist(),
-			expect(text("tower: 1 · module: boot")).toExist(),
+			expect(text("tower 1 program live")).toExist(),
+			expect(text("tower: 1 · module: boot.json · draw: 12")).toExist(),
+			// R47: the per-row clock is gone — the stopwatch is the one.
+			expect(selector(".feed-tick")).not.toExist(),
 		);
 	});
 
@@ -221,11 +223,15 @@ describe("the Game screen", () => {
 			{ update, view },
 			given(modelAt()),
 			Mount.resolveAll(...MOUNTS),
-			expect(text("kills 4")).toExist(),
-			expect(text("deaths 2")).toExist(),
-			expect(text(`time ${clockText(hud())}`)).toExist(),
-			expect(text("health")).toExist(),
+			// R44: the counters' labels sit in the 10px uppercase mono plane,
+			// their values beside them.
+			expect(text("kills")).toExist(),
 			expect(text("4")).toExist(),
+			expect(text("deaths")).toExist(),
+			expect(text("2")).toExist(),
+			expect(text("time")).toExist(),
+			expect(text(clockText(hud()))).toExist(),
+			expect(text("health")).toExist(),
 			expect(text("time elapsed")).toExist(),
 			expect(text("players")).toExist(),
 		);
@@ -312,23 +318,27 @@ describe("selection-viewer-by-kind", () => {
 		);
 	});
 
-	test("nothing selected: the panels show their empty states", () => {
+	test("nothing selected: the panels render empty (R44 — no teaching copy)", () => {
 		scene(
 			{ update, view },
 			given(modelAt()),
 			Mount.resolveAll(...MOUNTS),
-			expect(text("nothing selected — click the arena")).toExist(),
+			expect(text("nothing selected — click the arena")).not.toExist(),
 			expect(
 				text("nothing selected — click a tower, a player or an enemy"),
-			).toExist(),
+			).not.toExist(),
+			expect(text("viewer")).toExist(),
+			expect(text("inspector")).toExist(),
 		);
 	});
 });
 
 describe("pregame-overlay-shows-roster-and-rate", () => {
-	test("the overlay shows the roster, the live rate and the start button", () => {
+	test("the overlay shows the plate, the bare band, the roster and the rate (R44)", () => {
 		const pregame = {
 			...modelAt(),
+			joinUrl: "http://host:8080",
+			joinCode: "party-joust-7",
 			hud: hud({
 				phase: "Pregame",
 				wave: 0,
@@ -339,12 +349,38 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			{ update, view },
 			given(pregame),
 			Mount.resolveAll(ARENA_NEUTRAL),
-			expect(text("harness-td")).toExist(),
+			// The band renders bare: no doors, no truth, no wordmark — the
+			// wireframe's "navbar only". The plate is the screen.
+			expect(text("game")).not.toExist(),
+			expect(text("modules")).not.toExist(),
+			expect(text("upgrades")).not.toExist(),
+			expect(text("online")).not.toExist(),
+			// The plate: the brand cascade (per-letter), the join steps, the
+			// injected URL and code as mono lines (R45), the roster, the
+			// rate, the start button.
+			expect(selector(".banner-cells")).toExist(),
 			expect(text("waiting for players…")).toExist(),
+			expect(text("http://host:8080")).toExist(),
+			expect(text("party-joust-7")).toExist(),
 			expect(text("ada")).toExist(),
 			expect(text("bo")).toExist(),
 			expect(text("kill reward ×0.75 at this roster")).toExist(),
 			expect(text("start")).toExist(),
+		);
+	});
+
+	test("the plate without injected values renders the steps alone", () => {
+		const pregame = {
+			...modelAt(),
+			hud: hud({ phase: "Pregame", wave: 0, players: [] }),
+		};
+		scene(
+			{ update, view },
+			given(pregame),
+			Mount.resolveAll(ARENA_NEUTRAL),
+			expect(text("no players yet")).toExist(),
+			expect(text("kill reward ×1 at this roster")).toExist(),
+			expect(selector(".pregame-line")).not.toExist(),
 		);
 	});
 

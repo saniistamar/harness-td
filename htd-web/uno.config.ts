@@ -227,10 +227,6 @@ export default defineConfig({
 			"feed-details":
 				"font-mono text-[10.5px] leading-snug text-plate-grey [overflow-wrap:anywhere]",
 		},
-		{
-			"feed-tick":
-				"self-end font-mono text-[9px] tracking-[0.1em] text-plate-grey",
-		},
 		{ "feed-world": "text-plate-grey" },
 		{ "feed-player": "" },
 		{
@@ -243,10 +239,6 @@ export default defineConfig({
 				"border-[color-mix(in_srgb,var(--htd-danger)_45%,var(--htd-ring-faint))]",
 		},
 		{
-			"feed-empty":
-				"font-mono text-[11px] lowercase tracking-[0.1em] text-plate-grey",
-		},
-		{
 			"rail-handle":
 				"absolute top-[18%] right-0 z-10 h-12 w-[10px] cursor-pointer rounded-md border border-ring bg-surface hover:border-amber",
 		},
@@ -257,8 +249,15 @@ export default defineConfig({
 		{ "wave-line": "flex items-center gap-md" },
 		{
 			"wave-read":
-				"font-mono text-[13px] tracking-[0.12em] text-ivory [font-variant-numeric:tabular-nums]",
+				"flex items-baseline gap-[6px] font-mono text-[13px] tracking-[0.12em] text-ivory [font-variant-numeric:tabular-nums]",
 		},
+		// R44: the wave line's counter labels in the 10px mono uppercase
+		// label plane (DESIGN's data typography), the value beside them.
+		{
+			"wave-label":
+				"font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-plate-grey",
+		},
+		{ "wave-value": "[font-variant-numeric:tabular-nums]" },
 		// ---- the right column (PNG 1): time, stats, players, panels ----
 		{
 			"game-column":
@@ -347,6 +346,12 @@ export default defineConfig({
 		{
 			"pregame-steps":
 				"flex w-full list-none flex-col gap-[4px] m-0 p-0 font-mono text-[11px] leading-snug text-plate-grey",
+		},
+		{
+			// R45: the plate's URL and join code — mono data lines a guest
+			// reads across the table and relays.
+			"pregame-line":
+				"font-mono text-[12px] tracking-[0.06em] text-amber [font-variant-numeric:tabular-nums] [overflow-wrap:anywhere]",
 		},
 		{ "pregame-roster": "flex w-full flex-wrap gap-[6px]" },
 		{
@@ -1209,6 +1214,9 @@ export default defineConfig({
 					"calc(var(--htd-dur-flip-stagger) * var(--htd-cell-i, 0))",
 			},
 		],
+		// The clock cells' short fold (the one clock) needs no rule here:
+		// the element scopes --htd-dur-flip to --htd-dur-flip-fast on its
+		// own host when the `fast` prop lands (views/flap.ts).
 		[
 			"flap-half",
 			{
@@ -1371,11 +1379,16 @@ export default defineConfig({
 		[
 			"banner-sub",
 			{
+				// R46: the pinned sub-line — mono amber; a tower event's
+				// owner rides a colour chip, so the line flexes a gap.
 				"font-family": RAMP.data.font,
 				"font-size": "11px",
 				"letter-spacing": "0.08em",
-				color: v("amber-deep"),
+				color: v("amber"),
 				"text-transform": "uppercase",
+				display: "flex",
+				"align-items": "center",
+				gap: "6px",
 			},
 		],
 		[
@@ -1796,15 +1809,6 @@ export default defineConfig({
 			},
 		],
 		[
-			"feed-tick",
-			{
-				"font-family": RAMP.label.font,
-				"font-size": "9px",
-				color: "inherit",
-				"font-variant-numeric": "tabular-nums",
-			},
-		],
-		[
 			"feed-kind",
 			{
 				"font-family": RAMP.label.font,
@@ -1878,14 +1882,6 @@ export default defineConfig({
 			"row-danger",
 			{
 				color: v("danger"),
-			},
-		],
-		[
-			"feed-empty",
-			{
-				color: v("plate-grey"),
-				"font-family": RAMP.data.font,
-				"font-size": "11px",
 			},
 		],
 		[

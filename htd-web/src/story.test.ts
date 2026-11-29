@@ -138,7 +138,11 @@ describe("the change feed", () => {
 			}),
 			Command.resolve(
 				HoldBanner,
-				Message.CompletedBannerHold({ main: "wave 2", sub: "" }),
+				Message.CompletedBannerHold({
+					main: "wave 2",
+					sub: "",
+					subColour: null,
+				}),
 			),
 		);
 	});
@@ -166,8 +170,78 @@ describe("the change feed", () => {
 				Message.CompletedBannerHold({
 					main: "wave lost — the core rebuilds",
 					sub: "restarts: 2",
+					subColour: null,
 				}),
 			),
+		);
+	});
+
+	test("a burst queues its banners — no fold drops (R46)", () => {
+		// Wave 2 and tower 1's swap land in one change: the head shows, the
+		// swap waits its hold, and the completion advances the queue. The
+		// owner read joins through the HOLDING hud's roster (the change's
+		// summary lands after the banner computation).
+		const running = {
+			...initial,
+			synced: true,
+			hud: summary({ wave: 1, roster: [rosterEntry(1)] }),
+		};
+		story(
+			update,
+			given(running),
+			message(
+				Message.GotGameChange({
+					summary: summary({
+						wave: 2,
+						tick: 400,
+						roster: [rosterEntry(1)],
+					}),
+					events: [
+						{
+							seq: 3,
+							kind: "swapped",
+							id: "1",
+							enemyKind: "",
+							x: 0,
+							y: 0,
+							tick: 400,
+							at: 400,
+							healthDelta: 0,
+						},
+					],
+				}),
+			),
+			model((next) => {
+				expect(bannerMain(next)).toBe("wave 2");
+				expect(next.bannerQueue).toHaveLength(1);
+				expect(next.bannerQueue[0]?.main).toBe("tower 1 program live");
+				// The tower event's sub-line pins its owner (name + hue).
+				expect(next.bannerQueue[0]?.sub).toBe("ada");
+				expect(next.bannerQueue[0]?.subColour).toBe("#40d0b0");
+			}),
+			Command.resolve(
+				HoldBanner,
+				Message.CompletedBannerHold({
+					main: "wave 2",
+					sub: "",
+					subColour: null,
+				}),
+			),
+			model((next) => {
+				expect(bannerMain(next)).toBe("tower 1 program live");
+				expect(next.bannerQueue).toHaveLength(0);
+			}),
+			Command.resolve(
+				HoldBanner,
+				Message.CompletedBannerHold({
+					main: "tower 1 program live",
+					sub: "ada",
+					subColour: "#40d0b0",
+				}),
+			),
+			model((next) => {
+				expect(next.banner._tag).toBe("None");
+			}),
 		);
 	});
 

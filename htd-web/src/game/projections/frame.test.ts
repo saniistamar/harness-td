@@ -152,7 +152,7 @@ describe("beams", () => {
 	});
 });
 
-describe("target lines", () => {
+describe("the targeting read (R46: the lines left with the dashes)", () => {
 	test("the selection mirror of TowerReader::select", async () => {
 		const r = rig();
 		await field(r);
@@ -163,18 +163,6 @@ describe("target lines", () => {
 		expect(selectTarget("strongest", enemies, 200, 0)?.id).toBe(3n);
 		// advanced = closest to the core: (100,0), lower id wins
 		expect(selectTarget("advanced", enemies, 200, 0)?.id).toBe(1n);
-	});
-
-	test("lines run between rendered positions", async () => {
-		const r = rig();
-		await field(r);
-		const frame = renderFrame(r.db, frameMs(5000));
-		// Tower 1 (nearest) targets enemy 3; both render at row values here.
-		expect(frame.targetLines).toHaveLength(1);
-		const line = frame.targetLines[0]!;
-		expect(line.towerKey).toBe("towers:1");
-		expect(line.from).toEqual({ x: 200, y: 0 });
-		expect(line.to).toEqual({ x: 210, y: 0 });
 	});
 });
 

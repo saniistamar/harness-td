@@ -57,6 +57,16 @@ export const healthClass = (health: number): string => {
  *  text. */
 const waveLine = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const world = hasWorld(model.hud);
+	// The counters (R44): the label in the 10px mono uppercase label plane,
+	// the value guarded plain text — DESIGN's data typography split.
+	const counter = (label: string, value: string): Html =>
+		h.span(
+			[h.Class("wave-read")],
+			[
+				h.b([h.Class("wave-label")], [label]),
+				h.span([h.Class("wave-value")], [value]),
+			],
+		);
 	return h.div(
 		[h.Class("wave-line")],
 		[
@@ -68,18 +78,9 @@ const waveLine = (model: Model, h: HtmlBuilder<Message>): Html => {
 			...(world && model.hud.boss
 				? [h.span([h.Class("wave-boss")], ["boss"])]
 				: []),
-			h.span(
-				[h.Class("wave-read")],
-				[`kills ${world ? model.hud.counters.kills : DASH}`],
-			),
-			h.span(
-				[h.Class("wave-read")],
-				[`deaths ${world ? model.hud.counters.deaths : DASH}`],
-			),
-			h.span(
-				[h.Class("wave-read")],
-				[`time ${world ? clockText(model.hud) : DASH}`],
-			),
+			counter("kills", world ? `${model.hud.counters.kills}` : DASH),
+			counter("deaths", world ? `${model.hud.counters.deaths}` : DASH),
+			counter("time", world ? clockText(model.hud) : DASH),
 		],
 	);
 };
@@ -154,7 +155,7 @@ const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
 					h.span([h.Class("rail-label")], ["time elapsed"]),
 					h.div(
 						[h.Class("clock-cells")],
-						cells.map((glyph) =>
+						cells.map((glyph, index) =>
 							glyph === CLOCK_COLON
 								? h.span(
 										[h.Class("clock-colon"), h.AriaHidden(true)],
@@ -164,6 +165,12 @@ const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
 										value: glyph,
 										size: "sm",
 										label: `stopwatch ${glyph}`,
+										// The one clock (R47/R44 side): the seconds
+										// pair folds short so each fold completes
+										// inside the 1 s cadence it rides; the
+										// minute and hour digits keep the dramatic
+										// fold.
+										fast: index >= cells.length - 2,
 									}),
 						),
 					),

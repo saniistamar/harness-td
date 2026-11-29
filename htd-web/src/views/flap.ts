@@ -30,6 +30,7 @@ class FlapCell extends HTMLElement {
 	private current: string | undefined;
 	private built = false;
 	private pendingCascade: number | undefined;
+	private fastFold = false;
 	private topGlyph: HTMLSpanElement | undefined;
 	private bottomGlyph: HTMLSpanElement | undefined;
 	private leaf: HTMLSpanElement | undefined;
@@ -70,6 +71,24 @@ class FlapCell extends HTMLElement {
 
 	get value(): string {
 		return this.current ?? "";
+	}
+
+	/** The clock cells' short fold (the one clock): the host scopes the
+	 *  fold duration variable to `clockFlipMs`, so the leaf animation and
+	 *  the settle timers settle inside the 1 s cadence the seconds digit
+	 *  folds on. Set before or after connection. */
+	set fast(next: boolean) {
+		this.fastFold = next;
+		this.classList.toggle("flap-fast", next);
+		if (next) {
+			this.style.setProperty("--htd-dur-flip", "var(--htd-dur-flip-fast)");
+		} else {
+			this.style.removeProperty("--htd-dur-flip");
+		}
+	}
+
+	get fast(): boolean {
+		return this.fastFold;
 	}
 
 	/** The banner cascade's index: mounts fold in staggered, one
@@ -160,7 +179,8 @@ class FlapCell extends HTMLElement {
 		if (this.leafFace) this.leafFace.textContent = old;
 		this.leaf?.classList.add("flap-leaf-fold");
 		this.under?.classList.add("flap-under-glint");
-		const half = Math.round(MOTION.flipMs / 2);
+		const ms = this.fastFold ? MOTION.clockFlipMs : MOTION.flipMs;
+		const half = Math.round(ms / 2);
 		this.timers.push(
 			window.setTimeout(() => {
 				if (this.bottomGlyph) this.bottomGlyph.textContent = next;
@@ -169,7 +189,7 @@ class FlapCell extends HTMLElement {
 		this.timers.push(
 			window.setTimeout(() => {
 				this.render(next);
-			}, MOTION.flipMs),
+			}, ms),
 		);
 	}
 
@@ -201,6 +221,7 @@ export const Flap = CustomElement.define({
 	properties: {
 		value: Schema.String,
 		cascadeIndex: Schema.optional(Schema.Number),
+		fast: Schema.optional(Schema.Boolean),
 	},
 	events: {},
 });
@@ -227,6 +248,8 @@ export interface FlapCellOptions {
 	readonly label?: string | undefined;
 	/** Set on banner cascade cells: the fold mounts staggered. */
 	readonly cascadeIndex?: number | undefined;
+	/** The clock cells' short fold (the one clock — see MOTION.clockFlipMs). */
+	readonly fast?: boolean | undefined;
 	/** Extra host classes (a roster state, the roll's hot state). */
 	readonly class?: string | undefined;
 }
@@ -235,13 +258,14 @@ export interface FlapCellOptions {
  *  the single `role="img"` label; the element carries the fold. */
 export const flapCell = <M>(
 	h: HtmlBuilder<M>,
-	{ value, size, label, cascadeIndex, class: extra }: FlapCellOptions,
+	{ value, size, label, cascadeIndex, fast, class: extra }: FlapCellOptions,
 ) => {
 	const cell = Flap.withMessage(h);
 	return cell(
 		[
 			cell.Value(value),
 			...(cascadeIndex !== undefined ? [cell.CascadeIndex(cascadeIndex)] : []),
+			...(fast !== undefined ? [cell.Fast(fast)] : []),
 			h.Role("img"),
 			h.Attribute("aria-label", label ?? value),
 			h.Class(

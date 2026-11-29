@@ -173,7 +173,6 @@ const enemyEntity = (overrides: {
 const frameWith = (...entities: FrameEntity[]): Frame => ({
 	entities,
 	beams: [],
-	targetLines: [],
 });
 
 const paintFrame = (
@@ -186,6 +185,7 @@ const paintFrame = (
 			program: "live" | "staged" | "idle";
 			heading: number;
 			weapon: string;
+			colour: string | null;
 		}>;
 		reduced?: boolean;
 		now?: number;
@@ -318,7 +318,9 @@ describe("carrier-tint-resolves-from-data", () => {
 		// resist entry's tint is a different pool row's data.
 		const resist = bossAt(2)?.tint;
 		expect(resist).toBeDefined();
-		const carrier = paintFrame(frameWith(enemyEntity({ shape: "swarm", boss: 2 })));
+		const carrier = paintFrame(
+			frameWith(enemyEntity({ shape: "swarm", boss: 2 })),
+		);
 		expect(faceStyled(carrier, resist).length).toBeGreaterThan(0);
 		// The fork keeps its tines: 8 path points, never a filled face.
 		const points = faceStyled(carrier, resist).filter(
@@ -334,7 +336,9 @@ describe("carrier-tint-resolves-from-data", () => {
 		// count the arcs AT the body's centre only (ivory and the tint are
 		// not distinguishable by hue alone elsewhere on the frame).
 		const bodyX = VP.cx + len300();
-		const carrier = paintFrame(frameWith(enemyEntity({ shape: "shield", boss: 1 })));
+		const carrier = paintFrame(
+			frameWith(enemyEntity({ shape: "shield", boss: 1 })),
+		);
 		const at = (ctx: StubContext, style: unknown): number =>
 			ctx.calls.filter(
 				(call) =>
@@ -397,7 +401,13 @@ describe("the paint order that is law", () => {
 			health: 80,
 			bearings: new Map(),
 			towers: [
-				{ key: "towers:1", program: "live", heading: 0, weapon: "beam" },
+				{
+					key: "towers:1",
+					program: "live",
+					heading: 0,
+					weapon: "beam",
+					colour: null,
+				},
 			],
 			reduced: false,
 			now: 5000,
@@ -647,14 +657,26 @@ describe("the tower plates", () => {
 	test("idle plates rest at their token alpha; live plates do not", () => {
 		const idle = paintFrame(frameWith(towerEntity("towers:1")), {
 			towers: [
-				{ key: "towers:1", program: "idle", heading: 0, weapon: "beam" },
+				{
+					key: "towers:1",
+					program: "idle",
+					heading: 0,
+					weapon: "beam",
+					colour: null,
+				},
 			],
 		});
 		const idleFill = idle.calls.find((call) => call.op === "fill");
 		expect(idleFill?.state.globalAlpha).toBe(Tokens.tower.idleAlpha);
 		const live = paintFrame(frameWith(towerEntity("towers:2")), {
 			towers: [
-				{ key: "towers:2", program: "live", heading: 0, weapon: "beam" },
+				{
+					key: "towers:2",
+					program: "live",
+					heading: 0,
+					weapon: "beam",
+					colour: null,
+				},
 			],
 		});
 		const liveFill = live.calls.find((call) => call.op === "fill");
@@ -664,7 +686,13 @@ describe("the tower plates", () => {
 	test("staged plates outline amber with the breathing pulse; live plates core-steel", () => {
 		const staged = paintFrame(frameWith(towerEntity("towers:1")), {
 			towers: [
-				{ key: "towers:1", program: "staged", heading: 0, weapon: "beam" },
+				{
+					key: "towers:1",
+					program: "staged",
+					heading: 0,
+					weapon: "beam",
+					colour: null,
+				},
 			],
 			now: 5000,
 		});
@@ -678,13 +706,121 @@ describe("the tower plates", () => {
 		).toBe(true);
 		const live = paintFrame(frameWith(towerEntity("towers:1")), {
 			towers: [
-				{ key: "towers:1", program: "live", heading: 0, weapon: "beam" },
+				{
+					key: "towers:1",
+					program: "live",
+					heading: 0,
+					weapon: "beam",
+					colour: null,
+				},
 			],
 			now: 5000,
 		});
 		const liveStrokes = live.calls.filter((call) => call.op === "stroke");
 		expect(
 			liveStrokes.some((call) => call.state.strokeStyle === PALETTE.core),
+		).toBe(true);
+	});
+
+	test("a live plate fills with its owner's minted hue; staged and idle stay hollow (R46)", () => {
+		const hue = "#40d0b0";
+		const live = paintFrame(frameWith(towerEntity("towers:1")), {
+			towers: [
+				{
+					key: "towers:1",
+					program: "live",
+					heading: 0,
+					weapon: "beam",
+					colour: hue,
+				},
+			],
+		});
+		const liveFill = live.calls.find(
+			(call) => call.op === "fill" && call.state.fillStyle === hue,
+		);
+		expect(liveFill).toBeDefined();
+		// Hollow: the staged and the idle plate keep the ring fill — the
+		// state stays on shape, the hue rides only what is live.
+		const staged = paintFrame(frameWith(towerEntity("towers:1")), {
+			towers: [
+				{
+					key: "towers:1",
+					program: "staged",
+					heading: 0,
+					weapon: "beam",
+					colour: hue,
+				},
+			],
+			now: 5000,
+		});
+		expect(
+			staged.calls.some(
+				(call) => call.op === "fill" && call.state.fillStyle === hue,
+			),
+		).toBe(false);
+		const idle = paintFrame(frameWith(towerEntity("towers:1")), {
+			towers: [
+				{
+					key: "towers:1",
+					program: "idle",
+					heading: 0,
+					weapon: "beam",
+					colour: hue,
+				},
+			],
+		});
+		expect(
+			idle.calls.some(
+				(call) => call.op === "fill" && call.state.fillStyle === hue,
+			),
+		).toBe(false);
+	});
+
+	test("projectiles and their trails read the amber-dim budget; the health arc keeps the signal (R46)", () => {
+		const frame = frameWith(
+			enemyEntity({ hp: 1, maxHp: 3 }),
+			{
+				key: "projectiles:1",
+				kind: "projectile",
+				x: 250,
+				y: 60,
+				glyph: glyphOf("bolt"),
+			},
+			{
+				key: "projectiles:2",
+				kind: "projectile",
+				x: 280,
+				y: 40,
+				glyph: glyphOf("shell"),
+			},
+		);
+		const seed = (fx: Fx): void => {
+			fx.observeFrame(frame, 1000);
+			fx.observeFrame(frame, 1016);
+		};
+		const ctx = paintFrame(frame, { now: 1016, seedFx: seed });
+		// The glyph dots and the trails: dim.
+		expect(
+			ctx.calls.some(
+				(call) =>
+					call.op === "fill" && call.state.fillStyle === PALETTE.accentDim,
+			),
+		).toBe(true);
+		// No bright-amber projectile dot: the shell previously warned.
+		expect(
+			ctx.calls.some(
+				(call) =>
+					call.op === "fill" &&
+					(call.state.fillStyle === PALETTE.accent ||
+						call.state.fillStyle === PALETTE.warn),
+			),
+		).toBe(false);
+		// The damaged enemy's health arc stays the one bright amber signal.
+		expect(
+			ctx.calls.some(
+				(call) =>
+					call.op === "arc" && call.state.strokeStyle === PALETTE.accent,
+			),
 		).toBe(true);
 	});
 
@@ -699,7 +835,13 @@ describe("the tower plates", () => {
 		};
 		const busy = paintFrame(frameWith(towerEntity("towers:1")), {
 			towers: [
-				{ key: "towers:1", program: "live", heading: 0, weapon: "beam" },
+				{
+					key: "towers:1",
+					program: "live",
+					heading: 0,
+					weapon: "beam",
+					colour: null,
+				},
 			],
 			seedFx: seedHeat,
 		});
@@ -709,7 +851,13 @@ describe("the tower plates", () => {
 		expect(pip?.state.globalAlpha).toBeGreaterThan(0);
 		const idle = paintFrame(frameWith(towerEntity("towers:1")), {
 			towers: [
-				{ key: "towers:1", program: "idle", heading: 0, weapon: "beam" },
+				{
+					key: "towers:1",
+					program: "idle",
+					heading: 0,
+					weapon: "beam",
+					colour: null,
+				},
 			],
 			seedFx: seedHeat,
 		});
@@ -978,10 +1126,11 @@ describe("the compact profile (008 P9)", () => {
 		).toBe(true);
 	});
 
-	test("compact keeps the beam tracers and target dashes; drops ribbons and trails", () => {
+	test("compact keeps the beam tracers; drops ribbons and trails", () => {
 		// A projectile (ribbon history) and an enemy inside the approach
-		// ring moving fast enough for the trail gate; a beam and a target
-		// line paint in both profiles.
+		// ring moving fast enough for the trail gate; a beam paints in
+		// both profiles. R46: the target dashes are gone — no profile
+		// carries a dash, and the kept tracers run amber-dim.
 		const traced = (): Frame => {
 			const frame = frameWith(
 				{
@@ -1007,11 +1156,6 @@ describe("the compact profile (008 P9)", () => {
 				y2: 80,
 				ttl: 10,
 			});
-			frame.targetLines.push({
-				towerKey: "towers:1",
-				from: { x: 400, y: 0 },
-				to: { x: 200, y: 0 },
-			});
 			return frame;
 		};
 		// Two observations give the ribbon its second point (the trail
@@ -1028,18 +1172,29 @@ describe("the compact profile (008 P9)", () => {
 		});
 		const lineTos = (ctx: StubContext): number =>
 			ctx.calls.filter((call) => call.op === "lineTo").length;
-		// Stage strokes the beam tracer, the dash, the ribbon, the trail,
-		// and the glyphs; compact strokes the beam tracer, the dash, and
-		// the glyphs — the ribbon and trail segments are the difference.
+		// Stage strokes the beam tracer, the ribbon, the trail, and the
+		// glyphs; compact strokes the beam tracer and the glyphs — the
+		// ribbon and trail segments are the difference.
 		expect(lineTos(stage)).toBeGreaterThan(lineTos(compact));
-		// The kept tracers: the beam's accent stroke and the dashed
-		// target line paint in compact too.
+		// The kept tracers: the beam's amber-dim stroke paints in compact
+		// too. The only dashes left in a frame are the rim's refill-guide
+		// dash (R46: the target dashes are gone).
 		expect(
 			compact.calls.some(
 				(call) =>
-					call.op === "stroke" && call.state.strokeStyle === PALETTE.accent,
+					call.op === "stroke" && call.state.strokeStyle === PALETTE.accentDim,
 			),
 		).toBe(true);
-		expect(compact.calls.some((call) => call.op === "setLineDash")).toBe(true);
+		const dashPatterns = new Set(
+			stage.calls
+				.filter(
+					(call) =>
+						call.op === "setLineDash" &&
+						Array.isArray(call.args[0]) &&
+						call.args[0].length > 0,
+				)
+				.map((call) => JSON.stringify(call.args[0])),
+		);
+		expect([...dashPatterns]).toEqual([JSON.stringify(Tokens.ring.rimDash)]);
 	});
 });

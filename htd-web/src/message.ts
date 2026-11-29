@@ -154,8 +154,13 @@ export const Message = defineMessageUnion({
 	ProcessDied: { name: Schema.String },
 
 	// The timers: each completion carries what it timed, so a stale beat
-	// cannot clear a younger banner.
-	CompletedBannerHold: { main: Schema.String, sub: Schema.String },
+	// cannot clear a younger banner. The queued banner re-holds itself on
+	// completion (R46: the queue never drops a fold).
+	CompletedBannerHold: {
+		main: Schema.String,
+		sub: Schema.String,
+		subColour: Schema.NullOr(Schema.String),
+	},
 
 	// The reading navigation (027 D12: three screens; Escape returns).
 	Navigated: { screen: Screen },

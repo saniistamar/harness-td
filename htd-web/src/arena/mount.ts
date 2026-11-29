@@ -20,6 +20,7 @@ import type { Clock, FrameMs } from "../game/db/clock";
 import {
 	type GameStore,
 	readMotionRows,
+	readPlayers,
 	readProjectiles,
 	readTowers,
 } from "../game/db/store";
@@ -32,7 +33,12 @@ import { ARENA, RUST, FX as Tokens } from "../tokens";
 import { createFx, FX_PROFILES, type Fx } from "./fx/fx";
 import { createSprites } from "./fx/sprites";
 import { paint } from "./render";
-import { makeViewport, toWorld, towerViewport, type Viewport } from "./viewport";
+import {
+	makeViewport,
+	toWorld,
+	towerViewport,
+	type Viewport,
+} from "./viewport";
 
 /** A click's pick (027 R7): the nearest Tower or enemy body under the
  *  cursor. The tower's u32 id fits a number; the enemy's u64 rides as its
@@ -290,6 +296,9 @@ export const createArenaLoop = <E = ArenaEmit>(
 			const projection = renderFrame(deps.db, now);
 			lastFrame = projection;
 			const world = readWorldState(deps.db);
+			// The roster: the towers' owner hues read here, per frame, off
+			// the same snapshot the projection used (R46).
+			const players = readPlayers(deps.db);
 
 			// Bearings: the segment direction and speed per entity — the
 			// nose tick, its closing gate, and the approach trail read them.
@@ -327,12 +336,17 @@ export const createArenaLoop = <E = ArenaEmit>(
 					frame: projection,
 					health: world.health,
 					bearings,
-					towers: world.towers.map((m) => ({
-						key: towerKey(m.id),
-						program: programOf(m),
-						heading: m.heading,
-						weapon: m.frameWeapon,
-					})),
+					towers: world.towers.map((m) => {
+						// The owner's minted hue (R46): the live plate's fill.
+						const owner = players.find((p) => p.id === m.owner);
+						return {
+							key: towerKey(m.id),
+							program: programOf(m),
+							heading: m.heading,
+							weapon: m.frameWeapon,
+							colour: owner?.colour ?? null,
+						};
+					}),
 					reduced: deps.reduced(),
 					now,
 					profile,
@@ -392,10 +406,7 @@ export const createArenaLoop = <E = ArenaEmit>(
 			// Towers win ties: the defence's body out-ranks the attacker's
 			// when both sit under the cursor.
 			const towerBias = entity.kind === "tower" ? -0.5 : 0;
-			if (
-				best === null ||
-				dist + towerBias < best.dist + best.towerBias
-			) {
+			if (best === null || dist + towerBias < best.dist + best.towerBias) {
 				best = {
 					pick:
 						entity.kind === "tower"

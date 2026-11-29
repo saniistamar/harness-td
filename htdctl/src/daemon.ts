@@ -567,7 +567,10 @@ export async function runDaemon(
 					(r) =>
 						(r.kind === "load_accepted" || r.kind === "load_refused") &&
 						r.actor === credential.playerId &&
-						r.text.startsWith(`tower ${towerId} ·`),
+						// R47: the accepted headline is `tower N program live`;
+						// the refusal keeps `tower N · <codes>`. The tower id
+						// leads both.
+						r.text.startsWith(`tower ${towerId} `),
 					LOAD_ROW_TIMEOUT_MS,
 				);
 				if (row === null) {

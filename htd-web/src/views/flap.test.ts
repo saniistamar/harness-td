@@ -12,10 +12,11 @@ import { MOTION } from "../tokens";
 import { FLAP_TAG } from "./flap";
 
 /** The element as its class exposes it: the value prop feeds the fold, the
- *  cascade index staggers a banner mount. */
+ *  cascade index staggers a banner mount, `fast` shortens the clock fold. */
 type FlapEl = HTMLElement & {
 	value: string;
 	cascadeIndex: number | undefined;
+	fast: boolean;
 };
 
 const build = (value = ""): FlapEl => {
@@ -66,6 +67,22 @@ describe("the flap cell", () => {
 		const el = build("07");
 		el.value = "07";
 		expect(el.querySelector(".flap-leaf-fold")).toBeNull();
+	});
+
+	test("the clock cells' fast fold settles inside the 1 s cadence", () => {
+		vi.useFakeTimers();
+		const el = build("07");
+		el.fast = true;
+		expect(el.classList.contains("flap-fast")).toBe(true);
+		el.value = "08";
+		// The midpoint swap and the settle both land inside the short
+		// token — the dramatic fold would still be mid-leaf here.
+		vi.advanceTimersByTime(MOTION.clockFlipMs / 2);
+		expect(glyphText(el, "bottom")).toBe("08");
+		vi.advanceTimersByTime(MOTION.clockFlipMs / 2);
+		expect(el.querySelector(".flap-leaf-fold")).toBeNull();
+		expect(el.querySelector(".flap-under-glint")).toBeNull();
+		expect(glyphText(el, "top")).toBe("08");
 	});
 
 	test("back-to-back flips restart the fold on the newest value", () => {

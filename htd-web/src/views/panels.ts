@@ -7,9 +7,9 @@
 
 import { Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
+import { InspectorCanvasMount } from "../canvas/mount";
 import { bossAt, bossBuffText } from "../game/bosses";
 import { enemyRecord } from "../game/enemies";
-import { InspectorCanvasMount } from "../canvas/mount";
 import type { Model } from "../main";
 import { Message } from "../message";
 
@@ -45,38 +45,38 @@ const enemyGlyph = (
 	);
 };
 
-const statRow = (
-	h: HtmlBuilder<Message>,
-	label: string,
-	value: string,
-): Html =>
+const statRow = (h: HtmlBuilder<Message>, label: string, value: string): Html =>
 	h.div(
 		[h.Class("stat-row")],
-		[h.b([h.Class("stat-label")], [label]), h.span([h.Class("stat-value")], [value])],
+		[
+			h.b([h.Class("stat-label")], [label]),
+			h.span([h.Class("stat-value")], [value]),
+		],
 	);
 
 const emptyPanel = (
 	h: HtmlBuilder<Message>,
 	cls: string,
 	label: string,
-	text: string,
 ): Html =>
 	h.section(
 		[h.Class(cls), h.Attribute("aria-label", label)],
-		[h.div([h.Class("panel-head")], [label]), h.span([h.Class("panel-empty")], [text])],
+		// R44: the empty state renders empty — the head only, no teaching
+		// copy; guests learn clicking by clicking.
+		[h.div([h.Class("panel-head")], [label])],
 	);
 
 /** The viewer: what the selection looks like (027 D12). */
 export const viewerView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const selection = model.selection;
 	if (Option.isNone(selection)) {
-		return emptyPanel(h, "viewer", "viewer", "nothing selected — click the arena");
+		return emptyPanel(h, "viewer", "viewer");
 	}
 	const value = selection.value;
 	if (value.tag === "enemy") {
 		const read = model.enemyRead;
 		if (read === null) {
-			return emptyPanel(h, "viewer", "viewer", "the enemy is gone");
+			return emptyPanel(h, "viewer", "viewer");
 		}
 		return h.section(
 			[h.Class("viewer"), h.Attribute("aria-label", "viewer")],
@@ -90,7 +90,7 @@ export const viewerView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	if (value.tag === "player") {
 		const player = model.hud.players.find((p) => p.id === value.id);
 		if (player === undefined) {
-			return emptyPanel(h, "viewer", "viewer", "the player is gone");
+			return emptyPanel(h, "viewer", "viewer");
 		}
 		return h.section(
 			[h.Class("viewer"), h.Attribute("aria-label", "viewer")],
@@ -112,7 +112,7 @@ export const viewerView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	}
 	const tower = model.hud.roster.find((m) => m.id === value.id);
 	if (tower === undefined) {
-		return emptyPanel(h, "viewer", "viewer", "the tower is gone");
+		return emptyPanel(h, "viewer", "viewer");
 	}
 	const owner = model.hud.players.find((p) => p.id === tower.owner);
 	return h.section(
@@ -145,41 +145,34 @@ export const viewerView = (model: Model, h: HtmlBuilder<Message>): Html => {
 export const inspectorView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const selection = model.selection;
 	if (Option.isNone(selection)) {
-		return emptyPanel(
-			h,
-			"inspector",
-			"inspector",
-			"nothing selected — click a tower, a player or an enemy",
-		);
+		return emptyPanel(h, "inspector", "inspector");
 	}
 	const value = selection.value;
 	if (value.tag === "enemy") {
 		const read = model.enemyRead;
 		if (read === null) {
-			return emptyPanel(h, "inspector", "inspector", "the enemy is gone");
+			return emptyPanel(h, "inspector", "inspector");
 		}
 		const entry = bossAt(read.boss);
 		return h.section(
 			[h.Class("inspector"), h.Attribute("aria-label", "inspector")],
 			[
 				h.div([h.Class("panel-head")], ["inspector"]),
-				statRow(h, "health", `${Math.round(read.hp)} / ${Math.round(read.maxHp)}`),
+				statRow(
+					h,
+					"health",
+					`${Math.round(read.hp)} / ${Math.round(read.maxHp)}`,
+				),
 				...(entry === null
 					? []
-					: [
-							statRow(
-								h,
-								"boss",
-								bossBuffText(entry, read.spawnWave),
-							),
-						]),
+					: [statRow(h, "boss", bossBuffText(entry, read.spawnWave))]),
 			],
 		);
 	}
 	if (value.tag === "player") {
 		const player = model.hud.players.find((p) => p.id === value.id);
 		if (player === undefined) {
-			return emptyPanel(h, "inspector", "inspector", "the player is gone");
+			return emptyPanel(h, "inspector", "inspector");
 		}
 		const towers = model.hud.roster.filter((m) => m.owner === player.id);
 		return h.section(
@@ -203,7 +196,7 @@ export const inspectorView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	}
 	const tower = model.hud.roster.find((m) => m.id === value.id);
 	if (tower === undefined) {
-		return emptyPanel(h, "inspector", "inspector", "the tower is gone");
+		return emptyPanel(h, "inspector", "inspector");
 	}
 	const owner = model.hud.players.find((p) => p.id === tower.owner);
 	return h.section(
@@ -231,14 +224,21 @@ export const playerChip = (
 		model.selection.value.id === player.id;
 	return h.button(
 		[
-			h.Class(["player-chip", selected ? "player-chip-selected" : ""].filter(Boolean).join(" ")),
+			h.Class(
+				["player-chip", selected ? "player-chip-selected" : ""]
+					.filter(Boolean)
+					.join(" "),
+			),
 			h.Attribute("aria-pressed", String(selected)),
 			h.Attribute("style", `color: ${player.colour}`),
 			h.OnClick(Message.SelectedPlayer({ id: player.id })),
 		],
 		[
 			player.name,
-			h.span([h.Class("player-chip-purse")], [`${Math.floor(player.credits)}c`]),
+			h.span(
+				[h.Class("player-chip-purse")],
+				[`${Math.floor(player.credits)}c`],
+			),
 		],
 	);
 };

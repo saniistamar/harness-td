@@ -155,7 +155,7 @@ export const stateFixture: StateData = {
 			tick: 2400,
 			kind: "load_accepted",
 			actor: 1,
-			text: "tower 1 · boot · 7/34 staged",
+			text: "tower 1 program live",
 			details: "tower: 1 · module: boot · draw: 7",
 		},
 		{
@@ -287,7 +287,7 @@ export const feedFixture: FeedData = {
 			tick: 300,
 			kind: "load_accepted",
 			actor: 1,
-			text: "tower 1 · boot · 7/34 staged",
+			text: "tower 1 program live",
 			details: "tower: 1 · module: boot · draw: 7",
 		},
 		{

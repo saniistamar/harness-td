@@ -42,9 +42,10 @@ export const bannerCells = (
 };
 
 /** The wave banner's one mount: `role="status"`, one aria-label for the
- * announcement, the cascade plus the mono sub-line. */
+ *  announcement, the cascade plus the mono amber sub-line (R46: a tower
+ *  event's sub-line pins its owner — name + colour chip). */
 export const bannerView = (
-	banner: { main: string; sub: string },
+	banner: { main: string; sub: string; subColour: string | null },
 	h: HtmlBuilder<Message>,
 	maxCells: number = BANNER_CELL_MAX,
 ): Html =>
@@ -58,7 +59,23 @@ export const bannerView = (
 		[
 			bannerCells(banner, h, maxCells),
 			...(banner.sub.length > 0
-				? [h.span([h.Class("banner-sub")], [banner.sub])]
+				? [
+						h.span(
+							[h.Class("banner-sub")],
+							[
+								...(banner.subColour !== null
+									? [
+											h.i([
+												h.Class("feed-chip"),
+												h.Attribute("style", `background: ${banner.subColour}`),
+												h.Attribute("aria-hidden", "true"),
+											]),
+										]
+									: []),
+								banner.sub,
+							],
+						),
+					]
 				: []),
 		],
 	);

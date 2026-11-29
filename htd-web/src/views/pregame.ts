@@ -5,8 +5,8 @@
 // mutation (D5): plainly ungated; it waits for the first join (R8's UI
 // face) and the phase flips on the world row.
 
-import economyJson from "../../../data/game/economy.json";
 import type { Html, HtmlBuilder } from "foldkit/html";
+import economyJson from "../../../data/game/economy.json";
 import type { Model } from "../main";
 import { Message } from "../message";
 import { bannerCells } from "./overlays";
@@ -30,7 +30,11 @@ export const pregameView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const rate = rateForRoster(Math.max(1, model.hud.players.length));
 	const rosterEmpty = model.hud.players.length === 0;
 	return h.div(
-		[h.Class("pregame"), h.Role("dialog"), h.Attribute("aria-label", "pregame")],
+		[
+			h.Class("pregame"),
+			h.Role("dialog"),
+			h.Attribute("aria-label", "pregame"),
+		],
 		[
 			h.div(
 				[h.Class("pregame-plate")],
@@ -42,6 +46,16 @@ export const pregameView = (model: Model, h: HtmlBuilder<Message>): Html => {
 						[h.Class("pregame-steps")],
 						JOIN_STEPS.map((step) => h.li([], [step])),
 					),
+					// R45: the plate carries the URL and the join code as mono lines
+					// beside the join steps, so a guest self-serves joining from the
+					// TV. The capture harness injects them (query params); without
+					// them the plate shows the steps alone.
+					...(model.joinUrl.length > 0
+						? [h.span([h.Class("pregame-line")], [model.joinUrl])]
+						: []),
+					...(model.joinCode.length > 0
+						? [h.span([h.Class("pregame-line")], [model.joinCode])]
+						: []),
 					h.div(
 						[h.Class("pregame-roster"), h.Attribute("aria-label", "roster")],
 						rosterEmpty

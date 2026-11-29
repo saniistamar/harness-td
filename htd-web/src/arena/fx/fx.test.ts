@@ -80,7 +80,7 @@ const towerAt = (id: number, x: number, y: number): Tower => ({
 	currentNode: "",
 });
 
-const emptyFrame = (): Frame => ({ entities: [], beams: [], targetLines: [] });
+const emptyFrame = (): Frame => ({ entities: [], beams: [] });
 
 const goneEvent = (overrides: {
 	x: number;

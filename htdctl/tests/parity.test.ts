@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { programDraw as webDraw } from "../../htd-web/src/game/projections/energy.ts";
+import { programDraw as webDraw } from "../../htd-web/src/game/modules.ts";
 import { programDraw as doorDraw } from "../src/energy.js";
 
 const fixture = (name: string): string =>

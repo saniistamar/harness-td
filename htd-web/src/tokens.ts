@@ -96,6 +96,11 @@ export const MOTION = {
 	staleMs: 3000,
 	/** Split-flap leaf fold: one cell flip (the signature announce). */
 	flipMs: 420,
+	/** The clock cells' fold (the one-clock rule, 027 R47 side): the
+	 *  seconds digit must settle inside the 1 s cadence it folds on, so
+	 *  the stopwatch never reads mid-fold — the dramatic fold stays on
+	 *  minute/banner changes. */
+	clockFlipMs: 240,
 	/** Stagger between letters flipping in a banner cascade. */
 	flipStaggerMs: 36,
 	/** Wave banner fade-in (W10/R3: ≤ 400 ms — F14: a single long transition
@@ -260,6 +265,7 @@ export const CSS_VARIABLES: Readonly<Record<string, string>> = {
 	"--htd-font-ui": FONTS.ui,
 	"--htd-font-mono": FONTS.mono,
 	"--htd-dur-flip": `${MOTION.flipMs}ms`,
+	"--htd-dur-flip-fast": `${MOTION.clockFlipMs}ms`,
 	"--htd-dur-flip-stagger": `${MOTION.flipStaggerMs}ms`,
 	"--htd-dur-banner-fade": `${MOTION.bannerFadeMs}ms`,
 	"--htd-dur-resume-fade": `${MOTION.resumeFadeMs}ms`,
@@ -286,8 +292,6 @@ export const FX = {
 	ring: { widthPx: 1, rimDash: [3, 9], rimWidthPx: 1.5 },
 	/** The core body stroke, screen px. */
 	coreStrokePx: 2,
-	/** The target dash reads at 1× — alpha and stroke, screen px floor. */
-	target: { alpha: 0.85, widthPx: 2, dash: [5, 6] },
 	/** Guide ring for click-to-place (screen-constant stroke). */
 	placeGuide: { alpha: 0.7, widthPx: 2, dash: [10, 8] },
 
@@ -379,7 +383,6 @@ export const FX = {
 		widthPx: 1.6,
 		headAlpha: 0.6,
 		tailAlpha: 0.1,
-		dangerMix: 0.55,
 		minSpeed: 8,
 	},
 
@@ -434,12 +437,13 @@ export const FX = {
 
 	/** The hot-swap beat, staged → live: the breathing pulse collapses
 	 *  inward in one one-shot beat (the out curve), with a light bloom on
-	 *  the tower, a brighter needle, and the target dash flash (W11). */
-	swap: { collapseMs: 420, dashBoostPx: 2 },
+	 *  the tower and a brighter needle (W11). R46: the dash flash retired
+	 *  with the target dashes. */
+	swap: { collapseMs: 420 },
 
 	/** The occupancy marker (D7 cadence): beams attribute to a tower by
-	 *  start-point geometry within `snap`; heat decays per sample; the pip
-	 *  alpha and the target dash ride it. */
+	 *  start-point geometry within `snap`; heat decays per sample; the
+	 *  pip's alpha and the needle's glow ride it. */
 	occupancy: {
 		sampleMs: MOTION.highlightMs,
 		snap: 30,

@@ -52,19 +52,21 @@ export function countersOf(
 	};
 }
 
-/** The tower's program label from its latest load row, if any. */
+/** The tower's program label from its latest load row, if any. R47: the
+ *  headline is `tower N program live` — the label lives in the row's
+ *  `module:` detail. */
 function labelOf(cache: SessionCache, towerId: number): string | null {
-	let best: { id: bigint; text: string; kind: string } | undefined;
+	let best: { id: bigint; details: string } | undefined;
 	for (const row of cache.feed.values()) {
 		if (row.kind !== "load_accepted" && row.kind !== "load_refused") continue;
-		if (!row.text.startsWith(`tower ${towerId} · `)) continue;
+		if (!row.details.startsWith(`tower: ${towerId} `)) continue;
 		if (best === undefined || row.id > best.id) {
-			best = { id: row.id, text: row.text, kind: row.kind };
+			best = { id: row.id, details: row.details };
 		}
 	}
 	if (best === undefined) return null;
-	const parts = best.text.split(" · ");
-	return parts[1] ?? null;
+	const match = /module: ([^·]*)/.exec(best.details);
+	return match === null ? null : (match[1]?.trim() ?? null);
 }
 
 /** The two cap ladders as the viewer's row and the authored tree carry

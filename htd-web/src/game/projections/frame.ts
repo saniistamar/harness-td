@@ -3,9 +3,10 @@
 // shape (019 P6.6: the silhouette reads enemies.json — the authored
 // hitbox path and glyph per archetype, scaled to the row's `r`), the
 // heading nose tick, health as a value the renderer arcs; beams pass
-// through; target lines run from tower to selected enemy at RENDERED
-// positions (008 D6). The selection itself is the mirror of world.rs
-// `TowerReader::select` — the rows decide, the lines merely draw.
+// through (008 D6). R46: the tower→enemy target lines removed — the one
+// dashed stroke the arena carried, unasked and misread as tower-shoots-core.
+// The selection itself is the mirror of world.rs `TowerReader::select` —
+// the rows decide; `selectTarget` stays the targeting read.
 
 import type { Enemy, Tower } from "../../module_bindings/types";
 import { GLYPH } from "../../tokens";
@@ -20,7 +21,7 @@ import {
 } from "../db/store";
 import { enemyRecord, hitboxRadius } from "../enemies";
 import { enemyKey, projectileKey, towerKey } from "../schema";
-import { advance, type Position } from "../views/motion";
+import { advance } from "../views/motion";
 
 export interface FrameGlyph {
 	/** The archetype or projectile kind, as the row carries it. */
@@ -63,16 +64,9 @@ export interface FrameBeam {
 	ttl: number;
 }
 
-export interface FrameTargetLine {
-	towerKey: string;
-	from: Position;
-	to: Position;
-}
-
 export interface Frame {
 	entities: FrameEntity[];
 	beams: FrameBeam[];
-	targetLines: FrameTargetLine[];
 }
 
 function enemyGlyph(e: Enemy, maxHp: number): FrameGlyph {
@@ -207,21 +201,6 @@ export function renderFrame(db: GameStore, nowMs: FrameMs): Frame {
 			glyph: towerGlyph(m),
 		});
 	}
-	const targetLines: FrameTargetLine[] = [];
-	for (const m of towers) {
-		const target = selectTarget(m.targetMode, enemies, m.x, m.y);
-		if (target === null) continue;
-		const towerPos = positions.get(towerKey(m.id)) ?? { x: m.x, y: m.y };
-		const targetPos = positions.get(enemyKey(target.id)) ?? {
-			x: target.x,
-			y: target.y,
-		};
-		targetLines.push({
-			towerKey: towerKey(m.id),
-			from: towerPos,
-			to: targetPos,
-		});
-	}
 	const beams: FrameBeam[] = readBeams(db).map((b) => ({
 		key: b.id.toString(),
 		x1: b.x1,
@@ -230,5 +209,5 @@ export function renderFrame(db: GameStore, nowMs: FrameMs): Frame {
 		y2: b.y2,
 		ttl: b.ttl,
 	}));
-	return { entities, beams, targetLines };
+	return { entities, beams };
 }

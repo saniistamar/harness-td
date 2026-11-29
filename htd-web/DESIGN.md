@@ -156,8 +156,9 @@ injected as CSS custom properties by `applyTokens()`.
   for flow nodes, slate for pure functions.
 - **Danger** (#e06a62): the Health danger band, refusals, the refused
   mark. The error family is the one permitted hue on a Feed row.
-- **Amber Dim** (#8a5f26): the accent's furthest shade — the arena's
-  rim particles and dim strokes.
+- **Amber Dim** (#7d5228): the accent's furthest shade — the arena's
+  motion budget: projectiles, their trails and every motion stroke; bright
+  amber stays signal.
 
 ## Typography
 
@@ -188,7 +189,9 @@ formation, never a printed reason.
 
 A full-width **navbar** carries the brand, the three doors (game,
 modules, upgrades), and the connection truth (online, connecting,
-offline) with a visual indicator; it is the only HUD.
+offline) with a visual indicator; it is the only HUD. During pregame
+the band renders bare — no wordmark, no doors, no truth (R44, the
+wireframe's "navbar only"); the plate is the screen.
 
 The **Game screen** is a three-column row at full remaining height;
 at ≤ 1100px the rig stacks — rail, stage and column go full-width,
@@ -270,6 +273,36 @@ the amber-deep band mid; the numbers live in the sim's snapshot, not
 here. The special enemy's tint is its modifier's, applied as a colour
 wash over the authored glyph, never a shape change.
 
+### The arena grammar (R46)
+
+The arena carries exactly these amber glyph classes, each named and
+semantic — nothing else paints amber:
+
+- **Health arcs** — bright amber, one arc per damaged enemy, its length
+  the remaining hp. The damage read; the one bright amber the field
+  keeps.
+- **Spawn pulses** — amber-dim rings expanding from a spawn point: the
+  wave's arrivals, the refill beat made visible.
+- **Projectiles and motion strokes** — the amber-dim budget: bolt and
+  shell glyph dots, their tapering ribbons, the beams' tracer lines, and
+  the hostiles' approach trails inside the final-approach ring. Motion
+  never spends the signal.
+- **Staged beats** — the amber outline a staged or swap-hot tower wears
+  and its breathing pulse ring: a swap is staged on this tower. Along
+  with the occupancy pip (the tower's firing heat) and the wave-family
+  cone (a live wave weapon's fan), these are the towers' own signal
+  beats.
+- **Kill marks** — bright amber ring and cross where a hostile fell:
+  the kill event.
+
+The strokes are solid; the rim's dashed ring is not a state stroke — it
+is the spawn-slot refill guide (the marks say when a spawn can happen).
+Dashes otherwise mean refused/locked, and no arena stroke is either.
+
+Towers fill when live and wear their owner's minted hue as the plate's
+fill wash; staged and idle stay hollow at the ring fill. The hue is the
+ownership read at TV distance; the shape is the state.
+
 ## Components
 
 - **Flap cell** (`.flap` with sizes `xl/md/sm/xs`): static top/bottom
@@ -279,23 +312,31 @@ wash over the authored glyph, never a shape change.
   stopwatch digit, slot refill, roster state, banner letter).
 - **Feed rail cells**: one plate per row, three classes — action,
   comment, event. Every cell carries the author (system or player,
-  colour-coded by the player's colour), the name, and the structured
-  details as mono key–value pairs (`tower: 3`, `module: NoShot`).
-  Comments set in body type; actions and events in mono. The web
-  filters per-tick leaks and all but the latest Core death: what
-  remains is authorship and outcome, not an audit. The sim keeps the
-  full authoritative Feed.
+  colour-coded by the player's colour), the name, the headline prose,
+  and — only where they add — the structured details as mono key–value
+  pairs (`cost: 10`, `module: NoShot`). No hex, no sim coordinates, no
+  fractions, no per-row timestamps on the rail: headlines speak party
+  wording and the stopwatch is the one clock (R47). Comments set in
+  body type; actions and events in mono. The web filters per-tick leaks
+  and all but the latest Core death: what remains is authorship and
+  outcome, not an audit. The sim keeps the full authoritative Feed, and
+  the door's JSON keeps the full facts for agents.
 - **Wave line**: over the arena's top edge — the wave number as a flap
   cell, the boss round's amber flag when the wave carries a boss, then
-  Kills, Deaths and Time as guarded plain text. The marks
+  Kills, Deaths and Time: labels in the 10px mono uppercase label
+  plane, values beside them as guarded plain text (R44). The marks
   say when a spawn can happen, never what; the plan stays hidden until
   each spawn fires.
 - **Stats row**: mono microlabels over tabular counters — Health,
   Kills, Deaths — updated as guarded plain text; the fold never
   carries 20 Hz noise.
 - **Time read**: the run's elapsed time as flap digits, with an hours
-  field past the first hour — the only clock on the screen. The run is
-  endless; no countdown rides it, and a pause never moves it.
+  field past the first hour — the only clock on the screen. One
+  timestamp source (the hud's run-relative ticks) drives both this read
+  and the wave line's Time counter; the seconds digits fold short so
+  each fold completes inside the 1 s cadence it rides, and the dramatic
+  fold stays on minute and banner changes. The run is endless; no
+  countdown rides it, and a pause never moves it.
 - **Players row**: one chip per player, the name in the player's
   colour and the purse beside it; click selects. The selected player's
   name and colour fill
@@ -308,9 +349,13 @@ wash over the authored glyph, never a shape change.
   player or an enemy fills it; Escape clears the selection. For a
   special enemy, a click names its buff.
 - **Pregame overlay**: the brand cascade per-letter, the waiting line,
-  the join steps as numbered mono lines, the roster as colour chips,
-  the kill-reward rate as one line, and the start button — surface
-  styled, not gated.
+  the join steps as numbered mono lines, the URL and the join code as
+  mono lines beside them when the boot injects them (R45 — the capture
+  harness's channel; the sim needs nothing), the roster as colour
+  chips, the kill-reward rate as one line, and the start button —
+  surface styled, not gated. The navbar band above it renders bare —
+  no wordmark, no doors, no truth (R44, the wireframe's "navbar
+  only"); the plate is the screen.
 - **Module list**: one run row per Tower, grouped under each player's
   chip — the row names its Tower, its program-state mark, and the
   Module's label, description, draw, loaded tick, and loaded state;
@@ -327,7 +372,9 @@ wash over the authored glyph, never a shape change.
   prints anywhere.
 - **Banner**: per-letter flap cascade over the stage (36ms stagger);
   past 24 characters it reads as one plain mono plate. Sub-line mono
-  amber.
+  amber; a tower event's sub-line pins its owner — name and colour
+  chip. The banners queue sequentially (R46): a burst plays every
+  announcement in order, and no fold drops.
 - **Showcases**: dev-only. The arena showcase scripts the model's
   beats — the boundary, the trickle, the pair, the counter wall (glyph
   and formation read before engagement), the leaks, the death with the

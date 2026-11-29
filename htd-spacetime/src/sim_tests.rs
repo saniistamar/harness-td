@@ -3149,8 +3149,12 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
         .expect("the ladder tier affordable");
     push(&test, programs::RELOCATE).expect("relocate staged");
     let accepted = last_row(&test, "load_accepted").expect("acceptance row");
-    assert!(accepted.text.contains("test.json"), "the row names the program: {}", accepted.text);
-    assert!(accepted.text.contains("staged"), "the row names the stage: {}", accepted.text);
+    assert_eq!(accepted.text, "tower 2 program live", "the headline is the party fact: {}", accepted.text);
+    assert!(
+        accepted.details.contains("module: test.json") && accepted.details.contains("draw:"),
+        "the module and its draw ride the details: {}",
+        accepted.details
+    );
     // Movement is telemetry, not feed (024 D13): the relocate walks, and
     // no `move` row lands.
     step(&test, 300);
@@ -3335,13 +3339,12 @@ fn feed_rows_carry_actor_and_details() {
     let test = ctx();
     session(&test);
     // The session events: join attributes the player, start is the system's.
+    // R47: the join's headline is the name; the details column stays empty —
+    // the colour rides the author chip and the roster, the id the actor.
     let join_row = last_row(&test, "join").expect("the join row");
     assert_eq!(join_row.actor, 1);
-    assert!(
-        join_row.details.starts_with("player: 1 · name: host · colour: #"),
-        "the join's facts: {}",
-        join_row.details
-    );
+    assert_eq!(join_row.text, "host joined", "the join's headline: {}", join_row.text);
+    assert!(join_row.details.is_empty(), "the join carries no KV details: {}", join_row.details);
     let start_row = last_row(&test, "start").expect("the start row");
     assert_eq!(start_row.actor, 0);
     assert_eq!(start_row.details, "roster: 1 · rate: 1");
@@ -3349,7 +3352,7 @@ fn feed_rows_carry_actor_and_details() {
     place_one(&test);
     let place_row = last_row(&test, "place").expect("the place row");
     assert_eq!(place_row.actor, 1);
-    assert_eq!(place_row.details, "tower: 1 · cost: 10");
+    assert_eq!(place_row.details, "cost: 10");
     fund(&test, 1_000.0);
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
         buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
@@ -3409,8 +3412,8 @@ fn folds_per_kind_and_actor() {
     let second = places.iter().find(|r| r.actor == 2).expect("player 2's row");
     assert!(first.text.contains("tower 1") && first.text.contains("tower 2"), "{}", first.text);
     assert!(second.text.contains("tower 3") && second.text.contains("tower 4"), "{}", second.text);
-    assert_eq!(first.details, "tower: 1 · cost: 10", "the fold keeps the first row's facts");
-    assert_eq!(second.details, "tower: 3 · cost: 10");
+    assert_eq!(first.details, "cost: 10", "the fold keeps the first row's facts");
+    assert_eq!(second.details, "cost: 10");
 }
 
 /// Different players' rows never merge attribution (027 R13/D11): each row
@@ -3437,8 +3440,8 @@ fn cross_player_rows_never_merge() {
     let two = places.iter().find(|r| r.actor == 2).expect("player 2's row");
     assert!(one.text.contains("tower 1") && !one.text.contains("tower 2"), "{}", one.text);
     assert!(two.text.contains("tower 2") && !two.text.contains("tower 1"), "{}", two.text);
-    assert_eq!(one.details, "tower: 1 · cost: 10");
-    assert_eq!(two.details, "tower: 2 · cost: 10");
+    assert_eq!(one.details, "cost: 10");
+    assert_eq!(two.details, "cost: 10");
     // The prose too: two voices, four rows, each attributed to its poster.
     for (player, text) in [(1u32, "one"), (2, "two"), (1, "three"), (2, "four")] {
         test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
@@ -3849,8 +3852,8 @@ fn join_in_pregame_mints_and_events() {
         test.db.feed().identity().filter(id).filter(|r| r.kind == "join").collect();
     joins.sort_by_key(|r| r.id);
     assert_eq!(joins.len(), 2, "one event per join");
-    assert!(joins[0].text.contains("player 1") && joins[0].text.contains("ada"), "{}", joins[0].text);
-    assert!(joins[1].text.contains("player 2") && joins[1].text.contains("grace"), "{}", joins[1].text);
+    assert_eq!(joins[0].text, "ada joined", "{}", joins[0].text);
+    assert_eq!(joins[1].text, "grace joined", "{}", joins[1].text);
 }
 
 /// Once running, the roster is locked: join refuses (D4/R11).
@@ -4282,10 +4285,12 @@ fn cross_player_act_reowns_and_prices() {
     let row = &tower_rows(&test)[0];
     assert_eq!(row.owner, 2, "the tower re-owned to the actor");
     assert_eq!(row.program_json, "", "staged, not yet live");
-    assert!(last_row(&test, "load_accepted")
-        .expect("the acceptance row")
-        .text
-        .contains("7/30"), "grace's own cap priced the load");
+    assert!(
+        last_row(&test, "load_accepted")
+            .expect("the acceptance row")
+            .details
+            .contains("draw: 7"), "grace's own priced load carries its draw"
+    );
     // The refusal path keeps the owner and the running program: GUARD
     // draws 29 over grace's free 30 − 7 — ada still owns the tower.
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
