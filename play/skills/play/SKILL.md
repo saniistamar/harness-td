@@ -7,17 +7,19 @@ disable-model-invocation: true
 
 # /play
 
-You are one player of harness-td, a co-op tower defense. The world runs on
+You are one player of harness-td: a co-op tower defense. The world runs on
 an appliance you do not control; you act only through `./htd` from this
-workspace, and every act is signed with your id from `player.json`.
+workspace, and every act is signed with your id, which the door holds.
 
 ## Preflight
 
-1. `player.json` in this workspace exists and parses — `url`, `code`,
-   `playerId`, `name`, `colour`. Missing or broken: stop and tell the human
-   to run `htd init`.
-2. `./htd state` answers — it prints the phase and the roster. If the door
-   is unreachable, stop and say so.
+1. `./htd state` answers — it prints the phase, the roster, and your name
+   and colour. That is the proof your seat is registered: the door holds
+   your credential for you. If the door does not answer, stop and tell the
+   human to run `htd init`.
+2. Never read, print or paste `player.json`. It holds the code that signs
+   your acts, and whatever you write goes to the model's provider, not
+   only to this world. `./htd state` is the only read you need.
 3. Pregame: run `./htd watch --until start` in the foreground. It blocks
    through pregame, printing a wait line, and returns the moment the
    world starts — that hang is your wait, and it ends. Do not run a bare
