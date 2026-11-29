@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Stage the payload the sprite installs (024 P5.1): module wasm, frontman
-# release, SPA dist, htdctl, the pie distro, and the wasm-opt wrapper.
-# Writes into dist/payload/ and prints the five sha256 sums.
+# Stage the payload the sprite installs (024 P5.1): module wasm, service
+# release, SPA dist, htdctl, the authored data, and the wasm-opt binary.
+# Writes into dist/payload/ and prints the sha256 sums.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -14,9 +14,12 @@ echo "== module wasm"
 cp "$root/htd-spacetime/target/wasm32-unknown-unknown/release/htd_spacetime.wasm" \
 	"$out/htd_spacetime.wasm"
 
-echo "== frontman release"
+echo "== the service release"
 (cd "$root/htd-service" && MIX_ENV=prod mise exec -- mix release --overwrite)
-tar czf "$out/htd_service.tar.gz" -C "$root/htd-service/_build/prod/rel" .
+# The tarball's ROOT carries bin/htd_service: the setup script untars it
+# into /srv/htd/server and requires bin/htd_service there. Tarring the
+# rel directory itself would nest it one level too deep.
+tar czf "$out/htd_service.tar.gz" -C "$root/htd-service/_build/prod/rel/htd_service" .
 
 echo "== the watch"
 (cd "$root/htd-web" && VITE_DB_NAME=htd mise exec -- pnpm run build)
@@ -29,8 +32,6 @@ tar czf "$out/htdctl-dist.tar.gz" -C "$root/htdctl" dist package.json pnpm-lock.
 echo "== the authored data (the door's projections read it)"
 tar czf "$out/data-dist.tar.gz" -C "$root" data
 
-echo "== the seat"
-tar czf "$out/pie-dist.tar.gz" -C "$root" pie
 
 # The sprite gets the static binaryen 133 binary (not the host wrapper: the
 # CLI's -all flag strip is a host-publish concern, and the sprite runs

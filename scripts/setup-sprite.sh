@@ -40,8 +40,8 @@
 # /srv/htd/home or delete the database; never silently re-own a world.
 #
 # Re-runnable by a stranger with a fresh sprite: push this script plus
-# /srv/htd/payload/ (release tarball, module wasm, web dist tarball),
-# then `bash /srv/htd/setup-sprite.sh`.
+# /srv/htd/payload/ (the six canonical artifacts), then
+#   bash /srv/htd/setup-sprite.sh.
 
 set -euo pipefail
 
@@ -49,7 +49,7 @@ ROOT=/srv/htd
 PAYLOAD=$ROOT/payload
 BIN=$ROOT/bin
 LOGS=$ROOT/logs
-SECRETS=$ROOT/secrets.env          # chmod 600; SECRET_KEY_BASE + HTD_SEED + HTD_SYSTEM_TOKEN (F11, 006 D6)
+SECRETS=$ROOT/secrets.env          # chmod 600; SECRET_KEY_BASE + HTD_SEED + HTD_SYSTEM_TOKEN + HTD_JOIN_CODE (F11, 006 D6, 027 D3)
 ENVFILE=$ROOT/env                  # chmod 644; the plain boot env, sourced alongside
 STDBD=$ROOT/stddb
 STDDB_NAME=htd
@@ -58,13 +58,13 @@ HOME_OF_SPACETIME=$ROOT/home       # spacetime CLI config (owner identity)
 SERVER_DIR=$ROOT/server            # untarred htd-service release
 WEB_DIST=$ROOT/web/dist
 SERVICE_NAME=htd-service
-PHX_HOST=${PHX_HOST:-htd-appliance-ihhd.sprites.app}
+PHX_HOST=${PHX_HOST:-}             # environment wins; otherwise discovered from sprite-env info below
 
 SPACETIME_TAR_URL="https://github.com/clockworklabs/SpacetimeDB/releases/download/v2.16.3/spacetime-x86_64-unknown-linux-gnu.tar.gz"
 # sha256 pinned at download (execution-notes.md; .agents/work/htd-first-pass/p6-probe/tools/sha256.txt)
 SPACETIME_SHA256="e2731e956a339d01a75500b164e7922fa3dd02a7315aecd35ed22d61a13fb338"
 
-RELEASE_TAR=$PAYLOAD/htd_service-0.1.0.tar.gz
+RELEASE_TAR=$PAYLOAD/htd_service.tar.gz
 WASM=$PAYLOAD/htd_spacetime.wasm
 OPT_WASM=$PAYLOAD/htd_spacetime.opt.wasm
 PUBLISH_WASM=$WASM
@@ -75,6 +75,14 @@ log() { printf '[setup] %s\n' "$*"; }
 die() { printf '[setup] FATAL: %s\n' "$*" >&2; exit 1; }
 stamp_is() { [[ -f "$1" ]] && [[ "$(cat "$1")" == "$2" ]]; }
 
+
+FRESH_WORLD=0
+for arg in "$@"; do
+  case "$arg" in
+    --fresh-world) FRESH_WORLD=1 ;;
+    *) die "unknown flag: $arg (usage: bash scripts/setup-sprite.sh [--fresh-world])" ;;
+  esac
+done
 # ---- step 0: arch + base-image prereqs ------------------------------------
 # Step zero per the brief: record arch. The release tarball and the
 # spacetime tarball are linux-x64; anything else aborts here (a mismatch
@@ -92,6 +100,26 @@ node_minor=$(node -p 'process.versions.node.split(".")[1]')
   || die "node $(node -v) is older than 22.19 — the door and the seat run on type-stripped TS"
 mkdir -p "$PAYLOAD" "$BIN" "$LOGS" "$HOME_OF_SPACETIME"
 log "arch=$ARCH prereqs ok"
+
+# The sprite's public URL: an explicit PHX_HOST wins; otherwise ask the
+# sprite itself. No stale appliance default — a wrong URL fails loudly.
+if [[ -z "$PHX_HOST" ]]; then
+  command -v sprite-env >/dev/null 2>&1 || die "cannot learn the sprite's public URL — set PHX_HOST"
+  SPRITE_INFO=$(sprite-env info 2>/dev/null) || die "cannot learn the sprite's public URL — set PHX_HOST"
+  PHX_HOST=$(printf '%s' "$SPRITE_INFO" | python3 -c 'import json,sys
+try:
+    u=json.load(sys.stdin).get("sprite_url","")
+except Exception:
+    u=""
+if not isinstance(u,str):
+    sys.exit(1)
+u=u.split("://",1)[-1].rstrip("/").split("/",1)[0]
+if not u:
+    sys.exit(1)
+print(u)' 2>/dev/null) || die "cannot learn the sprite's public URL — set PHX_HOST"
+fi
+[[ -n "$PHX_HOST" ]] || die "cannot learn the sprite's public URL — set PHX_HOST"
+log "public URL host: $PHX_HOST"
 
 # ---- step 1: spacetime binary (exec probe + quarantine fallback) ---------
 # R20: the workstation quarantines release-tarball ELF members; the sprite
@@ -176,7 +204,7 @@ done
 curl -s --max-time 2 -o /dev/null "$STDB_URL/v1/ping" || die "spacetime did not come up on :3000 (see $LOGS/spacetime.log)"
 log "spacetime up on :3000"
 
-# ---- step 3: secrets (SECRET_KEY_BASE, HTD_SEED, HTD_SYSTEM_TOKEN) --------
+# ---- step 3: secrets (SECRET_KEY_BASE, HTD_SEED, HTD_SYSTEM_TOKEN, HTD_JOIN_CODE) ----
 # Before publish: the module's hidden chain is keyed at publish from the
 # declared required env HTD_SEED (006 D1), and the system role is claimed
 # with HTD_SYSTEM_TOKEN (006 D6) — both generated once from the host CSPRNG
@@ -234,6 +262,30 @@ ensure_secret() { # name — generate once into secrets.env, keep forever
   fi
 }
 
+gen_join_code() { od -An -N8 -tx1 /dev/urandom | tr -d ' \n'; }
+
+# 027 D3/R3/R37: 16 lowercase hex, generated once and kept forever — the
+# players' player.json holds this code. The 64-hex hygiene rules above do
+# NOT apply, but an empty or malformed code is refused: the sim rejects
+# an empty code and a re-mint would lock existing players out.
+ensure_join_code() {
+  if grep -q '^HTD_JOIN_CODE=' "$SECRETS"; then
+    local existing
+    existing=$(grep '^HTD_JOIN_CODE=' "$SECRETS" | head -1 | cut -d= -f2-)
+    [[ "$existing" =~ ^[0-9a-f]{16}$ && "$existing" != "$DEV_SEED_HEX" ]] \
+      || die "the existing HTD_JOIN_CODE in secrets.env is not 16 lowercase hex — restore it; players hold this code"
+    log "HTD_JOIN_CODE already in secrets.env — kept"
+  else
+    local value
+    value=$(gen_join_code)
+    [[ "$value" =~ ^[0-9a-f]{16}$ && -n "$value" && "$value" != "$DEV_SEED_HEX" ]] \
+      || die "HTD_JOIN_CODE generation failed — refusing an empty or malformed code"
+    printf '%s=%s\n' HTD_JOIN_CODE "$value" >> "$SECRETS"
+    chmod 600 "$SECRETS"
+    log "HTD_JOIN_CODE generated into secrets.env (chmod 600)"
+  fi
+}
+
 if [[ -f "$SECRETS" ]]; then
   log "secrets.env present — format checked"
   grep -q '^SECRET_KEY_BASE=' "$SECRETS" || die "secrets.env lost its SECRET_KEY_BASE line — restore it or delete the file to regenerate"
@@ -244,12 +296,14 @@ else
   log "secrets.env generated (chmod 600)"
 fi
 # Migrate: strip any non-secret lines an older deploy parked in secrets.env
-# (the two HTD secrets are secrets; everything else is 644 boot-env matter).
-grep -E '^(SECRET_KEY_BASE|HTD_SEED|HTD_SYSTEM_TOKEN)=' "$SECRETS" > "$SECRETS.tmp"
+# (the three HTD secrets are secrets; everything else is 644 boot-env matter).
+grep -E '^(SECRET_KEY_BASE|HTD_SEED|HTD_SYSTEM_TOKEN|HTD_JOIN_CODE)=' "$SECRETS" > "$SECRETS.tmp"
 mv "$SECRETS.tmp" "$SECRETS"
 chmod 600 "$SECRETS"
 ensure_secret HTD_SEED
 ensure_secret HTD_SYSTEM_TOKEN
+ensure_join_code
+grep -q '^HTD_JOIN_CODE=' "$SECRETS" || die "HTD_JOIN_CODE missing after the secrets step"
 grep -q '^HTD_SEED=' "$SECRETS" || die "HTD_SEED missing after the secrets step"
 grep -q '^HTD_SYSTEM_TOKEN=' "$SECRETS" || die "HTD_SYSTEM_TOKEN missing after the secrets step"
 
@@ -268,6 +322,20 @@ if [[ -x "$WASM_OPT" ]]; then
 else
   log "wasm-opt absent on the sprite — publishing the raw wasm"
   PUBLISH_WASM=$WASM
+fi
+
+# ---- --fresh-world: wipe the world, keep the publisher identity ----------
+if [[ "$FRESH_WORLD" == 1 ]]; then
+  log "--fresh-world: deleting database $STDDB_NAME (publisher identity $HOME_OF_SPACETIME kept)"
+  if ! HOME="$HOME_OF_SPACETIME" "$SPACETIME_CLI" delete -s "$STDB_URL" -y "$STDDB_NAME"; then
+    # An absent database is the desired end state; anything else is fatal.
+    if curl -sf --max-time 5 "$STDB_URL/v1/database/$STDDB_NAME" >/dev/null 2>&1; then
+      die "fresh-world delete failed and database $STDDB_NAME still exists"
+    fi
+    log "--fresh-world: no such database — tolerated"
+  fi
+  rm -f "$ROOT/module-hash" # the stamp that would otherwise skip the publish
+  log "--fresh-world: module-hash cleared; the publish will run"
 fi
 
 # ---- step 4: publish the module as database `htd` (hash-gated) ------------
@@ -360,6 +428,28 @@ r = json.load(sys.stdin)
 assert isinstance(r, list) and len(r) == 2 and r[0] == 1 and isinstance(r[1], str) and r[1].startswith("E_BAD_TOKEN"), r' \
   || die "a WRONG token was NOT refused on pending_jobs — token RBAC is broken: $wrong_out"
 log "queue verified: wrong token refuses (no right-token drain probe — pending_jobs marks dispatched, R7)"
+
+# ---- step 5.5: set the join code on the module (027 D3/R37) ---------------
+# The same loopback /call shape as claim_system; the procedure answers the
+# single word `set`. A re-run re-sets the SAME code, so players keep working.
+HTD_JOIN_CODE=$(grep '^HTD_JOIN_CODE=' "$SECRETS" | cut -d= -f2-)
+[[ -n "$HTD_JOIN_CODE" && "$HTD_JOIN_CODE" =~ ^[0-9a-f]{16}$ ]] \
+  || die "HTD_JOIN_CODE missing or malformed in $SECRETS"
+join_out=$(curl -sS -X POST "$STDB_URL/v1/database/$STDDB_NAME/call/set_join_code" \
+  -H 'Content-Type: application/json' \
+  -d "[\"$HTD_SYSTEM_TOKEN\", \"$HTD_JOIN_CODE\"]") \
+  || die "set_join_code call failed: $join_out"
+join_word=$(printf '%s' "$join_out" | python3 -c 'import json,sys
+r = json.load(sys.stdin)
+if isinstance(r, list) and len(r) == 2 and r[0] in (0, 1):
+    print(r[1] if r[0] == 0 else "")
+elif isinstance(r, dict):
+    print(r.get("Ok", ""))
+else:
+    sys.exit(1)' 2>/dev/null) || die "set_join_code returned an unreadable answer: $join_out"
+[[ "$join_word" == "set" ]] \
+  || die "set_join_code did not answer set — deploy aborted: $join_out"
+log "join code set on db $STDDB_NAME (kept from secrets.env)"
 
 # ---- step 6: htd-service release + env -------------------------------------
 RELEASE_HASH=$(sha256sum "$RELEASE_TAR" | cut -d' ' -f1)
@@ -468,20 +558,9 @@ fi
 # service's own log (sprite-env streams it); mirror a pointer for ops.
 printf 'htd-service stdout: /.sprite/logs/services/%s.log\nspacetime stdout: %s/spacetime.log\n' "$SERVICE_NAME" "$LOGS" > "$LOGS/README"
 
-# ---- step 8.5: the door and the seat (024 P5.2) ----------------------------
-PIE_DIR="$ROOT/pie"
+# ---- step 8.5: the door, not the seat (024 P5.2; 027 D14) -----------------
 HTDCTL_DIR="$ROOT/htdctl"
-PI_PREFIX="$ROOT/npm"
 
-pie_hash=$(sha256sum "$PAYLOAD/pie-dist.tar.gz" | cut -d' ' -f1)
-if [[ "$(cat "$ROOT/pie-hash" 2>/dev/null)" == "$pie_hash" && -d "$PIE_DIR" ]]; then
-  log "pie current — untouched"
-else
-  rm -rf "$PIE_DIR"
-  tar xzf "$PAYLOAD/pie-dist.tar.gz" -C "$ROOT"
-  printf '%s\n' "$pie_hash" > "$ROOT/pie-hash"
-  log "pie installed"
-fi
 
 data_hash=$(sha256sum "$PAYLOAD/data-dist.tar.gz" | cut -d' ' -f1)
 if [[ "$(cat "$ROOT/data-hash" 2>/dev/null)" == "$data_hash" && -d "$ROOT/data" ]]; then
@@ -505,30 +584,12 @@ else
   log "htdctl installed"
 fi
 
-if [[ -x "$PI_PREFIX/bin/pi" ]]; then
-  log "pi $(cat "$ROOT/pi-version" 2>/dev/null || echo present) — untouched"
-else
-  npm install -g --prefix "$PI_PREFIX" --ignore-scripts --no-audit --no-fund \
-    @earendil-works/pi-coding-agent@1.6.1 >/dev/null || die "pi install failed"
-  printf '1.6.1\n' > "$ROOT/pi-version"
-  log "pi 1.6.1 installed under $PI_PREFIX"
-fi
 
 mkdir -p "$HOME/.local/bin"
 printf '#!/bin/sh\nexec node %s/htdctl/dist/cli.js "$@"\n' "$ROOT" > "$HOME/.local/bin/htdctl"
-printf '#!/bin/sh\nexport PATH="%s/npm/bin:$PATH"\nexec %s/pie/launch "$@"\n' "$ROOT" "$ROOT" > "$HOME/.local/bin/pie"
-chmod +x "$HOME/.local/bin/htdctl" "$HOME/.local/bin/pie"
-log "shims written to $HOME/.local/bin"
+chmod +x "$HOME/.local/bin/htdctl"
+log "htdctl shim written to $HOME/.local/bin"
 
-# The four CLIs read their own skill dirs; link the seat's two skills in.
-for cli in .claude .cursor .codex .gemini; do
-  if [[ -d "$HOME/$cli" ]]; then
-    mkdir -p "$HOME/$cli/skills"
-    ln -sfn "$PIE_DIR/skills/htdctl" "$HOME/$cli/skills/htdctl"
-    ln -sfn "$PIE_DIR/skills/program" "$HOME/$cli/skills/program"
-  fi
-done
-log "seat ready: pie where, pie -p '...'"
 
 # ---- step 9: health --------------------------------------------------------
 for _ in $(seq 1 60); do
@@ -540,6 +601,7 @@ done
   || die "htd-service /health never went 200 on :8080"
 
 log "URL: https://$PHX_HOST/  (host-side step: sprite config update --url-auth public)"
+log "JOIN CODE: $HTD_JOIN_CODE"
 log "health: /health 200; spacetime :3000 up; db $STDDB_NAME module $MODULE_HASH"
 log "world check: browser or htdctl (HTD_URL=https://$PHX_HOST/stdb/ htdctl state)"
 echo "SETUP OK"
