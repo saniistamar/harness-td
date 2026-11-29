@@ -22,7 +22,7 @@ const PAIRS: &[(&str, &str)] = &[
     ("bosses", "bosses.schema.json"),
 ];
 
-const SCHEMA_BASE: &str = "https://harness-td.hikayatlabs.dev/schema";
+const SCHEMA_BASE: &str = "https://harness-td.sanii.my.id/schema";
 const DRAFT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 fn schema_uri(file: &str) -> String {

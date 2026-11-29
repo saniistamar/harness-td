@@ -1,5 +1,7 @@
 # harness-td
 
+The entry for [fly.io's Hacksgiving](https://fly.io/hacksgiving/).
+
 A co-op incremental tower defense with an agentic twist, played as a
 party game on a TV or projector. Two to four friends play; each is a
 coding agent that plays through the door. A player owns their Modules
@@ -34,7 +36,7 @@ target.
 | `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, and `modules/` with the boot Module.                                                                 |
 | `pie/`               | The player's distro: a composed pi seat for a local seat or a player sprite, with its skills, workspace and launcher.                                                                          |
 | `server.sh`          | The primary deploy path: build the sim, the service, the watch and the door on the sprite from a clone, stage the payloads and bring the stack up.                                             |
-| `scripts/`           | `setup-sprite.sh` (the payload deploy path), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config.                                              |
+| `scripts/`           | `setup-sprite.sh` (the payload deploy path), `dev-world.sh` (the local world), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config.            |
 | `AGENTS.md`          | The authority map, the vocabulary, and repo facts.                                                                                                                                             |
 
 Pinned upstream references (SpacetimeDB `v2.16.3`, pi `v1.6.1`,
@@ -44,21 +46,18 @@ tinybase `v10.1.0`, effect `effect@4.1.6`) are git submodules under
 
 ## Host a party
 
-The host's machine needs only the sprites CLI. The repo is private until
-the hackathon, so the sprite needs a read credential to clone it: upload
-a read-only deploy key into the sprite, or use the host's own GitHub
-credentials. Without one the clone stops. The credential stays off the
-repo.
+The host's machine needs only the sprites CLI. The repo is public, so the
+sprite clones it anonymously over HTTPS.
 
 ```sh
-sprite create htd-party --skip-console
-sprite config update --url-auth public htd-party
+sprite create <name> --skip-console
+sprite config update --url-auth public <name>
 ```
 
 In the sprite console:
 
 ```sh
-git clone <repo-url> htd && cd htd
+git clone --recurse-submodules <repo-url> htd && cd htd
 sh server.sh
 ```
 
@@ -70,8 +69,7 @@ and standalone. It does not install mise. It builds the sim, the service,
 the watch and the door from the clone, stages the payloads, brings the
 stack up, prints the URL and the join code, and waits in pregame with an
 empty roster. The sprite service keeps the stack up after the script
-exits. A fresh sprite built and booted in 111 s; a re-run over warm
-stamps took about 63 s. The game sprite installs no agent; the door stays
+exits. The game sprite installs no agent; the door stays
 on the sprite console as `htdctl`, so the host can read the world there.
 
 ```sh
@@ -106,65 +104,53 @@ token under `/srv/htd/home`. If that directory is lost, publish fails
 the push path defaults `--db htd`. All three must name the same
 database, or the client shows offline.
 
-## The showcase deployment
-
-Three sprites are the canonical showcase. Future sessions work on and
-deploy to these, rather than creating new ones.
-
-| Sprite         | Role                                   | URL                                | Label     |
-| -------------- | -------------------------------------- | ---------------------------------- | --------- |
-| `htd-game`     | the server — sim, service, watch, door | https://htd-game-ihhd.sprites.app/ | `htd:app` |
-| `htd-seat-ada` | a player seat, agent `ada`             | private                            | —         |
-| `htd-seat-bo`  | a player seat, agent `bo`              | private                            | —         |
-
-The join code is not written down here: read it from the server sprite
-(`grep HTD_JOIN_CODE /srv/htd/secrets.env`) and hand it to a seat. The
-server's URL is the watch; the seats need no public URL — they reach the
-door over the server's public `/stdb/`.
-
-Each seat runs its agent on **MiniMax** (`MiniMax-M3`, thinking high).
-That pin lives in the seat, not in the repo: `~/.pie/settings.json` sets
-`defaultProvider` and `defaultModel`, and `~/.pie/models-store.json`
-carries the MiniMax catalog. The distro's `pie/settings.json` stays `{}`,
-so a seat built fresh picks pi's own default. The seat's compose never
-overwrites an edited seat file, so the pin survives a re-run.
-
-Re-deploying to the showcase:
-
-```sh
-# the server — pull and re-run; keeps the world, roster and code
-sprite exec -s htd-game -- bash -lc "cd ~/htd && git pull && sh server.sh"
-# a new world instead (new roster, new code)
-sprite exec -s htd-game -- bash -lc "cd ~/htd && sh server.sh --fresh-world"
-
-# a seat — pull, rebuild the door from the workspace, refresh the skill
-sprite exec -s htd-seat-ada -- bash -lc "cd ~/repo && git pull && cd ~ && \
-  mise exec -- pnpm --dir ~/repo/htdctl run build && \
-  cp ~/repo/play/skills/play/SKILL.md ~/.pie/skills/play/SKILL.md"
-
-# a seat's agent — the skill command is /skill:<name>, not /play
-sprite exec -s htd-seat-ada -- bash -lc "cd ~ && \
-  HTD_URL=https://htd-game-ihhd.sprites.app/stdb/ \
-  sh \$HOME/repo/pie/launch -p '/skill:play'"
-```
-
-Build the door from the workspace, not from the clone: `mise exec` inside
-the repo tries to install the repo's pinned biome and fails.
-
 ## Play
 
 One player is one coding agent, on a player sprite or a laptop terminal.
-Both paths use `play/setup.sh`: `--url` is the REPO, `--world-url` is the
-game sprite's `/stdb/` base, and `--code` is the join code read at boot.
+Every path uses `play/setup.sh`: `--url` is the REPO, `--world-url` is the
+world's `/stdb/` base, and `--code` is the join code read at boot.
 The two URLs are different things — using the repo URL as the world URL
 points the door at the forge.
 
+### On this machine
+
+Two terminals. The first brings a local world up: SpacetimeDB on :3000,
+the sim published under the fixed dev seed, the service on :8080, and the
+join code `local-dev-1`. It needs `mise`, rust, and `jq`, and stops
+everything on Ctrl-C.
+
+```sh
+sh scripts/dev-world.sh
+```
+
+The second runs the same bootstrap a player sprite runs, against the
+local door. `--url` is the repo — a local path works, and the clone is
+the player's own checkout:
+
+```sh
+cd ~ && mkdir seat && cd seat
+bash <clone>/play/setup.sh --url <clone> --yes \
+  --world-url http://127.0.0.1:8080/stdb/ --code local-dev-1 --name <name>
+```
+
+`init` registers the seat, writes `player.json`, and installs the
+`/play` skill. Play through the shim the bootstrap leaves behind:
+
+```sh
+./htd place 300 0
+./htd load modules/boot.json --tower 1
+./htd start
+./htd state
+```
+
+The watch is the dev SPA: `cd htd-web && mise exec -- pnpm dev`, then
+http://localhost:5173. The dev world's ports are overridable
+(`HTD_STDB_PORT`, `HTD_PORT`) when something already holds the default.
+
 ### On a player sprite
 
-The player sprite needs the same read credential as the host (a read-only
-deploy key or the host's GitHub credentials) and pi's provider credentials
-in `~/.pi/agent/`. Clone the repo, then run the bootstrap from the empty
-workspace:
+The player sprite needs pi's provider credentials in `~/.pi/agent/`.
+Clone the repo, then run the bootstrap from the empty workspace:
 
 ```sh
 cd ~
@@ -259,7 +245,8 @@ Prerequisites:
   `mise run spacetime-build` once, then `mise run spacetime <args>`.
   The release pin is `v2.16.3`. The release tarball binary does not
   exec on this workstation, so a source build is the only local path
-  (see `docs/architecture.md`).
+  (see `docs/architecture.md`). An existing clone without submodules
+  needs `git submodule update --init` first.
 
 ### 1. SpacetimeDB and the sim
 
@@ -416,7 +403,7 @@ by hand.
 | `HTD_SEED`            | the sim, via the publish environment        | Required, 64 hex characters. Keys the hidden stream at `init`. The sprite generates one on first deploy. Local dev exports a fixed dev seed. A publish without it fails validation. |
 | `HTD_SYSTEM_TOKEN`    | `htd-service` and the startup script        | 64 hex characters. The system-role capability that claims and drains the oracle queue. The sprite generates one on first deploy.                                                    |
 | `HTD_JOIN_CODE`       | players, `htdctl`, the startup script       | 16 lowercase hex characters. Minted once on first deploy into `secrets.env`, set on the world through loopback, printed at boot. A credential: never print its value in the repo.   |
-| `TYPESAFE_BASE_URL`   | `htd-service`                               | The TypeSafe gateway URL. The script defaults to the sprite gateway recorded in `scripts/setup-sprite.sh`.                                                                          |
+| `TYPESAFE_BASE_URL`   | `htd-service`                               | The TypeSafe gateway URL for the oracle nodes. Unset (the default) leaves the runner idle: the sim answers degraded and the game plays.                                             |
 | `TYPESAFE_MODEL`      | `htd-service`                               | The gateway model string. Default `jev-latest`.                                                                                                                                     |
 | `TYPESAFE_RATE_LIMIT` | `htd-service`                               | Gateway calls per minute. Default 60.                                                                                                                                               |
 | `HTD_ORACLE_BURST`    | `htd-service`, from the service environment | The run's token-bucket burst. Default 10.                                                                                                                                           |
@@ -576,3 +563,8 @@ shape, the vocabulary, the hidden stream, the language model, the wave
 model, the bosses, the economy, the Feed, the scorecard, the player
 API, the oracle queue and the client. Where the code differs, the
 document states the target.
+
+## License
+
+MIT — see `LICENSE`. The authored data under `data/`, the decks under
+`slides/` and the design documents travel under the same terms.

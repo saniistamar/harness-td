@@ -19,7 +19,8 @@ recovered world.
 Read at boot, before the web server starts. The app reads plain environment
 variables — on the appliance sprite they live in two files the setup script
 writes and the service start sources together: `/srv/htd/secrets.env`
-(chmod 600, `SECRET_KEY_BASE` only) and `/srv/htd/env` (chmod 644, the rest
+(chmod 600 — `SECRET_KEY_BASE`, `HTD_SEED`, `HTD_SYSTEM_TOKEN` and
+`HTD_JOIN_CODE`) and `/srv/htd/env` (chmod 644, the rest
 — a config edit never needs the secret's file permissions). The app boots
 without `SPA_DIST` and without a backend; page requests then answer
 `404 {"error":"not found"}`.
@@ -29,7 +30,7 @@ without `SPA_DIST` and without a backend; page requests then answer
 | `SPACETIME_URL`   | `http://127.0.0.1:3000`     | Backend for the `/stdb` reverse proxy. `/srv/htd/env`.                                                                  |
 | `SPA_DIST`        | `../htd-web/dist`           | Static dist. `Plug.Static` serves its files. The catch-all sends its `index.html`. `/srv/htd/env`.                      |
 | `PORT`            | `4000` (dev), `8080` (prod) | HTTP listen port. `/srv/htd/env`.                                                                                       |
-| `SECRET_KEY_BASE` | none                        | Required in prod. Generate with `mix phx.gen.secret`. `/srv/htd/secrets.env` (the only secret there).                   |
+| `SECRET_KEY_BASE` | none                        | Required in prod. Generate with `mix phx.gen.secret`. `/srv/htd/secrets.env`.                                           |
 | `READ_TIMEOUT_MS` | `900000`                    | Client-socket idle ceiling (ms): a client sending nothing for this long is closed; the SDK reconnects and resubscribes. |
 | `PHX_HOST`        | `example.com`               | Host name for generated URLs. `/srv/htd/env`.                                                                           |
 
@@ -37,8 +38,7 @@ Set `PHX_SERVER=true` to start the web server inside a release.
 
 ## Commands
 
-Run from this directory. The project pins the toolchain in
-`projects/harness-td/mise.toml`.
+Run from this directory. The project pins the toolchain in `../mise.toml`.
 
 | Command                    | Effect                                                                                          |
 | -------------------------- | ----------------------------------------------------------------------------------------------- |

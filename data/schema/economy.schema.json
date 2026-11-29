@@ -1,7 +1,7 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://harness-td.hikayatlabs.dev/schema/economy.schema.json",
+	"$id": "https://harness-td.sanii.my.id/schema/economy.schema.json",
 	"title": "harness-td economy",
 	"description": "The one wallet and its sinks.",
-	"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/economy"
+	"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/economy"
 }

@@ -12,9 +12,8 @@ implementation. The sketches in `slides/` carry the intent; the docs
 state the requirements and the docs win a conflict; the code on HEAD is
 the runtime for local dev — where the code differs, this document
 states the target, and the code catches up within the co-op re-cut's
-phases; the workshop's record is history; a content report is generated
-output; `data/schema/` owns the data shapes. A reader needs none of
-those to read this document.
+phases; a content report is generated output; `data/schema/` owns the
+data shapes. A reader needs none of those to read this document.
 
 The label is **co-op incremental tower defense with an agentic twist**,
 played as a party game on a TV or projector. Two to four friends play;
@@ -56,7 +55,7 @@ progress; returning resumes the same lane.
   toolchain (no mise), installing only what the image lacks; bring the
   stack up, mint the join code, print the URL and the code, and wait in
   pregame with an empty roster. The host's machine needs only the sprites
-  CLI and a read credential for the private repo. The game sprite must
+  CLI. The game sprite must
   install no agent; the door stays on the sprite console. The payload
   path, `scripts/setup-sprite.sh`, serves release assets where a build
   on the sprite is impractical. `--fresh-world` wipes the world for a new

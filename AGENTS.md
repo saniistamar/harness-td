@@ -66,35 +66,24 @@ https://fly.io/hacksgiving/.
 
 ## Map
 
-| Path                 | Holds                                                                                                                                                                                          |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data/game/`         | The authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest, the boss pool and the kill-reward rate).                                            |
-| `data/schema/`       | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                                                                                                 |
-| `prototype/`         | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                                   |
-| `htd-spacetime/`     | The sim (Rust wasm): node language, world, reducers, scorecard.                                                                                                                                |
-| `htd-service/`       | The service (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`. Mix project `:htd_service`.                                                                                             |
-| `htd-web/`           | The SPA. Read-only spectator (start excepted): the Game screen (Feed rail, arena, right column) with the Modules and Upgrades screens and the Pregame overlay.                                 |
-| `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only Module gallery that never mounts an arena). Never product routes. |
-| `htdctl/`            | The player's door: a CLI and a daemon over the public `/stdb` API, one output contract, twelve verbs (the ten plus `join` and `start`). The bindings live here.                                |
-| `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, and `modules/` with the boot Module.                                                                 |
-| `pie/`               | The player's distro: a composed pi seat for a local seat or a player sprite, with its skills, workspace and launcher.                                                                          |
-| `server.sh`          | The primary deploy path: build the sim, the service, the watch and the door on the sprite from a clone and bring the stack up.                                                                 |
-| `scripts/`           | `setup-sprite.sh` (the payload deploy path), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config. No package of its own.                       |
-| `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                    |
-| `references/`        | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`.     |
-| `README.md`          | How to run, host, play, and develop.                                                                                                                                                           |
-| `slides/`            | Sketches: the intent. The docs state the requirements.                                                                                                                                         |
-
-## The showcase deployment
-
-Three sprites are the canonical showcase, and future work deploys to
-them rather than creating new ones: `htd-game` (the server, labelled
-`htd:app`, public URL `https://htd-game-ihhd.sprites.app/`),
-`htd-seat-ada` and `htd-seat-bo` (a player seat each, running an agent
-on `minimax/MiniMax-M3` — the pin lives in the seat's own
-`~/.pie/settings.json`, not in the distro). The join code is read from
-the server sprite at boot and handed by hand; it never enters the repo.
-`README.md` § "The showcase deployment" carries the re-deploy commands.
+| Path                 | Holds                                                                                                                                                                                                      |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data/game/`         | The authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest, the boss pool and the kill-reward rate).                                                        |
+| `data/schema/`       | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                                                                                                             |
+| `prototype/`         | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                                               |
+| `htd-spacetime/`     | The sim (Rust wasm): node language, world, reducers, scorecard.                                                                                                                                            |
+| `htd-service/`       | The service (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`. Mix project `:htd_service`.                                                                                                         |
+| `htd-web/`           | The SPA. Read-only spectator (start excepted): the Game screen (Feed rail, arena, right column) with the Modules and Upgrades screens and the Pregame overlay.                                             |
+| `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only Module gallery that never mounts an arena). Never product routes.             |
+| `htdctl/`            | The player's door: a CLI and a daemon over the public `/stdb` API, one output contract, twelve verbs (the ten plus `join` and `start`). The bindings live here.                                            |
+| `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, and `modules/` with the boot Module.                                                                             |
+| `pie/`               | The player's distro: a composed pi seat for a local seat or a player sprite, with its skills, workspace and launcher.                                                                                      |
+| `server.sh`          | The primary deploy path: build the sim, the service, the watch and the door on the sprite from a clone and bring the stack up.                                                                             |
+| `scripts/`           | `setup-sprite.sh` (the payload deploy path), `dev-world.sh` (the local world), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config. No package of its own. |
+| `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                                |
+| `references/`        | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`.                 |
+| `README.md`          | How to run, host, play, and develop.                                                                                                                                                                       |
+| `slides/`            | Sketches: the intent. The docs state the requirements.                                                                                                                                                     |
 
 ## Orientation
 
@@ -102,8 +91,7 @@ the server sprite at boot and handed by hand; it never enters the repo.
   docs state the requirements and the docs win a conflict;
   `docs/architecture.md` states the musts; the code on HEAD is the
   runtime for local dev — what it does is a fact, not a vote on the
-  design; the workshop's record is history, and no reader needs it; a
-  content report is generated output, never intent or authority;
+  design; a content report is generated output, never intent or authority;
   `data/schema/` owns the data shapes.
 - Day-to-day order: `README.md` for runs, hosting, playing and checks,
   `docs/architecture.md` for the musts, `prototype/README.md` for the

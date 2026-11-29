@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://harness-td.hikayatlabs.dev/schema/waves.schema.json",
+	"$id": "https://harness-td.sanii.my.id/schema/waves.schema.json",
 	"title": "harness-td waves",
 	"description": "The wave ladder: one global slot cooldown X and the anchor rows the run formula interpolates between (past the last anchor the budget grows +12 per wave and slots track it through the last anchor's points per slot).",
 	"type": "object",
@@ -8,13 +8,13 @@
 	"required": ["cooldownTicks", "anchors"],
 	"properties": {
 		"cooldownTicks": {
-			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt",
+			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt",
 			"description": "The one global slot cooldown X in ticks: a spent slot refills this many ticks later."
 		},
 		"anchors": {
 			"type": "array",
 			"items": {
-				"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/wavePoint"
+				"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/wavePoint"
 			}
 		}
 	}

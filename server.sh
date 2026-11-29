@@ -5,8 +5,8 @@
 #
 # Runs from the clone root. Builds with the IMAGE's toolchain (no mise),
 # stages the six canonical payloads under /srv/htd/payload, then hands the
-# bring-up to scripts/setup-sprite.sh. The clone credential is supplied by
-# the host (an ephemeral deploy key); this script never clones or embeds one.
+# bring-up to scripts/setup-sprite.sh. The clone is the host's to make;
+# this script never clones and never embeds a credential.
 # Every step checks, then acts: a re-run rebuilds only what changed.
 
 set -eu

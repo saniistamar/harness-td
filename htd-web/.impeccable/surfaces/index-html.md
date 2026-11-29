@@ -28,9 +28,8 @@ related_targets: []
   upgrades — are the three screens; Escape always returns to Game; the
   start button on the Pregame overlay is the surface's only mutation.
 - Constraints: real 20 Hz rows only; zero runtime CDN dependencies;
-  `biome check .` gate; the repo checks stay green; the wireframes
-  (`priv/harness-td/coop-recut/`, four PNGs) are the ceiling and the
-  floor.
+  `biome check .` gate; the repo checks stay green; the four wireframes
+  are the ceiling and the floor.
 
 ## Direction contract
 

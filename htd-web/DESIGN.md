@@ -91,10 +91,9 @@ one named exception, and it is not gated.
 The stopwatch is the one clock. The run is endless, so the only time
 read is the run's elapsed time; the Core is the clock face's centre,
 the arena's arrivals and leaks sit on the marks, and the arena's slot
-refill marks say when a spawn can happen, never what. The wireframes
-(`priv/harness-td/coop-recut/`, four PNGs) are the ceiling and the
-floor: barebones on purpose, nothing displayed that was not explicitly
-asked for.
+refill marks say when a spawn can happen, never what. The four
+wireframes are the ceiling and the floor: barebones on purpose,
+nothing displayed that was not explicitly asked for.
 
 **Key characteristics:**
 - Three surfaces and one overlay: Game, Modules, Upgrades, and the

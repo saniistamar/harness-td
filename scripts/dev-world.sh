@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# dev-world.sh — the local world, for playing on one machine.
+#
+# Boots the stack the way proof.sh does, minus the assertions: SpacetimeDB
+# standalone on :3000, the sim published under the fixed dev seed, the
+# service on :8080. Claims the system role over loopback with a dev token
+# and mints a fixed join code, then prints the door URL and the code and
+# waits. Ctrl-C stops everything it started.
+#
+# This is a local world. The seed and the code are fixtures, not secrets;
+# the sprite path generates fresh ones (scripts/setup-sprite.sh).
+#
+# Usage: sh scripts/dev-world.sh
+#   HTD_STDB_PORT  SpacetimeDB port (default 3000)
+#   HTD_PORT       service port (default 8080)
+#   HTD_DEV_DATA   data home (default .dev-world at the repo root)
+#   HTD_DEV_CODE   join code (default local-dev-1)
+set -euo pipefail
+
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root=$(cd "$here/.." && pwd)
+
+STDB_PORT=${HTD_STDB_PORT:-3000}
+PORT=${HTD_PORT:-8080}
+DATA=${HTD_DEV_DATA:-$root/.dev-world}
+CODE=${HTD_DEV_CODE:-local-dev-1}
+STDB_URL=http://127.0.0.1:$STDB_PORT
+DOOR=http://127.0.0.1:$PORT/stdb/
+
+# The fixed dev seed (htd-spacetime/src/sim_tests.rs DEV_SEED_HEX) and a dev
+# system token: any 64-hex token claims an unclaimed database; the row
+# stores only its sha256.
+DEV_SEED_HEX=a5f1c2d3e4b5968778695a4b3c2d1e0fa5f1c2d3e4b5968778695a4b3c2d1e0f
+DEV_SYSTEM_TOKEN=b3f1c2d3e4b5968778695a4b3c2d1e0fb3f1c2d3e4b5968778695a4b3c2d1e0f
+
+die() {
+	echo "dev-world: $*" >&2
+	exit 1
+}
+
+listening() {
+	(exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+}
+
+wait_http() {
+	local url=$1 left=${2:-300}
+	while ((left--)); do
+		curl -fsS -m 2 -o /dev/null "$url" 2>/dev/null && return 0
+		sleep 1
+	done
+	return 1
+}
+
+listening "$STDB_PORT" && die "port $STDB_PORT is busy — stop what holds it, or set HTD_STDB_PORT"
+listening "$PORT" && die "port $PORT is busy — stop what holds it, or set HTD_PORT"
+command -v mise >/dev/null || die "mise is required (see README § Run (local dev))"
+command -v jq >/dev/null || die "jq is required"
+
+mkdir -p "$DATA"
+export MISE_QUIET=1
+
+stb_pid=
+service_pid=
+stop() {
+	[[ -n $service_pid ]] && kill "$service_pid" 2>/dev/null
+	[[ -n $stb_pid ]] && kill "$stb_pid" 2>/dev/null
+}
+trap 'stop; exit 0' INT TERM
+trap stop EXIT
+
+echo "dev-world: starting SpacetimeDB on :$STDB_PORT (data $DATA)"
+setsid mise run spacetime start \
+	--listen-addr "127.0.0.1:$STDB_PORT" \
+	--data-dir "$DATA/stdb" \
+	--jwt-key-dir "$DATA/jwt" \
+	--non-interactive >"$DATA/stdb.log" 2>&1 &
+stb_pid=$!
+wait_http "$STDB_URL/v1/ping" 60 \
+	|| die "SpacetimeDB did not come up — see $DATA/stdb.log"
+
+echo "dev-world: publishing the sim"
+(cd "$root" && PATH="$root/scripts:$PATH" HTD_SEED=$DEV_SEED_HEX \
+	mise run spacetime publish -s "$STDB_URL" --yes -p htd-spacetime htd \
+	>"$DATA/publish.log" 2>&1) \
+	|| die "publish failed — see $DATA/publish.log"
+
+echo "dev-world: starting the service on :$PORT"
+setsid bash -c 'cd "$1/htd-service" && exec env PORT="$2" SPACETIME_URL="$3" \
+	mise exec -- mix phx.server' _ "$root" "$PORT" "$STDB_URL" \
+	>"$DATA/service.log" 2>&1 &
+service_pid=$!
+wait_http "http://127.0.0.1:$PORT/health" 300 \
+	|| die "the service did not come up — see $DATA/service.log"
+
+call() {
+	curl -sS --max-time 10 -X POST "$STDB_URL/v1/database/htd/call/$1" \
+		-H 'Content-Type: application/json' -d "$2"
+}
+
+out=$(call claim_system "[\"$DEV_SYSTEM_TOKEN\"]") || die "claim_system failed: $out"
+[[ $(jq -r '.[0]' <<<"$out") == 0 ]] || die "claim_system refused: $out"
+out=$(call set_join_code "[\"$DEV_SYSTEM_TOKEN\", \"$CODE\"]") || die "set_join_code failed: $out"
+[[ $(jq -r '.[0]' <<<"$out") == 0 ]] || die "set_join_code refused: $out"
+
+cat <<EOF
+
+world up.
+  door:      $DOOR
+  join code: $CODE
+  watch:     cd htd-web && mise exec -- pnpm dev   (http://localhost:5173)
+
+Ctrl-C stops the service and SpacetimeDB.
+EOF
+
+wait

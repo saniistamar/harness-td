@@ -40,7 +40,7 @@ describe("the data home validates against data/schema", () => {
 				"https://json-schema.org/draft/2020-12/schema",
 			);
 			expect(schema.$id, `${name}.schema.json $id`).toBe(
-				`https://harness-td.hikayatlabs.dev/schema/${name}.schema.json`,
+				`https://harness-td.sanii.my.id/schema/${name}.schema.json`,
 			);
 		}
 	});

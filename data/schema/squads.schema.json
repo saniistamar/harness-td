@@ -1,10 +1,10 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://harness-td.hikayatlabs.dev/schema/squads.schema.json",
+	"$id": "https://harness-td.sanii.my.id/schema/squads.schema.json",
 	"title": "harness-td squads",
 	"description": "The premade formations the wave AI buys; cost is the member point total plus a formation premium.",
 	"type": "array",
 	"items": {
-		"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/squad"
+		"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/squad"
 	}
 }

@@ -1,10 +1,10 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://harness-td.hikayatlabs.dev/schema/tech-tree.schema.json",
+	"$id": "https://harness-td.sanii.my.id/schema/tech-tree.schema.json",
 	"title": "harness-td tech tree",
 	"description": "The two cap ladders (027 D8); every prerequisite reference must resolve.",
 	"type": "array",
 	"items": {
-		"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/techNode"
+		"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/techNode"
 	}
 }

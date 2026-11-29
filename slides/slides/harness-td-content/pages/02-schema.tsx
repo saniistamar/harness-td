@@ -72,7 +72,7 @@ const Schema: Page = () => (
 			}}
 		>
 			<span>
-				$id https://harness-td.hikayatlabs.dev/schema/ · draft 2020-12 · registered by $id in both validators · deny_unknown_fields at the parse; the Effect’s per-arm additionalProperties: false owns the shape the tag cannot express
+				$id https://harness-td.sanii.my.id/schema/ · draft 2020-12 · registered by $id in both validators · deny_unknown_fields at the parse; the Effect’s per-arm additionalProperties: false owns the shape the tag cannot express
 			</span>
 			<span style={{ ...monoStyle, fontSize: 12 }}>
 				source: data/schema/*.schema.json · hand-written · the constructor owns the cross-file arithmetic

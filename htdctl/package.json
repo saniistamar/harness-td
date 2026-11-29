@@ -1,6 +1,7 @@
 {
 	"name": "htdctl",
 	"version": "0.1.0",
+	"license": "MIT",
 	"private": true,
 	"description": "The player's door: a CLI and a daemon over the harness-td public /stdb API.",
 	"type": "module",

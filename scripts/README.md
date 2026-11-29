@@ -9,8 +9,7 @@ nothing here is a runtime client.
   sprite console. It builds the sim, the service, the watch and the door
   with the image's toolchain (no mise), installs only what the image
   lacks, stages the six canonical payloads under `/srv/htd/payload`, then
-  hands bring-up to this script. The clone needs a read credential while
-  the repo is private. `sh server.sh --fresh-world` deletes the database
+  hands bring-up to this script. `sh server.sh --fresh-world` deletes the database
   first, so the new world gets a new roster; without the flag a re-run
   keeps the world and its roster.
 - `setup-sprite.sh` — the payload path, for release assets where a build
@@ -22,6 +21,8 @@ nothing here is a runtime client.
 
 ## Helpers
 
+- `dev-world.sh` — a local world on :3000/:8080 with a fixed dev join
+  code, for playing on one machine (README § Play).
 - `build-payload.sh` — stages the payload tarballs the sprite installs
   (module wasm, service release, SPA dist, `htdctl`, `pie`, `wasm-opt`).
 - `spacetime.json` — the `spacetime generate` config: the bindings land

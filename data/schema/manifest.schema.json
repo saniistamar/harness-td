@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://harness-td.hikayatlabs.dev/schema/manifest.schema.json",
+	"$id": "https://harness-td.sanii.my.id/schema/manifest.schema.json",
 	"title": "harness-td content manifest",
 	"description": "Version and cap constants for the content home.",
 	"type": "object",
@@ -16,24 +16,24 @@
 	],
 	"properties": {
 		"version": {
-			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"
+			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt"
 		},
 		"energyCapBase": {
-			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"
+			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt"
 		},
 		"towerCapBase": {
-			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"
+			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt"
 		},
 		"bossWaveEvery": {
-			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt",
+			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt",
 			"description": "The boss cadence (027 D9): every wave this modulus hits zero is a boss round — the plan row carries the boss flag and the pool picks carriers."
 		},
 		"carrierStep": {
-			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt",
+			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt",
 			"description": "The carrier growth step (027 D9): one more carrier every this-many waves past the first boss wave."
 		},
 		"carrierCap": {
-			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt",
+			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt",
 			"description": "The carrier cap (027 D9): at most this many carriers on one boss wave, and never past the plan's slot count."
 		},
 		"playerPalette": {

@@ -465,33 +465,43 @@ else
 fi
 
 # The boot contract env is plain 644 configuration: SPACETIME_URL (the
-# runner's loopback door), the D8 gateway trio. The token and seed live in
-# the 600 secrets.env and reach the service via the same sourcing below.
-TYPESAFE_BASE_URL=${TYPESAFE_BASE_URL:-https://api.sprites.dev/v1/gateway/typesafe/XUeU66-5ENGg9TfX10LmGA/v1/systemone}
+# runner's loopback door) and, when the operator supplies one, the D8
+# gateway trio. The token and seed live in the 600 secrets.env and reach
+# the service via the same sourcing below.
+TYPESAFE_BASE_URL=${TYPESAFE_BASE_URL:-}
 TYPESAFE_MODEL=${TYPESAFE_MODEL:-jev-latest}
 TYPESAFE_RATE_LIMIT=${TYPESAFE_RATE_LIMIT:-60}
-cat > "$ENVFILE" <<EOF
+{
+  cat <<EOF
 SPACETIME_URL=$STDB_URL
 SPA_DIST=$WEB_DIST
 PORT=8080
 PHX_HOST=$PHX_HOST
-# the D8 gateway trio; the real key attaches server-side — none of these is secret
-TYPESAFE_BASE_URL=$TYPESAFE_BASE_URL
-TYPESAFE_MODEL=$TYPESAFE_MODEL
-TYPESAFE_RATE_LIMIT=$TYPESAFE_RATE_LIMIT
 EOF
+  if [[ -n "$TYPESAFE_BASE_URL" ]]; then
+    # the D8 gateway trio; the real key attaches server-side — none of these is secret
+    printf 'TYPESAFE_BASE_URL=%s\n' "$TYPESAFE_BASE_URL"
+    printf 'TYPESAFE_MODEL=%s\n' "$TYPESAFE_MODEL"
+    printf 'TYPESAFE_RATE_LIMIT=%s\n' "$TYPESAFE_RATE_LIMIT"
+  fi
+} > "$ENVFILE"
 chmod 644 "$ENVFILE"
 log "boot env written to $ENVFILE (chmod 644)"
 
 # Egress probe (006 Risk): degraded mode is the DESIGNED steady state, so a
-# dead gateway warns and moves on. A probe POST; any reachable HTTP answer
-# counts (404/405 included — reachability, not authorization).
-probe_code=$(curl -sS -m 10 -o /dev/null -w '%{http_code}' -X POST "$TYPESAFE_BASE_URL" 2>/dev/null || true)
-probe_code=${probe_code:-000}
-if [[ "$probe_code" == "000" ]]; then
-  log "WARN: gateway unreachable at $TYPESAFE_BASE_URL (probe 000) — runner will idle degraded; egress may need sprite-side attention"
+# dead gateway warns and moves on, and no gateway at all is the plain local
+# shape. A probe POST; any reachable HTTP answer counts (404/405 included —
+# reachability, not authorization).
+if [[ -n "$TYPESAFE_BASE_URL" ]]; then
+  probe_code=$(curl -sS -m 10 -o /dev/null -w '%{http_code}' -X POST "$TYPESAFE_BASE_URL" 2>/dev/null || true)
+  probe_code=${probe_code:-000}
+  if [[ "$probe_code" == "000" ]]; then
+    log "WARN: gateway unreachable at $TYPESAFE_BASE_URL (probe 000) — runner will idle degraded; egress may need sprite-side attention"
+  else
+    log "gateway probe code=$probe_code (reachable)"
+  fi
 else
-  log "gateway probe code=$probe_code (reachable)"
+  log "no TYPESAFE_BASE_URL set — the oracle answers degraded; the game runs without it"
 fi
 
 # ---- step 7: SPA dist ------------------------------------------------------

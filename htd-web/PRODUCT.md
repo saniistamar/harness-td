@@ -185,9 +185,8 @@ credential: a holder of the code is who they say they are.
 
 - A working local stack (SpacetimeDB + service + vite dev) and a live
   world to watch; the headless proof exits 0.
-- The four wireframe PNGs under `priv/harness-td/coop-recut/` (Game,
-  Modules, Upgrades, Pregame) are the direct reference for the
-  screen work.
+- The four wireframe PNGs (Game, Modules, Upgrades, Pregame) are the
+  direct reference for the screen work.
 - The requirements: `docs/architecture.md` in this repo; the decks in
   `slides/` sketch the intent.
 - No marketing site, no press, no testimonials, no logos. Do not

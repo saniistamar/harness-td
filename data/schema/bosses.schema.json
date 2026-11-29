@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://harness-td.hikayatlabs.dev/schema/bosses.schema.json",
+	"$id": "https://harness-td.sanii.my.id/schema/bosses.schema.json",
 	"title": "harness-td boss pool",
 	"description": "The boss-round modifier pool (027 D9/R21/R35): exactly three entries, one per modifier kind. A carrier is a regular enemy carrying one pool entry; the enemy row carries the pool index; the watch resolves the tint and the magnitude from this data. Magnitudes are curves of the wave, not flat numbers: the resolved magnitude at a boss wave is base + growth × (tier − 1), tier = wave / bossWaveEvery (the manifest's count rule). hp is a percentage of the carrier's own max health, armour a flat damage subtraction, resist a percentage reduction of the named family's damage.",
 	"type": "array",
@@ -51,7 +51,7 @@
 				"properties": {
 					"kind": { "const": "resist" },
 					"family": {
-						"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/weaponFamily"
+						"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/weaponFamily"
 					},
 					"magnitude": {
 						"type": "object",

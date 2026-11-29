@@ -1,10 +1,10 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://harness-td.hikayatlabs.dev/schema/nodes.schema.json",
+	"$id": "https://harness-td.sanii.my.id/schema/nodes.schema.json",
 	"title": "harness-td node catalog",
 	"description": "The program-language catalogue: one definition per node type.",
 	"type": "array",
 	"items": {
-		"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/nodeDef"
+		"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/nodeDef"
 	}
 }

@@ -1,10 +1,10 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://harness-td.hikayatlabs.dev/schema/weapons.schema.json",
+	"$id": "https://harness-td.sanii.my.id/schema/weapons.schema.json",
 	"title": "harness-td weapons",
 	"description": "One weapon per family; id is the projectile key the program language wires into flow.fire / value.lead.",
 	"type": "array",
 	"items": {
-		"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/weapon"
+		"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/weapon"
 	}
 }

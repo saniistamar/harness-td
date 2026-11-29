@@ -3,3 +3,22 @@ dist/
 dist-showcases/
 .mise/
 target/
+
+# session scratch
+.agents/
+.dev-world/
+
+# credentials and their sealed forms
+.env
+.env.*
+secrets.env
+player.json
+auth.json
+models-store.json
+*.pem
+*.key
+*.age
+*.enc
+
+# local noise
+*.log

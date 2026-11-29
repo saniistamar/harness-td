@@ -1,6 +1,6 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json",
+	"$id": "https://harness-td.sanii.my.id/schema/_defs.schema.json",
 	"title": "harness-td content definitions",
 	"description": "Shared definitions for the data/game collections. The schema is the shape authority: on a disagreement the schema wins and the type is fixed. The constructor (htd-spacetime/src/content) owns the cross-file arithmetic the schema cannot express.",
 	"$defs": {

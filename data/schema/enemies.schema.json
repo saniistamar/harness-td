@@ -1,10 +1,10 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://harness-td.hikayatlabs.dev/schema/enemies.schema.json",
+	"$id": "https://harness-td.sanii.my.id/schema/enemies.schema.json",
 	"title": "harness-td enemies",
 	"description": "One record per enemy archetype: the sim derives hp/speed/leak/bounty from it, the renderer draws the authored hitbox.",
 	"type": "array",
 	"items": {
-		"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/enemy"
+		"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/enemy"
 	}
 }
