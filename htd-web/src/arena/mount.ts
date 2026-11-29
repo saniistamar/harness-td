@@ -191,6 +191,10 @@ export interface LoopDeps<E = ArenaEmit> {
 	/** The selection pick's constructor (027 R7): the loop owns when a
 	 *  click lands on a body. The camera process picks nothing. */
 	readonly picked?: (pick: ArenaPick) => E;
+	/** The room's current pick, as a frame entity key (`tower:3`,
+	 *  `enemy:9`): the canvas rings the body the viewer answers. The view
+	 *  writes it to the mount element; the loop only reads. */
+	readonly selected?: () => string | null;
 	readonly emit: (message: E) => void;
 }
 
@@ -350,6 +354,7 @@ export const createArenaLoop = <E = ArenaEmit>(
 					reduced: deps.reduced(),
 					now,
 					profile,
+					selected: deps.selected?.() ?? null,
 				});
 				if (!painted) {
 					painted = true;
@@ -505,6 +510,7 @@ export const arenaMount = (
 								canvas,
 								died: (name) => bindings.died({ name }),
 								picked: pickMessage,
+								selected: () => element.getAttribute("data-selected"),
 								emit: (message) => Queue.offerUnsafe(queue, message),
 							},
 							profile,

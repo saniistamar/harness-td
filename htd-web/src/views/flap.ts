@@ -229,7 +229,14 @@ export const Flap = CustomElement.define({
 /** The cell sizes the Board composes (DESIGN.md Components). The banner
  *  sizes ride beside the board's: the cascade letters and their compact
  *  step past fourteen characters. */
-export type FlapSize = "xl" | "md" | "sm" | "xs" | "banner" | "banner-compact";
+export type FlapSize =
+	| "xl"
+	| "md"
+	| "sm"
+	| "clock"
+	| "xs"
+	| "banner"
+	| "banner-compact";
 
 /** The steps the four flap sizes take under the 900px breakpoint; the sm
  *  and xs sizes keep their heights. */

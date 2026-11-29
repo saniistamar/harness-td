@@ -48,6 +48,7 @@ const COMPOSED = [
 	"flap-xl",
 	"flap-md",
 	"flap-sm",
+	"flap-clock",
 	"flap-xs",
 	"flap-banner",
 	"flap-banner-compact",
@@ -60,6 +61,12 @@ const COMPOSED = [
 	"mark-live",
 	"mark-staged",
 	"mark-idle",
+	// The enemy viewer's health bar composes its fill band (views/panels.ts).
+	"hp-fill",
+	"hp-fill-warn",
+	"hp-fill-danger",
+	// The canvas host's drag state (canvas/render.ts).
+	"canvas-panning",
 	// The ladder bar's notches compose from the held tiers (027 D12).
 	"ladder-notch",
 	"ladder-notch-held",
@@ -101,6 +108,28 @@ const boardDown = {
 				next({
 					...input,
 					parent: `@media (max-width: ${BOARD.breakpointPx}px)`,
+				}),
+		};
+	},
+	multiPass: true,
+};
+
+/** The `mobile:` variant: the phone step, where the Game screen drops
+ *  to the arena and its stat strip. */
+const mobile = {
+	name: "mobile",
+	match: (matcher: string): undefined | object => {
+		const prefix = "mobile:";
+		if (!matcher.startsWith(prefix)) return undefined;
+		return {
+			matcher: matcher.slice(prefix.length),
+			handle: (
+				input: { parent?: string },
+				next: (input: object) => object,
+			): object =>
+				next({
+					...input,
+					parent: `@media (max-width: ${BOARD.mobilePx}px)`,
 				}),
 		};
 	},
@@ -150,7 +179,7 @@ export default defineConfig({
 		),
 		animation: { keyframes: { ...KEYFRAMES } },
 	},
-	variants: [boardDown],
+	variants: [boardDown, mobile],
 	// The named components of DESIGN.md, as shortcuts over the theme.
 	shortcuts: [
 		// flap-cell: DESIGN.md's name of the split-flap plate; the material
@@ -175,7 +204,7 @@ export default defineConfig({
 		// ---- the navbar (027 D12): brand, doors, connection truth ----
 		{
 			navbar:
-				"flex flex-shrink-0 items-center gap-md border-b border-ring bg-panel px-lg py-[10px]",
+				"flex flex-shrink-0 items-center gap-md border-b border-ring bg-panel px-lg py-[10px] mobile:hidden",
 		},
 		{
 			"nav-brand":
@@ -184,10 +213,11 @@ export default defineConfig({
 		{ "nav-doors": "flex gap-[2px] font-mono text-[12px]" },
 		{
 			"nav-door":
-				"cursor-pointer rounded-sm border border-transparent px-sm py-[3px] text-plate-grey lowercase hover:text-ivory",
+				"cursor-pointer rounded-sm border border-transparent bg-transparent px-sm py-[3px] text-plate-grey lowercase hover:border-ring-faint hover:bg-surface hover:text-ivory",
 		},
 		{
-			"nav-active": "border-ring-faint bg-surface text-amber hover:text-amber",
+			"nav-active":
+				"border-ring-faint bg-surface text-amber hover:border-ring-faint hover:bg-surface hover:text-amber",
 		},
 		{ "nav-truth": "ml-auto flex items-center gap-sm font-mono text-[11px]" },
 		{ "nav-truth-text": "lowercase tracking-[0.14em] text-plate-grey" },
@@ -198,10 +228,7 @@ export default defineConfig({
 		{ "nav-dot-hot": "bg-amber" },
 		// ---- the feed rail (027 D11/D12): the memory, on the left ----
 		{
-			"feed-rail": `relative flex min-h-0 flex-shrink-0 flex-col overflow-hidden border-r border-ring bg-panel w-[clamp(${RAIL.minPx}px,${RAIL.preferredVw}vw,${RAIL.maxPx}px)] board-down:w-full`,
-		},
-		{
-			"feed-rail-closed": "w-[14px]",
+			"feed-rail": `relative flex min-h-0 flex-shrink-0 flex-col overflow-hidden border-r border-ring bg-panel w-[clamp(${RAIL.minPx}px,${RAIL.preferredVw}vw,${RAIL.maxPx}px)] board-down:w-full mobile:hidden`,
 		},
 		{
 			"feed-scroll":
@@ -216,27 +243,57 @@ export default defineConfig({
 			// shrink-to-fit child makes the rail report no overflow while
 			// its newest rows paint below the clip. The follow element
 			// pins the scroller once the rows overflow.
-			"feed-rows": "flex flex-shrink-0 flex-col gap-[6px]",
+			"feed-rows": "flex flex-shrink-0 flex-col gap-[10px]",
 		},
 		{
+			// One row, one announcement: the title line reads at a glance,
+			// the composition and the details below it, structured — never
+			// a paragraph.
 			"feed-row":
-				"flex flex-col gap-[2px] rounded-md border border-ring-faint bg-surface px-[8px] py-[6px]",
+				"flex flex-col gap-[6px] rounded-md border border-ring-faint bg-surface px-[10px] py-[9px]",
 		},
-		{ "feed-author": "flex items-center gap-[6px] font-mono text-[11px]" },
-		{ "feed-author-name": "lowercase tracking-[0.08em] text-ivory" },
+		{ "feed-head-line": "flex items-baseline gap-[8px]" },
+		{
+			"feed-title":
+				"font-flap text-[15px] font-semibold tracking-[0.04em] text-ivory",
+		},
+		{
+			"feed-author":
+				"ml-auto flex shrink-0 items-center gap-[5px] font-mono text-[10px] tracking-[0.08em] text-plate-grey",
+		},
+		{ "feed-author-name": "lowercase" },
 		{
 			"feed-chip":
-				"inline-block size-[9px] shrink-0 rounded-[2px] border border-[color-mix(in_srgb,var(--htd-ring)_60%,transparent)]",
+				"inline-block size-[8px] shrink-0 rounded-[2px] border border-[color-mix(in_srgb,var(--htd-ring)_60%,transparent)]",
 		},
 		{ "feed-text": "text-[13px] leading-snug text-ivory" },
 		{
-			"feed-details":
-				"font-mono text-[10.5px] leading-snug text-plate-grey [overflow-wrap:anywhere]",
+			"feed-chips": "flex flex-wrap items-center gap-x-[10px] gap-y-[3px]",
 		},
+		{
+			"feed-chip-item":
+				"font-mono text-[10.5px] tracking-[0.04em] text-plate-grey [font-variant-numeric:tabular-nums]",
+		},
+		{
+			"feed-details": "flex flex-wrap items-baseline gap-x-[12px] gap-y-[3px]",
+		},
+		{
+			"feed-detail":
+				"flex items-baseline gap-[5px] font-mono text-[10.5px] [font-variant-numeric:tabular-nums]",
+		},
+		{
+			"feed-detail-key":
+				"text-[9px] uppercase tracking-[0.14em] text-plate-grey",
+		},
+		{ "feed-detail-value": "text-ivory" },
 		{ "feed-world": "text-plate-grey" },
 		{ "feed-player": "" },
 		{
 			"feed-comment": "font-[family-name:var(--htd-font-ui)]",
+		},
+		{
+			// A comment keeps its prose: the agent's own voice, one block.
+			"comment-line": "flex flex-col gap-[4px]",
 		},
 		{ "feed-action": "font-mono" },
 		{ "feed-event": "font-mono" },
@@ -244,13 +301,20 @@ export default defineConfig({
 			"row-danger":
 				"border-[color-mix(in_srgb,var(--htd-danger)_45%,var(--htd-ring-faint))]",
 		},
+		// The phone step's one read (Game screen): the arena above, the
+		// basics below — hidden from the keyboard-sized rig.
 		{
-			"rail-handle":
-				"absolute top-[18%] right-0 z-10 h-12 w-[10px] cursor-pointer rounded-md border border-ring bg-surface hover:border-amber",
+			"mobile-stats":
+				"hidden flex-wrap items-center gap-x-[16px] gap-y-[4px] border-t border-ring bg-panel px-md py-[9px] mobile:flex",
+		},
+		{
+			"mobile-stat":
+				"flex items-baseline gap-[6px] font-mono text-[13px] tracking-[0.08em] [font-variant-numeric:tabular-nums]",
 		},
 		// ---- the stage and its wave line (PNG 1) ----
 		{
-			"wave-line-holder": "absolute top-[10px] left-[14px] right-[14px] z-[4]",
+			"wave-line-holder":
+				"absolute top-[10px] left-[14px] right-[14px] z-[4] mobile:hidden",
 		},
 		{ "wave-line": "flex items-center gap-md" },
 		{
@@ -267,8 +331,11 @@ export default defineConfig({
 		// ---- the right column (PNG 1): time, stats, players, panels ----
 		{
 			"game-column":
-				"flex w-[clamp(280px,22vw,360px)] flex-shrink-0 flex-col gap-md overflow-y-auto border-l border-ring bg-panel px-sm py-sm board-down:w-full",
+				"flex w-[clamp(280px,22vw,360px)] flex-shrink-0 flex-col gap-md overflow-y-auto border-l border-ring bg-panel px-sm py-sm board-down:w-full mobile:hidden",
 		},
+		// The selection answers from the column's foot: the gap between the
+		// players and the viewer is the column's one breathing room.
+		{ "column-tail": "mt-auto flex flex-col gap-md" },
 		{ "time-read": "flex flex-col gap-[4px]" },
 		{
 			"rail-label":
@@ -280,9 +347,9 @@ export default defineConfig({
 		},
 		{
 			"stats-row":
-				"flex items-center justify-between gap-sm border-y border-ring py-sm",
+				"flex items-center justify-between gap-[8px] border-y border-ring py-sm",
 		},
-		{ stat: "flex items-baseline gap-[6px] text-ivory" },
+		{ stat: "flex items-baseline gap-[5px] whitespace-nowrap text-ivory" },
 		{
 			"stat-label":
 				"font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-plate-grey",
@@ -291,10 +358,18 @@ export default defineConfig({
 			// 027 R49: the value INHERITS the band colour set on `.stat`
 			// (stat-warn / stat-danger) — an ivory colour here overrode
 			// it and the Health band never fired in a still.
-			"stat-value": "font-mono text-[20px] [font-variant-numeric:tabular-nums]",
+			"stat-value":
+				"font-mono text-[15px] whitespace-nowrap [font-variant-numeric:tabular-nums]",
 		},
 		{ "stat-warn": "text-amber-deep" },
 		{ "stat-danger": "text-danger" },
+		{
+			"stat-total": "text-[11px] tracking-[0.04em] text-plate-grey",
+		},
+		{
+			"stat-value-read":
+				"font-mono text-[12px] text-ivory [font-variant-numeric:tabular-nums]",
+		},
 		{ "players-row": "flex flex-col gap-[4px]" },
 		{ "player-chips": "flex flex-wrap gap-[6px]" },
 		{
@@ -309,11 +384,11 @@ export default defineConfig({
 		// ---- the viewer and the inspector (027 D12/R7) ----
 		{
 			viewer:
-				"flex min-h-[120px] flex-col gap-[8px] rounded-lg border border-ring bg-surface p-sm",
+				"flex min-h-[96px] flex-col gap-[8px] rounded-lg border border-ring bg-surface p-sm",
 		},
 		{
 			inspector:
-				"flex min-h-[140px] flex-col gap-[6px] rounded-lg border border-ring bg-surface p-sm",
+				"flex min-h-[96px] flex-col gap-[6px] rounded-lg border border-ring bg-surface p-sm",
 		},
 		{
 			"panel-head":
@@ -324,7 +399,18 @@ export default defineConfig({
 				"font-mono text-[11px] lowercase tracking-[0.08em] text-plate-grey",
 		},
 		{ "stat-row": "flex items-baseline justify-between gap-sm" },
-		{ "viewer-glyph": "flex h-[96px] items-center justify-center" },
+		{ "viewer-glyph": "flex h-[56px] items-center justify-center" },
+		{ "viewer-figure": "flex items-center gap-[10px]" },
+		// The enemy's health read: one bar under the glyph, banded like the
+		// Health stat — the number stays in the inspector.
+		{ "hp-bar": "h-[6px] w-full overflow-hidden rounded-[2px] bg-ring-faint" },
+		{ "hp-fill": "block h-full rounded-[2px] bg-amber" },
+		{ "hp-fill-warn": "bg-amber-deep" },
+		{ "hp-fill-danger": "bg-danger" },
+		{
+			"hp-read":
+				"font-mono text-[10px] tracking-[0.08em] text-plate-grey [font-variant-numeric:tabular-nums]",
+		},
 		{
 			"viewer-kind":
 				"font-mono text-[12px] lowercase tracking-[0.14em] text-ivory",
@@ -380,13 +466,14 @@ export default defineConfig({
 		},
 		{ "screen-body": "flex flex-col gap-md" },
 		// the Modules screen's rig (PNG 2): the filter-and-list side, the
-		// reading area with its camera overlay
+		// reading area with its camera overlay. The side is a fixed column
+		// that scrolls alone; below the Board's step the rig stacks.
 		{
-			"modules-rig": "flex min-h-0 flex-1 flex-col gap-md lg:flex-row",
+			"modules-rig": "flex min-h-0 flex-1 gap-md board-down:flex-col",
 		},
 		{
 			"modules-side":
-				"flex w-full flex-col gap-sm lg:w-[380px] lg:flex-shrink-0",
+				"flex min-h-0 w-[380px] flex-shrink-0 flex-col gap-sm overflow-y-auto pr-[2px] board-down:w-full board-down:overflow-visible",
 		},
 		{
 			"modules-filter":
@@ -396,28 +483,33 @@ export default defineConfig({
 			"modules-player":
 				"flex flex-col gap-[8px] rounded-md border border-ring-faint bg-panel p-sm",
 		},
-		{ "modules-list": "flex flex-col gap-[4px]" },
+		{ "modules-list": "flex flex-col gap-[6px]" },
 		{
 			"modules-row":
-				"flex cursor-pointer flex-wrap items-center gap-sm rounded-sm border border-ring-faint bg-surface px-[8px] py-[5px] text-left font-mono text-[12px] text-ivory hover:border-ring",
+				"flex w-full cursor-pointer flex-col gap-[4px] rounded-sm border border-ring-faint bg-surface px-[10px] py-[7px] text-left font-mono text-[12px] text-ivory hover:border-ring",
 		},
 		{ "modules-row-selected": "border-amber" },
+		{ "modules-row-head": "flex items-center gap-[6px]" },
+		{ "modules-row-sub": "flex items-center gap-[6px]" },
+		{
+			"modules-sep": "text-[10.5px] text-plate-grey opacity-60",
+		},
 		{ "modules-tower": "lowercase tracking-[0.08em]" },
 		{
 			"modules-name": "lowercase tracking-[0.08em] text-amber",
 		},
 		{
 			"modules-desc":
-				"text-[10.5px] lowercase tracking-[0.06em] text-plate-grey",
+				"truncate text-[10.5px] lowercase tracking-[0.06em] text-plate-grey",
 		},
 		{
 			"modules-meta":
-				"ml-auto text-[10.5px] tracking-[0.06em] text-plate-grey [font-variant-numeric:tabular-nums]",
+				"text-[10.5px] tracking-[0.06em] text-plate-grey [font-variant-numeric:tabular-nums]",
 		},
-		{ "modules-state": "lowercase tracking-[0.1em] text-plate-grey" },
+		{ "modules-state": "ml-auto lowercase tracking-[0.1em] text-plate-grey" },
 		{
 			"modules-reading":
-				"relative flex min-h-[320px] flex-1 flex-col rounded-lg border border-ring bg-panel p-sm",
+				"relative flex min-h-0 flex-1 flex-col rounded-lg border border-ring bg-panel p-sm board-down:min-h-[360px]",
 		},
 		{
 			"modules-cam":
@@ -1166,6 +1258,18 @@ export default defineConfig({
 		[
 			"flap-md-narrow",
 			{ height: "34px", "min-width": "26px", "font-size": "21px" },
+		],
+		[
+			"flap-clock",
+			{
+				// The column's stopwatch digit: one-character cells, so the
+				// eight-digit read fits the panel without shrinking.
+				height: "30px",
+				"min-width": "20px",
+				padding: "0 4px",
+				"font-size": "17px",
+				"font-weight": 600,
+			},
 		],
 		[
 			"flap-sm",
@@ -2629,18 +2733,32 @@ export default defineConfig({
 			},
 		],
 		[
+			// The read-only canvas host (027 D12, revised): the graph is
+			// transformed to fit, never scrolled — the box clips, and the
+			// modules view pans by drag at 100%. `canvas-preview` is the
+			// right panel's whole-program thumbnail.
 			"canvas-host",
 			{
 				flex: "1",
-				"min-height": "320px",
+				"min-height": "0",
 				position: "relative",
 				display: "flex",
-				overflow: "auto",
+				overflow: "hidden",
 				border: `1px solid ${v("ring")}`,
 				"border-radius": `${BOARD.radius.lg}px`,
 				background: v("cabinet"),
+				cursor: "grab",
 			},
 		],
+		[
+			"canvas-preview",
+			{
+				flex: "none",
+				height: "170px",
+				cursor: "default",
+			},
+		],
+		["canvas-panning", { cursor: "grabbing" }],
 		[
 			"canvas-empty",
 			{

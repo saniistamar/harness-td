@@ -80,8 +80,6 @@ export const Model = Schema.Struct({
 	/** The selected enemy's store read — resolved at selection time and
 	 *  refreshed with every change while the selection holds. */
 	enemyRead: Schema.NullOr(EnemyReadRow),
-	/** The feed rail is collapsible (027 D12); open at boot. */
-	railOpen: Schema.Boolean,
 	/** The Upgrades screen's selected player (the tree read's selector). */
 	upgradePlayer: Schema.Option(Schema.Number),
 	/** The Upgrades screen's selected ladder — the detail panel answers it
@@ -153,7 +151,6 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		screen: "game",
 		selection: Option.none(),
 		enemyRead: null,
-		railOpen: true,
 		upgradePlayer: Option.none(),
 		upgradeLadder: Option.none(),
 		modulesPlayer: Option.none(),
@@ -521,9 +518,6 @@ export const update = (model: Model, message: Message) =>
 				Option.isSome(model.selection) && model.selection.value.tag === "enemy"
 					? modifyFields(model, { enemyRead: () => read })
 					: model,
-		}),
-		RailToggled: () => ({
-			model: modifyFields(model, { railOpen: (open) => !open }),
 		}),
 		UpgradePlayerSelected: ({ id }) => ({
 			model: modifyFields(model, { upgradePlayer: () => Option.some(id) }),

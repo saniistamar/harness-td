@@ -8,6 +8,7 @@
 import { Option } from "effect";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import { ArenaMount } from "../arena/mounts";
+import { TABLES, towerKey } from "../game/schema";
 import type { Model } from "../main";
 import type { HudSummaryRow, Message } from "../message";
 import { RUST, WARNING } from "../tokens";
@@ -85,6 +86,20 @@ const waveLine = (model: Model, h: HtmlBuilder<Message>): Html => {
 	);
 };
 
+/** The arena's selection channel: the mount element carries the pick as
+ *  a data attribute, in the frame's own entity-key form, and the canvas
+ *  loop reads it per frame to ring the chosen body. Only arena bodies — a
+ *  player is not on the field. */
+const arenaPick = (model: Model): string => {
+	const selection = model.selection;
+	if (Option.isNone(selection)) return "";
+	return selection.value.tag === "tower"
+		? towerKey(selection.value.id)
+		: selection.value.tag === "enemy"
+			? `${TABLES.enemies}:${selection.value.id}`
+			: "";
+};
+
 /** The stage: the arena window, the veil, and the banner (the shared
  *  cascade builder). Every overlay child is KEYED — an unkeyed sibling
  *  list realigns by index, so a conditional sibling's unmount patched a
@@ -101,6 +116,7 @@ const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 							h.Key("arena"),
 							h.Class("arena-mount"),
 							h.Attribute("id", "arena-stage"),
+							h.Attribute("data-selected", arenaPick(model)),
 							h.OnMount(ArenaMount()),
 						],
 						[],
@@ -163,7 +179,7 @@ const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
 									)
 								: flapCell(h, {
 										value: glyph,
-										size: "sm",
+										size: "clock",
 										label: `stopwatch ${glyph}`,
 										// The one clock (R47/R44 side): the seconds
 										// pair folds short so each fold completes
@@ -191,7 +207,15 @@ const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
 							h.b([h.Class("stat-label")], ["health"]),
 							h.span(
 								[h.Class("stat-value")],
-								[world ? `${Math.round(model.hud.counters.health)}` : DASH],
+								world
+									? [
+											`${Math.round(model.hud.counters.health)}`,
+											h.span(
+												[h.Class("stat-total")],
+												[`/${Math.round(RUST.healthMax)}`],
+											),
+										]
+									: [DASH],
 							),
 						],
 					),
@@ -229,18 +253,66 @@ const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
 							),
 				],
 			),
-			viewerView(model, h),
-			inspectorView(model, h),
+			h.div(
+				[h.Class("column-tail")],
+				[
+					// A player has no viewer: the chip already carries the
+					// name and the colour (the inspector reads the numbers).
+					Option.isSome(model.selection) &&
+					model.selection.value.tag === "player"
+						? h.empty
+						: viewerView(model, h),
+					inspectorView(model, h),
+				],
+			),
+		],
+	);
+};
+
+/** The phone step's read (≤ 700px): the arena above, the basics below —
+ *  wave, health, kills, deaths, time, in the wave line's own material. */
+const mobileStats = (model: Model, h: HtmlBuilder<Message>): Html => {
+	const world = hasWorld(model.hud);
+	const stat = (label: string, value: string, band = ""): Html =>
+		h.span(
+			[h.Class(["mobile-stat", band].filter(Boolean).join(" "))],
+			[
+				h.b([h.Class("wave-label")], [label]),
+				h.span([h.Class("wave-value")], [value]),
+			],
+		);
+	const health = model.hud.counters.health;
+	return h.div(
+		[h.Class("mobile-stats"), h.Attribute("aria-label", "game stats")],
+		[
+			stat("wave", world ? `${model.hud.wave}` : DASH),
+			...(world && model.hud.boss
+				? [h.span([h.Class("wave-boss")], ["boss"])]
+				: []),
+			stat(
+				"health",
+				world ? `${Math.round(health)} / ${Math.round(RUST.healthMax)}` : DASH,
+				world ? healthClass(health) : "",
+			),
+			stat("kills", world ? `${model.hud.counters.kills}` : DASH),
+			stat("deaths", world ? `${model.hud.counters.deaths}` : DASH),
+			stat("time", world ? clockText(model.hud) : DASH),
 		],
 	);
 };
 
 /** The Game screen: the three-column row at full remaining height; at the
  *  Board's 1100px step the rail and the column stack and the arena keeps
- *  its width (F3 — the row never collapses the stage). */
+ *  its width (F3 — the row never collapses the stage). At the phone step
+ *  the screen is the arena and its stat strip, nothing else. */
 export const gameView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.keyed("div")(
 		"game",
 		[h.Class("rig board-down:rig-stacked")],
-		[feedRailView(model, h), stageView(model, h), columnView(model, h)],
+		[
+			feedRailView(model, h),
+			stageView(model, h),
+			mobileStats(model, h),
+			columnView(model, h),
+		],
 	);

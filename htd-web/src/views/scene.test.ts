@@ -173,14 +173,17 @@ describe("connection-truth-in-navbar", () => {
 });
 
 describe("feed-rail-renders-actor-and-details", () => {
-	test("a player row carries the author, the text and the structured details", () => {
+	test("a player row carries the title, the facts and the chosen details", () => {
 		scene(
 			{ update, view },
 			given(modelAt()),
 			Mount.resolveAll(...MOUNTS),
 			expect(text("ada")).toExist(),
+			// The headline is the one title; the load's own facts read
+			// structured below it.
 			expect(text("tower 1 program live")).toExist(),
-			expect(text("tower: 1 · module: boot.json · draw: 12")).toExist(),
+			expect(text("module")).toExist(),
+			expect(text("boot.json")).toExist(),
 			// R47: the per-row clock is gone — the stopwatch is the one.
 			expect(selector(".feed-tick")).not.toExist(),
 		);
@@ -202,16 +205,17 @@ describe("feed-rail-renders-actor-and-details", () => {
 			{ update, view },
 			given(modelAt()),
 			Mount.resolveAll(...MOUNTS),
-			expect(text("1 leaked · −5 health")).toExist(),
+			expect(text("1 leaked")).toExist(),
+			expect(text("−5 health")).toExist(),
 		);
 	});
 
-	test("the rail folds on the handle", () => {
-		const folded = { ...modelAt(), railOpen: false };
+	test("the rail carries no collapse handle (the native scrollbar is the one)", () => {
 		scene(
 			{ update, view },
-			given(folded),
+			given(modelAt()),
 			Mount.resolveAll(...MOUNTS),
+			expect(selector(".rail-handle")).not.toExist(),
 			expect(text("feed")).toExist(),
 		);
 	});
@@ -232,6 +236,9 @@ describe("the Game screen", () => {
 			expect(text("time")).toExist(),
 			expect(text(clockText(hud()))).toExist(),
 			expect(text("health")).toExist(),
+			// The Health read is current over total (the same mirrored max).
+			expect(text("100")).toExist(),
+			expect(text("/100")).toExist(),
 			expect(text("time elapsed")).toExist(),
 			expect(text("players")).toExist(),
 		);
@@ -279,7 +286,7 @@ describe("selection-viewer-by-kind", () => {
 		);
 	});
 
-	test("a player shows the name and colour; the inspector reads the purse", () => {
+	test("a player has no viewer; the inspector reads the purse and the two tiers", () => {
 		const selecting = {
 			...modelAt(),
 			selection: Option.some({ tag: "player" as const, id: 2 }),
@@ -288,14 +295,35 @@ describe("selection-viewer-by-kind", () => {
 			{ update, view },
 			given(selecting),
 			Mount.resolveAll(...MOUNTS),
-			expect(text("bo")).toExist(),
+			// The chip already wears the name and the colour: no viewer.
+			expect(text("viewer")).not.toExist(),
 			expect(text("credits")).toExist(),
 			expect(text("42")).toExist(),
 			expect(text("towers")).toExist(),
-			// 027 R49: the cap read names its subject; the ladders' tier
-			// counters stay distinct from it.
+			// 027 R49: the cap read names its subject; the two tier
+			// counters sit on rows of their own.
 			expect(text("energy cap")).toExist(),
-			expect(text("energy tier 1 · tower tier 0")).toExist(),
+			expect(text("energy tier")).toExist(),
+			expect(text("tower tier")).toExist(),
+		);
+	});
+
+	test("the arena mount carries the pick, so the canvas can ring it", () => {
+		const selecting = {
+			...modelAt(),
+			selection: Option.some({ tag: "tower" as const, id: 1 }),
+		};
+		scene(
+			{ update, view },
+			given(selecting),
+			Mount.resolveAll(ARENA_NEUTRAL, CANVAS),
+			expect(selector('[data-selected="towers:1"]')).toExist(),
+		);
+		scene(
+			{ update, view },
+			given(modelAt()),
+			Mount.resolveAll(...MOUNTS),
+			expect(selector('[data-selected="towers:1"]')).not.toExist(),
 		);
 	});
 

@@ -25,7 +25,9 @@ const selectedTower = (model: Model): number | null => {
 		: null;
 };
 
-/** One run row: a Tower and its loaded Module, the PNG list's fields. */
+/** One run row: a Tower and its loaded Module, two lines — the Tower,
+ *  its name and its state read first; the Module's summary and its
+ *  numbers under it. */
 const runRow = (
 	model: Model,
 	tower: Model["hud"]["roster"][number],
@@ -43,20 +45,32 @@ const runRow = (
 			h.OnClick(Message.SelectedTower({ id: tower.id })),
 		],
 		[
-			h.span([h.Class("modules-tower")], [`tower ${tower.id}`]),
-			h.span([h.Class(`tower-mark mark-${tower.program}`)], []),
-			...(tower.label.length > 0
-				? [h.span([h.Class("modules-name")], [tower.label])]
-				: []),
 			h.span(
-				[h.Class("modules-desc")],
-				[tower.summary.length > 0 ? tower.summary : "—"],
+				[h.Class("modules-row-head")],
+				[
+					h.span([h.Class("modules-tower")], [`tower ${tower.id}`]),
+					h.span([h.Class(`tower-mark mark-${tower.program}`)], []),
+					...(tower.label.length > 0
+						? [h.span([h.Class("modules-name")], [tower.label])]
+						: []),
+					h.span([h.Class("modules-state")], [tower.program]),
+				],
 			),
-			h.span([h.Class("modules-meta")], [`draw ${drawText(tower.draw)}`]),
-			// F8: tick 0 is a real tick (a pre-start staged load accepts at
-			// start's tick 0) — the read never hides it behind a dash.
-			h.span([h.Class("modules-meta")], [`tick ${tower.loadedTick}`]),
-			h.span([h.Class("modules-state")], [tower.program]),
+			h.span(
+				[h.Class("modules-row-sub")],
+				[
+					h.span(
+						[h.Class("modules-desc")],
+						[tower.summary.length > 0 ? tower.summary : "—"],
+					),
+					h.span([h.Class("modules-sep")], ["·"]),
+					h.span([h.Class("modules-meta")], [`draw ${drawText(tower.draw)}`]),
+					h.span([h.Class("modules-sep")], ["·"]),
+					// F8: tick 0 is a real tick (a pre-start staged load accepts at
+					// start's tick 0) — the read never hides it behind a dash.
+					h.span([h.Class("modules-meta")], [`tick ${tower.loadedTick}`]),
+				],
+			),
 		],
 	);
 };
@@ -199,7 +213,7 @@ const readingArea = (model: Model, h: HtmlBuilder<Message>): Html => {
 						[
 							h.Class("canvas-host modules-graph"),
 							h.Attribute("aria-label", "read-only program graph"),
-							h.OnMount(InspectorCanvasMount({ towerId })),
+							h.OnMount(InspectorCanvasMount({ towerId, fit: "actual" })),
 						],
 						[],
 					),

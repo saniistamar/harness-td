@@ -58,6 +58,9 @@ export interface PaintInput {
 	}>;
 	readonly reduced: boolean;
 	readonly now: number;
+	/** The room's pick (027 R7), as the frame's entity key: the canvas
+	 *  rings the body the viewer answers. Absent when nothing is picked. */
+	readonly selected?: string | null;
 	/** Which profile paints: the compact miniature skips the dropped
 	 *  layers (008 P9) — the light pools, the tracers' ribbons and
 	 *  approach trails, the kill marks, the particles, the vignette, and
@@ -716,6 +719,36 @@ const drawCore = (
 	}
 };
 
+/** The room's pick: one ivory circle around the body the viewer answers
+ *  (a tower plate or an enemy glyph) — chrome, not the amber signal. */
+const drawSelection = (
+	ctx: CanvasRenderingContext2D,
+	vp: Viewport,
+	input: PaintInput,
+): void => {
+	if (input.selected === null || input.selected === undefined) return;
+	const entity = input.frame.entities.find((e) => e.key === input.selected);
+	if (entity === undefined || entity.kind === "projectile") return;
+	const radius =
+		entity.kind === "tower"
+			? Math.max(Tokens.minGlyphPx, len(vp, GLYPH.towerHalf)) +
+				Tokens.selection.padPx
+			: glyphRadius(vp, entity.glyph.radius) + Tokens.selection.padPx;
+	ctx.globalAlpha = Tokens.selection.alpha;
+	ctx.strokeStyle = PALETTE.fg;
+	ctx.lineWidth = Tokens.selection.widthPx;
+	ctx.beginPath();
+	ctx.arc(
+		toScreenX(vp, entity.x),
+		toScreenY(vp, entity.y),
+		radius,
+		0,
+		Math.PI * 2,
+	);
+	ctx.stroke();
+	ctx.globalAlpha = 1;
+};
+
 const drawMarks = (
 	ctx: CanvasRenderingContext2D,
 	vp: Viewport,
@@ -902,6 +935,7 @@ export const paint = (
 		drawTower(ctx, input.vp, input, fx, tower, occupancy.get(tower.key) ?? 0);
 	}
 	drawCore(ctx, input.vp, input.health, pulseT);
+	drawSelection(ctx, input.vp, input);
 
 	drawMarks(ctx, input.vp, fx, input);
 	if (!compact) drawVignette(ctx, input.vp, sprites, fx, band, input.now);

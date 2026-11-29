@@ -162,6 +162,8 @@ export const WARNING = {
  *  too narrow for the arena's distance read. Radii and spacing stay put. */
 export const BOARD = {
 	breakpointPx: 1100,
+	/** The phone step (the Game screen's arena-only view). */
+	mobilePx: 700,
 	radius: { sm: 3, md: 4, lg: 6 },
 	space: { xs: 4, sm: 8, md: 12, lg: 14 },
 } as const;
@@ -169,9 +171,9 @@ export const BOARD = {
 /** The feed rail's width (027 D12: the collapsible left column). Narrower
  *  than the old spectator rail on purpose: the Feed is the second read. */
 export const RAIL = {
-	minPx: 240,
-	preferredVw: 20,
-	maxPx: 340,
+	minPx: 280,
+	preferredVw: 24,
+	maxPx: 420,
 } as const;
 
 /** The workspace's layout tokens (008 P9.4, the ruled layout): the
@@ -440,6 +442,10 @@ export const FX = {
 		pulseRadius: 10,
 		pulsePad: 4,
 	},
+
+	/** The selection ring (the room's pick): one ivory circle around the
+	 *  body the viewer answers — the pad past the glyph, and its stroke. */
+	selection: { padPx: 7, widthPx: 1.5, alpha: 0.9 },
 
 	/** The hot-swap beat, staged → live: the breathing pulse collapses
 	 *  inward in one one-shot beat (the out curve), with a light bloom on

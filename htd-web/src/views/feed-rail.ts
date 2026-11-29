@@ -10,8 +10,7 @@ import { Array as Arr } from "effect";
 import { CustomElement } from "foldkit";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
-import type { FeedEntryRow, HudPlayer } from "../message";
-import { Message } from "../message";
+import type { FeedEntryRow, HudPlayer, Message } from "../message";
 
 /** The feed's follow element (027 R49): the rail keeps the newest row
  *  fully in viewport at rest. The element watches its own rows and holds
@@ -131,6 +130,52 @@ const DANGER_KINDS: Record<string, true> = {
 	load_refused: true,
 };
 
+/** The sim writes a row's text as `headline · fact · fact`; the headline
+ *  is the one title, the rest the structured facts (027 D11's rows). */
+const splitText = (text: string): { title: string; facts: string[] } => {
+	const parts = text.split(" · ");
+	return { title: parts[0] ?? text, facts: parts.slice(1) };
+};
+
+/** `details` is `key: value · key: value`. A pair whose value already
+ *  reads in the row's title or facts is dropped — the details are chosen
+ *  sparingly, never the same number twice. */
+const detailPairs = (
+	details: string,
+	shown: string,
+): Array<{ key: string; value: string }> => {
+	if (details.length === 0) return [];
+	return details
+		.split(" · ")
+		.map((segment) => {
+			const at = segment.indexOf(": ");
+			return at === -1
+				? { key: "", value: segment }
+				: { key: segment.slice(0, at), value: segment.slice(at + 2) };
+		})
+		.filter((pair) => pair.value.length > 0 && !shown.includes(pair.value));
+};
+
+/** The row's author: a colour chip and the name for a player, the
+ *  world's plain name for the system voice (R33). */
+const authorTag = (
+	author: { name: string; colour: string | null },
+	h: HtmlBuilder<Message>,
+): Html =>
+	h.span(
+		[h.Class("feed-author")],
+		author.colour === null
+			? [author.name]
+			: [
+					h.i([
+						h.Class("feed-chip"),
+						h.Attribute("style", `background: ${author.colour}`),
+						h.AriaHidden(true),
+					]),
+					h.span([h.Class("feed-author-name")], [author.name]),
+				],
+	);
+
 export const feedRow = (
 	h: HtmlBuilder<Message>,
 	row: FeedEntryRow,
@@ -139,39 +184,57 @@ export const feedRow = (
 	const kind = rowClass(row);
 	const author = authorOf(row, players);
 	const danger = DANGER_KINDS[row.kind] === true;
+	const classes = [
+		"feed-row",
+		`feed-${kind}`,
+		author.colour === null ? "feed-world" : "feed-player",
+		danger ? "row-danger" : "",
+	]
+		.filter(Boolean)
+		.join(" ");
+
+	// The agent's own voice keeps its prose: one author line, one block.
+	if (kind === "comment") {
+		return h.div(
+			[h.Class(classes)],
+			[
+				h.div([h.Class("feed-head-line")], [authorTag(author, h)]),
+				h.span([h.Class("feed-text")], [row.text]),
+			],
+		);
+	}
+
+	const { title, facts } = splitText(row.text);
+	const details = detailPairs(row.details, [title, ...facts].join(" · "));
 	return h.div(
+		[h.Class(classes)],
 		[
-			h.Class(
-				[
-					"feed-row",
-					`feed-${kind}`,
-					author.colour === null ? "feed-world" : "feed-player",
-					danger ? "row-danger" : "",
-				]
-					.filter(Boolean)
-					.join(" "),
+			h.div(
+				[h.Class("feed-head-line")],
+				[h.span([h.Class("feed-title")], [title]), authorTag(author, h)],
 			),
-		],
-		[
-			// The author: a colour chip for a player, the world's plain name
-			// for the system voice.
-			author.colour === null
-				? h.span([h.Class("feed-author")], [author.name])
-				: h.span(
-						[h.Class("feed-author")],
-						[
-							h.i([
-								h.Class("feed-chip"),
-								h.Attribute("style", `background: ${author.colour}`),
-								h.Attribute("aria-hidden", "true"),
-							]),
-							h.span([h.Class("feed-author-name")], [author.name]),
-						],
-					),
-			h.span([h.Class("feed-text")], [row.text]),
-			...(row.details.length > 0
-				? [h.span([h.Class("feed-details")], [row.details])]
-				: []),
+			facts.length > 0
+				? h.div(
+						[h.Class("feed-chips")],
+						facts.map((fact) => h.span([h.Class("feed-chip-item")], [fact])),
+					)
+				: h.empty,
+			details.length > 0
+				? h.div(
+						[h.Class("feed-details")],
+						details.map((pair) =>
+							h.span(
+								[h.Class("feed-detail")],
+								[
+									pair.key.length > 0
+										? h.span([h.Class("feed-detail-key")], [pair.key])
+										: h.empty,
+									h.span([h.Class("feed-detail-value")], [pair.value]),
+								],
+							),
+						),
+					)
+				: h.empty,
 		],
 	);
 };
@@ -189,34 +252,15 @@ export const feedRowsView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	);
 };
 
-/** The feed rail: the three classes' timeline and the collapse handle on
- *  the inner edge (027 D12). Collapsed, the rail folds to the handle. */
+/** The feed rail: the three classes' timeline (027 D12). The rail is a
+ *  fixed column — the native scrollbar is its only handle. */
 export const feedRailView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.aside(
-		[
-			h.Class(
-				["feed-rail", model.railOpen ? "" : "feed-rail-closed"]
-					.filter(Boolean)
-					.join(" "),
-			),
-			h.Attribute("aria-label", "feed"),
-		],
+		[h.Class("feed-rail"), h.Attribute("aria-label", "feed")],
 		[
 			h.div(
 				[h.Class("feed-scroll")],
 				[h.div([h.Class("feed-head")], ["feed"]), feedRowsView(model, h)],
-			),
-			h.button(
-				[
-					h.Class("rail-handle"),
-					h.Attribute(
-						"aria-label",
-						model.railOpen ? "collapse the feed" : "expand the feed",
-					),
-					h.Attribute("aria-expanded", String(model.railOpen)),
-					h.OnClick(Message.RailToggled()),
-				],
-				[],
 			),
 		],
 	);

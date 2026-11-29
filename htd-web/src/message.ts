@@ -175,9 +175,6 @@ export const Message = defineMessageUnion({
 	 *  with the row's viewer fields. */
 	EnemyResolved: { read: Schema.NullOr(EnemyReadRow) },
 
-	// The feed rail's handle (027 D12: collapsible).
-	RailToggled: {},
-
 	// The Upgrades screen's player selector (the tree's read, moved).
 	UpgradePlayerSelected: { id: Schema.Number },
 

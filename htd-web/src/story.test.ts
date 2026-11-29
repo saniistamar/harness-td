@@ -636,21 +636,6 @@ describe("the navigation and the rail", () => {
 		);
 	});
 
-	test("RailToggled folds the rail and back", () => {
-		story(
-			update,
-			given(initial),
-			message(Message.RailToggled()),
-			model((next) => {
-				expect(next.railOpen).toBe(false);
-			}),
-			message(Message.RailToggled()),
-			model((next) => {
-				expect(next.railOpen).toBe(true);
-			}),
-		);
-	});
-
 	test("UpgradePlayerSelected pins the selector", () => {
 		story(
 			update,
