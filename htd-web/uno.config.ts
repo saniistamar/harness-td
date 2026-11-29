@@ -262,6 +262,7 @@ export default defineConfig({
 				"ml-auto flex shrink-0 items-center gap-[5px] font-mono text-[10px] tracking-[0.08em] text-plate-grey",
 		},
 		{ "feed-author-name": "lowercase" },
+		{ "feed-author-lead": "ml-0" },
 		{
 			"feed-chip":
 				"inline-block size-[8px] shrink-0 rounded-[2px] border border-[color-mix(in_srgb,var(--htd-ring)_60%,transparent)]",

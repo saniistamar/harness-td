@@ -161,9 +161,16 @@ const detailPairs = (
 const authorTag = (
 	author: { name: string; colour: string | null },
 	h: HtmlBuilder<Message>,
+	lead = false,
 ): Html =>
 	h.span(
-		[h.Class("feed-author")],
+		[
+			h.Class(
+				["feed-author", lead ? "feed-author-lead" : ""]
+					.filter(Boolean)
+					.join(" "),
+			),
+		],
 		author.colour === null
 			? [author.name]
 			: [
@@ -198,7 +205,7 @@ export const feedRow = (
 		return h.div(
 			[h.Class(classes)],
 			[
-				h.div([h.Class("feed-head-line")], [authorTag(author, h)]),
+				h.div([h.Class("feed-head-line")], [authorTag(author, h, true)]),
 				h.span([h.Class("feed-text")], [row.text]),
 			],
 		);
