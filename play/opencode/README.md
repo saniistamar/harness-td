@@ -25,9 +25,10 @@ the `htd` subagent; it has no shell of its own. There is no `/play` command
 and no skill. The agent acts only when the player asks, so opening the seat
 shows an idle chat instead of a run already in progress.
 
-The model is opencode's free tier (`opencode/deepseek-v4.1-flash-free`);
-no model key is stored. The optional `sprite-ollama` provider in
-`opencode.jsonc` is a connector path, unused by default.
+The seat uses the Sprites Ollama connector
+(`sprite-ollama/beam:cloud`); the player sprites carry the `app:htd` label
+the connector requires. The provider and both Ollama models are in
+`opencode.jsonc`; no separate model key is copied into the seat.
 
 The join code is the only credential. It is not committed; `player.json`
 holds it on the seat and is gitignored by `play/init.ts`.

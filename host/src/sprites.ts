@@ -14,6 +14,7 @@ export interface Snapshot {
 
 export interface SpriteOptions {
 	readonly org?: string;
+	readonly labels?: readonly string[];
 }
 
 export const SPRITE_NAMES: string[] = [
@@ -62,7 +63,9 @@ export async function createSprite(
 	name: string,
 	opts: SpriteOptions = {},
 ): Promise<void> {
-	await run("sprite", withOrg(["create", name, "--skip-console"], opts.org), {
+	const args = ["create", name, "--skip-console"];
+	for (const label of opts.labels ?? []) args.push("--label", label);
+	await run("sprite", withOrg(args, opts.org), {
 		inherit: true,
 	});
 }

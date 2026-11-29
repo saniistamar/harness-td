@@ -396,7 +396,8 @@ async function create(opts: Options): Promise<number> {
 		name: names[index] ?? `Player ${index + 1}`,
 	}));
 	console.log(`== creating ${players} seat${players === 1 ? "" : "s"}`);
-	for (const seat of seats) await createSprite(seat.sprite, { org: opts.org });
+	for (const seat of seats)
+		await createSprite(seat.sprite, { org: opts.org, labels: ["app:htd"] });
 
 	await pool(seats, 3, async (seat) => {
 		const seatUrl = (await findSprite(seat.sprite, opts)).url;

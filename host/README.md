@@ -38,7 +38,8 @@ the release tag recorded in `VERSION`. `--ref` overrides either.
 ## What `create` does
 
 - Exact names only: `htd-game-server`, `htd-game-player1` … `htd-game-player6`.
-  No suffix, no label. The tool never lists or destroys another sprite.
+  No suffix. The player sprites carry the `app:htd` label the Sprites Ollama
+  connector requires; the tool still selects and destroys by name.
 - If any of the set exists, it lists them and asks to delete all before
   recreating. That is the reset; there is no in-game reset. `--yes` skips the
   prompt.
