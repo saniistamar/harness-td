@@ -59,22 +59,42 @@ command -v jq >/dev/null || die "jq is required"
 mkdir -p "$DATA"
 export MISE_QUIET=1
 
-stb_pid=
-service_pid=
+stb_pgid=
+service_pgid=
+# Each child gets its own session, and records its own pid as the group
+# leader before it execs: setsid forks when the caller is already a leader,
+# so the parent's $! can name a pid that is already gone. A group kill then
+# takes the mise wrapper and the process it started.
 stop() {
-	[[ -n $service_pid ]] && kill "$service_pid" 2>/dev/null
-	[[ -n $stb_pid ]] && kill "$stb_pid" 2>/dev/null
+	[[ -n $service_pgid ]] && kill -TERM -- "-$service_pgid" 2>/dev/null
+	[[ -n $stb_pgid ]] && kill -TERM -- "-$stb_pgid" 2>/dev/null
+	wait 2>/dev/null
 }
 trap 'stop; exit 0' INT TERM
 trap stop EXIT
 
+# spawn <pgid-file> <command...> — start in a new session and wait for the
+# leader's pid to land in the file.
+spawn() {
+	local pgid_file=$1
+	shift
+	rm -f "$pgid_file"
+	setsid bash -c 'echo $$ > "$1"; shift; exec "$@"' _ "$pgid_file" "$@" &
+	local i
+	for i in $(seq 50); do
+		[[ -s $pgid_file ]] && return 0
+		sleep 0.1
+	done
+	die "no pid file at $pgid_file"
+}
+
 echo "dev-world: starting SpacetimeDB on :$STDB_PORT (data $DATA)"
-setsid mise run spacetime start \
+spawn "$DATA/stdb.pgid" mise run spacetime start \
 	--listen-addr "127.0.0.1:$STDB_PORT" \
 	--data-dir "$DATA/stdb" \
 	--jwt-key-dir "$DATA/jwt" \
-	--non-interactive >"$DATA/stdb.log" 2>&1 &
-stb_pid=$!
+	--non-interactive >"$DATA/stdb.log" 2>&1
+stb_pgid=$(cat "$DATA/stdb.pgid")
 wait_http "$STDB_URL/v1/ping" 60 \
 	|| die "SpacetimeDB did not come up — see $DATA/stdb.log"
 
@@ -85,10 +105,10 @@ echo "dev-world: publishing the sim"
 	|| die "publish failed — see $DATA/publish.log"
 
 echo "dev-world: starting the service on :$PORT"
-setsid bash -c 'cd "$1/htd-service" && exec env PORT="$2" SPACETIME_URL="$3" \
+spawn "$DATA/service.pgid" bash -c 'cd "$1/htd-service" && exec env PORT="$2" SPACETIME_URL="$3" \
 	mise exec -- mix phx.server' _ "$root" "$PORT" "$STDB_URL" \
-	>"$DATA/service.log" 2>&1 &
-service_pid=$!
+	>"$DATA/service.log" 2>&1
+service_pgid=$(cat "$DATA/service.pgid")
 wait_http "http://127.0.0.1:$PORT/health" 300 \
 	|| die "the service did not come up — see $DATA/service.log"
 
