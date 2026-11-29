@@ -1143,10 +1143,14 @@ fn shipped_boot_module_kills() {
     let program: crate::language::types::ProgramJson =
         serde_json::from_str(shipped).expect("the shipped Module parses in the wire language");
     assert_eq!(program.version, 1, "the shipped Module carries the language version");
+    // The pin is the PROGRAM, not its bytes: the repo's formatter rewrites the
+    // shipped JSON, and a byte comparison broke on formatting alone. R41's
+    // intent stands — the shipped boot Module IS the guard flagship.
+    let guard: crate::language::types::ProgramJson = serde_json::from_str(programs::GUARD)
+        .expect("the guard flagship parses in the wire language");
     assert_eq!(
-        shipped,
-        programs::GUARD,
-        "the shipped Module is the pinned guard flagship, byte for byte"
+        program, guard,
+        "the shipped Module is the pinned guard flagship"
     );
 
     let test = ctx();
