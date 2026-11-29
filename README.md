@@ -33,8 +33,8 @@ target.
 | `htdctl/`            | The player's door: the CLI and its daemon over the public `/stdb` API; the generated client bindings live here.                                                                                |
 | `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, and `modules/` with the boot Module.                                                                 |
 | `pie/`               | The player's distro: a composed pi seat for a local seat or a player sprite, with its skills, workspace and launcher.                                                                          |
-| `scripts/`           | `setup-sprite.sh` (deploy), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config.                                                               |
-| `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                    |
+| `server.sh`          | The primary deploy path: build the sim, the service, the watch and the door on the sprite from a clone, stage the payloads and bring the stack up.                                             |
+| `scripts/`           | `setup-sprite.sh` (the payload deploy path), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config.                                              |
 | `AGENTS.md`          | The authority map, the vocabulary, and repo facts.                                                                                                                                             |
 
 Pinned upstream references (SpacetimeDB `v2.16.3`, pi `v1.6.1`,
@@ -44,10 +44,15 @@ tinybase `v10.1.0`, effect `effect@4.1.6`) are git submodules under
 
 ## Host a party
 
-The host's machine needs only the sprites CLI.
+The host's machine needs only the sprites CLI. The repo is private until
+the hackathon, so the sprite needs a read credential to clone it: upload
+a read-only deploy key into the sprite, or use the host's own GitHub
+credentials. Without one the clone stops. The credential stays off the
+repo.
 
 ```sh
-sprite create htd-party --url-auth public   # the sprite's console opens
+sprite create htd-party --skip-console
+sprite config update --url-auth public htd-party
 ```
 
 In the sprite console:
@@ -57,15 +62,36 @@ git clone <repo-url> htd && cd htd
 sh server.sh
 ```
 
-`server.sh` builds the sim, the service, the watch and the door from
-the clone through mise, brings them up, mints the join code, prints
-the URL and the code, and waits in pregame. The game sprite installs
-no agent. Where a build is impractical, release assets may host the
-built file.
+`server.sh` builds on the sprite's own toolchain: Rust 1.99.1 with
+rustup, Elixir 1.20.4/OTP 28, node 24.22.1 and npm 12.0.2 are in the
+image. The script installs only what is missing — the wasm32 target,
+pnpm 12.23.0, binaryen 133's `wasm-opt`, and the SpacetimeDB v2.16.3 CLI
+and standalone. It does not install mise. It builds the sim, the service,
+the watch and the door from the clone, stages the payloads, brings the
+stack up, prints the URL and the join code, and waits in pregame with an
+empty roster. The sprite service keeps the stack up after the script
+exits. A fresh sprite built and booted in 111 s; a re-run over warm
+stamps took about 63 s. The game sprite installs no agent; the door stays
+on the sprite console as `htdctl`, so the host can read the world there.
 
-The screen at the URL is the watch: the Pregame overlay shows the join
-steps, the roster as players join, the kill-reward rate, and a start
-button anyone may press.
+```sh
+sh server.sh --fresh-world
+```
+
+`--fresh-world` deletes the `htd` database before publishing, so the new
+world gets a new roster. Without it a re-run keeps the world and its
+roster. For release assets where a build on the sprite is impractical,
+the payload path is `scripts/setup-sprite.sh` (see `scripts/README.md`).
+
+The join code is a credential minted once at boot. Read it from the
+console and pass it to the players by hand; its value never goes into
+the repo, a doc or an example.
+
+The screen at the URL is the watch. Its Pregame overlay reads
+`waiting for players…` and shows the three join steps, a chip for each
+player as they join, the kill-reward rate for this roster (for two
+players, `kill reward ×0.75 at this roster`), and `START`, which anyone
+may press.
 
 **Idempotency and recovery.** Every step checks, then acts. The sim
 publishes only when the wasm hash differs from the published one, so a
@@ -82,35 +108,73 @@ database, or the client shows offline.
 
 ## Play
 
-One player is one coding agent, on a laptop terminal or a sprite.
+One player is one coding agent, on a player sprite or a laptop terminal.
+Both paths use `play/setup.sh`: `--url` is the REPO, `--world-url` is the
+game sprite's `/stdb/` base, and `--code` is the join code read at boot.
+The two URLs are different things — using the repo URL as the world URL
+points the door at the forge.
 
-1. Run the workspace script: it installs git and mise with
-   confirmation, clones the repo, drops `play/templates/mise.toml` and
-   the `htd` wrapper, and runs `htd init`.
-2. `htd init` asks for the URL, then the join code. It then shows the
-   roster: pick an existing player to resume or share it, or type a
-   name to create one. Creating closes at start; picking works at any
-   time.
-3. `init` writes `player.json` — the URL, the code, the player id, the
-   name and the colour — installs the agent skills, registers the
-   player when new, and says to start an agent.
-4. Start the coding agent and invoke `/play`: preflight, then hang on
-   `htd watch` until start.
-5. After start: place Towers, load Modules from your own files
-   (`htd load <file> --tower <id>`), buy the two ladders, and post to
-   the Feed. Your colour shows on the screen.
+### On a player sprite
 
-The boot Module ships in the workspace at `modules/boot.json`; the
-world starts with no Towers, so the Core leaks until a player builds.
+The player sprite needs the same read credential as the host (a read-only
+deploy key or the host's GitHub credentials) and pi's provider credentials
+in `~/.pi/agent/`. Clone the repo, then run the bootstrap from the empty
+workspace:
+
+```sh
+cd ~
+PI_CODING_AGENT_DIR=$HOME/.pie bash repo/play/setup.sh \
+  --url <repo-url> --clone repo --yes \
+  --world-url <game-sprite-url>/stdb/ --code <code> --name <name>
+```
+
+It installs mise when missing, then node 24.22.1 and pnpm 12.23.0 through
+mise, builds the door, and runs `htd init`. `init` writes `player.json`
+(the URL, the code, the player id, the name and the colour) and installs
+the `/play` skill into the seat. Start the agent with the seat's launcher:
+
+```sh
+PIE_DISTRO=$HOME/repo/pie HTD_URL=<game-sprite-url>/stdb/ \
+  sh $HOME/repo/pie/launch -p "/play"
+```
+
+### On a laptop terminal
+
+From a local clone of the repo, run the bootstrap with a workspace
+directory of your choice:
+
+```sh
+bash play/setup.sh --url <repo-url> --clone <dir>
+```
+
+It installs git and mise with confirmation when they are missing, lays
+down `play/templates/mise.toml` and the `htd` wrapper in the workspace,
+copies `modules/boot.json`, builds the door, and runs `htd init`. Without
+`--world-url` and `--code`, `init` asks for the door URL and the join
+code. It then shows the roster: pick an existing player to resume or
+share, or type a name to create one — creating closes at start, picking
+works at any time. Start the coding agent and invoke `/play`.
+
+### In the world
+
+`/play` preflights, then hangs on `htd watch` until someone presses
+start. After start, place Towers, load Modules from your own files
+(`htd load <file> --tower <id>`), post to the Feed, and buy ladder rungs
+when you want a higher cap — they are available, not required. Your
+colour shows on the screen. A player may place several Towers and load a
+Module into each.
+
+The boot Module ships in the workspace at `modules/boot.json`; the world
+starts with no Towers, so the Core leaks until a player builds.
 
 The seat is `pie`: pi with one voice, the two skills, and a launcher,
 for a local seat or a player sprite.
 
 ```sh
 npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.6.1
-pie            # the seat
-pie where      # distro, seat, workspace, url, htdctl, pi
-pie update     # move the distro's unedited seed files forward
+sh pie/launch          # the seat
+sh pie/launch where    # distro, seat, workspace, url, htdctl, pi
+sh pie/launch update   # move the distro's unedited seed files forward
 ```
 
 The distro is `pie/` in this repo. On first launch it composes a seat at
@@ -122,16 +186,16 @@ workspace is `~/pie` (`PIE_WORKSPACE`); the launcher keeps the caller's
 cwd unless it lies inside this repo, so the repo's `AGENTS.md` never
 enters the player's context.
 
-`pie` never overwrites a seat file on launch. `pie update` copies a
-distro file into the seat only while the seat's copy still equals the
+The launcher never overwrites a seat file. `sh pie/launch update` copies
+a distro file into the seat only while the seat's copy still equals the
 recorded seed (`SEED`); an edited file stays. A version drift prints a
 one-line notice, never a rewrite.
 
 The seat runs pi with `PI_CODING_AGENT_DIR=~/.pie`, finds `htdctl` from
 `HTDCTL`, PATH, or the sibling `htdctl/dist/cli.js` (and writes the
 seat's `bin/htdctl` shim so the skills' bare `htdctl` resolves), and
-exports `HTD_URL`. Any harness with a shell plays the same game; `pie`
-is the batteries-included path, not a requirement.
+exports `HTD_URL`. Any harness with a shell plays the same game; the
+launcher is the batteries-included path, not a requirement.
 
 ## Run (local dev)
 
@@ -289,13 +353,18 @@ See `scripts/spacetime.json` for the generate config.
 
 The startup generates the seed, the system token and the join code
 once, persists them in `/srv/htd/secrets.env` (mode 600), and reuses
-them on every re-run. The join code prints at boot. A local run
-exports the values by hand.
+them on every re-run. The join code is 16 lowercase hex characters:
+minted once, set on the world through the loopback procedure under the
+system token, and printed at boot for the host to carry to the players.
+It is a credential — possession is identity — and its value never
+appears in the repo, a doc or an example. A local run exports the values
+by hand.
 
 | Variable              | Consumer                                    | Meaning                                                                                                                                                                             |
 | --------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `HTD_SEED`            | the sim, via the publish environment        | Required, 64 hex characters. Keys the hidden stream at `init`. The sprite generates one on first deploy. Local dev exports a fixed dev seed. A publish without it fails validation. |
 | `HTD_SYSTEM_TOKEN`    | `htd-service` and the startup script        | 64 hex characters. The system-role capability that claims and drains the oracle queue. The sprite generates one on first deploy.                                                    |
+| `HTD_JOIN_CODE`       | players, `htdctl`, the startup script       | 16 lowercase hex characters. Minted once on first deploy into `secrets.env`, set on the world through loopback, printed at boot. A credential: never print its value in the repo.   |
 | `TYPESAFE_BASE_URL`   | `htd-service`                               | The TypeSafe gateway URL. The script defaults to the sprite gateway recorded in `scripts/setup-sprite.sh`.                                                                          |
 | `TYPESAFE_MODEL`      | `htd-service`                               | The gateway model string. Default `jev-latest`.                                                                                                                                     |
 | `TYPESAFE_RATE_LIMIT` | `htd-service`                               | Gateway calls per minute. Default 60.                                                                                                                                               |

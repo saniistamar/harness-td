@@ -51,11 +51,16 @@ progress; returning resumes the same lane.
 - One sprite must run the whole game: SpacetimeDB standalone, the
   Phoenix service (SPA host and allowlisted `/stdb` proxy), and the
   sim. The browser must talk to the service only.
-- `sh server.sh` must be the whole host flow on the sprite: the script
-  builds the sim, the service, the watch and the door from a clone
-  through mise, brings them up, mints the join code, prints the URL and
-  the code, and waits in pregame. The host's machine needs only the
-  sprites CLI. The game sprite must install no agent.
+- `sh server.sh` must be the whole host flow on the sprite: build the
+  sim, the service, the watch and the door from a clone on the image's
+  toolchain (no mise), installing only what the image lacks; bring the
+  stack up, mint the join code, print the URL and the code, and wait in
+  pregame with an empty roster. The host's machine needs only the sprites
+  CLI and a read credential for the private repo. The game sprite must
+  install no agent; the door stays on the sprite console. The payload
+  path, `scripts/setup-sprite.sh`, serves release assets where a build
+  on the sprite is impractical. `--fresh-world` wipes the world for a new
+  roster; a plain re-run keeps the world and its roster.
 - The public door must admit exactly the audited SDK routes — the
   websocket token mint and the subscribe upgrade. Everything else
   under the proxy must answer 404: publish, SQL, metrics, admin,
@@ -74,10 +79,11 @@ progress; returning resumes the same lane.
   publish by design: restore the directory or delete the database.
 - Secrets must live on the sprite host, never in the repo and never in
   the client. The seed must be a declared required publish key, so a
-  publish without it fails validation. The join code must be generated
-  beside the seed, kept in `secrets.env`, and printed at boot; the
-  service must set it on the world through a loopback procedure under
-  the system token, as the seed rotation does.
+  publish without it fails validation. The join code must be 16 lowercase
+  hex characters generated beside the seed, kept in `secrets.env` (mode
+  600), printed at boot, and set on the world through a loopback procedure
+  under the system token, as the seed rotation does. Its value must never
+  enter the repo, a doc, or an example.
 
 ## The sim and the world
 
