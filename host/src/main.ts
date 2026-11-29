@@ -291,7 +291,7 @@ async function printCard(
 	console.log("");
 	console.log("Open the world URL on the shared screen and press START.");
 	console.log(
-		"Each player opens their seat URL, enters the join code as the password, and types /play.",
+		"Each player opens their seat URL, enters the join code as the password, and continues the conversation.",
 	);
 	console.log("Run host.sh status to print this again.");
 }
@@ -486,7 +486,7 @@ async function status(opts: Options): Promise<number> {
 	console.log("");
 	console.log("Open the world URL on the shared screen and press START.");
 	console.log(
-		"Each player opens their seat URL, enters the join code as the password, and types /play.",
+		"Each player opens their seat URL, enters the join code as the password, and continues the conversation.",
 	);
 	return 0;
 }

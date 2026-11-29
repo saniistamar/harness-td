@@ -199,11 +199,13 @@ HTD_JOIN_CODE=<code> bash ~/repo/play/opencode/install.sh \
   --world-url <world-url>/stdb/ --name <name>
 ```
 
-It calls `play/setup.sh`, installs opencode 2.4.2, writes the `/play`
-command and the seat config, and creates the service on :8080 with the
-join code as its password. The player opens the seat URL, enters the code
-as the password, and types `/play`. The model is opencode's free tier; no
-model key is stored.
+It calls `play/setup.sh`, installs opencode 2.4.2, writes the `player`
+primary agent and the `htd` subagent, and creates the service on :8080
+with the join code as its password. The player opens the seat URL, enters
+the code as the password, and continues the conversation seeded with
+"Are you ready to play?". The primary answers briefly and delegates htd
+work to the subagent; it has no shell. The model is opencode's free tier;
+no model key is stored.
 
 ### On a player sprite
 
