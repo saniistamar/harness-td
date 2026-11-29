@@ -106,7 +106,7 @@ const arenaPick = (model: Model): string => {
  *  persistent overlay in place (008 P8.6 retune 19, live-probed). */
 const stageView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.section(
-		[h.Class("stage board-down:stage-stacked")],
+		[h.Class("stage board-down:stage-stacked board-down:order-1")],
 		[
 			h.div(
 				[h.Class("stage-frame")],
@@ -163,7 +163,10 @@ const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const world = hasWorld(model.hud);
 	const cells = clockCells(model.hud);
 	return h.aside(
-		[h.Class("game-column"), h.Attribute("aria-label", "game stats")],
+		[
+			h.Class("game-column board-down:order-3"),
+			h.Attribute("aria-label", "game stats"),
+		],
 		[
 			h.div(
 				[h.Class("time-read")],
@@ -269,8 +272,9 @@ const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	);
 };
 
-/** The phone step's read (≤ 700px): the arena above, the basics below —
- *  wave, health, kills, deaths, time, in the wave line's own material. */
+/** The phone step's read (≤ 700px): the arena above, the basics below it,
+ *  and the Feed after both — wave, health, kills, deaths, time, in the wave
+ *  line's own material. */
 const mobileStats = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const world = hasWorld(model.hud);
 	const stat = (label: string, value: string, band = ""): Html =>
@@ -283,7 +287,10 @@ const mobileStats = (model: Model, h: HtmlBuilder<Message>): Html => {
 		);
 	const health = model.hud.counters.health;
 	return h.div(
-		[h.Class("mobile-stats"), h.Attribute("aria-label", "game stats")],
+		[
+			h.Class("mobile-stats board-down:order-2"),
+			h.Attribute("aria-label", "game stats"),
+		],
 		[
 			stat("wave", world ? `${model.hud.wave}` : DASH),
 			...(world && model.hud.boss
@@ -302,9 +309,9 @@ const mobileStats = (model: Model, h: HtmlBuilder<Message>): Html => {
 };
 
 /** The Game screen: the three-column row at full remaining height; at the
- *  Board's 1100px step the rail and the column stack and the arena keeps
- *  its width (F3 — the row never collapses the stage). At the phone step
- *  the screen is the arena and its stat strip, nothing else. */
+ *  Board's 1100px step the rig stacks in reading order — stage, stat strip,
+ *  column, then the Feed at the very bottom. At the phone step the column is
+ *  the strip and the stage and the Feed keep the same top and bottom. */
 export const gameView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.keyed("div")(
 		"game",

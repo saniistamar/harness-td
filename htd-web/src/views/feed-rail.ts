@@ -260,10 +260,15 @@ export const feedRowsView = (model: Model, h: HtmlBuilder<Message>): Html => {
 };
 
 /** The feed rail: the three classes' timeline (027 D12). The rail is a
- *  fixed column — the native scrollbar is its only handle. */
+ *  fixed column on the desktop row; at the stacked and phone steps it is a
+ *  full-width scroll box at the very bottom. The native scrollbar is its
+ *  only handle. */
 export const feedRailView = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.aside(
-		[h.Class("feed-rail"), h.Attribute("aria-label", "feed")],
+		[
+			h.Class("feed-rail board-down:order-4"),
+			h.Attribute("aria-label", "feed"),
+		],
 		[
 			h.div(
 				[h.Class("feed-scroll")],

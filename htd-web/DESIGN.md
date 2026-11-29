@@ -200,13 +200,17 @@ synthesized in the browser (the click, a body destroyed by archetype, a
 core hit); nothing is shipped as an asset.
 
 The **Game screen** is a three-column row at full remaining height;
-at ≤ 1100px the rig stacks — rail, stage and column go full-width,
-the stage keeping a 52vh minimum:
+at ≤ 1100px the rig stacks — the stage first, then the stat strip and
+the column, then the Feed, all full-width. The stage keeps a 52vh
+minimum; the Feed is a 45vh scroll box at the very bottom. At the phone
+step the column drops to the stat strip; the stage stays first and the
+Feed stays last:
 
-- The **Feed rail** on the left, a fixed column, collapsible by the
-  handle on its inner edge. The rail holds the three message classes —
-  actions, comments, events — newest toward the working area; it is
-  the only scrolling region on the screen.
+- The **Feed rail** on the left, a fixed column on the desktop row,
+  collapsible by the handle on its inner edge; at the stacked and phone
+  steps it is a full-width scroll box at the very bottom. The rail holds
+  the three message classes — actions, comments, events — newest toward
+  the working area; it is the only scrolling region on the screen.
 - The **arena** in the centre (`flex: 1`, 14px padding, the arena
   window): the stage frame keeps its 1px ring and 6px radius on the
   near-black ground. The wave line rides over the frame's top edge:

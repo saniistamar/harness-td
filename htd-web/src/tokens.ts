@@ -162,7 +162,7 @@ export const WARNING = {
  *  too narrow for the arena's distance read. Radii and spacing stay put. */
 export const BOARD = {
 	breakpointPx: 1100,
-	/** The phone step (the Game screen's arena-only view). */
+	/** The phone step (the Game screen's arena, stat strip, and Feed). */
 	mobilePx: 700,
 	radius: { sm: 3, md: 4, lg: 6 },
 	space: { xs: 4, sm: 8, md: 12, lg: 14 },

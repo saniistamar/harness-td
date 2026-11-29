@@ -91,7 +91,7 @@ const COMPOSED = [
 	"wire-any",
 ];
 
-/** The `board-down:` variant: the rig stacks at ≤ 900px (BOARD.breakpointPx).
+/** The `board-down:` variant: the rig stacks at ≤ 1100px (BOARD.breakpointPx).
  *  The built-in `lt-` prefix cuts 0.1px short of the size; the Board's
  *  breakpoint is inclusive, as the branch's stylesheet had it. */
 const boardDown = {
@@ -114,8 +114,8 @@ const boardDown = {
 	multiPass: true,
 };
 
-/** The `mobile:` variant: the phone step, where the Game screen drops
- *  to the arena and its stat strip. */
+/** The `mobile:` variant: the phone step, where the Game screen is the
+ *  arena, its stat strip, and the Feed below them. */
 const mobile = {
 	name: "mobile",
 	match: (matcher: string): undefined | object => {
@@ -234,7 +234,7 @@ export default defineConfig({
 		{ "nav-dot-hot": "bg-amber" },
 		// ---- the feed rail (027 D11/D12): the memory, on the left ----
 		{
-			"feed-rail": `relative flex min-h-0 flex-shrink-0 flex-col overflow-hidden border-r border-ring bg-panel w-[clamp(${RAIL.minPx}px,${RAIL.preferredVw}vw,${RAIL.maxPx}px)] board-down:w-full mobile:hidden`,
+			"feed-rail": `relative flex min-h-0 flex-shrink-0 flex-col overflow-hidden border-r border-ring bg-panel w-[clamp(${RAIL.minPx}px,${RAIL.preferredVw}vw,${RAIL.maxPx}px)] board-down:w-full board-down:h-[45vh] board-down:border-r-0 board-down:border-t`,
 		},
 		{
 			"feed-scroll":
@@ -338,7 +338,7 @@ export default defineConfig({
 		// ---- the right column (PNG 1): time, stats, players, panels ----
 		{
 			"game-column":
-				"flex w-[clamp(280px,22vw,360px)] flex-shrink-0 flex-col gap-md overflow-y-auto border-l border-ring bg-panel px-sm py-sm board-down:w-full mobile:hidden",
+				"flex w-[clamp(280px,22vw,360px)] flex-shrink-0 flex-col gap-md overflow-y-auto border-l border-ring bg-panel px-sm py-sm board-down:w-full board-down:border-l-0 board-down:border-t mobile:hidden",
 		},
 		// The selection answers from the column's foot: the gap between the
 		// players and the viewer is the column's one breathing room.
@@ -568,7 +568,7 @@ export default defineConfig({
 				"min-height": "0",
 			},
 		],
-		// ---- the rig: stage + rail, one row until 1100px ----
+		// ---- the rig: Feed, stage, and column, one row until 1100px ----
 		[
 			"rig",
 			{
@@ -580,8 +580,8 @@ export default defineConfig({
 			},
 		],
 		["rig-stacked", { "flex-direction": "column" }],
-		// F3: stacked, the arena keeps a real box between the rail and the
-		// column (the same beat the held stage rides).
+		// F3: stacked, the arena keeps a real box above the stat strip and the
+		// column; the Feed sits after them at the bottom.
 		["stage-stacked", { "min-height": "52vh" }],
 		["stage", { flex: "1", "min-width": "0", padding: "14px" }],
 		[
