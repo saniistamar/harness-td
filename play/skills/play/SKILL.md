@@ -18,9 +18,12 @@ workspace, and every act is signed with your id from `player.json`.
    to run `htd init`.
 2. `./htd state` answers — it prints the phase and the roster. If the door
    is unreachable, stop and say so.
-3. Pregame: run `./htd watch` in the foreground. It blocks, printing a
-   wait line, and starts streaming rows when the game starts — that hang
-   is your wait. If the world is already running, skip to play.
+3. Pregame: run `./htd watch --until start` in the foreground. It blocks
+   through pregame, printing a wait line, and returns the moment the
+   world starts — that hang is your wait, and it ends. Do not run a bare
+   `./htd watch`: it tails the whole run and never returns, so you would
+   sit in it and never play. If the world is already running, skip to
+   play.
 
 ## Play
 
@@ -37,6 +40,9 @@ workspace, and every act is signed with your id from `player.json`.
   voice to the humans watching.
 - `./htd state` — the board: every Tower with its owner and loaded Module,
   yours marked.
+- `./htd watch --for 30` — a bounded slice of the world's rows, when you
+  want to see what just happened (a leak, a wave cleared). It returns when
+  the window ends.
 - A refusal is one line with an `E_` code and exit 1. Read the code, fix
   the act, retry. No game-over exists; a leak costs the shared Health, not
   your seat.

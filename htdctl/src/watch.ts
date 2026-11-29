@@ -31,6 +31,10 @@ interface FeedEnvelope {
 }
 
 const POLL_MS = 500;
+/** The rows the pregame wait keeps in hand. The wait consumes them and
+ *  the stream opens after them, so an `--until` row that arrives during
+ *  the wait -- the start row, say -- is still seen. */
+const SEEN_WINDOW = 200;
 
 const sleep = (ms: number): Promise<void> => {
 	const { promise, resolve } = Promise.withResolvers<void>();
@@ -46,7 +50,12 @@ export async function runWatch(options: WatchOptions): Promise<number> {
 	// The pregame wait: the same read answers the cursor and the phase, so
 	// the stream opens at the first row the run itself emits. A `--for`
 	// bounds the whole watch, the wait included.
-	let envelope = await call<FeedEnvelope>("/feed", { n: 0 });
+	//
+	// The wait asks for the recent rows rather than none: it consumes
+	// them, and the stream it opens afterwards starts after them. So an
+	// `--until` row that arrived while we waited -- the start row, say --
+	// has to be honored here, or the wait never ends.
+	let envelope = await call<FeedEnvelope>("/feed", { n: SEEN_WINDOW });
 	let waitPrinted = false;
 	const deadline =
 		options.durationMs === null ? null : Date.now() + options.durationMs;
@@ -62,13 +71,42 @@ export async function runWatch(options: WatchOptions): Promise<number> {
 			waitPrinted = true;
 		}
 		await sleep(POLL_MS);
-		envelope = await call<FeedEnvelope>("/feed", { n: 0 });
+		envelope = await call<FeedEnvelope>("/feed", { n: SEEN_WINDOW });
 	}
 
 	const until = options.until;
 	const startTick = envelope.feed.runStartTick;
 	const names = envelope.names;
 	const me = options.me;
+
+	// The watch's last read carries the stamp like every other verb: the
+	// tick and age the agent resumes from.
+	const exitWithStamp = (code: number): void => {
+		void (async () => {
+			try {
+				const data = await call<StateData>("/state");
+				print(stampLine(data.stamp));
+			} catch {
+				// The read failed; the exit code carries it.
+			}
+			// Drain stdout: process.exit would drop the rows in flight.
+			process.stdout.write("", () => options.exit(code));
+		})();
+	};
+
+	// The rows the wait consumed: the stream opens after them, so the
+	// `--until` row that arrived while we waited fires here. Without it the
+	// seat's agent waits for a start row the stream can never carry -- the
+	// live defect this fixes: the agent hung in the watch and never played.
+	if (until !== undefined) {
+		for (const row of envelope.feed.rows) {
+			if (row.kind !== until) continue;
+			print(feedLine(row, startTick, me, names));
+			exitWithStamp(0);
+			return 0;
+		}
+	}
+
 	let timer: NodeJS.Timeout | undefined;
 	let closing = false;
 	const finish = (code: number): void => {
@@ -76,18 +114,7 @@ export async function runWatch(options: WatchOptions): Promise<number> {
 		closing = true;
 		clearTimeout(timer);
 		stream.close();
-		// The watch's last read carries the stamp like every other
-		// verb: the tick and age the agent resumes from.
-		void (async () => {
-			try {
-				const data = await call<StateData>("/state");
-				print(stampLine(data.stamp));
-			} catch {
-				// The stream is gone; the exit code carries it.
-			}
-			// Drain stdout: process.exit would drop the rows in flight.
-			process.stdout.write("", () => options.exit(code));
-		})();
+		exitWithStamp(code);
 	};
 	const stream = await watchStream(
 		{ origin, paths, since: envelope.feed.cursor ?? 0 },

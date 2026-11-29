@@ -577,4 +577,70 @@ describe("the watch waits for start", () => {
 		).toBe(true);
 		expect(feedCalls).toBeGreaterThanOrEqual(3);
 	});
+
+	// 027's live defect: the seat's agent waits for the start row, and the
+	// wait consumes the rows it sees -- the stream opens after them. So the
+	// `--until` row has to fire on the rows the wait held, or the agent
+	// waits for a row the stream can never carry and never plays.
+	test("watch-until-fires-on-a-row-the-wait-consumed", async () => {
+		let feedCalls = 0;
+		const fake = await fakeDaemon(({ route }) => {
+			if (route === "/feed") {
+				feedCalls += 1;
+				return {
+					json: {
+						feed: {
+							rows: [
+								{
+									id: 7,
+									tick: 0,
+									kind: "join",
+									actor: 1,
+									text: "bo joined",
+									details: "",
+								},
+								{
+									id: 8,
+									tick: 1,
+									kind: "start",
+									actor: 0,
+									text: "the game starts · roster 1 · rate 1",
+									details: "",
+								},
+							],
+							runStartTick: 1,
+							tape: false,
+							cursor: 8,
+						},
+						stamp: "tick 1 · 00:01 · 0.1s ago",
+						names: { 1: "bo" },
+						phase: feedCalls < 2 ? "pregame" : "running",
+					},
+				};
+			}
+			if (route === "/state") {
+				return { json: stateFixture };
+			}
+			return { json: {} };
+		});
+		const printed: Array<string> = [];
+		const exited = Promise.withResolvers<number>();
+		void runWatch({
+			origin: fake.origin,
+			paths: fake.paths,
+			durationMs: null,
+			until: "start",
+			me: 1,
+			print: (text) => printed.push(text),
+			stderr: () => undefined,
+			exit: (code) => exited.resolve(code),
+		});
+		const code = await exited.promise;
+		expect(code).toBe(0);
+		expect(printed.some((line) => line.includes("the game starts"))).toBe(true);
+		// The stream never opens: the wait already held the row.
+		expect(fake.calls.some((call) => call.startsWith("GET /watch"))).toBe(
+			false,
+		);
+	});
 });
