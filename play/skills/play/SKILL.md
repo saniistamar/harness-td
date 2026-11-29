@@ -1,4 +1,5 @@
 ---
+
 name: play
 description: Play harness-td through the htd door — preflight the seat, hang until the game starts, then run the defence. Use when the human invokes /play.
 disable-model-invocation: true

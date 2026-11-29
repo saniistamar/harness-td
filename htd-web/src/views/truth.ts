@@ -13,7 +13,8 @@ export interface Truth {
 }
 
 export const connectionTruth = (model: Model): Truth => {
-	if (model.status._tag === "Connecting") return { text: "connecting", calm: false };
+	if (model.status._tag === "Connecting")
+		return { text: "connecting", calm: false };
 	if (model.status._tag !== "Connected" || model.hud.stale) {
 		return { text: "offline", calm: false };
 	}

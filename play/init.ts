@@ -24,8 +24,8 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import readline from "node:readline/promises";
+import { fileURLToPath } from "node:url";
 import { DbConnection, tables } from "../scripts/module_bindings/index.ts";
 import type { Player, World } from "../scripts/module_bindings/types.ts";
 
@@ -132,7 +132,10 @@ async function ask(question: string, fallback?: string): Promise<string> {
 	if (!process.stdin.isTTY) {
 		usage(`nothing to ask "${question}" — pass a flag instead`);
 	}
-	const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+	const rl = readline.createInterface({
+		input: process.stdin,
+		output: process.stdout,
+	});
 	try {
 		const suffix = fallback === undefined ? "" : ` [${fallback}]`;
 		const answer = (await rl.question(`${question}${suffix} `)).trim();
@@ -163,32 +166,45 @@ function phaseTag(world: World | undefined): string | undefined {
 async function connectWorld(url: string, db: string): Promise<Register> {
 	const players = new Map<number, Player>();
 	let world: World | undefined;
-	const { promise: applied, resolve: appliedResolve, reject: appliedReject } =
-		Promise.withResolvers<void>();
+	const {
+		promise: applied,
+		resolve: appliedResolve,
+		reject: appliedReject,
+	} = Promise.withResolvers<void>();
 
 	const conn = DbConnection.builder()
 		.withUri(url)
 		.withDatabaseName(db)
 		.onConnect((connection) => {
 			connection.db.players.onInsert((_ctx, row) => players.set(row.id, row));
-			connection.db.players.onUpdate((_ctx, _old, row) => players.set(row.id, row));
+			connection.db.players.onUpdate((_ctx, _old, row) =>
+				players.set(row.id, row),
+			);
 			connection.db.worlds.onInsert((_ctx, row) => {
 				world = row;
 			});
 			connection.db.worlds.onUpdate((_ctx, _old, row) => {
 				world = row;
 			});
-			connection.subscriptionBuilder()
+			connection
+				.subscriptionBuilder()
 				.onApplied(() => appliedResolve())
 				.subscribe([tables.players, tables.worlds]);
 		})
 		.onConnectError((_connection, error) => {
-			appliedReject(new Error(`the door refused the connection: ${error.message}`));
+			appliedReject(
+				new Error(`the door refused the connection: ${error.message}`),
+			);
 		})
 		.build();
 
 	const deadline = setTimeout(
-		() => appliedReject(new Error(`the world did not answer at ${url} within 15s — check the URL`)),
+		() =>
+			appliedReject(
+				new Error(
+					`the world did not answer at ${url} within 15s — check the URL`,
+				),
+			),
 		CONNECT_TIMEOUT_MS,
 	);
 	try {
@@ -198,7 +214,8 @@ async function connectWorld(url: string, db: string): Promise<Register> {
 	}
 	await sleep(APPLY_SETTLE_MS);
 
-	const roster = (): Array<Player> => [...players.values()].sort((a, b) => a.id - b.id);
+	const roster = (): Array<Player> =>
+		[...players.values()].sort((a, b) => a.id - b.id);
 	return {
 		roster,
 		phase: () => phaseTag(world),
@@ -206,7 +223,11 @@ async function connectWorld(url: string, db: string): Promise<Register> {
 			await conn.reducers.join({ code, name });
 		},
 		waitFor: async (name) => {
-			for (let waited = 0; waited < JOIN_SETTLE_TIMEOUT_MS; waited += JOIN_POLL_MS) {
+			for (
+				let waited = 0;
+				waited < JOIN_SETTLE_TIMEOUT_MS;
+				waited += JOIN_POLL_MS
+			) {
 				const row = roster().find((r) => r.name === name);
 				if (row !== undefined) return row;
 				await sleep(JOIN_POLL_MS);
@@ -245,7 +266,8 @@ async function createOrAdopt(
 ): Promise<{ row: Player; how: "created" | "resumed" }> {
 	if (flags.player !== undefined) {
 		const row = register.roster().find((r) => r.name === flags.player);
-		if (row === undefined) fail(`no player named ${flags.player} on the roster`);
+		if (row === undefined)
+			fail(`no player named ${flags.player} on the roster`);
 		return { row, how: "resumed" };
 	}
 
@@ -257,7 +279,8 @@ async function createOrAdopt(
 			const answer = await ask("number to resume, or a new name:");
 			if (/^\d+$/.test(answer)) {
 				const picked = register.roster().find((r) => r.id === Number(answer));
-				if (picked === undefined) fail(`no player number ${answer} on the roster`);
+				if (picked === undefined)
+					fail(`no player number ${answer} on the roster`);
 				name = picked.name;
 			} else {
 				name = answer;
@@ -276,22 +299,29 @@ async function createOrAdopt(
 	return { row: await register.waitFor(name), how: "created" };
 }
 
-function writePlayerJson(ws: string, player: {
-	url: string;
-	code: string;
-	playerId: number;
-	name: string;
-	colour: string;
-}): void {
+function writePlayerJson(
+	ws: string,
+	player: {
+		url: string;
+		code: string;
+		playerId: number;
+		name: string;
+		colour: string;
+	},
+): void {
 	const file = join(ws, "player.json");
-	writeFileSync(file, `${JSON.stringify(player, null, "\t")}\n`, { mode: 0o600 });
+	writeFileSync(file, `${JSON.stringify(player, null, "\t")}\n`, {
+		mode: 0o600,
+	});
 	chmodSync(file, 0o600);
 
 	// R14: the code's containment — the workspace never commits the code.
 	const gitignore = join(ws, ".gitignore");
 	if (!existsSync(gitignore)) {
 		writeFileSync(gitignore, "player.json\n");
-	} else if (!readFileSync(gitignore, "utf8").split(/\r?\n/).includes("player.json")) {
+	} else if (
+		!readFileSync(gitignore, "utf8").split(/\r?\n/).includes("player.json")
+	) {
 		appendFileSync(gitignore, "player.json\n");
 	}
 }
@@ -299,7 +329,8 @@ function writePlayerJson(ws: string, player: {
 function installSkills(clone: string): string {
 	const from = join(clone, "play", "skills");
 	if (!existsSync(from)) fail(`the clone has no skills at ${from}`);
-	const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
+	const agentDir =
+		process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
 	const to = join(agentDir, "skills");
 	mkdirSync(to, { recursive: true });
 	for (const entry of readdirSync(from)) {
@@ -316,11 +347,13 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 	const clone = join(dirname(fileURLToPath(import.meta.url)), "..");
 	const ws = process.cwd();
 
-	const rawUrl = flags.url ?? process.env.HTD_URL ?? (await ask("world URL:", DEFAULT_URL));
+	const rawUrl =
+		flags.url ?? process.env.HTD_URL ?? (await ask("world URL:", DEFAULT_URL));
 	const url = rawUrl.endsWith("/") ? rawUrl : `${rawUrl}/`;
 	const db = flags.db ?? process.env.HTD_DB ?? DEFAULT_DB;
 	const code = flags.code ?? (await ask("join code:"));
-	if (code.length === 0) usage("the join code is required — the host prints it at boot");
+	if (code.length === 0)
+		usage("the join code is required — the host prints it at boot");
 
 	const register = await connectWorld(url, db);
 	try {
@@ -336,7 +369,9 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 		});
 		const skills = installSkills(clone);
 
-		out(`${how} · ${row.name} · id ${row.id} · colour ${row.colour} · at ${url}`);
+		out(
+			`${how} · ${row.name} · id ${row.id} · colour ${row.colour} · at ${url}`,
+		);
 		out(`player.json written (mode 600, gitignored) · skills at ${skills}`);
 		out("start your agent");
 		return EXIT_DONE;

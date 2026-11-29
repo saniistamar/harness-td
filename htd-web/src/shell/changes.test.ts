@@ -24,7 +24,9 @@ import { createChangeListener } from "./changes";
 
 type Selection = import("effect").Option.Option<
 	Extract<
-		{ tag: "tower"; id: number } | { tag: "player"; id: number } | { tag: "enemy"; id: string },
+		| { tag: "tower"; id: number }
+		| { tag: "player"; id: number }
+		| { tag: "enemy"; id: string },
 		{ tag: "enemy" }
 	>
 >;
@@ -73,9 +75,9 @@ describe("the change feed", () => {
 		const first = r.offers[0];
 		expect(first?._tag).toBe("GotGameChange");
 		expect(first?._tag === "GotGameChange" && first.summary.wave).toBe(1);
-		expect(first?._tag === "GotGameChange" && first.summary.counters.kills).toBe(
-			7,
-		);
+		expect(
+			first?._tag === "GotGameChange" && first.summary.counters.kills,
+		).toBe(7);
 		expect(
 			first?._tag === "GotGameChange" && first.summary.counters.deaths,
 		).toBe(2);
@@ -148,7 +150,8 @@ describe("the change feed", () => {
 		// No selection: no selected read.
 		expect(
 			offers.every(
-				(offer) => offer._tag !== "GotGameChange" || offer.selected === undefined,
+				(offer) =>
+					offer._tag !== "GotGameChange" || offer.selected === undefined,
 			),
 		).toBe(true);
 		// The selection names the enemy: the read ships (kind, health pair,

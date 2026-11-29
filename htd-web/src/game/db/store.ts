@@ -22,8 +22,8 @@ import type {
 import { EVENTS as TOKENS } from "../../tokens";
 import {
 	type EnemyMetaRow,
-	enemyKey,
 	type EventRow,
+	enemyKey,
 	type MotionRow,
 	ROSTER_QUERY,
 	TABLES,

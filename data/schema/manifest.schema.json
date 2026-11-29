@@ -5,7 +5,15 @@
 	"description": "Version and cap constants for the content home.",
 	"type": "object",
 	"additionalProperties": false,
-	"required": ["version", "energyCapBase", "towerCapBase", "bossWaveEvery", "carrierStep", "carrierCap", "playerPalette"],
+	"required": [
+		"version",
+		"energyCapBase",
+		"towerCapBase",
+		"bossWaveEvery",
+		"carrierStep",
+		"carrierCap",
+		"playerPalette"
+	],
 	"properties": {
 		"version": {
 			"$ref": "https://harness-td.hikayatlabs.dev/schema/_defs.schema.json#/$defs/positiveInt"

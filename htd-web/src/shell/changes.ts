@@ -14,11 +14,11 @@
 import { Effect, Option, Queue, Schema, Stream } from "effect";
 import { Subscription } from "foldkit";
 import type { Clock } from "../game/db/clock";
-import { readEnemyRead, readFeedRows, type GameStore } from "../game/db/store";
+import { type GameStore, readEnemyRead, readFeedRows } from "../game/db/store";
 import { since } from "../game/events";
 import { hudSummary } from "../game/projections/hud";
 import type { Model } from "../main";
-import { Message, type Message as ShellMessage, Selection } from "../message";
+import { Message, Selection, type Message as ShellMessage } from "../message";
 import { GameDb } from "./db";
 
 export interface ChangeListener {
