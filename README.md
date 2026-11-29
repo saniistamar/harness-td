@@ -135,8 +135,13 @@ the `/play` skill into the seat. Start the agent with the seat's launcher:
 
 ```sh
 PIE_DISTRO=$HOME/repo/pie HTD_URL=<game-sprite-url>/stdb/ \
-  sh $HOME/repo/pie/launch -p "/play"
+  sh $HOME/repo/pie/launch -p "/skill:play"
 ```
+
+The form matters: pi expands a `/skill:<name>` command into that skill's
+content, and passes anything else through as literal text. A bare
+`/play` is a prompt the model has to interpret on its own — it never
+receives the skill, and the seat's agent plays by improvising.
 
 ### On a laptop terminal
 
