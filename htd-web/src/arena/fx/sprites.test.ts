@@ -13,7 +13,6 @@ const KEYS: ReadonlyArray<SpriteKey> = [
 	"beam",
 	"core",
 	"kill",
-	"leak",
 	"bloom",
 	"rim",
 ];

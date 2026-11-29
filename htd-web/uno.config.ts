@@ -211,7 +211,13 @@ export default defineConfig({
 			"feed-head":
 				"font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-plate-grey",
 		},
-		{ "feed-rows": "flex flex-col gap-[6px]" },
+		{
+			// 027 R49: the rows keep their full content height — a
+			// shrink-to-fit child makes the rail report no overflow while
+			// its newest rows paint below the clip. The follow element
+			// pins the scroller once the rows overflow.
+			"feed-rows": "flex flex-shrink-0 flex-col gap-[6px]",
+		},
 		{
 			"feed-row":
 				"flex flex-col gap-[2px] rounded-md border border-ring-faint bg-surface px-[8px] py-[6px]",
@@ -276,14 +282,16 @@ export default defineConfig({
 			"stats-row":
 				"flex items-center justify-between gap-sm border-y border-ring py-sm",
 		},
-		{ stat: "flex items-baseline gap-[6px]" },
+		{ stat: "flex items-baseline gap-[6px] text-ivory" },
 		{
 			"stat-label":
 				"font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-plate-grey",
 		},
 		{
-			"stat-value":
-				"font-mono text-[20px] text-ivory [font-variant-numeric:tabular-nums]",
+			// 027 R49: the value INHERITS the band colour set on `.stat`
+			// (stat-warn / stat-danger) — an ivory colour here overrode
+			// it and the Health band never fired in a still.
+			"stat-value": "font-mono text-[20px] [font-variant-numeric:tabular-nums]",
 		},
 		{ "stat-warn": "text-amber-deep" },
 		{ "stat-danger": "text-danger" },
@@ -448,6 +456,19 @@ export default defineConfig({
 		},
 	],
 	rules: [
+		// ---- the game shell: the rig plus the pregame overlay, one box
+		// below the navbar band — the band draws bare above it (027
+		// R44/R49: the wireframe's "navbar only") ----
+		[
+			"game-shell",
+			{
+				position: "relative",
+				display: "flex",
+				flex: "1",
+				"flex-direction": "column",
+				"min-height": "0",
+			},
+		],
 		// ---- the rig: stage + rail, one row until 1100px ----
 		[
 			"rig",

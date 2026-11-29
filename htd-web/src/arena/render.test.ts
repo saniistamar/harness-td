@@ -599,8 +599,15 @@ describe("the glyph reads (008 D8 carried, 019 P6.6 drawn)", () => {
 				}),
 			),
 		);
-		// Two rings in the shield's own ivory, never a second hue.
+		// Two rings in the shield's own ivory, never a second hue — and
+		// the face FILLS like every glyph (027 R49: the outline attaches
+		// to the glyph; a hollow ring read as a second object).
 		const shieldCenter = { x: VP.cx, y: VP.cy };
+		expect(
+			shield.calls.some(
+				(call) => call.op === "fill" && call.state.fillStyle === PALETTE.shield,
+			),
+		).toBe(true);
 		expect(
 			shield.calls.filter(
 				(call) =>
@@ -625,12 +632,13 @@ describe("the core and its bands (W1)", () => {
 			);
 			return String(arc.at(-1)?.state.strokeStyle);
 		};
-		expect(bandOf(100)).toBe("calm");
-		expect(arcStyle(100)).toBe(PALETTE.core);
-		expect(bandOf(40)).toBe("warn");
-		expect(arcStyle(40)).toBe(PALETTE.warn);
-		expect(bandOf(20)).toBe("danger");
-		expect(arcStyle(20)).toBe(PALETTE.danger);
+		// 027 R49's pinned spans: mid ≤ 85, danger ≤ 50.
+		expect(bandOf(86)).toBe("calm");
+		expect(arcStyle(86)).toBe(PALETTE.core);
+		expect(bandOf(70)).toBe("warn");
+		expect(arcStyle(70)).toBe(PALETTE.warn);
+		expect(bandOf(50)).toBe("danger");
+		expect(arcStyle(50)).toBe(PALETTE.danger);
 	});
 
 	test("the core's pool dims down the bands", () => {
@@ -640,8 +648,9 @@ describe("the core and its bands (W1)", () => {
 			return Number(draw?.state.globalAlpha);
 		};
 		expect(poolAlpha(100)).toBeCloseTo(Tokens.light.corePool.calm, 6);
-		expect(poolAlpha(40)).toBeLessThan(poolAlpha(100));
-		expect(poolAlpha(20)).toBeLessThan(poolAlpha(40));
+		// The bands at R49's thresholds: 70 is mid (warn), 40 danger.
+		expect(poolAlpha(70)).toBeLessThan(poolAlpha(100));
+		expect(poolAlpha(40)).toBeLessThan(poolAlpha(70));
 	});
 });
 

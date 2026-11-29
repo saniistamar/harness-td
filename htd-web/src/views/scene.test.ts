@@ -197,12 +197,12 @@ describe("feed-rail-renders-actor-and-details", () => {
 		);
 	});
 
-	test("the spectator filter drops the per-tick leak", () => {
+	test("the spectator filter renders the folded leak burst (027 R49)", () => {
 		scene(
 			{ update, view },
 			given(modelAt()),
 			Mount.resolveAll(...MOUNTS),
-			expect(text("1 leaked · −5 health")).not.toExist(),
+			expect(text("1 leaked · −5 health")).toExist(),
 		);
 	});
 
@@ -292,7 +292,10 @@ describe("selection-viewer-by-kind", () => {
 			expect(text("credits")).toExist(),
 			expect(text("42")).toExist(),
 			expect(text("towers")).toExist(),
-			expect(text("energy")).toExist(),
+			// 027 R49: the cap read names its subject; the ladders' tier
+			// counters stay distinct from it.
+			expect(text("energy cap")).toExist(),
+			expect(text("energy tier 1 · tower tier 0")).toExist(),
 		);
 	});
 

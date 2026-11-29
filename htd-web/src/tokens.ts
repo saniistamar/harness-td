@@ -122,24 +122,39 @@ export const EVENTS = {
 
 /** Shell beat tokens (008 P6.3): the transient HUD beats live in the model
  *  and their timers are commands; these are the spans those commands sleep
- *  for. The banner's span is the fade-in plus the full-opacity hold the
- *  old client timed separately (300 + 2300, the F14 split). The heartbeat
- *  re-evaluates the stale predicate when nothing arrives (D7's flag is a
- *  time predicate); the arrival arm outlives an applied batch with zero
- *  changed rows by one second. */
+ *  for. The banner's span is the fade-in plus a full-opacity hold that
+ *  keeps its readable tail past the longest cascade (027 R49: ≥ 1.2 s
+ *  beyond the cell budget's own stagger and fold — every emitted banner
+ *  plays at a readable hold). The heartbeat re-evaluates the stale
+ *  predicate when nothing arrives (D7's flag is a time predicate); the
+ *  arrival arm outlives an applied batch with zero changed rows by one
+ *  second. */
+
+/** The banner cascade's cell budget: the longest cascade the span must
+ *  cover (views/overlays demotes past it to the plain plate). */
+const BANNER_CELLS_MAX = 24;
+
+/** 027 R49: the banner's readable tail — the hold past its own cascade. */
+const BANNER_READABLE_MS = 1200;
+
 export const SHELL = {
-	/** The banner's span is the fade-in plus the full-opacity hold the old
-	 *  client timed separately (300 + 2300, the F14 split). */
-	bannerMs: MOTION.bannerFadeMs + 2300,
+	bannerCellsMax: BANNER_CELLS_MAX,
+	bannerMs:
+		MOTION.bannerFadeMs +
+		MOTION.flipStaggerMs * BANNER_CELLS_MAX +
+		MOTION.flipMs +
+		BANNER_READABLE_MS,
 	staleHeartbeatMs: 500,
 } as const;
 
 /** W1: ONE warning-threshold system — the health bands in % of the
  *  maximum. The counter bands, the core ring, and any future gauge read
- *  these; the old HUD-only 35 is gone. */
+ *  these; the old HUD-only 35 is gone. 027 R49 pins the spans: the
+ *  amber-deep mid band fires at or below 85, the danger band at or below
+ *  50 (DESIGN :271-272 — the mid band is amber-deep, not amber). */
 export const WARNING = {
-	warn: 50,
-	danger: 25,
+	warn: 85,
+	danger: 50,
 } as const;
 
 /** The Board's layout tokens. The rig stacks at 1100px after the 2026-11-28
@@ -320,8 +335,6 @@ export const FX = {
 		/** Kill flash: a light bloom at the gone position, scaled by the
 		 *  row's `r`, floor in world units. */
 		killFlash: { alpha: 0.85, radiusPerR: 4.5, radiusFloor: 34, ms: 260 },
-		/** Leak flash at the rim contact: danger light. */
-		leakFlash: { alpha: 0.8, radiusWorld: 80, ms: 420 },
 		/** The hot-swap bloom on the tower. */
 		swapBloom: { alpha: 0.7, radiusMult: 2.4, ms: 420 },
 		/** The faint danger-tinted rim pool; paints at its base alpha (the
@@ -356,14 +369,7 @@ export const FX = {
 		/** Shatter shards: the glyph's own vertex count, along the kill's
 		 *  beam vector where one exists, within the cone spread. */
 		shard: { speed: 70, lifeMs: 520, lengthPx: 3.5 },
-		/** Leak sparks at the rim contact. */
-		leakSpark: {
-			count: 14,
-			speed: 140,
-			lifeMs: 420,
-			radiusPx: 1.8,
-			alpha: 0.95,
-		},
+
 		/** Rim dust on spawn pulses: sparse. */
 		rimDust: { count: 3, speed: 26, lifeMs: 900, radiusPx: 1.5, alpha: 0.3 },
 	},
@@ -406,16 +412,16 @@ export const FX = {
 	mark: { ringPx: 2, crossPx: 1.5 },
 
 	/** The health arc: deceptively simple bands — full HP draws nothing (no
-	 *  halo), warn past half gone, danger in the W1 danger band. */
+	 *  halo), the banding reads the ONE threshold system through
+	 *  `bandOf` (calm core-steel, amber-deep mid, danger low). */
 	health: {
 		radiusPad: 3,
 		widthPx: 1.5,
-		warnFrac: 0.5,
-		dangerFrac: WARNING.danger / 100,
 	},
 
-	/** The shield's double outline, in its own steel. */
-	shield: { innerMix: 0.3, innerPx: 1, outerPx: 1.5, gapPx: 2 },
+	/** The shield's double outline, in its own steel: the filled face's
+	 *  two attached strokes (inner then outer, both past the face). */
+	shield: { innerPx: 1, outerPx: 1.5, gapPx: 2 },
 
 	/** Tower plates: idle alpha, corner radius, strokes, the needle (its
 	 *  resting alpha and the heat/swap glow it gains), and the staged

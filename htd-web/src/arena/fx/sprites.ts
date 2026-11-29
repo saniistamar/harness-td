@@ -15,7 +15,6 @@ export type SpriteKey =
 	| "beam"
 	| "core"
 	| "kill"
-	| "leak"
 	| "bloom"
 	| "rim";
 
@@ -41,7 +40,6 @@ const SPECS: Record<SpriteKey, SpriteSpec> = {
 	core: spec(PALETTE.accent, Tokens.light.corePool.calm, 0.25),
 	// Impact flashes.
 	kill: spec(PALETTE.accent, Tokens.light.killFlash.alpha, 0),
-	leak: spec(PALETTE.danger, Tokens.light.leakFlash.alpha, 0),
 	// The hot-swap bloom on a tower.
 	bloom: spec(PALETTE.accent, Tokens.light.swapBloom.alpha, 0.15),
 	// The rim pool: transparent center, danger-tinted edge — drawn scaled

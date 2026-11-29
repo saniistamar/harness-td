@@ -3,11 +3,12 @@
 
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Message } from "../message";
+import { SHELL } from "../tokens";
 import { flapCell } from "./flap";
 
-/** Banner fold-in cell budget: past this the line reads as one plain mono
- * plate instead of a cell cascade — the fold stays legible, never a blur. */
-const BANNER_CELL_MAX = 24;
+/** The plain plate past the cascade cap rides the shell's cell budget —
+ *  the same token the banner span's readable-hold math covers. */
+const BANNER_CELL_MAX = SHELL.bannerCellsMax;
 /** Past fourteen characters the cascade steps down to the compact cells. */
 const BANNER_COMPACT_AT = 14;
 

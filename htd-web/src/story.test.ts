@@ -245,6 +245,128 @@ describe("the change feed", () => {
 		);
 	});
 
+	test("three banners in one burst all play, in order (R49)", () => {
+		// One change carries the wave flip, the core's rebuild and the
+		// swap: the head shows now, the rest hold their own spans, and
+		// every completion arms the next — the queue never drops a fold
+		// and never leaves a banner without its hold.
+		const running = {
+			...initial,
+			synced: true,
+			hud: summary({ wave: 1, restarts: 1, roster: [rosterEntry(1)] }),
+		};
+		const swap = {
+			seq: 3,
+			kind: "swapped",
+			id: "1",
+			enemyKind: "",
+			x: 0,
+			y: 0,
+			tick: 400,
+			at: 400,
+			healthDelta: 0,
+		} as const;
+		story(
+			update,
+			given(running),
+			message(
+				Message.GotGameChange({
+					summary: summary({
+						wave: 2,
+						restarts: 2,
+						tick: 400,
+						roster: [rosterEntry(1)],
+					}),
+					events: [swap],
+				}),
+			),
+			model((next) => {
+				expect(bannerMain(next)).toBe("wave 2");
+				expect(next.bannerQueue.map((b) => b.main)).toEqual([
+					"wave lost — the core rebuilds",
+					"tower 1 program live",
+				]);
+			}),
+			Command.resolve(
+				HoldBanner,
+				Message.CompletedBannerHold({
+					main: "wave 2",
+					sub: "",
+					subColour: null,
+				}),
+			),
+			model((next) => {
+				expect(bannerMain(next)).toBe("wave lost — the core rebuilds");
+				expect(next.bannerQueue.map((b) => b.main)).toEqual([
+					"tower 1 program live",
+				]);
+			}),
+			Command.resolve(
+				HoldBanner,
+				Message.CompletedBannerHold({
+					main: "wave lost — the core rebuilds",
+					sub: "restarts: 2",
+					subColour: null,
+				}),
+			),
+			model((next) => {
+				expect(bannerMain(next)).toBe("tower 1 program live");
+				expect(next.bannerQueue).toHaveLength(0);
+			}),
+			Command.resolve(
+				HoldBanner,
+				Message.CompletedBannerHold({
+					main: "tower 1 program live",
+					sub: "ada",
+					subColour: "#40d0b0",
+				}),
+			),
+			model((next) => {
+				expect(next.banner._tag).toBe("None");
+			}),
+		);
+	});
+
+	test("the archetype keeps its name and drops its printed reason (R49)", () => {
+		const running = { ...initial, synced: true, hud: summary({ wave: 3 }) };
+		story(
+			update,
+			given(running),
+			message(
+				Message.GotGameChange({
+					summary: summary({ wave: 3, tick: 500 }),
+					events: [
+						{
+							seq: 4,
+							kind: "spawned",
+							id: "9",
+							enemyKind: "shield",
+							x: 0,
+							y: 0,
+							tick: 500,
+							at: 500,
+							healthDelta: 0,
+						},
+					],
+				}),
+			),
+			model((next) => {
+				expect(bannerMain(next)).toBe("new archetype: shield");
+				expect(next.banner._tag === "Some" ? next.banner.value.sub : "").toBe(
+					"",
+				);
+			}),
+			Command.resolve(
+				HoldBanner,
+				Message.CompletedBannerHold({
+					main: "new archetype: shield",
+					sub: "",
+					subColour: null,
+				}),
+			),
+		);
+	});
+
 	test("the replay lays the baseline and announces nothing (F2)", () => {
 		// A mid-run join's first change carries the whole history — the
 		// banner never re-announces rows it did not witness.

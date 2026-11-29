@@ -321,9 +321,11 @@ const gotGameChange = (
 	let shieldSeen = model.shieldSeen;
 	if (live && Option.isSome(debut) && !shieldSeen) {
 		shieldSeen = true;
+		// The name only (027 R49, DESIGN :186): the archetype shows its
+		// glyph and formation — never a printed reason.
 		banners.push({
 			main: "new archetype: shield",
-			sub: "beams splash off it — shells bite",
+			sub: "",
 			subColour: null,
 		});
 	}
@@ -573,13 +575,19 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 		[
 			navbarView(model, h),
 			model.screen === "game"
-				? gameView(model, h)
+				? // The band draws in pregame (027 R44/R49): the shell holds
+					// the rig and the overlay, so the bare navbar band above
+					// stays visible — the wireframe's "navbar only".
+					h.div(
+						[h.Class("game-shell")],
+						[
+							gameView(model, h),
+							model.hud.phase === "Pregame" ? pregameView(model, h) : h.empty,
+						],
+					)
 				: model.screen === "modules"
 					? modulesScreenView(model, h)
 					: upgradesScreenView(model, h),
-			model.screen === "game" && model.hud.phase === "Pregame"
-				? pregameView(model, h)
-				: h.empty,
 		],
 	),
 });

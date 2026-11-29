@@ -7,14 +7,85 @@
 // Core death) keeps authorship and outcome, not an audit.
 
 import { Array as Arr } from "effect";
+import { CustomElement } from "foldkit";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
 import type { FeedEntryRow, HudPlayer } from "../message";
 import { Message } from "../message";
 
+/** The feed's follow element (027 R49): the rail keeps the newest row
+ *  fully in viewport at rest. The element watches its own rows and holds
+ *  its scroll parent pinned to the bottom for as long as the reader
+ *  rests there; a scroll up lifts the pin, a scroll back down arms it
+ *  again. The oldest-at-top order stays — only the scroll follows. */
+class FeedFollow extends HTMLElement {
+	private observer: MutationObserver | undefined;
+	private scroller: HTMLElement | undefined;
+	private pinned = true;
+
+	connectedCallback(): void {
+		this.observer = new MutationObserver(() => this.follow());
+		this.observer.observe(this, { childList: true });
+		// The rows can be the scroller themselves; otherwise the nearest
+		// scrollable ancestor is the design's one scrolling rail.
+		const scrollable = (el: HTMLElement): boolean => {
+			const overflow = getComputedStyle(el).overflowY;
+			return overflow === "auto" || overflow === "scroll";
+		};
+		let found: HTMLElement | null = scrollable(this)
+			? this
+			: this.parentElement;
+		while (found !== null && !scrollable(found)) {
+			found = found.parentElement;
+		}
+		this.scroller = found ?? undefined;
+		this.scroller?.addEventListener("scroll", this.onScroll, {
+			passive: true,
+		});
+		this.follow();
+	}
+
+	disconnectedCallback(): void {
+		this.observer?.disconnect();
+		this.scroller?.removeEventListener("scroll", this.onScroll);
+	}
+
+	private readonly onScroll = (): void => {
+		const el = this.scroller;
+		if (el === undefined) return;
+		this.pinned = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+	};
+
+	/** The follow itself: a pinned scroller rides the newest row. The
+	 *  at-rest test lives on scroll events — re-testing AFTER rows grow
+	 *  would call a pinned reader unpinned and drop the follow. */
+	private follow(): void {
+		const el = this.scroller;
+		if (el === undefined || !this.pinned) return;
+		el.scrollTop = el.scrollHeight;
+	}
+}
+
+const FEED_FOLLOW_TAG = "htd-feed-follow";
+
+if (
+	typeof customElements !== "undefined" &&
+	!customElements.get(FEED_FOLLOW_TAG)
+) {
+	customElements.define(FEED_FOLLOW_TAG, FeedFollow);
+}
+
+/** The typed binding the rail composes its rows under. */
+export const FeedFollowEl = CustomElement.define({
+	tag: FEED_FOLLOW_TAG,
+	properties: {},
+	events: {},
+});
+
 /** The web's spectator filter. The sim keeps the full authoritative
- *  feed; the browser drops per-tick leaks and all but the latest core
- *  death. What remains is authorship and outcome, not an audit trail. */
+ *  feed; the browser keeps the leak bursts the sim already folds (one
+ *  row per tick burst, 027 R49) and all but the latest core death.
+ *  What remains is authorship and outcome, not an audit trail. */
 export const spectatorRows = (
 	rows: ReadonlyArray<FeedEntryRow>,
 ): ReadonlyArray<FeedEntryRow> => {
@@ -23,9 +94,7 @@ export const spectatorRows = (
 		if (row.kind === "core_death") lastDeathId = row.id;
 	}
 	return rows.filter(
-		(row) =>
-			row.kind !== "leak" &&
-			(row.kind !== "core_death" || row.id === lastDeathId),
+		(row) => row.kind !== "core_death" || row.id === lastDeathId,
 	);
 };
 
@@ -108,11 +177,13 @@ export const feedRow = (
 };
 
 /** The rail's body: the arrival-ordered timeline, newest at the bottom —
- *  toward the working area. */
+ *  toward the working area. The rows ride the follow element (027 R49):
+ *  at rest the newest row stays fully in viewport. */
 export const feedRowsView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const rows = spectatorRows(model.feed);
+	const follow = FeedFollowEl.withMessage(h);
 	// R44: an empty state renders empty — no teaching copy.
-	return h.div(
+	return follow(
 		[h.Class("feed-rows"), h.Attribute("role", "log")],
 		rows.map((row) => feedRow(h, row, model.hud.players)),
 	);

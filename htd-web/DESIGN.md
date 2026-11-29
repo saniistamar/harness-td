@@ -121,10 +121,9 @@ injected as CSS custom properties by `applyTokens()`.
 
 ### Primary
 - **Amber** (#e0a24a): the one signal — announcements, load results,
-  the warn band on the Health read, the under-face a flap reveals
-  mid-fold. Drives `--accent`.
+  the under-face a flap reveals mid-fold. Drives `--accent`.
 - **Amber Deep** (#c37f32): the signal's shadow — shells, bool wires,
-  move charges, the warn band. Drives `--warn`.
+  move charges, the Health read's mid band. Drives `--warn`.
 
 ### Secondary
 - **Sage Live** (#a8c288): program-live only. Roster states use shape,
@@ -150,8 +149,9 @@ injected as CSS custom properties by `applyTokens()`.
   panel (`--muted`).
 - **Arena Ground** (#140e0c): the stage's near-black warm ground.
 - **Tower Steel** (#f2e4cf) / **Shield Steel** (#f2e4cf): the Core's
-  ivory-steel body; the shield enemy stays unmistakably darker by its
-  double outline.
+  ivory-steel body; the shield enemy stays ivory like every glyph — its
+  double outline, not a dimmed hue, carries the distinction (the state
+  language's outline mechanism).
 - **Flow Header** (#453a20) / **Value Header** (#2b323a): amber-olive
   for flow nodes, slate for pure functions.
 - **Danger** (#e06a62): the Health danger band, refusals, the refused
@@ -317,10 +317,11 @@ ownership read at TV distance; the shape is the state.
   pairs (`cost: 10`, `module: NoShot`). No hex, no sim coordinates, no
   fractions, no per-row timestamps on the rail: headlines speak party
   wording and the stopwatch is the one clock (R47). Comments set in
-  body type; actions and events in mono. The web filters per-tick leaks
-  and all but the latest Core death: what remains is authorship and
-  outcome, not an audit. The sim keeps the full authoritative Feed, and
-  the door's JSON keeps the full facts for agents.
+  body type; actions and events in mono. The web renders the leak bursts
+  the sim already folds (one row per tick burst) and all but the latest
+  Core death: what remains is authorship and outcome, not an audit. The
+  sim keeps the full authoritative Feed, and the door's JSON keeps the
+  full facts for agents.
 - **Wave line**: over the arena's top edge — the wave number as a flap
   cell, the boss round's amber flag when the wave carries a boss, then
   Kills, Deaths and Time: labels in the 10px mono uppercase label

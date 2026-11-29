@@ -181,15 +181,18 @@ export const inspectorView = (model: Model, h: HtmlBuilder<Message>): Html => {
 				h.div([h.Class("panel-head")], ["inspector"]),
 				statRow(h, "credits", `${Math.floor(player.credits)}`),
 				statRow(h, "towers", `${towers.length} / ${player.towerCap}`),
+				// 027 R49: the two reads name their subjects — the cap read
+				// here, the ladders' tier counters below (the data's own
+				// labels, tech-tree.json), never the same bare noun twice.
 				statRow(
 					h,
-					"energy",
+					"energy cap",
 					`${Math.round(player.energyUsed)} / ${player.energyCap}`,
 				),
 				statRow(
 					h,
 					"ladders",
-					`energy ${player.energyTier} · tower ${player.towerTier}`,
+					`energy tier ${player.energyTier} · tower tier ${player.towerTier}`,
 				),
 			],
 		);

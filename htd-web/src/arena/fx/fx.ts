@@ -247,8 +247,7 @@ export const createFx = (
 			// The core-hit beat fires on the health delta alone, folded
 			// across the batch's bursts (008 P8.6 retune 8, Inigo R2): the
 			// stage answer (dim, pulse, kick) never waits on a near-core
-			// gone; only the danger flash and the leak sparks stay bound to
-			// the rim contact.
+			// gone; no light and no sparks ride the rim contact (027 R49).
 			let fell = false;
 			for (const event of events) {
 				// The resume beat: events older than the catch-up token are
@@ -284,25 +283,10 @@ export const createFx = (
 					// R10: the classification reads positions and timing only.
 					const nearCore = Math.hypot(event.x, event.y) <= Tokens.leak.contact;
 					if (nearCore && event.healthDelta < 0) {
-						// The leak's visible anchor: no kill mark — a danger
-						// flash at the rim contact.
-						lights.add({
-							key: "leak",
-							x: event.x,
-							y: event.y,
-							radius: Tokens.light.leakFlash.radiusWorld,
-							alpha: Tokens.light.leakFlash.alpha,
-							born: event.at,
-							ttl: Tokens.light.leakFlash.ms,
-						});
-						particles.emit({
-							kind: "leak" as ParticleKind,
-							x: event.x,
-							y: event.y,
-							angle: Math.atan2(-event.y, -event.x),
-							count: Tokens.particles.leakSpark.count,
-							now,
-						});
+						// The leak's answer is the stage beat alone (dim, pulse,
+						// kick — 027 R49): the danger flash and the spark
+						// splatter at the core remove; the core's amber health
+						// arc is the sanctioned read. No kill mark.
 						continue;
 					}
 					// The kill's beam vector: a beam whose far end died here.

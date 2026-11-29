@@ -131,12 +131,12 @@ describe("the classification (R10: positions and timing only)", () => {
 			new Map(),
 			1000,
 		);
-		// No kill mark — a danger flash at the rim contact.
+		// No kill mark, no danger splatter (027 R49) — the stage beat
+		// (dim, pulse, kick) is the leak's whole answer.
 		expect(fx.marks.bursts()).toHaveLength(0);
 		expect(fx.marks.leak(1000)).not.toBeNull();
-		// The danger light and the leak sparks went out.
-		expect(fx.lights.live()).toBe(1);
-		expect(fx.particles.alive()).toBe(Tokens.particles.leakSpark.count);
+		expect(fx.lights.live()).toBe(0);
+		expect(fx.particles.alive()).toBe(0);
 	});
 
 	test("a gone with converging evidence far out is a kill", () => {

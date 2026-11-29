@@ -412,11 +412,20 @@ const drawEnemy = (
 	// change (the shield keeps its double outline).
 	const tint = bossAt(entity.glyph.boss)?.tint ?? null;
 	if (shape === "shield") {
+		// The body fills like every glyph; the double outline hugs the
+		// face — the outline mechanism carries the distinction (027 R49's
+		// resolution of the DESIGN :153/:270 contradiction). A hollow
+		// ring reads as a floating second object; the filled face with
+		// its two attached strokes reads as one glyph.
+		ctx.fillStyle = tint ?? PALETTE.shield;
+		drawEnemyFace(ctx, shape, sx, sy, r, angle);
+		ctx.fill();
 		ctx.strokeStyle = tint ?? PALETTE.shield;
 		ctx.lineWidth = Tokens.shield.innerPx;
-		drawEnemyFace(ctx, shape, sx, sy, r, angle);
-		ctx.stroke();
 		drawEnemyFace(ctx, shape, sx, sy, r + Tokens.shield.gapPx, angle);
+		ctx.stroke();
+		ctx.lineWidth = Tokens.shield.outerPx;
+		drawEnemyFace(ctx, shape, sx, sy, r + Tokens.shield.gapPx * 2, angle);
 		ctx.stroke();
 	} else if (shape === "swarm") {
 		ctx.strokeStyle = tint ?? PALETTE.fg;

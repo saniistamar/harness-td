@@ -10,13 +10,7 @@ import { CURVES, mixHex, PALETTE, FX as Tokens } from "../../tokens";
 import type { Viewport } from "../viewport";
 import { len, toScreenX, toScreenY } from "../viewport";
 
-export type ParticleKind =
-	| "spark"
-	| "dust"
-	| "spray"
-	| "shard"
-	| "leak"
-	| "rim";
+export type ParticleKind = "spark" | "dust" | "spray" | "shard" | "rim";
 
 interface Particle {
 	kind: ParticleKind;
@@ -66,7 +60,6 @@ const COLOR: Record<ParticleKind, string> = {
 	dust: PALETTE.warn,
 	spray: PALETTE.fg,
 	shard: PALETTE.fg,
-	leak: PALETTE.danger,
 	rim: PALETTE.accentDim,
 };
 
@@ -97,12 +90,6 @@ const TOKENS: Record<
 		speed: Tokens.particles.shard.speed,
 		radiusPx: Tokens.particles.shard.lengthPx,
 		alpha: 1,
-	},
-	leak: {
-		lifeMs: Tokens.particles.leakSpark.lifeMs,
-		speed: Tokens.particles.leakSpark.speed,
-		radiusPx: Tokens.particles.leakSpark.radiusPx,
-		alpha: Tokens.particles.leakSpark.alpha,
 	},
 	rim: {
 		lifeMs: Tokens.particles.rimDust.lifeMs,
