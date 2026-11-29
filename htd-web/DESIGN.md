@@ -192,6 +192,13 @@ offline) with a visual indicator; it is the only HUD. During pregame
 the band renders bare — no wordmark, no doors, no truth (R44, the
 wireframe's "navbar only"); the plate is the screen.
 
+Beside the truth, on its left, the **sound switch**: a speaker glyph,
+struck through while the page is muted, waving when it is open. The
+page starts muted — the sound is the spectator's choice — and a muted
+page holds no audio context at all. The sounds themselves are
+synthesized in the browser (the click, a body destroyed by archetype, a
+core hit); nothing is shipped as an asset.
+
 The **Game screen** is a three-column row at full remaining height;
 at ≤ 1100px the rig stacks — rail, stage and column go full-width,
 the stage keeping a 52vh minimum:

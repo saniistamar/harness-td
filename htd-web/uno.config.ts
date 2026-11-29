@@ -219,8 +219,14 @@ export default defineConfig({
 			"nav-active":
 				"border-ring-faint bg-surface text-amber hover:border-ring-faint hover:bg-surface hover:text-amber",
 		},
-		{ "nav-truth": "ml-auto flex items-center gap-sm font-mono text-[11px]" },
+		{ "nav-truth": "flex items-center gap-sm font-mono text-[11px]" },
 		{ "nav-truth-text": "lowercase tracking-[0.14em] text-plate-grey" },
+		{ "nav-truth-group": "ml-auto flex items-center gap-sm" },
+		{
+			"nav-mute":
+				"cursor-pointer rounded-sm border border-transparent bg-transparent p-[2px] text-plate-grey hover:border-ring-faint hover:bg-surface hover:text-ivory",
+		},
+		{ "nav-mute-open": "text-ivory" },
 		{
 			"nav-dot":
 				"inline-block size-[9px] rounded-full bg-[color-mix(in_srgb,var(--htd-sage-live)_70%,var(--htd-ring))]",

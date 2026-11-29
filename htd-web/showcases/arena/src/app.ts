@@ -10,6 +10,7 @@ import { Duration, Effect, Filter, Result, Schema, Stream } from "effect";
 import { type Runtime, Subscription, type Update } from "foldkit";
 import type { Document, Html, HtmlBuilder } from "foldkit/html";
 import { arenaMount } from "../../../src/arena/mount";
+import { soundSeam } from "../../../src/audio/binding";
 import {
 	type GameStore,
 	readFeedRows,
@@ -40,6 +41,7 @@ const StageArenaMount = arenaMount("arena", "stage", {
 	pickedTower: Message.SelectedTower,
 	pickedEnemy: Message.SelectedEnemy,
 	died: Message.ProcessDied,
+	sound: soundSeam(),
 });
 
 /** The slot refill mark (the stage's rule): a ready slot reads its dot;

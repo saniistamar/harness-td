@@ -155,7 +155,8 @@ and `showcases/canvas`, the only canvas showcase — build over the
 shared arena and canvas libs (`pnpm dev:showcases`); the canvas
 showcase never mounts an arena. The tree
 under `src/`: `entry.ts`, `main.ts` (the shell), `message.ts` (the
-schema-typed messages), `arena/` (the stage mounts, the FX), `canvas/`
+schema-typed messages), `arena/` (the stage mounts, the FX), `audio/`
+(the sound kit, the cue catalog, the player and the policy), `canvas/`
 (the read-only renderer and the Module preview), `editor/`
 (the Module model: registry, shipped examples, cost, types), `game/` (the database, its codec,
 handlers, projections, motion), `shell/` (connection, changes, db,
@@ -193,6 +194,14 @@ probe; it does not replace this strip.
   resource, or subscription. No bare timers. Nothing outlives its
   owner. A process catches its own defect, reports one `ProcessDied`,
   and the shell names it on the plate.
+- The sound is synthesized, never shipped: `src/audio/synth.ts` holds
+  the kit and the cue catalog, the page's player renders each cue once
+  into an `AudioBuffer` and plays it, and the arena's sound seam hands
+  the policy the batch off the event ring. The cues are the events: a
+  body gone, a core hit, a button press. The page starts muted and the
+  navbar's switch opens it; a muted page holds no audio context.
+  `mise exec -- pnpm run sounds` renders the cues to WAV previews under
+  `htd-web/previews/`.
 - Pins: `foldkit` 0.171.0, `effect` 4.1.6, `@effect/platform-browser`
   4.1.6, `@foldkit/vite-plugin` 0.29.1, `unocss` 66.13.0, `tinybase`
   10.1.0. The upstreams sit in `references/` at the same tags.

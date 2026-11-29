@@ -1,3 +1,6 @@
 node_modules/
 dist/
 *.local
+
+# the rendered sound previews (the kit is the source; the WAVs are derived)
+previews/

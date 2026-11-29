@@ -13,6 +13,8 @@ import "virtual:uno.css";
 
 import { Runtime } from "foldkit";
 
+import { createPlayer } from "./audio/player";
+import { registerAudio } from "./audio/service";
 import { systemClock } from "./game/db/clock";
 import { createGameStore } from "./game/db/store";
 import { createHandlers } from "./game/handlers";
@@ -40,6 +42,30 @@ const clock = systemClock;
 // Commands and Subscriptions, not mount streams), so the entry hands them
 // the same created-once instance. Nothing else registers.
 registerGameDb({ db, handlers, clock });
+
+// The sound: one player for the page's lifetime, borrowed by the arena
+// (the game) and by the click listener (the UI). The context starts
+// suspended until a gesture — the browser's own rule — so the first press
+// unlocks it and the click itself is the first thing the page plays.
+//
+// The UI click is one delegated listener on the document: every button
+// answers, the ones built later included, and the shell's message union
+// stays untouched by a sound.
+const player = createPlayer();
+registerAudio({
+	play: (cue, options) => player.play(cue, options),
+	unlock: () => player.unlock(),
+	setMuted: (muted) => player.setMuted(muted),
+});
+document.addEventListener("pointerdown", (event) => {
+	// Any press unlocks the context (the browser's own rule); a press on a
+	// button answers with the click.
+	player.unlock();
+	const target = event.target;
+	if (!(target instanceof Element)) return;
+	if (target.closest("button, [role='button'], a") === null) return;
+	player.play("ui.click");
+});
 
 // The perf probe (P8.4): the seed lives in a production-excluded module —
 // the import is dynamic and gated on `import.meta.env.DEV`, which Vite

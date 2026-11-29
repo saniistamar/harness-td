@@ -4,6 +4,11 @@ dist-showcases/
 .mise/
 target/
 
+# the script tree's bindings resolve spacetimedb through this one symlink
+# (play/setup.sh lays it down); a symlink is a file to git, so the
+# directory rule above does not catch it
+scripts/node_modules
+
 # session scratch
 .agents/
 .dev-world/

@@ -13,7 +13,8 @@
 		"test": "vitest run",
 		"preview": "vite preview",
 		"capture": "node scripts/capture.mjs",
-		"capture:timeline": "node scripts/capture-timeline.mjs"
+		"capture:timeline": "node scripts/capture-timeline.mjs",
+		"sounds": "node scripts/render-sounds.mjs"
 	},
 	"dependencies": {
 		"@effect/platform-browser": "4.1.6",

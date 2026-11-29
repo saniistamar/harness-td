@@ -4,6 +4,7 @@
 // nearest Tower or enemy for the viewer and the inspector (027 R7); a click
 // on nothing leaves the selection alone.
 
+import { soundSeam } from "../audio/binding";
 import { Message } from "../message";
 import { borrowGameDb } from "../shell/db";
 import { arenaMount } from "./mount";
@@ -14,6 +15,7 @@ export const ArenaMount = arenaMount("arena", "stage", {
 	pickedTower: Message.SelectedTower,
 	pickedEnemy: Message.SelectedEnemy,
 	died: Message.ProcessDied,
+	sound: soundSeam(),
 });
 
 /** The Modules screen's zoomed Tower camera (027 D12): the same lib over

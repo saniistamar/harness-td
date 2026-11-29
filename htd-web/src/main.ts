@@ -20,6 +20,7 @@ import { Command, type Runtime, Subscription, type Update } from "foldkit";
 import type { Document, HtmlBuilder } from "foldkit/html";
 import { defineTaggedUnion } from "foldkit/schema";
 import { modifyFields } from "foldkit/struct";
+import { borrowAudio } from "./audio/service";
 import { getLastWorldAtMs, readEnemyRead } from "./game/db/store";
 import {
 	EnemyReadRow,
@@ -101,6 +102,9 @@ export const Model = Schema.Struct({
 	joinUrl: Schema.String,
 	joinCode: Schema.String,
 	veil: Schema.Boolean,
+	/** The page's voice (the navbar's switch): the sound is the
+	 *  spectator's choice, and the page starts closed. */
+	muted: Schema.Boolean,
 	/** The first change after a (re)connect is the replay: it lays the
 	 *  baseline and announces nothing (F2 — a mid-run join never
 	 *  re-announces the rows it did not witness). */
@@ -160,6 +164,7 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		joinUrl: plateParams().joinUrl,
 		joinCode: plateParams().joinCode,
 		veil: false,
+		muted: true,
 		synced: false,
 		hud: emptySummary,
 		cursor: 0,
@@ -202,6 +207,21 @@ export const SendStart = Command.define("SendStart", {
 		if (sent !== null) sent.conn.reducers.start({});
 		return Message.StartSent();
 	}),
+});
+
+// THE PAGE'S VOICE
+
+/** The navbar's sound switch: the model flips, the command applies it to
+ *  the borrowed audio service. The page starts muted — the sound is the
+ *  spectator's choice, and a closed page holds no audio context at all. */
+export const ApplyMute = Command.define("ApplyMute", {
+	args: { muted: Schema.Boolean },
+	messages: [Message.MuteApplied],
+	execute: ({ muted }) =>
+		Effect.sync(() => {
+			borrowAudio().setMuted(muted);
+			return Message.MuteApplied({ muted });
+		}),
 });
 
 // THE SELECTION'S STORE READ (027 R7)
@@ -540,6 +560,17 @@ export const update = (model: Model, message: Message) =>
 			commands: [SendStart()],
 		}),
 		StartSent: () => ({ model }),
+		// The switch: the request opens the command and the applied record
+		// closes it (027 D5's shape) — the model follows what the player
+		// actually did, so the navbar never claims a voice the page does
+		// not have.
+		MuteToggled: () => ({
+			model,
+			commands: [ApplyMute({ muted: !model.muted })],
+		}),
+		MuteApplied: ({ muted }) => ({
+			model: modifyFields(model, { muted: () => muted }),
+		}),
 	});
 
 // VIEW

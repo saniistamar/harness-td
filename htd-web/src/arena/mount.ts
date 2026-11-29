@@ -26,7 +26,7 @@ import {
 } from "../game/db/store";
 import { latestSeq, since } from "../game/events";
 import { type Frame, renderFrame } from "../game/projections/frame";
-import { projectileKey, towerKey } from "../game/schema";
+import { type EventRow, projectileKey, towerKey } from "../game/schema";
 import { type Bearing, bearingAt } from "../game/views/motion";
 import type { Tower } from "../module_bindings/types";
 import { ARENA, RUST, FX as Tokens } from "../tokens";
@@ -188,6 +188,13 @@ export interface LoopDeps<E = ArenaEmit> {
 	readonly camera?: () => { readonly x: number; readonly y: number } | null;
 	/** The death report's constructor — the loop owns when it dies. */
 	readonly died: (name: string) => E;
+	/** The sound seam: the product binds its audio policy, the lib never
+	 *  hears a cue. The loop hands over the batch off the event ring and
+	 *  the frame's stamp — what that sounds like is the product's own
+	 *  reading. */
+	readonly sound?:
+		| ((events: ReadonlyArray<EventRow>, now: FrameMs) => void)
+		| undefined;
 	/** The selection pick's constructor (027 R7): the loop owns when a
 	 *  click lands on a body. The camera process picks nothing. */
 	readonly picked?: (pick: ArenaPick) => E;
@@ -329,6 +336,9 @@ export const createArenaLoop = <E = ArenaEmit>(
 				velocities.set(projectileKey(p.id), { vx: p.vx, vy: p.vy });
 			}
 			fx.ingestEvents(events, projection, velocities, now);
+			// The sound seam: the product reads the same batch and the same
+			// stamp the FX read — the picture and the sound never disagree.
+			deps.sound?.(events, now);
 			fx.sampleOccupancy(now, Math.min(gap, Tokens.resume.clampMs));
 			fx.step(now);
 
@@ -451,6 +461,11 @@ export interface ArenaMountBindings {
 	readonly pickedTower: PickTowerCtor;
 	readonly pickedEnemy: PickEnemyCtor;
 	readonly died: DiedCtor;
+	/** The sound seam — the product binds its audio policy; the lib never
+	 *  hears a cue. */
+	readonly sound?:
+		| ((events: ReadonlyArray<EventRow>, now: FrameMs) => void)
+		| undefined;
 }
 
 /** The one arena mount factory, parameterized by process name, profile
@@ -510,6 +525,7 @@ export const arenaMount = (
 								canvas,
 								died: (name) => bindings.died({ name }),
 								picked: pickMessage,
+								sound: bindings.sound,
 								selected: () => element.getAttribute("data-selected"),
 								emit: (message) => Queue.offerUnsafe(queue, message),
 							},

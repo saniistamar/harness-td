@@ -7,7 +7,14 @@ import { join } from "node:path";
 import { Option } from "effect";
 import { Command, given, message, model, story } from "foldkit/story";
 import { describe, expect, test } from "vitest";
-import { HoldBanner, init, ResolveEnemy, SendStart, update } from "./main";
+import {
+	ApplyMute,
+	HoldBanner,
+	init,
+	ResolveEnemy,
+	SendStart,
+	update,
+} from "./main";
 import type { HudSummaryRow, Selection } from "./message";
 import { Message } from "./message";
 
@@ -620,6 +627,38 @@ describe("the selection (027 R7)", () => {
 			}),
 			Command.expectExact(ResolveEnemy),
 			Command.resolve(ResolveEnemy, Message.EnemyResolved({ read: null })),
+		);
+	});
+});
+
+describe("the sound switch", () => {
+	test("the page starts muted, and the applied record opens the voice", () => {
+		story(
+			update,
+			given(initial),
+			message(Message.MuteToggled()),
+			model((next) => {
+				// The press asks; the model waits for what the player did.
+				expect(next.muted).toBe(true);
+			}),
+			Command.expectExact(ApplyMute),
+			Command.resolve(ApplyMute, Message.MuteApplied({ muted: false })),
+			model((next) => {
+				expect(next.muted).toBe(false);
+			}),
+		);
+	});
+
+	test("the press asks for the other state", () => {
+		story(
+			update,
+			given({ ...initial, muted: false }),
+			message(Message.MuteToggled()),
+			Command.expectExact(ApplyMute),
+			Command.resolve(ApplyMute, Message.MuteApplied({ muted: true })),
+			model((next) => {
+				expect(next.muted).toBe(true);
+			}),
 		);
 	});
 });

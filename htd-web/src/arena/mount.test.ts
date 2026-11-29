@@ -5,8 +5,10 @@
 
 import { describe, expect, test } from "vitest";
 
+import type { FrameMs } from "../game/db/clock";
 import { createGameStore } from "../game/db/store";
 import { createHandlers } from "../game/handlers";
+import type { EventRow } from "../game/schema";
 import {
 	enemy,
 	flush,
@@ -26,6 +28,9 @@ interface Rig {
 	/** The handles tick() canceled — pending = scheduled − canceled. */
 	canceled: unknown[];
 	emit: Message[];
+	/** The sound seam's calls: the batch and the stamp, as the loop saw
+	 *  them. */
+	sounds: Array<{ events: ReadonlyArray<EventRow>; now: FrameMs }>;
 	clock: ReturnType<typeof scriptedClock>["clock"];
 	setClock: (ms: number) => void;
 	setHidden: (hidden: boolean) => void;
@@ -64,6 +69,7 @@ const rig = (
 	const requests: Array<(t: number) => void> = [];
 	const canceled: unknown[] = [];
 	const emit: Message[] = [];
+	const sounds: Array<{ events: ReadonlyArray<EventRow>; now: FrameMs }> = [];
 	let hidden = false;
 	const deps: LoopDeps = {
 		db,
@@ -88,6 +94,9 @@ const rig = (
 				? Message.SelectedTower({ id: pick.id })
 				: Message.SelectedEnemy({ id: pick.id }),
 		emit: (message) => emit.push(message),
+		sound: (events, now) => {
+			sounds.push({ events, now });
+		},
 		...(options.camera !== undefined ? { camera: options.camera } : {}),
 	};
 	const loop = createArenaLoop(deps, "stage");
@@ -98,6 +107,7 @@ const rig = (
 		requests,
 		canceled,
 		emit,
+		sounds,
 		clock,
 		setClock: set,
 		setHidden: (value) => {
@@ -247,6 +257,23 @@ describe("the arena loop", () => {
 		expect(r.loop.click(enemyX, 450)).toEqual({ kind: "enemy", id: "1" });
 		// A click on nothing emits nothing — the selection stays.
 		expect(r.loop.click(10, 10)).toBeNull();
+	});
+
+	test("the sound seam hands over the batch and the frame it drew", async () => {
+		const r = rig();
+		const handlers = await seedWorld(r);
+		r.setClock(2000);
+		handlers.enemyUpserted(enemy(1, 400, 0));
+		handlers.enemyDeleted(enemy(1, 400, 0));
+		await flush();
+		r.loop.start();
+		r.setClock(100 * 50 + 16);
+		r.requests[0]?.(0);
+		const last = r.sounds.at(-1);
+		expect(last).toBeDefined();
+		// The batch carries the kill, and the stamp is the frame's own.
+		expect(last?.events.some((event) => event.kind === "gone")).toBe(true);
+		expect(last?.now).toBe(r.clock.now());
 	});
 
 	test("a dead loop's frozen canvas emits nothing (retune 3)", async () => {

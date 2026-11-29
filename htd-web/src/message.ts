@@ -194,5 +194,10 @@ export const Message = defineMessageUnion({
 	// world row the reducer writes).
 	StartRequested: {},
 	StartSent: {},
+
+	// The navbar's sound switch: the request opens the command; the
+	// applied record closes it (the page's voice follows the model).
+	MuteToggled: {},
+	MuteApplied: { muted: Schema.Boolean },
 });
 export type Message = typeof Message.Type;
