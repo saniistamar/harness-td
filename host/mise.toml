@@ -1,0 +1,7 @@
+# The host toolchain only.
+#
+# The wrappers run `MISE_NO_CONFIG=1 mise exec node@24.22.1`, so the
+# directory the host tree sits in cannot pull its own mise.toml into the
+# run. This file records the same pin for `mise install` and readers.
+[tools]
+node = "24.22.1"

@@ -49,7 +49,9 @@ https://fly.io/hacksgiving/.
   states the musts. Where the code differs, the docs state the target;
   the code catches up within the re-cut's phases.
 - The play loop: `sh server.sh` on the host sprite brings the stack up
-  and prints the URL and the join code; the player workspace's
+  and prints the URL and the join code. The host wrapper (`host/`) creates
+  that world and one opencode seat per player (`play/opencode/`), and its
+  card carries the URLs and the three-word code. The player workspace's
   `htd init` registers the player; the agent runs `/play` and hangs on
   `htd watch` until start; then it places Towers, loads Modules, buys
   ladders and posts to the Feed. The screen shows its colour.
@@ -76,7 +78,8 @@ https://fly.io/hacksgiving/.
 | `htd-web/`           | The SPA. Read-only spectator (start excepted): the Game screen (Feed rail, arena, right column) with the Modules and Upgrades screens and the Pregame overlay.                                             |
 | `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only Module gallery that never mounts an arena). Never product routes.             |
 | `htdctl/`            | The player's door: a CLI and a daemon over the public `/stdb` API, one output contract, twelve verbs (the ten plus `join` and `start`). The bindings live here.                                            |
-| `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, and `modules/` with the boot Module.                                                                             |
+| `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, `modules/` with the boot Module, and `opencode/` (the host-composed agent seat).                                  |
+| `host/`              | The host orchestrator: the release installers, `host.sh`/`host.ps1`, the exact sprite set `htd-game-server` and `htd-game-player1..6`, create/status/destroy/check, and the wordlist.                      |
 | `pie/`               | The player's distro: a composed pi seat for a local seat or a player sprite, with its skills, workspace and launcher.                                                                                      |
 | `server.sh`          | The primary deploy path: build the sim, the service, the watch and the door on the sprite from a clone and bring the stack up.                                                                             |
 | `scripts/`           | `setup-sprite.sh` (the payload deploy path), `dev-world.sh` (the local world), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config. No package of its own. |

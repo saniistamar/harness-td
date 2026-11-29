@@ -55,11 +55,19 @@ progress; returning resumes the same lane.
   toolchain (no mise), installing only what the image lacks; bring the
   stack up, mint the join code, print the URL and the code, and wait in
   pregame with an empty roster. The host's machine needs only the sprites
-  CLI. The game sprite must
-  install no agent; the door stays on the sprite console. The payload
+  CLI; the host wrapper offers mise and Node on consent. The game sprite
+  must install no agent; the door stays on the sprite console. The payload
   path, `scripts/setup-sprite.sh`, serves release assets where a build
   on the sprite is impractical. `--fresh-world` wipes the world for a new
   roster; a plain re-run keeps the world and its roster.
+- A host must be able to create the world and one seat per player from
+  the host's machine: the exact names `htd-game-server` and
+  `htd-game-player1..6`, a reset that deletes only that set, and a card
+  with the URLs and one join code. The host wrapper offers the Sprites CLI
+  and mise installs; the game itself stays on the sprites. The host bundle
+  is the unit built by the release workflow; the paste flow extracts it
+  into the directory where the installer is run, and the sprites clone the
+  release tag. A git checkout is the same wrapper over `HEAD`.
 - The public door must admit exactly the audited SDK routes — the
   websocket token mint and the subscribe upgrade. Everything else
   under the proxy must answer 404: publish, SQL, metrics, admin,
@@ -78,11 +86,13 @@ progress; returning resumes the same lane.
   publish by design: restore the directory or delete the database.
 - Secrets must live on the sprite host, never in the repo and never in
   the client. The seed must be a declared required publish key, so a
-  publish without it fails validation. The join code must be 16 lowercase
-  hex characters generated beside the seed, kept in `secrets.env` (mode
-  600), printed at boot, and set on the world through a loopback procedure
-  under the system token, as the seed rotation does. Its value must never
-  enter the repo, a doc, or an example.
+  publish without it fails validation. The join code must be three
+  lowercase words joined by hyphens (a legacy 16-hex code stays valid on
+  an existing world), generated beside the seed or supplied in
+  `HTD_JOIN_CODE`, kept in `secrets.env` (mode 600), printed at boot, and
+  set on the world through a loopback procedure under the system token, as
+  the seed rotation does. Its value must never enter the repo, a doc, or
+  an example.
 
 ## The sim and the world
 
@@ -356,8 +366,9 @@ progress; returning resumes the same lane.
   keeps plus `join` and `start`, a stamp on every output, and a daemon
   that holds the one socket and tapes the Feed past the sim's ring.
   The seat (`pie`) is a composed pi distro over the same door, for a
-  local seat or a player sprite; a harness without a shell plays
-  through its own.
+  local seat or a player sprite; the opencode seat (`play/opencode/`) is
+  the host-composed variant. A harness without a shell plays through its
+  own.
 - Errors must be data: `E_*` codes and measured values.
 - The join code is the only credential: possession is identity, no
   per-player secret exists, and no authorization model sits behind it.

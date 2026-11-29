@@ -264,22 +264,37 @@ ensure_secret() { # name — generate once into secrets.env, keep forever
 
 gen_join_code() { od -An -N8 -tx1 /dev/urandom | tr -d ' \n'; }
 
-# 027 D3/R3/R37: 16 lowercase hex, generated once and kept forever — the
-# players' player.json holds this code. The 64-hex hygiene rules above do
-# NOT apply, but an empty or malformed code is refused: the sim rejects
-# an empty code and a re-mint would lock existing players out.
+# The join code is the credential players hold. A new world mints three
+# lowercase words from host/words.txt (the party format); a code supplied
+# in HTD_JOIN_CODE wins, so the host can print it before boot. Existing
+# 16-hex codes stay valid — a re-run never locks a live roster out.
+WORDS_FILE=${WORDS_FILE:-$PWD/host/words.txt}
+code_shape_ok() {
+  [[ "$1" =~ ^[a-z]+(-[a-z]+){2}$ || "$1" =~ ^[0-9a-f]{16}$ ]]
+}
+gen_words_code() {
+  [[ -f "$WORDS_FILE" ]] || return 1
+  local code
+  code=$(grep -Ev '^[[:space:]]*(#|$)' "$WORDS_FILE" | shuf -n 3 | paste -sd- -)
+  [[ "$code" =~ ^[a-z]+(-[a-z]+){2}$ ]] || return 1
+  printf '%s' "$code"
+}
+
 ensure_join_code() {
   if grep -q '^HTD_JOIN_CODE=' "$SECRETS"; then
     local existing
     existing=$(grep '^HTD_JOIN_CODE=' "$SECRETS" | head -1 | cut -d= -f2-)
-    [[ "$existing" =~ ^[0-9a-f]{16}$ && "$existing" != "$DEV_SEED_HEX" ]] \
-      || die "the existing HTD_JOIN_CODE in secrets.env is not 16 lowercase hex — restore it; players hold this code"
+    code_shape_ok "$existing" \
+      || die "the existing HTD_JOIN_CODE in secrets.env is neither three lowercase words nor 16 hex — restore it; players hold this code"
     log "HTD_JOIN_CODE already in secrets.env — kept"
   else
     local value
-    value=$(gen_join_code)
-    [[ "$value" =~ ^[0-9a-f]{16}$ && -n "$value" && "$value" != "$DEV_SEED_HEX" ]] \
-      || die "HTD_JOIN_CODE generation failed — refusing an empty or malformed code"
+    value=${HTD_JOIN_CODE:-}
+    if [[ -z "$value" ]]; then
+      value=$(gen_words_code) || value=$(gen_join_code)
+    fi
+    code_shape_ok "$value" && [[ "$value" != "$DEV_SEED_HEX" ]] \
+      || die "HTD_JOIN_CODE is not three lowercase words or 16 hex — refusing an empty or malformed code"
     printf '%s=%s\n' HTD_JOIN_CODE "$value" >> "$SECRETS"
     chmod 600 "$SECRETS"
     log "HTD_JOIN_CODE generated into secrets.env (chmod 600)"
@@ -433,8 +448,8 @@ log "queue verified: wrong token refuses (no right-token drain probe — pending
 # The same loopback /call shape as claim_system; the procedure answers the
 # single word `set`. A re-run re-sets the SAME code, so players keep working.
 HTD_JOIN_CODE=$(grep '^HTD_JOIN_CODE=' "$SECRETS" | cut -d= -f2-)
-[[ -n "$HTD_JOIN_CODE" && "$HTD_JOIN_CODE" =~ ^[0-9a-f]{16}$ ]] \
-  || die "HTD_JOIN_CODE missing or malformed in $SECRETS"
+code_shape_ok "$HTD_JOIN_CODE" \
+  || die "HTD_JOIN_CODE missing or malformed in $SECRETS (three words or 16 hex)"
 join_out=$(curl -sS -X POST "$STDB_URL/v1/database/$STDDB_NAME/call/set_join_code" \
   -H 'Content-Type: application/json' \
   -d "[\"$HTD_SYSTEM_TOKEN\", \"$HTD_JOIN_CODE\"]") \

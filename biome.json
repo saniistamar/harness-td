@@ -15,7 +15,8 @@
 			"!**/module_bindings",
 			"!**/rust_snapshot.json",
 			"!**/spacetime.json",
-			"!pie/skills"
+			"!pie/skills",
+			"!play/opencode"
 		]
 	},
 	"formatter": {

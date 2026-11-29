@@ -1,0 +1,37 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the host bundle
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          staging="$(mktemp -d)"
+          mkdir -p "$staging/harness-td"
+          cp -R host "$staging/harness-td/host"
+          printf '%s\n' "$tag" > "$staging/harness-td/VERSION"
+          tar -C "$staging" -czf harness-td-host.tar.gz harness-td
+          (cd "$staging" && zip -qr "$GITHUB_WORKSPACE/harness-td-host.zip" harness-td)
+          cp host/install.sh host/install.ps1 .
+          sha256sum harness-td-host.tar.gz harness-td-host.zip > SHA256SUMS
+          cat SHA256SUMS
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            harness-td-host.tar.gz
+            harness-td-host.zip
+            install.sh
+            install.ps1
+            SHA256SUMS

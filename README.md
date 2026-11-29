@@ -33,8 +33,9 @@ target.
 | `htd-web/`           | The SPA: the foldkit shell, the game database, the arena and its FX, the Game screen (Feed rail, arena, right column), the Modules and Upgrades screens, and the Pregame overlay.              |
 | `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only Module gallery that never mounts an arena). Never product routes. |
 | `htdctl/`            | The player's door: the CLI and its daemon over the public `/stdb` API; the generated client bindings live here.                                                                                |
-| `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, and `modules/` with the boot Module.                                                                 |
-| `pie/`               | The player's distro: a composed pi seat for a local seat or a player sprite, with its skills, workspace and launcher.                                                                          |
+| `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, `modules/` with the boot Module, and `opencode/` (the host's agent seat).                                        |
+| `host/`              | The host orchestrator: the release installers, `host.sh`/`host.ps1`, the exact sprite set, create/status/destroy/check, and `words.txt`.                                                                  |
+| `pie/`               | The player's distro: a composed pi seat for a local seat or a player sprite, with its skills, workspace and launcher.                                                                                      |
 | `server.sh`          | The primary deploy path: build the sim, the service, the watch and the door on the sprite from a clone, stage the payloads and bring the stack up.                                             |
 | `scripts/`           | `setup-sprite.sh` (the payload deploy path), `dev-world.sh` (the local world), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config.            |
 | `AGENTS.md`          | The authority map, the vocabulary, and repo facts.                                                                                                                                             |
@@ -45,6 +46,44 @@ tinybase `v10.1.0`, effect `effect@4.1.6`) are git submodules under
 `references/`.
 
 ## Host a party
+
+The primary path is one command on the host's machine. It needs only the
+Sprites CLI; the installer offers mise and Node if they are missing.
+
+```sh
+curl -fsSL https://github.com/saniistamar/harness-td/releases/latest/download/install.sh | bash
+```
+
+```powershell
+iwr https://github.com/saniistamar/harness-td/releases/latest/download/install.ps1 -useb | iex
+```
+
+It extracts `./harness-td` in the directory where you paste it, verifies
+the release checksum, offers the Sprites CLI and mise installs, and prints
+the wrapper:
+
+```sh
+./harness-td/host/host.sh        # host.cmd on Windows
+```
+
+Run it. `host.sh` asks the player count, offers the reset if the exact
+sprite set exists, creates `htd-game-server` and `htd-game-player1..N`,
+and prints the URLs and one three-word join code. `host.sh status` reprints
+the card; `host.sh destroy` removes the exact set. The full host contract
+is `host/README.md`.
+
+The git checkout path is the same wrapper:
+
+```sh
+git clone https://github.com/saniistamar/harness-td.git
+cd harness-td
+./host/host.sh
+```
+
+The paste flow clones the release tag in `VERSION` in the sprites; the git
+flow clones the checkout's `HEAD`.
+
+### The bare sprite path
 
 The host's machine needs only the sprites CLI. The repo is public, so the
 sprite clones it anonymously over HTTPS.
@@ -81,9 +120,10 @@ world gets a new roster. Without it a re-run keeps the world and its
 roster. For release assets where a build on the sprite is impractical,
 the payload path is `scripts/setup-sprite.sh` (see `scripts/README.md`).
 
-The join code is a credential minted once at boot. Read it from the
-console and pass it to the players by hand; its value never goes into
-the repo, a doc or an example.
+The join code is a credential minted once at boot: three lowercase words
+for a new world (legacy 16-hex codes stay valid). Read it from the console
+or the host card and pass it to the players by hand; its value never goes
+into the repo, a doc or an example.
 
 The screen at the URL is the watch. Its Pregame overlay reads
 `waiting for players…` and shows the three join steps, a chip for each
@@ -149,6 +189,22 @@ The watch is the dev SPA: `cd htd-web && mise exec -- pnpm dev`, then
 http://localhost:5173. The dev world's ports are overridable
 (`HTD_STDB_PORT`, `HTD_PORT`) when something already holds the default.
 
+### The opencode seat
+
+The host creates one opencode seat per player. The seat lives in
+`play/opencode/`: the host clones the repo at `~/repo` and runs
+
+```sh
+HTD_JOIN_CODE=<code> bash ~/repo/play/opencode/install.sh \
+  --world-url <world-url>/stdb/ --name <name>
+```
+
+It calls `play/setup.sh`, installs opencode 2.4.2, writes the `/play`
+command and the seat config, and creates the service on :8080 with the
+join code as its password. The player opens the seat URL, enters the code
+as the password, and types `/play`. The model is opencode's free tier; no
+model key is stored.
+
 ### On a player sprite
 
 The player sprite needs pi's provider credentials in `~/.pi/agent/`.
@@ -207,7 +263,8 @@ The boot Module ships in the workspace at `modules/boot.json`; the world
 starts with no Towers, so the Core leaks until a player builds.
 
 The seat is `pie`: pi with one voice, the two skills, and a launcher,
-for a local seat or a player sprite.
+for a local seat or a player sprite. The host's `play/opencode/` seat is
+the other composition: opencode behind the same door.
 
 ```sh
 npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.6.1
@@ -399,9 +456,10 @@ See `scripts/spacetime.json` for the generate config.
 
 The startup generates the seed, the system token and the join code
 once, persists them in `/srv/htd/secrets.env` (mode 600), and reuses
-them on every re-run. The join code is 16 lowercase hex characters:
-minted once, set on the world through the loopback procedure under the
-system token, and printed at boot for the host to carry to the players.
+them on every re-run. The join code is three lowercase words joined by
+hyphens (a legacy 16-hex code stays valid): minted once, set on the world
+through the loopback procedure under the system token, and printed at boot
+for the host to carry to the players.
 It is a credential — possession is identity — and its value never
 appears in the repo, a doc or an example. A local run exports the values
 by hand.
@@ -410,7 +468,7 @@ by hand.
 | --------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `HTD_SEED`            | the sim, via the publish environment        | Required, 64 hex characters. Keys the hidden stream at `init`. The sprite generates one on first deploy. Local dev exports a fixed dev seed. A publish without it fails validation. |
 | `HTD_SYSTEM_TOKEN`    | `htd-service` and the startup script        | 64 hex characters. The system-role capability that claims and drains the oracle queue. The sprite generates one on first deploy.                                                    |
-| `HTD_JOIN_CODE`       | players, `htdctl`, the startup script       | 16 lowercase hex characters. Minted once on first deploy into `secrets.env`, set on the world through loopback, printed at boot. A credential: never print its value in the repo.   |
+| `HTD_JOIN_CODE`       | players, `htdctl`, the startup script       | Three lowercase words joined by hyphens, or a legacy 16-hex code. Minted once on first deploy into `secrets.env`, set on the world through loopback, printed at boot. A credential: never print its value in the repo. |
 | `TYPESAFE_BASE_URL`   | `htd-service`                               | The TypeSafe gateway URL for the oracle nodes. Unset (the default) leaves the runner idle: the sim answers degraded and the game plays.                                             |
 | `TYPESAFE_MODEL`      | `htd-service`                               | The gateway model string. Default `jev-latest`.                                                                                                                                     |
 | `TYPESAFE_RATE_LIMIT` | `htd-service`                               | Gateway calls per minute. Default 60.                                                                                                                                               |
