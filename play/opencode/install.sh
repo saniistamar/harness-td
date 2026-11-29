@@ -102,12 +102,6 @@ for _ in $(seq 1 30); do
 done
 [ "$http_code" = 200 ] || die "the opencode service did not answer 200 on :8080 (last $http_code)"
 
-log "the opening conversation"
-OPENCODE_PASSWORD="$code" "$oc" run --standalone \
-	--agent player \
-	--title "HARNESS TD - $name" \
-	'Are you ready to play?' 2>&1 | tail -2
-
 log "the local gate"
 noauth=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/session)
 wrong=$(curl -s -o /dev/null -w '%{http_code}' -u "opencode:wrong-$RANDOM" http://localhost:8080/api/session)

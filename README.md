@@ -202,11 +202,11 @@ HTD_JOIN_CODE=<code> bash ~/repo/play/opencode/install.sh \
 It calls `play/setup.sh`, installs opencode 2.4.2, writes the `player`
 primary agent and the `htd` subagent, and creates the service on :8080
 with the join code as its password. The player opens the seat URL, enters
-the code as the password, and continues the conversation seeded with
-"Are you ready to play?". The primary answers briefly and delegates htd
-work to the subagent; it has no shell. The seat uses the Sprites Ollama
-connector (`sprite-ollama/beam:cloud`); the player sprites carry the
-`app:htd` label it requires. No separate model key is stored.
+the code as the password, and starts the conversation. The primary answers
+briefly and delegates htd work to the subagent; it has no shell. The seat
+uses the Sprites Ollama connector (`sprite-ollama/beam:cloud`); the player
+sprites carry the `app:htd` label it requires. No separate model key is
+stored.
 
 ### On a player sprite
 

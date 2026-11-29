@@ -52,11 +52,10 @@ https://fly.io/hacksgiving/.
   and prints the URL and the join code. The host wrapper (`host/`) creates
   that world and one opencode seat per player (`play/opencode/`), and its
   card carries the URLs and the three-word code. The player workspace's
-  `htd init` registers the player; the opencode seat opens on a chat seeded
-  with "Are you ready to play?" and delegates htd work to its subagent. The
-  pi seat still runs `/play` and waits on `htd watch` until start. A player
-  places Towers, loads Modules, buys ladders and posts to the Feed. The
-  screen shows its colour.
+  `htd init` registers the player; the opencode seat opens empty and
+  delegates htd work to its subagent. The pi seat still runs `/play` and
+  waits on `htd watch` until start. A player places Towers, loads Modules,
+  buys ladders and posts to the Feed. The screen shows its colour.
 
 ## The hard barrier
 
