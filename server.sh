@@ -89,10 +89,11 @@ else
   log "wasm32-unknown-unknown target installed"
 fi
 
+export PATH="$(npm prefix -g)/bin:$PATH"   # npm 12 installs global shims outside the image PATH
 if command -v pnpm >/dev/null 2>&1 && [ "$(pnpm --version 2>/dev/null)" = "12.23.0" ]; then
   log "pnpm 12.23.0 present — skipped"
 else
-  npm install -g pnpm@12.23.0 || die "pnpm 12.23.0 install failed"
+  npm install -g --allow-scripts=pnpm --no-audit --no-fund pnpm@12.23.0 || die "pnpm 12.23.0 install failed"
   [ "$(pnpm --version 2>/dev/null)" = "12.23.0" ] || die "pnpm --version is not 12.23.0 after install"
   log "pnpm 12.23.0 installed"
 fi
@@ -189,8 +190,9 @@ SERVICE_BIN=$REPO/htd-service/_build/prod/rel/htd_service/bin/htd_service
 if src_stamp_matches htd-service "$ROOT/service-build-hash" "$SERVICE_BIN"; then
   log "service sources unchanged — mix release skipped"
 else
-  log "building the service: mix deps.get; MIX_ENV=prod mix release --overwrite"
-  (cd "$REPO/htd-service" && mix deps.get && MIX_ENV=prod mix release --overwrite) \
+  log "building the service: mix local.hex --force; mix local.rebar --force; mix deps.get; MIX_ENV=prod mix release --overwrite"
+  (cd "$REPO/htd-service" && mix local.hex --force && mix local.rebar --force \
+    && mix deps.get && MIX_ENV=prod mix release --overwrite) \
     || die "htd-service release failed"
   [ -x "$SERVICE_BIN" ] || die "mix release did not produce $SERVICE_BIN"
   mark_built htd-service "$ROOT/service-build-hash"
@@ -202,7 +204,10 @@ stage_artifact "$STAGE/htd_service.tar.gz" htd_service.tar.gz
 if src_stamp_matches htd-web "$ROOT/web-build-hash" "$REPO/htd-web/dist/index.html"; then
   log "watch sources unchanged — pnpm build skipped"
 else
-  log "building the watch: pnpm install --frozen-lockfile; VITE_DB_NAME=htd pnpm run build"
+  log "building the watch: slides deps; pnpm install --frozen-lockfile; VITE_DB_NAME=htd pnpm run build"
+  # htd-web/tests/tokens.test.ts imports slides' token module, whose type-only
+  # `react` import needs slides' own pnpm tree for tsc to typecheck the watch.
+  (cd "$REPO/slides" && pnpm install --frozen-lockfile) || die "slides deps install failed"
   (cd "$REPO/htd-web" && pnpm install --frozen-lockfile \
     && VITE_DB_NAME=htd pnpm run build) || die "htd-web build failed"
   [ -f "$REPO/htd-web/dist/index.html" ] || die "htd-web build did not produce dist/index.html"
