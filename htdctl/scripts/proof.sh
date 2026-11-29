@@ -38,6 +38,15 @@ URL=http://127.0.0.1:8080/stdb/
 # Ambient exports must never hijack the run (the service reads
 # HTD_SYSTEM_TOKEN from its environment; the door reads HTD_*).
 unset HTD_URL HTD_DB HTD_PLAYER HTD_SYSTEM_TOKEN || true
+
+# jq: the host's package when it is there, else the pinned mise tool.
+jq() {
+	if command -v jq >/dev/null 2>&1; then
+		command jq "$@"
+	else
+		(cd "$root" && mise exec -- jq "$@")
+	fi
+}
 export MISE_QUIET=1
 
 tmp=$(mktemp -d /tmp/htd-proof.XXXXXX)

@@ -138,8 +138,9 @@ https://fly.io/hacksgiving/.
   `htdctl/package.json`, and the sim's `Cargo.toml`.
 - After repinning `references/spacetimedb`, run `mise run
   spacetime-build` again.
-- Tools enter through `mise.toml`: node, pnpm, elixir, biome, and the
-  spacetime tasks. Rust runs through rustup stable, not mise.
+- Tools enter through `mise.toml`: node, pnpm, elixir, erlang, rust, jq,
+  binaryen, biome, and the spacetime tasks. The pins are the sprite
+  image's toolchain, so the local build is the deployed build.
 - The formatting gate is `mise exec -- biome check .` (tabs).
   Generated trees stay out of biome: `module_bindings/`,
   `rust_snapshot.json`, `scripts/spacetime.json` (see `biome.json`).

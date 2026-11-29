@@ -54,9 +54,40 @@ wait_http() {
 listening "$STDB_PORT" && die "port $STDB_PORT is busy — stop what holds it, or set HTD_STDB_PORT"
 listening "$PORT" && die "port $PORT is busy — stop what holds it, or set HTD_PORT"
 command -v mise >/dev/null || die "mise is required (see README § Run (local dev))"
-command -v jq >/dev/null || die "jq is required"
+command -v curl >/dev/null || die "curl is required"
+command -v git >/dev/null || die "git is required"
+[ -d "$root/references/spacetimedb/crates/cli" ] \
+	|| die "the SpacetimeDB submodule is missing — run: git submodule update --init"
 
 mkdir -p "$DATA"
+
+# The pinned toolchain: mise owns it, and the pins are the sprite image's
+# (mise.toml). The wasm32 target is the one the sim's publish needs; the
+# task adds it and is a no-op once it is there.
+echo "dev-world: checking the pinned toolchain (mise installs what is missing)"
+(cd "$root" && mise exec -- cargo --version) >/dev/null 2>&1 \
+	|| die "the pinned Rust is missing — run: mise install rust@1.99.1"
+(cd "$root" && mise run wasm-target) >/dev/null 2>&1 \
+	|| die "the wasm32 target could not be added — run: mise run wasm-target"
+(cd "$root" && mise exec -- jq --version) >/dev/null 2>&1 \
+	|| die "jq is missing — run: mise install jq"
+
+# The service's Elixir deps and the watch's node tree are not vendored;
+# fetch them once, so a fresh clone boots without a second command.
+if [ ! -d "$root/htd-service/deps" ]; then
+	echo "dev-world: fetching the service dependencies"
+	(cd "$root/htd-service" && mise exec -- mix local.hex --force \
+		&& mise exec -- mix local.rebar --force \
+		&& mise exec -- mix deps.get) >"$DATA/deps.log" 2>&1 \
+		|| die "the service dependencies failed to fetch — see $DATA/deps.log"
+fi
+if [ ! -d "$root/htd-web/node_modules" ]; then
+	echo "dev-world: installing the watch dependencies"
+	(cd "$root/htd-web" && mise exec -- pnpm install --frozen-lockfile) \
+		>"$DATA/pnpm.log" 2>&1 \
+		|| die "the watch dependencies failed to install — see $DATA/pnpm.log"
+fi
+
 export MISE_QUIET=1
 
 stb_pgid=
@@ -117,10 +148,14 @@ call() {
 		-H 'Content-Type: application/json' -d "$2"
 }
 
+# jq is a pinned mise tool; run it through mise so the script does not
+# depend on a host package.
+jq_() { (cd "$root" && mise exec -- jq "$@"); }
+
 out=$(call claim_system "[\"$DEV_SYSTEM_TOKEN\"]") || die "claim_system failed: $out"
-[[ $(jq -r '.[0]' <<<"$out") == 0 ]] || die "claim_system refused: $out"
+[[ $(jq_ -r '.[0]' <<<"$out") == 0 ]] || die "claim_system refused: $out"
 out=$(call set_join_code "[\"$DEV_SYSTEM_TOKEN\", \"$CODE\"]") || die "set_join_code failed: $out"
-[[ $(jq -r '.[0]' <<<"$out") == 0 ]] || die "set_join_code refused: $out"
+[[ $(jq_ -r '.[0]' <<<"$out") == 0 ]] || die "set_join_code refused: $out"
 
 cat <<EOF
 

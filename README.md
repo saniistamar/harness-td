@@ -116,8 +116,10 @@ points the door at the forge.
 
 Two terminals. The first brings a local world up: SpacetimeDB on :3000,
 the sim published under the fixed dev seed, the service on :8080, and the
-join code `local-dev-1`. It needs `mise`, rust, and `jq`, and stops
-everything on Ctrl-C.
+join code `local-dev-1`. It needs `mise` and `git`; it fetches the
+pinned toolchain, the wasm32 target, the service's Elixir dependencies
+and the watch's node tree when they are missing, and stops everything on
+Ctrl-C.
 
 ```sh
 sh scripts/dev-world.sh
@@ -238,9 +240,15 @@ launcher is the batteries-included path, not a requirement.
 
 Prerequisites:
 
-- [mise](https://mise.jdx.dev). `mise.toml` pins node 24.22.1, pnpm
-  12.23.0, elixir 1.19.4.
-- Rust stable through rustup. The sim builds with cargo, not mise.
+- [mise](https://mise.jdx.dev), and nothing else from the toolchain.
+  `mise.toml` pins the sprite image's toolchain: node 24.22.1, pnpm
+  12.23.0, elixir 1.20.4 on OTP 28, rustc 1.99.1, jq 1.8.2 and
+  binaryen 133. `mise install` fetches them, and the local build is then
+  the build the sprite runs.
+- The host keeps what no pin owns: git and its submodules, curl, tar,
+  sha256sum, coreutils.
+- The wasm32 target: `mise run wasm-target` adds it to the pinned Rust.
+  The `spacetime` task depends on that task, so every publish has it.
 - The SpacetimeDB CLI builds from the pinned submodule source: run
   `mise run spacetime-build` once, then `mise run spacetime <args>`.
   The release pin is `v2.16.3`. The release tarball binary does not
@@ -336,8 +344,8 @@ git rm --cached -r .
 git reset --hard
 ```
 
-`mise.toml` pins Erlang 26.2.5.18. The pin matches Elixir 1.19.4, so
-`mise exec -- mix ...` works without another tool selection.
+`mise.toml` pins Erlang 28 and Elixir 1.20.4-otp-28, the sprite image's
+pair, so `mise exec -- mix ...` works without another tool selection.
 
 Rust builds need the MSVC linker. Install Visual Studio Build Tools with
 the C++ workload. Load `vcvars64.bat` in the shell before you run

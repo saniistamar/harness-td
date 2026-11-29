@@ -1,9 +1,18 @@
 # harness-td execution host. The pins are the repo's own.
+#
+# The pins are the sprite image's toolchain, so a local device and the
+# deployed sprite build the same artifacts: Elixir 1.20.4 on OTP 28, rustc
+# 1.99.1, node 24.22.1, pnpm 12.23.0, binaryen 133 and jq.
+# scripts/setup-sprite.sh installs the two the image lacks (pnpm, binaryen)
+# and the wasm32 target; here mise owns them.
 [tools]
 node = "24.22.1"
 pnpm = "12.23.0"
-elixir = "1.19.4"
-erlang = "26.2.5.18"
+elixir = "1.20.4-otp-28"
+erlang = "28"
+rust = "1.99.1"
+jq = "1.8.2"
+"ubi:WebAssembly/binaryen" = "version_133"
 "npm:@biomejs/biome" = "2.6.9"
 
 # The SpacetimeDB CLI builds from the pinned reference source (references/spacetimedb).
@@ -25,10 +34,17 @@ outputs = [
 # (rustflags --cfg tokio_unstable) from the working directory, not --manifest-path.
 run = "cd references/spacetimedb && cargo build --release -p spacetimedb-cli -p spacetimedb-standalone"
 
+# The sim is published as wasm, so the pinned toolchain needs the wasm32
+# target. rustup carries it; the task is a no-op once it is installed.
+[tasks.wasm-target]
+description = "Add the wasm32 target to the pinned Rust toolchain"
+run = "rustup target add wasm32-unknown-unknown"
+
 # Thin wrapper: `mise run spacetime <args>` runs the pinned CLI.
 # `spacetime start` execs the sibling spacetimedb-standalone binary, so both
-# build outputs must exist (spacetime-build covers that).
+# build outputs must exist (spacetime-build covers that). The publish
+# compiles the sim to wasm, so the wasm32 target must be there too.
 [tasks.spacetime]
 description = "Run the pinned SpacetimeDB CLI (mise run spacetime --version)"
-depends = ["spacetime-build"]
+depends = ["spacetime-build", "wasm-target"]
 run = "references/spacetimedb/target/release/spacetimedb-cli"

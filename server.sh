@@ -172,6 +172,30 @@ EOF
 fi
 stage_artifact "$WASM_OPT" wasm-opt
 
+# The repo's pins live in mise.toml; the image cannot be edited from here,
+# so a mismatch is reported rather than fixed. The local story follows the
+# pins (mise.toml); the deploy log says which side it built with.
+pin() { sed -n "s|^[[:space:]]*\"\{0,1\}$1\"\{0,1\}[[:space:]]*=[[:space:]]*\"\([^\"]*\)\".*|\1|p" "$REPO/mise.toml" | head -1; }
+found_rustc=$(rustc --version 2>/dev/null | awk '{print $2}')
+found_elixir=$(elixir --version 2>/dev/null | tail -1 | sed 's/^Elixir \([^ ]*\).*/\1/')
+found_otp=$(elixir --version 2>/dev/null | tail -1 | sed 's/.*OTP \([0-9]*\).*/\1/')
+found_node=$(node --version 2>/dev/null | tr -d 'v')
+found_pnpm=$(pnpm --version 2>/dev/null)
+found_wasm=$("$WASM_OPT" --version 2>/dev/null | awk '{print $3}')
+log "toolchain: rustc $found_rustc | elixir $found_elixir (OTP $found_otp) | node $found_node | pnpm $found_pnpm | wasm-opt $found_wasm"
+for pair in \
+	"rustc:$found_rustc:$(pin rust)" \
+	"elixir:$found_elixir:$(pin elixir | sed 's/-otp-.*//')" \
+	"otp:$found_otp:$(pin erlang)" \
+	"node:$found_node:$(pin node)" \
+	"pnpm:$found_pnpm:$(pin pnpm)" \
+	"wasm-opt:$found_wasm:$(pin 'ubi:WebAssembly/binaryen' | sed 's/^version_//')"
+do
+	name=${pair%%:*}; rest=${pair#*:}; got=${rest%%:*}; want=${rest#*:}
+	[ -n "$want" ] || continue
+	[ "$got" = "$want" ] || log "WARN: $name is $got here, the repo pins $want — the image and the local story drift"
+done
+
 # ---- step 3: build the sim, service, watch and door -----------------------
 SIM_SRC=$REPO/htd-spacetime/target/wasm32-unknown-unknown/release/htd_spacetime.wasm
 if src_stamp_matches htd-spacetime "$ROOT/sim-build-hash" "$SIM_SRC" \
