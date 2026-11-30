@@ -438,8 +438,8 @@ fn clean_site_url(url: &str) -> Result<String, String> {
     if trimmed.is_empty() {
         return Ok(String::new());
     }
-    if trimmed.chars().any(char::is_control) {
-        return Err("E_MALFORMED: the site URL carries control characters".into());
+    if trimmed.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err("E_MALFORMED: the site URL carries whitespace".into());
     }
     if trimmed.chars().count() > 512 {
         return Err("E_MALFORMED: the site URL is too long".into());

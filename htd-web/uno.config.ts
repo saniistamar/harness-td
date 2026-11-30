@@ -504,7 +504,7 @@ export default defineConfig({
 		// ---- the pregame overlay (027 D4/D5) ----
 		{
 			pregame:
-				"absolute inset-0 z-20 flex items-center justify-center bg-[color-mix(in_srgb,var(--htd-cabinet)_78%,transparent)]",
+				"absolute inset-0 z-20 flex items-center justify-center bg-[color-mix(in_srgb,var(--htd-cabinet)_94%,transparent)]",
 		},
 		{
 			"pregame-plate":
