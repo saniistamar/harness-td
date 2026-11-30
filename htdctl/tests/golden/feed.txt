@@ -1,5 +1,5 @@
 00:15 you load_accepted · module loaded · tower: 1 · module: boot · draw: 7
 00:45 world wave_clear · wave cleared · wave: 2 · split: 45.0s · squads: fleet ×2
 01:00 world core_death · core breached · wave: 3 · restart: 1
-01:03 vesper reset · run reset · run: 2 · wave: 1 · roster: 2
+01:03 vesper reset · run reset · the left lane is open · run: 2 · wave: 1 · roster: 2
 tick 2680 · 02:14 · 0.4s ago

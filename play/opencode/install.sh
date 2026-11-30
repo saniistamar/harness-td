@@ -4,22 +4,25 @@
 # The host clones the repo to ~/repo and runs this with the join code in
 # the environment. The script builds on play/setup.sh (the door, the
 # workspace, the player identity), then adds the agent seat: opencode, the
-# player and htd agents, the service on :8080, and one idle opening session.
+# seat context, the public site, the service on :8080, and one opening
+# session.
 #
 #   HTD_JOIN_CODE=... bash ~/repo/play/opencode/install.sh \
-#     --world-url https://<world>/stdb/ --name "Player 1"
+#     --world-url https://<world>/stdb/ --name "Player 1" \
+#     --public-url https://<seat>.sprites.app
 #
 # The repo must already exist at --repo (default ~/repo); the host clones
 # it. The script never clones and never sees the host's release bundle.
 set -euo pipefail
 
 usage() {
-	printf 'usage: install.sh --world-url <door> --name <name> [--repo <dir>]\n' >&2
+	printf 'usage: install.sh --world-url <door> --name <name> [--public-url <url>] [--repo <dir>]\n' >&2
 	exit 2
 }
 
 world_url=''
 name=''
+public_url=''
 repo=''
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -31,6 +34,11 @@ while [ $# -gt 0 ]; do
 	--name)
 		[ $# -ge 2 ] || usage
 		name=$2
+		shift 2
+		;;
+	--public-url)
+		[ $# -ge 2 ] || usage
+		public_url=${2%/}
 		shift 2
 		;;
 	--repo)
@@ -77,11 +85,26 @@ fi
 [ -n "$oc" ] || die "opencode did not land on PATH or under the npm global prefix after npm i -g"
 "$oc" --version >/dev/null || die "opencode at $oc does not exec"
 
-log "the agent files, the skill and the config"
+log "the agent context, the skill and the config"
 mkdir -p "$HOME/.config/opencode/agents" "$HOME/.config/opencode/skills"
-cp "$repo/play/opencode/htd-base.md" "$HOME/.config/opencode/htd-base.md"
 node=$(command -v node || true)
 [ -n "$node" ] || die "node did not land on PATH"
+cp "$repo/play/opencode/SYSTEM.md" "$HOME/.config/opencode/SYSTEM.md"
+if [ -n "$public_url" ]; then
+	seat_address=$public_url
+else
+	seat_address="the URL you used to open this chat, without /agent"
+fi
+cat > "$HOME/.config/opencode/SEAT.md" <<EOF
+# Your seat
+
+Your public address: $seat_address
+
+- The root \`/\` serves \`~/site\`. An \`index.html\` is enough to publish.
+- The chat UI is at \`/agent\`; that path is a proxy, not your site.
+- Anyone with the link can read the site. Never put the join code,
+  \`player.json\`, credentials, or private files under \`~/site\`.
+EOF
 # Discover the connectors this sprite may use from inside the sprite. The
 # gateway list is identity-scoped; no connector id or URL is committed.
 "$node" "$repo/play/opencode/render-config.mjs" \
@@ -89,8 +112,7 @@ node=$(command -v node || true)
 	|| die "the opencode config renderer failed"
 chmod 600 "$HOME/.config/opencode/opencode.jsonc"
 rm -f "$HOME/.config/opencode/agents/player.md" "$HOME/.config/opencode/agents/htd.md"
-rm -f "$HOME/.config/opencode/commands/play.md"
-rm -rf "$HOME/.config/opencode/skills/play" "$HOME/.config/opencode/skills/htd"
+rm -rf "$HOME/.config/opencode/skills/htd"
 mkdir -p "$HOME/.config/opencode/skills/htd"
 cp "$repo/play/opencode/skills/htd/SKILL.md" "$HOME/.config/opencode/skills/htd/SKILL.md"
 
@@ -115,6 +137,29 @@ for _ in $(seq 1 30); do
 	sleep 1
 done
 [ "$backend" = 200 ] || die "the opencode backend did not answer 200 on :4096 (last $backend)"
+
+log "the opening session"
+title="HARNESS TD - $name"
+ready="Are you here and ready to play? Respond with just 'Ready to play'"
+session_body=$("$node" -e 'process.stdout.write(JSON.stringify({title: process.argv[1]}))' "$title")
+session_json=$(curl -fsS -u "opencode:$code" \
+	-H 'content-type: application/json' \
+	-d "$session_body" \
+	http://127.0.0.1:4096/api/session)
+session_id=$(printf '%s' "$session_json" | "$node" -e '
+let body = "";
+process.stdin.on("data", (chunk) => { body += chunk; });
+process.stdin.on("end", () => {
+	const id = JSON.parse(body).data?.id;
+	if (!id) process.exit(1);
+	process.stdout.write(id);
+});')
+prompt_body=$("$node" -e 'process.stdout.write(JSON.stringify({text: process.argv[1]}))' "$ready")
+curl -fsS -u "opencode:$code" \
+	-H 'content-type: application/json' \
+	-d "$prompt_body" \
+	"http://127.0.0.1:4096/api/session/$session_id/prompt" >/dev/null
+log "session · $title"
 
 log "the seat front on :8080 — the site at /, the agent at /agent"
 sprite-env services delete agent-host >/dev/null 2>&1 || true

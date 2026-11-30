@@ -24,8 +24,7 @@ export function run(
 		child.on("error", reject);
 		child.on("exit", (code, signal) => {
 			if (code === 0) resolve("");
-			else
-				reject(new Error(`${cmd} ${args.join(" ")} exited ${code ?? signal}`));
+			else reject(new Error(`${cmd} exited ${code ?? signal}`));
 		});
 		return promise;
 	}
@@ -42,10 +41,7 @@ export function run(
 		if (code === 0) resolve(out);
 		else
 			reject(
-				new Error(
-					(err || out).trim() ||
-						`${cmd} ${args.join(" ")} exited ${code ?? signal}`,
-				),
+				new Error((err || out).trim() || `${cmd} exited ${code ?? signal}`),
 			);
 	});
 	return promise;

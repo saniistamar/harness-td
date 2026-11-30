@@ -20,6 +20,10 @@ Usage: host.cmd [create|status|destroy|check] [options]
   --yes             skip the reset and destroy confirmations
   --ref REF         repo tag, branch or commit the sprites clone
   --repo-url URL    repository the sprites clone
+  --model ID        opencode model id (default: the free tier)
+  --verbose         stream the install logs
+
+The free Sprites plan holds 3 sprites: one world and two players.
 "@
 	exit 0
 }

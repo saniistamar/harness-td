@@ -49,7 +49,7 @@ run-scoped ladders and the wave ladder, not idle accrual. The world
 freezes when unwatched; there is no offline progress; returning
 resumes the same lane.
 
-The ruleset is built and runs on the appliance; `docs/architecture.md`
+The ruleset is built and runs on the appliance; `ARCHITECTURE.md`
 states the musts. The wireframes are ceiling and floor: nothing is
 displayed or printed that was not explicitly asked for.
 Over-explaining and dense UI are the failure mode.
@@ -187,7 +187,7 @@ credential: a holder of the code is who they say they are.
   world to watch; the headless proof exits 0.
 - The four wireframe PNGs (Game, Modules, Upgrades, Pregame) are the
   direct reference for the screen work.
-- The requirements: `docs/architecture.md` in this repo; the decks in
+- The requirements: `ARCHITECTURE.md` in this repo; the decks in
   `slides/` sketch the intent.
 - No marketing site, no press, no testimonials, no logos. Do not
   fabricate any.

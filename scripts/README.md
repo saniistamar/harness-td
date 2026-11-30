@@ -24,7 +24,8 @@ nothing here is a runtime client.
 - `dev-world.sh` — a local world on :3000/:8080 with a fixed dev join
   code, for playing on one machine (README § Play).
 - `build-payload.sh` — stages the payload tarballs the sprite installs
-  (module wasm, service release, SPA dist, `htdctl`, `pie`, `wasm-opt`).
+  (module wasm, service release, SPA dist, `htdctl`, authored data,
+  `wasm-opt`).
 - `spacetime.json` — the `spacetime generate` config: the bindings land
   in `../htdctl/src/module_bindings`.
 - `strip-private-bindings.mjs` — drops the private row types the

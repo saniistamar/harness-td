@@ -2,8 +2,7 @@
 // code, shows the roster, then either creates a player (`join(code, name)`
 // — creating closes at start) or adopts an existing one (works at any time).
 // Writes `player.json` — exactly the field names the door reads, mode 600 —
-// a workspace .gitignore naming it, and the agent skills from the clone's
-// play/skills. Ends with "start your agent".
+// and a workspace .gitignore naming it. Ends with "start your agent".
 //
 // Mechanism (the repo's sanctioned script path): the generated bindings in
 // scripts/module_bindings, whose imports are patched to `.ts` suffixes so a
@@ -15,17 +14,12 @@
 import {
 	appendFileSync,
 	chmodSync,
-	cpSync,
 	existsSync,
-	mkdirSync,
-	readdirSync,
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import readline from "node:readline/promises";
-import { fileURLToPath } from "node:url";
 import { DbConnection, tables } from "../scripts/module_bindings/index.ts";
 import type { Player, World } from "../scripts/module_bindings/types.ts";
 
@@ -53,8 +47,8 @@ Usage: htd init [--url <base>] [--code <code>] [--db <name>]
   --player <name>   adopt an existing player (works at any time)
 
 With no flags, init asks. Writes player.json (mode 600) and .gitignore in
-the working directory, installs the agent skills. Every player reducer
-carries (code, playerId); keep player.json private.
+the working directory. Every player reducer carries (code, playerId); keep
+player.json private.
 Exit codes: 0 done · 1 refused or unmet · 2 usage or transport.`;
 
 interface Flags {
@@ -326,25 +320,11 @@ function writePlayerJson(
 	}
 }
 
-function installSkills(clone: string): string {
-	const from = join(clone, "play", "skills");
-	if (!existsSync(from)) fail(`the clone has no skills at ${from}`);
-	const agentDir =
-		process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
-	const to = join(agentDir, "skills");
-	mkdirSync(to, { recursive: true });
-	for (const entry of readdirSync(from)) {
-		cpSync(join(from, entry), join(to, entry), { recursive: true });
-	}
-	return to;
-}
-
 async function main(argv: ReadonlyArray<string>): Promise<number> {
 	const flags = parse(argv);
 	if (flags.name !== undefined && flags.player !== undefined) {
 		usage("--name and --player are exclusive");
 	}
-	const clone = join(dirname(fileURLToPath(import.meta.url)), "..");
 	const ws = process.cwd();
 
 	const rawUrl =
@@ -367,12 +347,11 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 			name: row.name,
 			colour: row.colour,
 		});
-		const skills = installSkills(clone);
 
 		out(
 			`${how} · ${row.name} · id ${row.id} · colour ${row.colour} · at ${url}`,
 		);
-		out(`player.json written (mode 600, gitignored) · skills at ${skills}`);
+		out("player.json written (mode 600, gitignored)");
 		out("start your agent");
 		return EXIT_DONE;
 	} finally {

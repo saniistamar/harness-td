@@ -66,7 +66,6 @@ function labelOf(cache: SessionCache, towerId: number): string | null {
 	return match === null ? null : (match[1]?.trim() ?? null);
 }
 
-
 export function stateData(
 	cache: SessionCache,
 	memory: MemoryView,
@@ -171,8 +170,6 @@ export function stateData(
 		};
 	}
 
-
-
 	const tail = cache.feedRows().slice(-3).map(toRowData);
 
 	const run = w === null ? 0 : num(w.runOrdinal);
@@ -229,6 +226,9 @@ export function toRowData(row: {
 	actor?: number | bigint;
 	text: string;
 	details?: string;
+	note?: string;
+	anchorX?: number | undefined;
+	anchorY?: number | undefined;
 }): FeedRowData {
 	return {
 		id: num(row.id),
@@ -237,6 +237,9 @@ export function toRowData(row: {
 		actor: row.actor === undefined ? 0 : num(row.actor),
 		text: row.text,
 		details: row.details ?? "",
+		note: row.note ?? "",
+		...(typeof row.anchorX === "number" ? { anchorX: row.anchorX } : {}),
+		...(typeof row.anchorY === "number" ? { anchorY: row.anchorY } : {}),
 	};
 }
 

@@ -283,7 +283,7 @@ export const feedFixture: FeedData = {
 			actor: 2,
 			text: "run reset",
 			details: "run: 2 · wave: 1 · roster: 2",
-			note: "",
+			note: "the left lane is open",
 		},
 	],
 };

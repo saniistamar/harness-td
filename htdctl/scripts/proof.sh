@@ -52,8 +52,6 @@ export MISE_QUIET=1
 tmp=$(mktemp -d /tmp/htd-proof.XXXXXX)
 # The daemon's state (port, token, tape) stays in this run's tree.
 export XDG_STATE_HOME=$tmp/state
-# init installs the agent skills; keep them out of the real home.
-export PI_CODING_AGENT_DIR=$tmp/agent
 logs=$tmp/logs
 mkdir -p "$logs"
 STEP=preflight

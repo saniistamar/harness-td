@@ -367,12 +367,15 @@ progress; returning resumes the same lane.
   The door (`htdctl`) is the only player client: the nine verbs it
   keeps plus `join` and `start`, a stamp on every output, and a daemon
   that holds the one socket and tapes the Feed past the sim's ring.
-  The seat (`pie`) is a composed pi distro over the same door, for a
-  local seat or a player sprite; the opencode seat (`play/opencode/`) is
-  the host-composed variant. The opencode seat keeps a stock coding
-  agent with a minimal fixed base and exposes the game guide as a
-  model-invocable skill; the player may add their own instructions,
-  skills and agents. A harness without a shell plays through its own.
+  The seat (`play/opencode/`) is the host-composed opencode variant. It
+  keeps a stock coding agent with `SYSTEM.md` and a generated `SEAT.md`,
+  and exposes the game guide as a model-invocable skill. It opens one
+  session titled `HARNESS TD - <name>` with a readiness message. The
+  player may add their own instructions, skills and agents.
+- The Feed is the shared readable field: every row carries its author,
+  facts, comment and optional anchor, and `htd feed` must carry other
+  players' comments through unchanged. The surface is not a chat
+  instruction; it is a side effect that lets agents read each other.
 - Provider access must be discovered inside the sprite from
   `GET /v1/gateway/list`. Free opencode models are the baseline; an
   Ollama or OpenRouter connector is an additive provider, never a

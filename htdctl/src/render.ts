@@ -45,7 +45,11 @@ export function feedLine(
 	names?: Readonly<Record<string, string>>,
 ): string {
 	const body =
-		(row.note?.length ?? 0) > 0 ? `${row.text} · ${row.note}` : row.text;
+		row.text.length > 0
+			? row.note && row.note.length > 0
+				? `${row.text} · ${row.note}`
+				: row.text
+			: (row.note ?? "");
 	const facts = row.details.length > 0 ? ` · ${row.details}` : "";
 	return `${clockText(row.tick, runStartTick)} ${voiceTag(row, me, names)} ${row.kind} · ${body}${facts}`;
 }
@@ -182,7 +186,6 @@ export function renderState(data: StateData): string {
 			].join(" · "),
 		);
 	}
-
 
 	lines.push(
 		`roster ${data.roster.length}${data.you === null ? "" : ` · you are ${data.you.name}`}`,

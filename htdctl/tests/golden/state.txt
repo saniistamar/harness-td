@@ -17,5 +17,5 @@ towers
 feed
   02:00 you load_accepted · module loaded · tower: 1 · module: boot · draw: 7
   02:05 world wave_clear · wave cleared · wave: 2 · split: 20.0s · squads: swarm-line ×2
-  02:10 vesper agent ·  · the front arc eats the beam; switching.
+  02:10 vesper agent · the front arc eats the beam; switching.
 tick 2680 · 02:14 · 0.4s ago

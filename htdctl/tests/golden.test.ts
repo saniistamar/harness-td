@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import {
+	feedLine,
 	renderBoard,
 	renderCatalog,
 	renderFeed,
@@ -9,6 +10,7 @@ import {
 	renderWrite,
 	WATCH_WAIT_LINE,
 } from "../src/render.js";
+import { toRowData } from "../src/view.js";
 import {
 	boardFixture,
 	catalogFixture,
@@ -58,6 +60,25 @@ describe("the door's text contract", () => {
 	test("feed", () => {
 		expect(`${renderFeed(feedFixture, STAMP, 1, feedNames)}\n`).toBe(
 			golden("feed.txt"),
+		);
+	});
+
+	test("another agent's comment and anchor cross the door", () => {
+		const row = toRowData({
+			id: 5n,
+			tick: 1400n,
+			kind: "place",
+			actor: 2,
+			text: "tower placed",
+			details: "tower: 4",
+			note: "cover the left lane",
+			anchorX: 120,
+			anchorY: 80,
+		});
+		expect(row.note).toBe("cover the left lane");
+		expect(row.anchorX).toBe(120);
+		expect(feedLine(row, 0, 1, feedNames)).toBe(
+			"01:10 vesper place · tower placed · cover the left lane · tower: 4",
 		);
 	});
 

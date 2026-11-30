@@ -9,6 +9,15 @@ import { dirname, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import {
+	availableSlots,
+	FREE_PLAN_SPRITES,
+	fitProblem,
+	freePlanLine,
+	MAX_PLAYERS,
+	maxPlayersFor,
+	seatNames as namesFor,
+} from "./plan.ts";
 import { cloneCommand, isSha, REPO_URL, resolveRef } from "./ref.ts";
 import { q } from "./shell.ts";
 import type { Snapshot, Sprite } from "./sprites.ts";
@@ -16,7 +25,7 @@ import {
 	createSprite,
 	destroySprite,
 	execSprite,
-	listSnapshot,
+	orgSnapshot,
 	SPRITE_NAMES,
 	setPublic,
 	spriteVersion,
@@ -52,8 +61,13 @@ Options:
   --ref REF         repo tag, branch or commit the sprites clone
   --repo-url URL    repository the sprites clone
   --model ID        opencode model id (default: the free tier)
+  --verbose         stream the install logs
   -h, --help        this text
   --version         print the host version
+
+The free Sprites plan holds ${FREE_PLAN_SPRITES} sprites: one world and two
+players. The host checks the organization's limits before it creates or
+deletes anything.
 `;
 
 interface Options {
@@ -65,10 +79,28 @@ interface Options {
 	ref?: string;
 	repoUrl: string;
 	model?: string;
+	verbose: boolean;
+}
+
+interface Prepared {
+	readonly snapshot: Snapshot;
+	readonly existing: Sprite[];
+	readonly players: number;
+	readonly names: string[];
+	readonly needed: number;
+	readonly limit?: number;
+	readonly available?: number;
+	readonly others: Sprite[];
+	readonly ref: string;
 }
 
 function parse(argv: string[]): Options {
-	const opts: Options = { command: "create", yes: false, repoUrl: REPO_URL };
+	const opts: Options = {
+		command: "create",
+		yes: false,
+		repoUrl: REPO_URL,
+		verbose: false,
+	};
 	const positional: string[] = [];
 	for (let index = 0; index < argv.length; index += 1) {
 		const token = argv[index];
@@ -107,6 +139,9 @@ function parse(argv: string[]): Options {
 			case "--model":
 				opts.model = next();
 				break;
+			case "--verbose":
+				opts.verbose = true;
+				break;
 			case "-h":
 			case "--help":
 				opts.command = "help";
@@ -122,9 +157,11 @@ function parse(argv: string[]): Options {
 	if (positional[0] !== undefined) opts.command = positional[0];
 	if (
 		opts.players !== undefined &&
-		(!Number.isInteger(opts.players) || opts.players < 1 || opts.players > 6)
+		(!Number.isInteger(opts.players) ||
+			opts.players < 1 ||
+			opts.players > MAX_PLAYERS)
 	) {
-		throw new Error("--players must be an integer from 1 to 6");
+		throw new Error(`--players must be an integer from 1 to ${MAX_PLAYERS}`);
 	}
 	return opts;
 }
@@ -155,11 +192,20 @@ async function confirm(question: string): Promise<boolean> {
 	}
 }
 
-async function listOrExplain(opts: Options): Promise<Snapshot> {
+function messageOf(error: unknown): string {
+	return error instanceof Error ? error.message : String(error);
+}
+
+function tail(text: string, lines = 36): string {
+	const all = text.trimEnd().split("\n");
+	return all.slice(-lines).join("\n");
+}
+
+async function loadSnapshot(opts: Options): Promise<Snapshot> {
 	try {
-		return await listSnapshot({ org: opts.org });
+		return await orgSnapshot({ org: opts.org });
 	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
+		const message = messageOf(error);
 		if (/ENOENT|not found/i.test(message)) {
 			throw new Error(
 				[
@@ -170,15 +216,107 @@ async function listOrExplain(opts: Options): Promise<Snapshot> {
 				].join("\n"),
 			);
 		}
-		throw new Error(`${message}\nrun \`sprite login\` and try again.`);
+		throw new Error(
+			`${message}\nThe Sprites CLI did not answer. Run \`sprite login\` and try again.`,
+		);
 	}
 }
 
-async function findSprite(name: string, opts: Options): Promise<Sprite> {
-	const snapshot = await listOrExplain(opts);
-	const sprite = snapshot.sprites.find((entry) => entry.name === name);
-	if (!sprite) throw new Error(`sprite ${name} is not in the org`);
-	return sprite;
+function gameSprites(snapshot: Snapshot): Sprite[] {
+	return snapshot.sprites.filter((sprite) =>
+		SPRITE_NAMES.includes(sprite.name),
+	);
+}
+
+async function askPlayers(limit?: number): Promise<number> {
+	const max = maxPlayersFor(limit);
+	if (max < 1) {
+		throw new Error(
+			`Your Sprites organization allows ${limit} active/warm sprites; even one player needs 2.`,
+		);
+	}
+	const fallback = String(Math.min(2, max));
+	const answer = await ask(
+		`Players (1-${max}${limit !== undefined && limit <= FREE_PLAN_SPRITES ? "; free plan" : ""})`,
+		fallback,
+	);
+	const players = Number(answer);
+	if (!Number.isInteger(players) || players < 1 || players > MAX_PLAYERS) {
+		throw new Error(`players must be an integer from 1 to ${MAX_PLAYERS}`);
+	}
+	return players;
+}
+
+/** The plan, the limits, and the ref, before anything is destroyed. */
+async function prepare(opts: Options): Promise<Prepared> {
+	const snapshot = await loadSnapshot(opts);
+	const existing = gameSprites(snapshot);
+	const limits = [snapshot.runningLimit, snapshot.warmLimit].filter(
+		(value): value is number => value !== undefined,
+	);
+	const limit = limits.length === 0 ? undefined : Math.min(...limits);
+	if (opts.players === undefined) console.log(freePlanLine());
+	const players = opts.players ?? (await askPlayers(limit));
+	const names = namesFor(players, opts.names);
+	const needed = players + 1;
+	const others = snapshot.sprites.filter(
+		(sprite) => !SPRITE_NAMES.includes(sprite.name),
+	);
+	const available = availableSlots(
+		limit,
+		snapshot.sprites.length,
+		existing.length,
+	);
+	const problem = fitProblem({
+		players,
+		needed,
+		limit,
+		available,
+		others: others.map((sprite) => sprite.name),
+	});
+	if (problem) throw new Error(problem);
+
+	const ref = opts.ref ?? resolveRef(REPO);
+	if (!(await refExists(ref, opts.repoUrl))) {
+		throw new Error(
+			`the repo has no ref ${ref}; check --ref or the release tag`,
+		);
+	}
+	return {
+		snapshot,
+		existing,
+		players,
+		names,
+		needed,
+		limit,
+		available,
+		others,
+		ref,
+	};
+}
+
+function printPlan(p: Prepared, opts: Options): void {
+	console.log("");
+	console.log(`harness-td ${VERSION} · ${p.snapshot.org || "sprites"}`);
+	console.log(
+		`Plan: ${p.players} player${p.players === 1 ? "" : "s"} · ${p.needed} sprites (1 world + ${p.players} seat${p.players === 1 ? "" : "s"})`,
+	);
+	if (p.limit === undefined) {
+		console.log(`Slots: plan limit unavailable · ${freePlanLine()}`);
+	} else {
+		const free = Math.max(0, p.available ?? 0);
+		console.log(
+			`Slots: ${free} available of ${p.limit} active/warm${p.existing.length > 0 ? " after replacing the current game" : ""}${p.others.length > 0 ? ` · ${p.others.length} other sprite${p.others.length === 1 ? "" : "s"} not touched` : ""}`,
+		);
+		console.log(freePlanLine());
+	}
+	if (p.existing.length > 0) {
+		console.log(
+			`Replace: ${p.existing.map((sprite) => sprite.name).join(", ")}`,
+		);
+	}
+	console.log(`Seat model: ${opts.model ?? "free tier (auto)"}`);
+	console.log(`Ref: ${p.ref}${isSha(p.ref) ? " (commit)" : ""}`);
 }
 
 function githubRepo(repoUrl: string): string | null {
@@ -210,7 +348,7 @@ async function refExists(ref: string, repoUrl: string): Promise<boolean> {
 	return false;
 }
 
-async function waitHealth(url: string, attempts = 30): Promise<void> {
+async function waitHealth(url: string, attempts = 60): Promise<void> {
 	for (let index = 0; index < attempts; index += 1) {
 		try {
 			const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
@@ -218,7 +356,7 @@ async function waitHealth(url: string, attempts = 30): Promise<void> {
 		} catch {
 			// retry
 		}
-		await sleep(1000);
+		await sleep(2000);
 	}
 	throw new Error(`health did not answer 200 at ${url}`);
 }
@@ -238,220 +376,297 @@ async function httpStatus(url: string, user?: string): Promise<number> {
 	}
 }
 
-async function gate(url: string, code: string): Promise<void> {
-	const noauth = await httpStatus(`${url}/agent/api/session`);
-	const wrong = await httpStatus(
-		`${url}/agent/api/session`,
-		`opencode:wrong-${Date.now()}`,
-	);
-	const right = await httpStatus(`${url}/agent/api/session`, `opencode:${code}`);
-	console.log(
-		`   gate ${url}: no-auth=${noauth} wrong=${wrong} right=${right}`,
-	);
-	if (noauth !== 401 || wrong !== 401 || right !== 200) {
-		throw new Error(`the seat gate at ${url} is not 401/401/200`);
+async function gate(
+	url: string,
+	code: string,
+	verbose: boolean,
+): Promise<void> {
+	let last = "";
+	for (let attempt = 1; attempt <= 8; attempt += 1) {
+		const noauth = await httpStatus(`${url}/agent/api/session`);
+		const wrong = await httpStatus(
+			`${url}/agent/api/session`,
+			`opencode:wrong-${Date.now()}`,
+		);
+		const right = await httpStatus(
+			`${url}/agent/api/session`,
+			`opencode:${code}`,
+		);
+		last = `no-auth=${noauth} wrong=${wrong} right=${right}`;
+		if (noauth === 401 && wrong === 401 && right === 200) {
+			console.log(`   gate ${url}: ${last}`);
+			return;
+		}
+		if (verbose) console.log(`   gate retry ${attempt}/8: ${last}`);
+		if (attempt < 8) await sleep(5000);
 	}
+	throw new Error(`the seat gate at ${url} is not 401/401/200 (${last})`);
 }
 
-async function pool<T>(
-	items: T[],
-	limit: number,
-	worker: (item: T) => Promise<void>,
-): Promise<void> {
-	const queue = [...items];
-	const workers = Array.from(
-		{ length: Math.min(limit, queue.length) },
-		async () => {
-			while (queue.length > 0) {
-				const item = queue.shift();
-				if (item === undefined) return;
-				await worker(item);
-			}
-		},
-	);
-	await Promise.all(workers);
+async function readSeatName(
+	name: string,
+	opts: Options,
+): Promise<string | null> {
+	try {
+		const out = await execSprite(
+			name,
+			`node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync(process.env.HOME + '/player.json', 'utf8')); process.stdout.write(p.name)"`,
+			{ org: opts.org },
+		);
+		return out.trim() || null;
+	} catch {
+		return null;
+	}
 }
 
 async function printCard(
 	opts: Options,
 	players: number,
-	names: string[],
+	names: readonly string[],
+	seats: readonly Sprite[],
 	code: string,
 	worldUrl: string,
 ): Promise<void> {
-	const snapshot = await listOrExplain(opts);
 	console.log("");
-	console.log("World / watch:");
-	console.log(`  ${worldUrl}`);
-	console.log("Seats:");
+	console.log("  Harness TD is ready.");
+	console.log("");
+	console.log("  World (shared screen)");
+	console.log(`    ${worldUrl}`);
+	console.log("  Join code");
+	console.log(`    ${code}`);
+	console.log("  Seats");
 	for (let index = 0; index < players; index += 1) {
-		const sprite = snapshot.sprites.find(
-			(entry) => entry.name === `htd-game-player${index + 1}`,
-		);
+		const name = names[index] ?? seats[index]?.name ?? `Player ${index + 1}`;
+		const url = seats[index]?.url ?? "";
 		console.log(
-			`  ${names[index]?.padEnd(10) ?? "?"} ${sprite?.url === undefined ? "(missing)" : `${sprite.url}/agent`}`,
+			`    ${name.padEnd(12)} ${url === "" ? "(missing)" : `${url}/agent`}`,
 		);
 	}
-	console.log(`Join code: ${code}`);
 	console.log("");
-	console.log("Open the world URL on the shared screen and press START.");
+	console.log("  Next");
 	console.log(
-		"Each player opens their seat URL at /agent, enters the join code as the password, and continues the conversation.",
+		"    1. Open the world URL on the shared screen and press START.",
 	);
-	console.log("Run host.sh status to print this again.");
+	console.log(
+		"    2. Each player opens their seat URL at /agent, enters the join code as the password.",
+	);
+	console.log("    3. Ask your agent to play.");
+	console.log("");
+	console.log(`  Seat model: ${opts.model ?? "free tier (auto)"}`);
+	console.log("  Manage: host.sh status · host.sh destroy");
 }
 
 async function create(opts: Options): Promise<number> {
-	const snapshot = await listOrExplain(opts);
-	const present = snapshot.sprites.filter((sprite) =>
-		SPRITE_NAMES.includes(sprite.name),
-	);
+	let prepared: Prepared;
+	try {
+		prepared = await prepare(opts);
+	} catch (error) {
+		console.error(`error: ${messageOf(error)}`);
+		return 1;
+	}
 
-	if (present.length > 0) {
-		console.log("A game already exists:");
-		for (const sprite of present) {
-			console.log(
-				`  ${sprite.name.padEnd(18)} ${sprite.url}  ${sprite.status}`,
+	printPlan(prepared, opts);
+	if (prepared.existing.length > 0 && !opts.yes) {
+		if (!interactive()) {
+			console.error(
+				"Refusing to reset without a terminal. Run from a terminal or pass --yes.",
 			);
+			return 1;
 		}
-		if (!opts.yes) {
-			if (!interactive()) {
-				console.error(
-					"Refusing to reset without a terminal. Run from a terminal or pass --yes.",
-				);
-				return 1;
-			}
-			if (
-				!(await confirm(`Delete all ${present.length} and create a new game?`))
-			) {
-				console.log("Nothing changed.");
-				return 1;
-			}
-		}
-		for (const sprite of present)
-			await destroySprite(sprite.name, { org: opts.org });
-		const after = (await listOrExplain(opts)).sprites.filter((sprite) =>
-			SPRITE_NAMES.includes(sprite.name),
-		);
-		if (after.length > 0) {
-			throw new Error(
-				`destroy left ${after.map((sprite) => sprite.name).join(", ")}`,
-			);
+		if (
+			!(await confirm(
+				`Delete these ${prepared.existing.length} sprites and create ${prepared.needed} new ones?`,
+			))
+		) {
+			console.log("Nothing changed.");
+			return 0;
 		}
 	}
-
-	let players = opts.players;
-	if (players === undefined) {
-		players = Number(await ask("Players (1-6)", "2"));
-	}
-	if (!Number.isInteger(players) || players < 1 || players > 6) {
-		throw new Error("players must be an integer from 1 to 6");
-	}
-
-	const names = opts.names
-		? opts.names
-				.split(",")
-				.map((name) => name.trim())
-				.filter((name) => name.length > 0)
-		: Array.from({ length: players }, (_, index) => `Player ${index + 1}`);
-	if (names.length !== players) {
-		throw new Error(`--names has ${names.length} names for ${players} players`);
-	}
-	if (new Set(names).size !== names.length)
-		throw new Error("player names must be unique");
 
 	const code = makeCode(HOST);
-	if (!codeOk(code)) throw new Error("the generated join code is malformed");
-	const ref = opts.ref ?? resolveRef(REPO);
-	if (!(await refExists(ref, opts.repoUrl))) {
-		throw new Error(
-			`the repo has no ref ${ref}; check --ref or the release tag`,
-		);
+	if (!codeOk(code)) {
+		console.error("error: the generated join code is malformed");
+		return 1;
 	}
 
-	console.log(`harness-td ${VERSION} · ${ref} · ${snapshot.org}`);
-	console.log(`join code: ${code}`);
+	const created: string[] = [];
+	let stage = "preflight";
+	let interrupted = false;
+	const onInterrupt = (): void => {
+		interrupted = true;
+	};
+	process.on("SIGINT", onInterrupt);
 
-	console.log("== htd-game-server");
-	await createSprite("htd-game-server", { org: opts.org });
-	const worldUrl = (await findSprite("htd-game-server", opts)).url;
-	if (!worldUrl) throw new Error("the world sprite has no URL");
+	try {
+		const total = 5 + (prepared.existing.length > 0 ? 1 : 0);
+		let step = 1;
+		if (prepared.existing.length > 0) {
+			stage = "removing the old set";
+			console.log(
+				`\n[${step}/${total}] removing ${prepared.existing.length} old sprites ...`,
+			);
+			step += 1;
+			for (const sprite of prepared.existing)
+				await destroySprite(sprite.name, { org: opts.org });
+		}
 
-	console.log("== installing the world (the long step)");
-	await execSprite(
-		"htd-game-server",
-		`${cloneCommand(ref, opts.repoUrl)} && cd ~/repo && sh server.sh`,
-		{ org: opts.org, env: { HTD_JOIN_CODE: code }, inherit: true },
-	);
-	const stored = (
+		if (interrupted) throw new Error("interrupted");
+
+		stage = "provisioning";
+		console.log(
+			`\n[${step}/${total}] provisioning ${prepared.needed} sprites ...`,
+		);
+		step += 1;
+		for (const name of [
+			"htd-game-server",
+			...prepared.names.map((_, index) => `htd-game-player${index + 1}`),
+		]) {
+			await createSprite(name, {
+				org: opts.org,
+				...(name.startsWith("htd-game-player") ? { labels: ["app:htd"] } : {}),
+			});
+			created.push(name);
+		}
+
+		const provisioned = await loadSnapshot(opts);
+		const world = provisioned.sprites.find(
+			(sprite) => sprite.name === "htd-game-server",
+		);
+		if (!world?.url) throw new Error("the world sprite has no URL");
+		const seats = prepared.names.map((_, index) =>
+			provisioned.sprites.find(
+				(sprite) => sprite.name === `htd-game-player${index + 1}`,
+			),
+		);
+		if (seats.some((seat) => seat === undefined)) {
+			throw new Error("a seat sprite is missing from the org after creation");
+		}
+		const seatSprites = seats as Sprite[];
+		const worldUrl = world.url;
+
+		stage = "installing the world";
+		console.log(
+			`\n[${step}/${total}] installing the world (the long step) ...`,
+		);
+		step += 1;
 		await execSprite(
 			"htd-game-server",
-			"grep '^HTD_JOIN_CODE=' /srv/htd/secrets.env | cut -d= -f2-",
-			{ org: opts.org },
-		)
-	).trim();
-	if (stored !== code) {
-		throw new Error("the world did not store the join code this host minted");
-	}
-	await setPublic("htd-game-server", { org: opts.org });
-	await waitHealth(`${worldUrl}/health`);
-
-	const seats = Array.from({ length: players }, (_, index) => ({
-		sprite: `htd-game-player${index + 1}`,
-		name: names[index] ?? `Player ${index + 1}`,
-	}));
-	console.log(`== creating ${players} seat${players === 1 ? "" : "s"}`);
-	for (const seat of seats)
-		await createSprite(seat.sprite, { org: opts.org, labels: ["app:htd"] });
-
-	await pool(seats, 3, async (seat) => {
-		const seatUrl = (await findSprite(seat.sprite, opts)).url;
-		console.log(`== ${seat.sprite} · ${seat.name}`);
-		await execSprite(
-			seat.sprite,
-			`${cloneCommand(ref, opts.repoUrl)} && bash ~/repo/play/opencode/install.sh --world-url ${q(
-				`${worldUrl}/stdb/`,
-			)} --name ${q(seat.name)}`,
+			`${cloneCommand(prepared.ref, opts.repoUrl)} && cd ~/repo && sh server.sh`,
 			{
 				org: opts.org,
-				env: {
-					HTD_JOIN_CODE: code,
-					...(opts.model ? { HTD_MODEL: opts.model } : {}),
-				},
-				inherit: true,
+				env: { HTD_JOIN_CODE: code },
+				inherit: opts.verbose,
 			},
 		);
-		await setPublic(seat.sprite, { org: opts.org });
-		await gate(seatUrl, code);
-	});
+		const stored = (
+			await execSprite(
+				"htd-game-server",
+				"grep '^HTD_JOIN_CODE=' /srv/htd/secrets.env | cut -d= -f2-",
+				{ org: opts.org },
+			)
+		).trim();
+		if (stored !== code) {
+			throw new Error("the world did not store the join code this host minted");
+		}
 
-	const state = await execSprite("htd-game-player1", "cd ~ && ./htd state", {
-		org: opts.org,
-	});
-	console.log(state.trimEnd());
-	if (!new RegExp(`roster ${players}\\b`).test(state)) {
-		throw new Error(`the roster did not reach ${players} players`);
+		stage = "publishing the world";
+		console.log(`\n[${step}/${total}] publishing the world ...`);
+		step += 1;
+		await setPublic("htd-game-server", { org: opts.org });
+		await waitHealth(`${worldUrl}/health`);
+
+		for (let index = 0; index < prepared.players; index += 1) {
+			const name = prepared.names[index] ?? `Player ${index + 1}`;
+			const seat = seatSprites[index];
+			if (!seat) throw new Error(`seat ${index + 1} is missing`);
+			stage = `installing ${seat.name}`;
+			console.log(
+				`\n[${step}/${total}] installing seat ${index + 1}/${prepared.players} · ${name} ...`,
+			);
+			await execSprite(
+				seat.name,
+				`${cloneCommand(prepared.ref, opts.repoUrl)} && bash ~/repo/play/opencode/install.sh --world-url ${q(
+					`${worldUrl}/stdb/`,
+				)} --name ${q(name)} --public-url ${q(seat.url)}`,
+				{
+					org: opts.org,
+					env: {
+						HTD_JOIN_CODE: code,
+						...(opts.model ? { HTD_MODEL: opts.model } : {}),
+					},
+					inherit: opts.verbose,
+				},
+			);
+			await setPublic(seat.name, { org: opts.org });
+			await gate(seat.url, code, opts.verbose);
+		}
+		step += 1;
+
+		stage = "checking the roster";
+		console.log(`\n[${step}/${total}] checking the roster ...`);
+		const state = await execSprite("htd-game-player1", "cd ~ && ./htd state", {
+			org: opts.org,
+		});
+		if (!new RegExp(`roster ${prepared.players}\\b`).test(state)) {
+			throw new Error(`the roster did not reach ${prepared.players} players`);
+		}
+
+		await printCard(
+			opts,
+			prepared.players,
+			prepared.names,
+			seatSprites,
+			code,
+			worldUrl,
+		);
+		return 0;
+	} catch (error) {
+		const detail = messageOf(error);
+		console.error("");
+		console.error(`error: ${stage} failed.`);
+		console.error(tail(detail));
+		if (created.length === 0) {
+			console.error("Nothing was created.");
+		} else {
+			console.error(
+				`Removing ${created.length} sprite${created.length === 1 ? "" : "s"} ...`,
+			);
+			const left: string[] = [];
+			for (const name of [...created].reverse()) {
+				try {
+					await destroySprite(name, { org: opts.org });
+					console.error(`  removed ${name}`);
+				} catch (cleanupError) {
+					left.push(name);
+					console.error(
+						`  could not remove ${name}: ${messageOf(cleanupError)}`,
+					);
+				}
+			}
+			if (left.length > 0) {
+				console.error(`Left behind: ${left.join(", ")}. Run host.sh destroy.`);
+			} else {
+				console.error("Nothing is left running.");
+			}
+		}
+		return 1;
+	} finally {
+		process.removeListener("SIGINT", onInterrupt);
 	}
-
-	await printCard(opts, players, names, code, worldUrl);
-	return 0;
 }
 
 async function status(opts: Options): Promise<number> {
-	const snapshot = await listOrExplain(opts);
-	const present = snapshot.sprites.filter((sprite) =>
-		SPRITE_NAMES.includes(sprite.name),
-	);
+	const snapshot = await loadSnapshot(opts);
+	const present = gameSprites(snapshot);
 	if (present.length === 0) {
 		console.log("No game. Run host.sh to create one.");
 		return 0;
 	}
 	const world = present.find((sprite) => sprite.name === "htd-game-server");
-	const seats = present.filter((sprite) =>
-		sprite.name.startsWith("htd-game-player"),
-	);
-
-	console.log(`harness-td ${VERSION} · ${snapshot.org}`);
+	const seats = present
+		.filter((sprite) => sprite.name.startsWith("htd-game-player"))
+		.sort((a, b) => a.name.localeCompare(b.name));
+	console.log(`harness-td ${VERSION} · ${snapshot.org || "sprites"}`);
 	for (const sprite of present) {
 		console.log(
 			`  ${sprite.name.padEnd(18)} ${sprite.status.padEnd(8)} ${sprite.auth.padEnd(8)} ${sprite.url}`,
@@ -486,29 +701,21 @@ async function status(opts: Options): Promise<number> {
 		}
 	}
 
-	if (world) {
-		console.log("");
-		console.log(`World: ${world.url}`);
-	} else {
-		console.log("");
-		console.log("World: (missing)");
-	}
-	console.log("Seats:");
-	for (const seat of seats) console.log(`  ${seat.name}  ${seat.url}/agent`);
-	if (code) console.log(`Join code: ${code}`);
-	console.log("");
-	console.log("Open the world URL on the shared screen and press START.");
-	console.log(
-		"Each player opens their seat URL at /agent, enters the join code as the password, and continues the conversation.",
+	const actual = await Promise.all(
+		seats.map((seat) => readSeatName(seat.name, opts)),
 	);
+	const names = actual.map((name, index) => name ?? `Player ${index + 1}`);
+	if (world) {
+		await printCard(opts, seats.length, names, seats, code, world.url);
+	} else {
+		console.log("\nWorld: (missing)");
+	}
 	return 0;
 }
 
 async function destroy(opts: Options): Promise<number> {
-	const snapshot = await listOrExplain(opts);
-	const present = snapshot.sprites.filter((sprite) =>
-		SPRITE_NAMES.includes(sprite.name),
-	);
+	const snapshot = await loadSnapshot(opts);
+	const present = gameSprites(snapshot);
 	if (present.length === 0) {
 		console.log("No game to destroy.");
 		return 0;
@@ -529,9 +736,7 @@ async function destroy(opts: Options): Promise<number> {
 	}
 	for (const sprite of present)
 		await destroySprite(sprite.name, { org: opts.org });
-	const after = (await listOrExplain(opts)).sprites.filter((sprite) =>
-		SPRITE_NAMES.includes(sprite.name),
-	);
+	const after = gameSprites(await loadSnapshot(opts));
 	if (after.length > 0) {
 		throw new Error(
 			`destroy left ${after.map((sprite) => sprite.name).join(", ")}`,
@@ -542,41 +747,84 @@ async function destroy(opts: Options): Promise<number> {
 }
 
 async function check(opts: Options): Promise<number> {
-	const snapshot = await listOrExplain(opts);
+	const snapshot = await loadSnapshot(opts);
+	const existing = gameSprites(snapshot);
+	const others = snapshot.sprites.filter(
+		(sprite) => !SPRITE_NAMES.includes(sprite.name),
+	);
+	const limits = [snapshot.runningLimit, snapshot.warmLimit].filter(
+		(value): value is number => value !== undefined,
+	);
+	const limit = limits.length === 0 ? undefined : Math.min(...limits);
+	const players = opts.players ?? 2;
+	const names = namesFor(players, opts.names);
+	const needed = players + 1;
+	const available = availableSlots(
+		limit,
+		snapshot.sprites.length,
+		existing.length,
+	);
+	const problem = fitProblem({
+		players,
+		needed,
+		limit,
+		available,
+		others: others.map((sprite) => sprite.name),
+	});
 	const ref = opts.ref ?? resolveRef(REPO);
-	console.log(`htd-host ${VERSION}`);
+	let ok = true;
+	const report = (good: boolean, label: string, detail = ""): void => {
+		if (!good) ok = false;
+		console.log(`${good ? "✓" : "✗"} ${label}${detail ? ` · ${detail}` : ""}`);
+	};
+
+	console.log(`harness-td ${VERSION}`);
 	console.log(`node ${process.version}`);
-	console.log(`${await spriteVersion()} · org ${snapshot.org}`);
+	try {
+		console.log(await spriteVersion());
+	} catch (error) {
+		report(false, "sprite CLI", messageOf(error));
+	}
+	console.log(`org ${snapshot.org || "(unknown)"}`);
 	console.log(
-		`repo ${opts.repoUrl} · ref ${ref}${isSha(ref) ? " (commit)" : ""}`,
+		`sprites ${snapshot.sprites.length} · ${existing.length} game · ${others.length} other`,
+	);
+	if (limit === undefined) {
+		console.log(`slots unknown · ${freePlanLine()}`);
+	} else {
+		console.log(
+			`slots ${Math.max(0, available ?? 0)} available of ${limit} active/warm`,
+		);
+		console.log(freePlanLine());
+	}
+	report(problem === null, `players ${players} · needs ${needed} sprites`);
+	if (problem) console.log(problem);
+	report(
+		names.length === players,
+		"names",
+		`${names.length} for ${players} players`,
 	);
 	try {
-		console.log(`ref reachable: ${await refExists(ref, opts.repoUrl)}`);
+		report(
+			await refExists(ref, opts.repoUrl),
+			"ref",
+			`${ref}${isSha(ref) ? " (commit)" : ""}`,
+		);
 	} catch {
-		console.log("ref reachable: unknown (network)");
+		console.log(`? ref ${ref} · network unknown`);
 	}
-	const present = snapshot.sprites.filter((sprite) =>
-		SPRITE_NAMES.includes(sprite.name),
-	);
-	if (present.length === 0) {
-		console.log("game: none");
-	} else {
-		console.log("game:");
-		for (const sprite of present) {
-			console.log(
-				`  ${sprite.name.padEnd(18)} ${sprite.status.padEnd(8)} ${sprite.auth.padEnd(8)} ${sprite.url}`,
-			);
-		}
-	}
-	const legacy = snapshot.sprites.filter((sprite) =>
-		/^htd-game-primary$|^htd-seat-player-\d+$/.test(sprite.name),
-	);
-	if (legacy.length > 0) {
+	if (existing.length > 0) {
 		console.log(
-			`legacy sprites (not touched): ${legacy.map((sprite) => sprite.name).join(", ")}`,
+			`! an existing game will be replaced: ${existing.map((sprite) => sprite.name).join(", ")}`,
 		);
 	}
-	return 0;
+	if (others.length > 0) {
+		console.log(
+			`! other sprites stay: ${others.map((sprite) => sprite.name).join(", ")}`,
+		);
+	}
+	console.log(ok ? "\nready to create." : "\nnot ready; fix the ✗ lines.");
+	return ok ? 0 : 1;
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -584,7 +832,7 @@ async function main(argv: string[]): Promise<number> {
 	try {
 		opts = parse(argv);
 	} catch (error) {
-		console.error(`error: ${(error as Error).message}`);
+		console.error(`error: ${messageOf(error)}`);
 		console.error(HELP);
 		return 2;
 	}
@@ -615,6 +863,6 @@ main(process.argv.slice(2))
 		process.exitCode = code;
 	})
 	.catch((error) => {
-		console.error(`error: ${(error as Error).message}`);
+		console.error(`error: ${messageOf(error)}`);
 		process.exitCode = 1;
 	});

@@ -47,18 +47,20 @@ https://fly.io/hacksgiving/.
   it limits the total node draw across a player's loaded Modules,
   paid at load, not per execution.
 - The ruleset runs as built: `data/game/` holds the collections,
-  `data/schema/` is the shape authority, and `docs/architecture.md`
+  `data/schema/` is the shape authority, and `ARCHITECTURE.md`
   states the musts. Where the code differs, the docs state the target;
   the code catches up within the re-cut's phases.
 - The play loop: `sh server.sh` on the host sprite brings the stack up
-  and prints the URL and the join code. The host wrapper (`host/`) creates
-  that world and one opencode seat per player (`play/opencode/`), and its
-  card carries the URLs and the three-word code. The player workspace's
-  `htd init` registers the player; the opencode seat opens empty and
-  delegates htd work to its subagent. The pi seat still runs `/play` and
-  waits on `htd watch` until start. A player places Towers, loads Modules,
-  places and loads Towers and posts to the Feed. The screen shows its
-  colour.
+  and prints the URL and the join code. The host wrapper (`host/`) reads
+  the organization limits, asks for the roster, provisions every sprite
+  before installing, and cleans up a partial set on failure. It creates
+  one opencode seat per player (`play/opencode/`). The player workspace's
+  `htd init` registers the player. The seat installs `SYSTEM.md` and a
+  generated `SEAT.md`, opens one session titled `HARNESS TD - <name>`,
+  and serves the player's site at `/` with the chat at `/agent`. A player
+  places Towers, loads Modules, and posts to the Feed. The Feed carries
+  every player's comments and anchors, so agents can read each other
+  without a separate chat channel. The screen shows the player's colour.
 
 ## The hard barrier
 
@@ -82,28 +84,29 @@ https://fly.io/hacksgiving/.
 | `htd-web/`           | The SPA. Read-only spectator (start excepted): the Game screen (Feed rail, arena, right column) with the Modules screen and the Pregame overlay.                                             |
 | `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only Module gallery that never mounts an arena). Never product routes.             |
 | `htdctl/`            | The player's door: a CLI and a daemon over the public `/stdb` API, one output contract, eleven verbs (the nine plus `join` and `start`). The bindings live here.                                            |
-| `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, `modules/` with the boot Module, and `opencode/` (the host-composed agent seat).                                  |
-| `host/`              | The host orchestrator: the release installers, `host.sh`/`host.ps1`, the exact sprite set `htd-game-server` and `htd-game-player1..6`, create/status/destroy/check, and the wordlist.                      |
-| `pie/`               | The player's distro: a composed pi seat for a local seat or a player sprite, with its skills, workspace and launcher.                                                                                      |
+| `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, `modules/` with the boot Module, and `opencode/` (the host-composed agent seat).                                  |
+| `host/`              | The host orchestrator: the release installers, `host.sh`/`host.ps1`, the exact sprite set `htd-game-server` and `htd-game-player1..6`, preflight/create/status/destroy/check, and the wordlist. |
 | `server.sh`          | The primary deploy path: build the sim, the service, the watch and the door on the sprite from a clone and bring the stack up.                                                                             |
 | `scripts/`           | `setup-sprite.sh` (the payload deploy path), `dev-world.sh` (the local world), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config. No package of its own. |
-| `docs/`              | `architecture.md`, the design requirements.                                                                                                                                                                |
+| `ARCHITECTURE.md`    | The design requirements.                                                                                                                                                                                    |
+| `DEVELOPMENT.md`     | The technical map, local development loop, host internals, seat and door.                                                                                                                                  |
 | `references/`        | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`.                 |
-| `README.md`          | How to run, host, play, and develop.                                                                                                                                                                       |
+| `README.md`          | The consumer entry: install, create a party, play, manage.                                                                                                                                                  |
 | `slides/`            | Sketches: the intent. The docs state the requirements.                                                                                                                                                     |
 
 ## Orientation
 
 - The authority map: the sketches in `slides/` carry the intent; the
   docs state the requirements and the docs win a conflict;
-  `docs/architecture.md` states the musts; the code on HEAD is the
+  `ARCHITECTURE.md` states the musts; the code on HEAD is the
   runtime for local dev — what it does is a fact, not a vote on the
   design; a content report is generated output, never intent or authority;
   `data/schema/` owns the data shapes.
-- Day-to-day order: `README.md` for runs, hosting, playing and checks,
-  `docs/architecture.md` for the musts, `prototype/README.md` for the
-  001 language spec, this file for the map. This repo's authority is
-  local; it does not direct a reader to another repo.
+- Day-to-day order: `README.md` for hosting and play, `DEVELOPMENT.md`
+  for the runs, checks, host internals and the door, `ARCHITECTURE.md`
+  for the musts, `prototype/README.md` for the 001 language spec, this
+  file for the map. This repo's authority is local; it does not direct a
+  reader to another repo.
 - Vocabulary, in prose and on every surface: **Core** is the centre,
   the thing enemies leak to. A **Tower** is the deployed defense; a
   **Module** is the program loaded into it. **Health** replaces the
@@ -249,4 +252,4 @@ probe; it does not replace this strip.
   credential and the run horizon.
 - Client reach is solved for the sprite: the service's allowlisted
   `/stdb` proxy carries the whole SDK surface (see
-  `docs/architecture.md` § The appliance).
+  `ARCHITECTURE.md` § The appliance).

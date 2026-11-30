@@ -158,7 +158,10 @@ const config = {
 	$schema: "https://opencode.ai/config.json",
 	model: defaultModel,
 	default_agent: "build",
-	instructions: ["~/.config/opencode/htd-base.md"],
+	instructions: [
+		"~/.config/opencode/SYSTEM.md",
+		"~/.config/opencode/SEAT.md",
+	],
 	...(Object.keys(providers).length > 0 ? { providers } : {}),
 };
 

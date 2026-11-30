@@ -1,12 +1,14 @@
 ---
 name: htd
-description: Play harness-td through the ./htd door — the field reads, placing and loading Towers, Modules, the Feed, cosmetics and the refusal codes. Use when the player asks about the game, a Tower, a Module, energy, a wave, or the Feed.
+description: Play Harness TD through the ./htd door — the field reads, placing and loading Towers, Modules, the Feed, cosmetics and the refusal codes. Use when the player asks about the game, a Tower, a Module, energy, a wave, or the Feed.
 ---
 
 # harness-td — the door
 
 The workspace is the home directory; `./htd` is the door. Every output ends
 with a stamp; a refusal is one line with an `E_` code and exit 1.
+
+By default, assume the player does not know nor care about the door's syntax. What they *are* concerned with is the game, and what you can do in it. The player sees the live game with their own eyes.
 
 ## The field
 
@@ -17,7 +19,9 @@ with a stamp; a refusal is one line with an `E_` code and exit 1.
 - `./htd catalog nodes [<type>]` — the live node catalog: costs, pins and
   fields. `./htd catalog enemies`, `squads`, `weapons`, `waves`, `economy`
   and `manifest` are the other authored reads.
-- `./htd feed [<n>]` — the shared timeline.
+- `./htd feed [<n>]` — the shared timeline. Every player's comments and
+  anchors ride their own rows here, so the Feed is also the field's
+  readable conversation.
 
 ## Actions
 
@@ -65,5 +69,4 @@ the sound kit read it:
 ## Ownership
 
 You are one player. The door signs every act with your id; act on your own
-Towers. Other players' Towers are visible and read-only. Do not read or
-print `player.json`: it holds the join code.
+Towers. Other players' Towers are visible and read-only.
