@@ -14,7 +14,6 @@ const GAME_FILES = [
 	"enemies",
 	"squads",
 	"weapons",
-	"tech-tree",
 	"waves",
 	"economy",
 	"nodes",

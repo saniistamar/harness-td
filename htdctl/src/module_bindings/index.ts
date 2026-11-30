@@ -34,7 +34,6 @@ import {
 } from "spacetimedb";
 
 // Import all reducer arg schemas
-import BuyTechReducer from "./buy_tech_reducer.js";
 import JoinReducer from "./join_reducer.js";
 import LoadProgramReducer from "./load_program_reducer.js";
 import PlaceTowerReducer from "./place_tower_reducer.js";
@@ -49,6 +48,7 @@ import * as ClaimSystemProcedure from "./claim_system_procedure.js";
 import * as PendingJobsProcedure from "./pending_jobs_procedure.js";
 import * as RotateSeedProcedure from "./rotate_seed_procedure.js";
 import * as SetJoinCodeProcedure from "./set_join_code_procedure.js";
+import * as WorldPhaseProcedure from "./world_phase_procedure.js";
 
 // Import all table schema definitions
 import BeamsRow from "./beams_table.js";
@@ -59,7 +59,6 @@ import CatalogManifestRow from "./catalog_manifest_table.js";
 import CatalogNodesRow from "./catalog_nodes_table.js";
 import CatalogScorecardRow from "./catalog_scorecard_table.js";
 import CatalogSquadsRow from "./catalog_squads_table.js";
-import CatalogTechTreeRow from "./catalog_tech_tree_table.js";
 import CatalogWavesRow from "./catalog_waves_table.js";
 import CatalogWeaponsRow from "./catalog_weapons_table.js";
 import DecideAnswersRow from "./decide_answers_table.js";
@@ -190,20 +189,6 @@ const tablesSchema = __schema({
       { name: 'catalog_squads_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, CatalogSquadsRow),
-  catalogTechTree: __table({
-    name: 'catalog_tech_tree',
-    indexes: [
-      { accessor: 'id', name: 'catalog_tech_tree_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-      { accessor: 'identity', name: 'catalog_tech_tree_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
-      ] },
-    ],
-    constraints: [
-      { name: 'catalog_tech_tree_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, CatalogTechTreeRow),
   catalogWaves: __table({
     name: 'catalog_waves',
     indexes: [
@@ -387,7 +372,6 @@ const tablesSchema = __schema({
 
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
-  __reducerSchema("buy_tech", BuyTechReducer),
   __reducerSchema("join", JoinReducer),
   __reducerSchema("load_program", LoadProgramReducer),
   __reducerSchema("place_tower", PlaceTowerReducer),
@@ -404,6 +388,7 @@ const proceduresSchema = __procedures(
   __procedureSchema("pending_jobs", PendingJobsProcedure.params, PendingJobsProcedure.returnType),
   __procedureSchema("rotate_seed", RotateSeedProcedure.params, RotateSeedProcedure.returnType),
   __procedureSchema("set_join_code", SetJoinCodeProcedure.params, SetJoinCodeProcedure.returnType),
+  __procedureSchema("world_phase", WorldPhaseProcedure.params, WorldPhaseProcedure.returnType),
 );
 
 type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "tables"> & {
@@ -422,8 +407,6 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "catalog_scorecard": Omit<typeof tablesSchema.schemaType.tables["catalogScorecard"], "accessorName"> & { readonly accessorName: "catalog_scorecard" };
     /** @deprecated Use `catalogSquads` instead. This alias will be removed in the next major version. */
     readonly "catalog_squads": Omit<typeof tablesSchema.schemaType.tables["catalogSquads"], "accessorName"> & { readonly accessorName: "catalog_squads" };
-    /** @deprecated Use `catalogTechTree` instead. This alias will be removed in the next major version. */
-    readonly "catalog_tech_tree": Omit<typeof tablesSchema.schemaType.tables["catalogTechTree"], "accessorName"> & { readonly accessorName: "catalog_tech_tree" };
     /** @deprecated Use `catalogWaves` instead. This alias will be removed in the next major version. */
     readonly "catalog_waves": Omit<typeof tablesSchema.schemaType.tables["catalogWaves"], "accessorName"> & { readonly accessorName: "catalog_waves" };
     /** @deprecated Use `catalogWeapons` instead. This alias will be removed in the next major version. */
@@ -461,7 +444,6 @@ const tableAccessorAliases = {
   "catalog_nodes": "catalogNodes",
   "catalog_scorecard": "catalogScorecard",
   "catalog_squads": "catalogSquads",
-  "catalog_tech_tree": "catalogTechTree",
   "catalog_waves": "catalogWaves",
   "catalog_weapons": "catalogWeapons",
   "decide_answers": "decideAnswers",
@@ -504,8 +486,6 @@ export type Tables = __TablesBase & {
   readonly "catalog_scorecard": __TablesBase["catalogScorecard"];
   /** @deprecated Use `catalogSquads` instead. This alias will be removed in the next major version. */
   readonly "catalog_squads": __TablesBase["catalogSquads"];
-  /** @deprecated Use `catalogTechTree` instead. This alias will be removed in the next major version. */
-  readonly "catalog_tech_tree": __TablesBase["catalogTechTree"];
   /** @deprecated Use `catalogWaves` instead. This alias will be removed in the next major version. */
   readonly "catalog_waves": __TablesBase["catalogWaves"];
   /** @deprecated Use `catalogWeapons` instead. This alias will be removed in the next major version. */

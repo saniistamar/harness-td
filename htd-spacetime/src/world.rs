@@ -268,6 +268,8 @@ pub struct Projectile {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Beam {
     pub id: u64,
+    /// The firing tower (cosmetics read it; gameplay does not).
+    pub tower: u32,
     pub x1: f64,
     pub y1: f64,
     pub x2: f64,
@@ -381,6 +383,9 @@ pub struct WavePlan {
     /// How many of the ordered spawns have fired (a prefix — spawns fire in
     /// tick order).
     pub fired: u32,
+    /// The spawn-cap health multiplier: 1 until the plan hits the spawn
+    /// cap, then the leftover budget buys health instead of bodies.
+    pub hp_scale: f64,
 }
 
 impl WavePlan {
@@ -481,6 +486,19 @@ pub fn plan_for(
     profiles: &[DefenseProfile],
     nonce: u64,
 ) -> WavePlan {
+    plan_for_with_sectors(wave, candidates, profiles, nonce, &[])
+}
+
+/// The planner with the board's sector threat: spawns are drawn toward the
+/// sectors with the least tower strength. `plan_for` keeps the uniform
+/// drawing the scorecard and the language tests use.
+pub fn plan_for_with_sectors(
+    wave: u32,
+    candidates: &[usize],
+    profiles: &[DefenseProfile],
+    nonce: u64,
+    sectors: &[f64],
+) -> WavePlan {
     let content = Content::shared();
     let (budget, slots) = content.wave_params(wave);
     let x = content.cooldown_ticks();
@@ -497,7 +515,8 @@ pub fn plan_for(
     let scores: Vec<f64> = candidates.iter().map(|i| squad_score(&squads[*i], profiles)).collect();
     let mut chosen: Vec<usize> = Vec::new();
     let mut remaining = budget;
-    while remaining >= cheapest {
+    let spawn_cap = content.waves.spawn_cap.max(1) as usize;
+    while remaining >= cheapest && chosen.len() < spawn_cap {
         let mut available: Vec<usize> =
             (0..candidates.len()).filter(|i| squads[candidates[*i]].cost <= remaining).collect();
         available.sort_by(|a, b| scores[*b].total_cmp(&scores[*a]).then(a.cmp(b)));
@@ -537,7 +556,7 @@ pub fn plan_for(
                 tick,
                 slot,
                 squad: si,
-                bearing: draw01(&mut rng) * std::f64::consts::TAU,
+                bearing: biased_bearing(&mut rng, sectors),
             }
         })
         .collect();
@@ -642,6 +661,19 @@ pub fn plan_for(
         carriers.sort_by_key(|c| c.member);
     }
 
+    // Bodies have a ceiling (the planner's spawn cap). Past it the budget
+    // buys health: the leftover is the wave's pressure, so a defense that
+    // outlasts volume still meets a harder wall.
+    let spent: u32 = chosen.iter().map(|i| squads[*i].cost).sum();
+    let capped = chosen.len() >= spawn_cap;
+    let unspent = budget.saturating_sub(spent) as f64;
+    let hp_scale = if capped {
+        (1.0 + unspent * content.waves.hp_per_unspent_point)
+            .min(content.waves.max_hp_scale.max(1.0))
+    } else {
+        1.0
+    };
+
     WavePlan {
         wave,
         started_at: 0,
@@ -650,7 +682,39 @@ pub fn plan_for(
         boss: content.is_boss_wave(wave),
         carriers,
         fired: 0,
+        hp_scale,
     }
+}
+
+/// Draw a bearing toward the weakest sector. `sectors` is the board's
+/// tower strength by equal angular slice; an empty board draws uniformly.
+/// One chain draw names the sector and the position inside it, so the
+/// plan's hidden stream stays one draw per spawn.
+fn biased_bearing(rng: &mut ChaCha12Rng, sectors: &[f64]) -> f64 {
+    let u = draw01(rng);
+    if sectors.is_empty() {
+        return u * std::f64::consts::TAU;
+    }
+    let weights: Vec<f64> = sectors.iter().map(|s| 1.0 / (1.0 + s.max(0.0))).collect();
+    let total: f64 = weights.iter().sum();
+    if !(total > 0.0) {
+        return u * std::f64::consts::TAU;
+    }
+    let target = u * total;
+    let mut acc = 0.0;
+    for (i, weight) in weights.iter().enumerate() {
+        acc += weight;
+        if target <= acc || i == weights.len() - 1 {
+            let inside = if *weight > 0.0 {
+                ((target - (acc - weight)) / weight).clamp(0.0, 1.0)
+            } else {
+                u
+            };
+            let span = std::f64::consts::TAU / weights.len() as f64;
+            return (i as f64 + inside) * span;
+        }
+    }
+    u * std::f64::consts::TAU
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -907,6 +971,28 @@ impl SimState {
         out
     }
 
+    /// The board's tower strength by equal angular slice. A tower's draw
+    /// plus one is its weight; neighbours take half, so a flank has no
+    /// free lunch between two sectors. The wave AI draws spawn bearings
+    /// toward the weakest slice — a strong side gets fewer arrivals.
+    pub(crate) fn defense_sectors(&self) -> Vec<f64> {
+        const SECTORS: usize = 8;
+        let mut out = vec![0.0f64; SECTORS];
+        for tower in &self.towers {
+            let angle = tower.rt.y.atan2(tower.rt.x);
+            let slice = (angle.rem_euclid(std::f64::consts::TAU)
+                / std::f64::consts::TAU
+                * SECTORS as f64) as usize
+                % SECTORS;
+            let draw = program_draw(&tower.rt.program.source).unwrap_or(0.0);
+            let threat = 1.0 + (draw / 10.0).max(0.0);
+            out[slice] += threat;
+            out[(slice + SECTORS - 1) % SECTORS] += threat * 0.5;
+            out[(slice + 1) % SECTORS] += threat * 0.5;
+        }
+        out
+    }
+
     /// Plan the current wave from the chain: one nonce draw, then the pure
     /// planner (019 D1). Live worlds and the scorecard field the whole
     /// roster — the planner reads one defense profile per player (027
@@ -920,7 +1006,8 @@ impl SimState {
             .next_u64();
         let profiles = self.defense_profiles();
         let candidates: Vec<usize> = (0..Content::shared().squads.len()).collect();
-        let mut plan = plan_for(self.wave, &candidates, &profiles, nonce);
+        let sectors = self.defense_sectors();
+        let mut plan = plan_for_with_sectors(self.wave, &candidates, &profiles, nonce, &sectors);
         plan.started_at = self.tick_no;
         plan
     }
@@ -1044,8 +1131,9 @@ impl SimState {
             for squad in delivered {
                 self.squad_spawns.push(squad);
             }
+            let hp_scale = self.plan.as_ref().map_or(1.0, |p| p.hp_scale);
             for (bearing, enemy, mx, my, boss) in pending {
-                self.spawn_member(&enemy, bearing, mx, my, boss);
+                self.spawn_member(&enemy, bearing, mx, my, boss, hp_scale);
             }
         }
 
@@ -1126,6 +1214,11 @@ impl SimState {
                     self.wave += 1;
                     self.highest_wave = self.highest_wave.max(self.wave);
                     self.wave_kills = 0; // M1: per-wave measurement resets on change
+                    // The caps are a function of the wave, never a purchase.
+                    let cap = Content::shared().tower_cap(self.wave);
+                    for p in &mut self.players {
+                        p.tower_cap = cap;
+                    }
                     // R16: the clear turns the paid counters — the new
                     // wave's ceilings refill.
                     for p in &mut self.players {
@@ -1145,7 +1238,7 @@ impl SimState {
     /// (027 D9/R21) walks in carrying its pool entry: its max health is
     /// the record's scaled by the hp curve at the wave — armour and resist
     /// resolve per hit off the entry and the spawn wave.
-    fn spawn_member(&mut self, enemy_id: &str, bearing: f64, mx: f64, my: f64, boss: Option<u8>) {
+    fn spawn_member(&mut self, enemy_id: &str, bearing: f64, mx: f64, my: f64, boss: Option<u8>, hp_scale: f64) {
         let record = Content::shared()
             .enemy(enemy_id)
             .unwrap_or_else(|| panic!("data/game: squad member {enemy_id} has no record"));
@@ -1153,9 +1246,11 @@ impl SimState {
         let hp = match boss {
             Some(idx) => {
                 let entry = &Content::shared().bosses[idx as usize];
-                record.hp * entry.hp_multiplier(Content::shared().boss_tier(self.wave))
+                record.hp
+                    * entry.hp_multiplier(Content::shared().boss_tier(self.wave))
+                    * hp_scale
             }
-            None => record.hp,
+            None => record.hp * hp_scale,
         };
         self.enemies.push(Enemy {
             id: self.next_id,
@@ -1274,7 +1369,7 @@ impl SimState {
             Some(i) => dist(x, y, self.enemies[i].x, self.enemies[i].y),
             None => BEAM_RANGE,
         };
-        self.beams.push(Beam { id: self.next_id, x1: x, y1: y, x2: x + dx * end, y2: y + dy * end, ttl: BEAM_FX_TTL });
+        self.beams.push(Beam { id: self.next_id, tower, x1: x, y1: y, x2: x + dx * end, y2: y + dy * end, ttl: BEAM_FX_TTL });
         self.next_id += 1;
         if let Some(i) = best {
             // 019 P2.1: the authored front arc blocks beams. A body whose

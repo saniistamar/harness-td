@@ -191,6 +191,9 @@ export function feedRow(
 		actor: 0,
 		text,
 		details: "",
+		note: "",
+		anchorX: undefined,
+		anchorY: undefined,
 		...overrides,
 	};
 }
@@ -206,6 +209,7 @@ export function beam(
 	return {
 		id: BigInt(id),
 		identity: new Identity(BigInt(id)),
+		tower: 0,
 		x1,
 		y1,
 		x2,

@@ -5,9 +5,9 @@
 //! schema-copy tests retired with the copies — the shape gate now lives
 //! in `tests/schema.rs` against `data/schema`.
 
-use crate::content::{Content, Effect, Glyph, Tag};
+use crate::content::{Content, Glyph, Tag};
 use crate::language::registry::PinKind;
-use crate::language::types::{Group, Program};
+use crate::language::types::Group;
 
 fn content() -> &'static Content {
     Content::shared()
@@ -22,7 +22,6 @@ fn content_parses_with_the_authored_counts() {
     assert_eq!(c.enemies.len(), 4);
     assert_eq!(c.squads.len(), 8);
     assert_eq!(c.weapons.len(), 4);
-    assert_eq!(c.tech_tree.len(), 2, "the two cap ladders (027 D8)");
     assert_eq!(c.waves.anchors.len(), 5);
     assert_eq!(c.cooldown_ticks(), 40, "the one global slot cooldown X");
     assert_eq!(c.nodes.len(), 38, "34 language nodes + the four weapon descriptors");
@@ -50,7 +49,6 @@ fn ids_and_keys_are_unique() {
     unique(&c.enemies.iter().map(|e| e.id.clone()).collect::<Vec<_>>());
     unique(&c.squads.iter().map(|s| s.id.clone()).collect::<Vec<_>>());
     unique(&c.weapons.iter().map(|w| w.id.clone()).collect::<Vec<_>>());
-    unique(&c.tech_tree.iter().map(|t| t.id.clone()).collect::<Vec<_>>());
     unique(&c.waves.anchors.iter().map(|w| w.wave.to_string()).collect::<Vec<_>>());
     unique(&c.nodes.iter().map(|n| n.key.clone()).collect::<Vec<_>>());
     for node in &c.nodes {
@@ -272,111 +270,6 @@ fn scorecard_situations_resolve_to_squad_ids() {
             c.squads.iter().any(|s| &s.id == situation),
             "situation {situation} is not a squad id"
         );
-    }
-}
-
-#[test]
-fn tech_prerequisites_resolve_and_the_graph_is_acyclic() {
-    let c = content();
-    for node in &c.tech_tree {
-        for prereq in &node.prerequisites {
-            assert!(
-                c.tech_tree.iter().any(|t| &t.id == prereq),
-                "{} requires unknown tech node {prereq}",
-                node.id
-            );
-        }
-    }
-    // Acyclic: every node's tier must exceed every prerequisite's tier.
-    for node in &c.tech_tree {
-        for prereq in &node.prerequisites {
-            let p = c.tech_tree.iter().find(|t| &t.id == prereq).unwrap();
-            assert!(
-                node.tier > p.tier,
-                "{} tier {} does not exceed prerequisite {} tier {}",
-                node.id,
-                node.tier,
-                prereq,
-                p.tier
-            );
-        }
-    }
-}
-
-#[test]
-fn tech_effects_are_cap_raises_and_unlocks_are_inert() {
-    let c = content();
-    // 027 D8/R29: the tree scales only — the two ladders, one per cap
-    // kind, nothing unlock-shaped.
-    let mut energy_ladders = 0;
-    let mut tower_ladders = 0;
-    for node in &c.tech_tree {
-        match &node.effect {
-            Effect::RaiseEnergyCap { .. } => energy_ladders += 1,
-            Effect::RaiseTowerCap { .. } => tower_ladders += 1,
-        }
-    }
-    assert_eq!(energy_ladders, 1, "one energy-cap ladder");
-    assert_eq!(tower_ladders, 1, "one tower-cap ladder");
-    // The retired unlock ids survive as inert fields on the items they
-    // gated — the data carries them, nothing resolves them.
-    assert!(c.weapons.iter().all(|w| !w.unlock.is_empty()));
-    assert!(c
-        .nodes
-        .iter()
-        .filter(|d| d.unlock.is_some())
-        .count()
-        >= 1);
-}
-
-#[test]
-fn program_type_keys_and_field_values_resolve() {
-    let c = content();
-    for reference in &c.scorecard.programs {
-        check_program(&c, &reference.program, reference.implemented);
-    }
-    let wave = c
-        .scorecard
-        .programs
-        .iter()
-        .find(|p| p.name == "wave")
-        .expect("the wave fixture exists");
-    assert!(
-        wave.implemented,
-        "the wave cone is delivered: the fixture loads like any program"
-    );
-}
-
-fn check_program(c: &Content, program: &Program, implemented: bool) {
-    for node in &program.nodes {
-        let def = c.node_def(&node.type_key).unwrap_or_else(|| {
-            panic!(
-                "program node {} has unknown type key {}",
-                node.id, node.type_key
-            )
-        });
-        for (key, value) in &node.fields {
-            if let Some(field) = def.fields.iter().find(|f| f.key == *key) {
-                if field.kind == crate::language::types::FieldKind::Enum {
-                    if let Some(text) = value.as_str() {
-                        if implemented {
-                            assert!(
-                                field.options.iter().any(|o| o.as_str() == text),
-                                "program node {} field {} value {} is not a catalog option",
-                                node.id,
-                                key,
-                                text
-                            );
-                        }
-                    }
-                }
-            }
-        }
-    }
-    let ids: Vec<_> = program.nodes.iter().map(|n| n.id.as_str()).collect();
-    for edge in &program.edges {
-        assert!(ids.contains(&edge.from.as_str()), "edge from {} missing", edge.from);
-        assert!(ids.contains(&edge.to.as_str()), "edge to {} missing", edge.to);
     }
 }
 
@@ -800,171 +693,79 @@ fn the_wave_pool_is_half_the_budget() {
     assert_eq!(c.wave_payout_cap(4), at(4), "mid-anchor waves pool half their budget");
 }
 
-/// The income model the ladder must clear: every slot buys the
-/// point-cheapest squad (swarm line), all bodies die, kills pay the flat
-/// bounty (points / 2) capped by the wave pool — a wave pays out at most
-/// half its budget (019 D3).
-fn modeled_credits_through(c: &Content, last_wave: u32) -> f64 {
-    let cheapest = c.squads.iter().min_by_key(|s| s.cost).unwrap();
-    let per_kill: f64 = cheapest
-        .members
-        .iter()
-        .map(|m| c.enemy(&m.enemy).unwrap().bounty)
-        .sum();
-    let anchors = &c.waves.anchors;
-    let at = |wave: u32| -> (f64, f64) {
-        // (budget, slots) at `wave` — anchors exactly, midpoints linearly.
-        let lower = anchors.iter().rev().find(|a| a.wave <= wave).unwrap();
-        let upper = anchors.iter().find(|a| a.wave >= wave).unwrap();
-        if lower.wave == upper.wave {
-            return (lower.budget as f64, lower.slots as f64);
-        }
-        let t = (wave - lower.wave) as f64 / (upper.wave - lower.wave) as f64;
-        let budget = lower.budget as f64 + t * (upper.budget - lower.budget) as f64;
-        let slots = lower.slots as f64 + t * (upper.slots - lower.slots) as f64;
-        (budget, slots)
-    };
-    let mut credits = c.economy.wallet_start as f64;
-    for wave in 1..=last_wave {
-        let (budget, slots) = at(wave);
-        let bought = (slots.floor() as u32).min((budget as u32) / cheapest.cost.max(1));
-        let earned = bought as f64 * per_kill;
-        credits += earned.min(budget / 2.0);
-    }
-    credits
-}
-
-#[test]
-fn income_by_the_first_tier_wave_covers_the_first_tier_cost() {
-    let c = content();
-    // The GDD promises the first tier around wave 3-5; the cheapest
-    // purchasable tech node is that tier's entry point.
-    let first_tier = c
-        .tech_tree
-        .iter()
-        .filter(|t| t.cost > 0)
-        .map(|t| t.cost)
-        .min()
-        .expect("the tree has purchasable nodes");
-    let credits = modeled_credits_through(c, 5);
-    assert!(
-        credits >= first_tier as f64,
-        "credits earnable by wave 5 ({credits}) must cover the first tier ({first_tier})"
-    );
-}
-
-/// The act-1 pacing (019 P7.2): the wave pool is the economy's payout — a
-/// defense that clears the wave earns exactly half its budget (019 D3). By
-/// wave 3 the wallet plus the paid pools covers the tree's cheapest
-/// purchasable node, by wave 5 it covers the second and third placements
-/// (the boot tower stands first) plus the ladder's first tier, and by
-/// wave 8 the ladder's second tier (027 R29: cost × growth per held
-/// tier) — the opening build the GDD promises.
+/// The act-1 pacing: the wave pool is the economy's payout — a defense
+/// that clears the wave earns exactly half its budget. By wave 5 the
+/// wallet plus the pools covers the second and third placements (the boot
+/// Tower stands first). The caps themselves are free and grow with the
+/// wave.
 #[test]
 fn the_act_one_pool_funds_the_opening_build() {
     let c = content();
     let wallet = c.economy.wallet_start as f64;
     let pool_through = |last: u32| -> f64 { (1..=last).map(|w| c.wave_payout_cap(w)).sum() };
-    let cheapest = c
-        .tech_tree
-        .iter()
-        .filter(|t| t.cost > 0)
-        .map(|t| t.cost)
-        .min()
-        .expect("the tree has purchasable nodes") as f64;
-    assert!(
-        wallet + pool_through(3) >= cheapest,
-        "w3 pays out {} over the wallet: short of the cheapest node {cheapest}",
-        wallet + pool_through(3)
-    );
-    // Two placements past the boot tower: the costs ride the economy
-    // record (10 · 2^count), so the pin moves with the data.
     let placements =
         crate::world::place_cost_from(&c.economy, 1) + crate::world::place_cost_from(&c.economy, 2);
-    // The ladder's second tier — cost × growth (027 R29: the chain
-    // doubles the price per held tier).
-    let tier2 = c
-        .tech_tree
-        .iter()
-        .filter_map(|t| t.ladder.as_ref().map(|l| (t.cost as f64) * (l.growth as f64)))
-        .fold(f64::INFINITY, f64::min);
-    assert!(tier2.is_finite(), "the tree carries the two cap ladders");
-    // 027 R22: the fold raises the cheapest ladder tier to 40 and its
-    // second tier to 80 — the opening build's second tier lands by w8.
-    let bank5 = wallet + pool_through(5);
     assert!(
-        bank5 >= placements + cheapest,
-        "w5 pays out {bank5} over the wallet: short of two placements ({placements}) plus the ladder's first tier ({cheapest})"
-    );
-    let bank8 = wallet + pool_through(8);
-    assert!(
-        bank8 >= placements + tier2,
-        "w8 pays out {bank8} over the wallet: short of two placements ({placements}) plus the ladder's second tier ({tier2})"
+        wallet + pool_through(5) >= placements,
+        "w5 pays out {} over the wallet: short of two placements ({placements})",
+        wallet + pool_through(5)
     );
 }
 
-// ---- energy ladder ----
-
-/// The folded cap (027 R22): the one-off raises live in the 30 base and
-/// the repeatable energy tier continues the ladder at +2 per purchase,
-/// geometrically priced, unbounded (019 D3).
 #[test]
-fn energy_cap_raises_build_the_30_base_and_climb_by_ladder() {
+fn caps_grow_with_the_wave_count() {
     let c = content();
+    assert_eq!(c.energy_cap(1), c.energy_cap_base);
+    assert_eq!(c.energy_cap(6), c.energy_cap_base + 5 * c.energy_cap_per_wave);
+    assert_eq!(c.tower_cap(1), c.tower_cap_base);
     assert_eq!(
-        c.tech_tree
-            .iter()
-            .filter(|t| t.ladder.is_none())
-            .count(),
-        0,
-        "the fold deletes every one-off raise (027 R22)"
+        c.tower_cap(1 + c.tower_cap_per_waves),
+        c.tower_cap_base + 1,
+        "the Tower cap moves one step at the authored cadence"
     );
-    // The repeatable tier: +2 per purchase, doubling in cost, no bound —
-    // the geometric wall against linear income is intended.
-    let tier = c
-        .tech_tree
-        .iter()
-        .find(|t| t.ladder.is_some() && matches!(t.effect, Effect::RaiseEnergyCap { .. }))
-        .expect("the repeatable energy-cap ladder exists");
-    let repeat = tier.ladder.as_ref().unwrap();
-    assert_eq!(repeat.growth, 2, "the energy tier's cost doubles per tier");
-    assert_eq!(repeat.bound, None, "the energy ladder is unbounded");
-    assert!(matches!(tier.effect, Effect::RaiseEnergyCap { amount: 2 }));
-    let mut cap = c.energy_cap_base;
-    let mut ladder = vec![cap];
-    for step in 1..=3 {
-        cap += 2;
-        ladder.push(cap);
-        let tier_cost = tier.cost as f64 * 2f64.powi(step - 1);
-        assert!(
-            tier_cost >= 40.0,
-            "tier {step} costs {tier_cost}: geometric costs wall the ladder"
-        );
-    }
-    assert_eq!(ladder, &[30, 32, 34, 36], "the ladder climbs at +2 per tier");
+    assert!(c.energy_cap(20) > c.energy_cap(1));
+    assert!(c.tower_cap(20) > c.tower_cap(1));
 }
 
-/// The folded cap (027 R22): the one-off raises live in the 6 base and
-/// the repeatable tower tier adds +1 per purchase up to its authored
-/// bound — the bounded half of D3's ladder pair.
 #[test]
-fn tower_cap_raises_build_the_6_base_and_bound_the_tiers() {
+fn planner_draws_away_from_the_strong_sector() {
     let c = content();
-    // The repeatable tier: +1 per purchase, doubling in cost, bounded.
-    let tier = c
-        .tech_tree
+    let candidates: Vec<usize> = (0..c.squads.len()).collect();
+    let profiles = [crate::world::DefenseProfile::default()];
+    // Sector 0 is east; a heavy east side must push the bearings west.
+    let mut sectors = vec![0.0; 8];
+    sectors[0] = 50.0;
+    let plan = crate::world::plan_for_with_sectors(50, &candidates, &profiles, 7, &sectors);
+    let mean_x: f64 = plan
+        .spawns
         .iter()
-        .find(|t| t.ladder.is_some() && matches!(t.effect, Effect::RaiseTowerCap { .. }))
-        .expect("the repeatable tower-cap ladder exists");
-    let repeat = tier.ladder.as_ref().unwrap();
-    assert_eq!(repeat.growth, 2, "the tower tier's cost doubles per tier");
-    let bound = repeat.bound.expect("the tower ladder is bounded (019 D3)");
-    assert!(matches!(tier.effect, Effect::RaiseTowerCap { amount: 1 }));
-    let mut cap = c.tower_cap_base;
-    let mut ladder = vec![cap];
-    for _ in 0..bound {
-        cap += 1;
-        ladder.push(cap);
-    }
-    assert_eq!(ladder, &[6, 7, 8, 9, 10], "the bounded ladder tops out");
+        .map(|s| s.bearing.cos())
+        .sum::<f64>()
+        / plan.spawns.len() as f64;
+    let span = std::f64::consts::TAU / 8.0;
+    let in_strong = plan
+        .spawns
+        .iter()
+        .filter(|s| s.bearing.rem_euclid(std::f64::consts::TAU) < span)
+        .count();
+    assert_eq!(in_strong, 0, "no spawn lands in the strongest sector");
+    assert!(
+        mean_x < 0.0,
+        "bearings bias away from the strong side: mean cos {mean_x}"
+    );
+}
+
+#[test]
+fn spawn_cap_turns_unspent_budget_into_health() {
+    let c = content();
+    let candidates: Vec<usize> = (0..c.squads.len()).collect();
+    let profiles = [crate::world::DefenseProfile::default()];
+    let plan = crate::world::plan_for(100, &candidates, &profiles, 11);
+    assert_eq!(
+        plan.spawns.len(),
+        c.waves.spawn_cap as usize,
+        "the plan stops at the spawn cap"
+    );
+    assert!(plan.hp_scale > 1.0, "the leftover budget buys health");
+    assert!(plan.hp_scale <= c.waves.max_hp_scale);
 }

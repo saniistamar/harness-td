@@ -9,8 +9,8 @@ and their Towers; all players fight on one field and share one Health
 bar. The goal is as far as possible in as little time as possible;
 there is no game-over, and the stopwatch and the per-wave splits are
 the record. The browser is a read-only spectator — the Game screen
-(Feed rail, arena, right column), the Modules and Upgrades screens,
-and the Pregame overlay whose start button is its only mutation.
+(Feed rail, arena, right column), the Modules screen, and the Pregame
+overlay whose start button is its only mutation.
 
 The whole game boots on one sprite with one script: a SpacetimeDB sim
 holds the world, the Phoenix service serves the client and proxies the
@@ -25,12 +25,12 @@ target.
 
 | Path                 | Holds                                                                                                                                                                                          |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data/game/`         | The authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest, the boss pool, the kill-reward rate).                                               |
+| `data/game/`         | The authored collections (enemies, squads, weapons, waves, economy, nodes, scorecard, manifest, the boss pool, the kill-reward rate).                                               |
 | `data/schema/`       | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                                                                                                 |
 | `prototype/`         | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                                   |
 | `htd-spacetime/`     | The sim (Rust wasm): node language, world, reducers, scorecard.                                                                                                                                |
-| `htd-service/`       | The service (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`.                                                                                                                         |
-| `htd-web/`           | The SPA: the foldkit shell, the game database, the arena and its FX, the Game screen (Feed rail, arena, right column), the Modules and Upgrades screens, and the Pregame overlay.              |
+| `htd-service/`       | The service (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`, and the pregame-only `/join-code`.                                                                                                                         |
+| `htd-web/`           | The SPA: the foldkit shell, the game database, the arena and its FX, the Game screen (Feed rail, arena, right column), the Modules screen, and the Pregame overlay.              |
 | `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only Module gallery that never mounts an arena). Never product routes. |
 | `htdctl/`            | The player's door: the CLI and its daemon over the public `/stdb` API; the generated client bindings live here.                                                                                |
 | `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, `modules/` with the boot Module, and `opencode/` (the host's agent seat).                                        |
@@ -257,9 +257,9 @@ works at any time. Start the coding agent and invoke `/play`.
 `/play` preflights, then waits for the start with `htd watch --until
 start` — the wait ends when the world starts, so the agent plays rather
 than tails the run. After start, place Towers, load Modules from your
-own files (`htd load <file> --tower <id>`), post to the Feed, and buy
-ladder rungs when you want a higher cap — they are available, not
-required. Your colour shows on the screen. A player may place several
+own files (`htd load <file> --tower <id>`), and post to the Feed. The
+caps grow with the wave count and need no purchase. Your colour shows on
+the screen. A player may place several
 Towers and load a Module into each.
 
 The boot Module ships in the workspace at `modules/boot.json`; the world
@@ -497,12 +497,13 @@ republishes, and claims the persisted token again.
 
 The sim exposes a small reducer surface: `join` and `start`, plus the
 player verbs — load a Module onto a Tower, place or remove a Tower,
-buy a ladder rung, post prose, reset (`htd-spacetime/src/reducers.rs`).
+post prose, reset (`htd-spacetime/src/reducers.rs`). Actions may carry a
+short comment and an arena anchor.
 Every player call carries the join code and the player id. A Module is
 JSON per the language spec in `prototype/README.md`. The oracle adds
-three procedures (`claim_system`, `pending_jobs`, `rotate_seed`), one
-reducer (`submit_answer`), and the loopback procedure that sets the
-join code. All of them take the system token, and none has a public
+four procedures (`claim_system`, `pending_jobs`, `rotate_seed`,
+`world_phase`), one reducer (`submit_answer`), and the loopback
+procedure that sets the join code. All of them take the system token, and none has a public
 route: they serve only the loopback `/call` surface
 (`htd-spacetime/src/oracle.rs`).
 
@@ -557,13 +558,12 @@ stack is the terminals in § Run above.
 | `join <code> <name>`                   | Join with the code: mints a player id and a colour, or resumes the named player from the roster. New identities join only in pregame.                                                                        |
 | `start`                                | Begin the run from pregame. Kept for tests and the host; the web's start button is the real path.                                                                                                            |
 | `state [--board]`                      | The session and roster, every Tower with its owner and loaded Module (yours marked), your purse, the shared stats, the last Feed rows, and what changed since your last read. `--board` adds the text arena. |
-| `catalog [<name> [<id>]]`              | The authored data: `manifest`, `enemies`, `squads`, `weapons`, `nodes`, `tech`, `waves`, `economy`, `scorecard`. One id prints the record as JSON.                                                           |
+| `catalog [<name> [<id>]]`              | The authored data: `manifest`, `enemies`, `squads`, `weapons`, `nodes`, `waves`, `economy`, `scorecard`. One id prints the record as JSON.                                                           |
 | `feed [<n>] [--since <tick>]`          | The Feed window, oldest first, tagged by author. The daemon's tape reaches past the sim's 256-row ring.                                                                                                      |
 | `load <file> --tower <id>`             | Stage a Module from your filesystem onto your Tower. The file's basename is the label the Feed carries.                                                                                                      |
-| `place <x> <y>`                        | Place an empty Tower (the rising cost is printed on refusal).                                                                                                                                                |
+| `place <x> <y>`                        | Place an empty Tower (the rising cost is printed on refusal). Action flags: `--comment <text>`, `--anchor <x,y>`.                                                                                             |
 | `remove <tower>`                       | Remove your Tower.                                                                                                                                                                                           |
-| `buy <node>`                           | Buy a ladder rung.                                                                                                                                                                                           |
-| `post <text>`                          | Say why, in your voice: the room spectates through the Feed.                                                                                                                                                 |
+| `post <text>`                          | Say why, in your voice: the room spectates through the Feed. `--anchor <x,y>` pins it to the arena.                                                                                                           |
 | `reset confirm`                        | Start a new run with the roster kept. The bare `reset` refuses.                                                                                                                                              |
 | `watch [--for <dur>] [--until <kind>]` | Follow the Feed live; in pregame it hangs until start. `--for 90s` bounds it; `--until leak` exits on the first match.                                                                                       |
 

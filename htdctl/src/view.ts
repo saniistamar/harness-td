@@ -1,10 +1,9 @@
 // The world as the door shows it: cache rows in, plain data out. Every
 // number here is a row value or a projection over authored data — nothing is
-// invented. The stamp is the daemon's, computed at the read. Purses,
-// caps, and ladders belong to the reading player (027 D6); the field is
-// shared.
+// invented. The stamp is the daemon's, computed at the read. Purses and
+// caps belong to the reading player (027 D6); the field is shared.
 
-import { energyPool, ladderOf, placeCost } from "./energy.js";
+import { energyPool, placeCost } from "./energy.js";
 import type { Income } from "./income.js";
 import type { CatalogName, SessionCache } from "./session.js";
 import { clockText, stampOf } from "./stamp.js";
@@ -14,7 +13,6 @@ import type {
 	Counters,
 	Epoch,
 	FeedRowData,
-	LadderView,
 	MindView,
 	ModifierView,
 	PlayerView,
@@ -69,34 +67,6 @@ function labelOf(cache: SessionCache, towerId: number): string | null {
 	return match === null ? null : (match[1]?.trim() ?? null);
 }
 
-/** The two cap ladders as the viewer's row and the authored tree carry
- *  them (027 D8/R29); null without a credential. */
-function laddersOf(
-	cache: SessionCache,
-	playerId: number,
-): Array<LadderView> | null {
-	const me = cache.players.get(playerId);
-	if (me === undefined) return null;
-	const views: Array<LadderView> = [];
-	for (const [node, tier, cap] of [
-		["energyTier", me.energyTier, me.energyCap],
-		["towerTier", me.towerTier, me.towerCap],
-	] as const) {
-		const next = ladderOf(node, tier);
-		views.push({
-			node,
-			label: next?.label ?? node,
-			tier,
-			cap,
-			cost:
-				next === null || (next.bound !== null && tier >= next.bound)
-					? null
-					: next.cost,
-			bound: next?.bound ?? null,
-		});
-	}
-	return views;
-}
 
 export function stateData(
 	cache: SessionCache,
@@ -259,7 +229,6 @@ export function stateData(
 		roster,
 		you:
 			me === undefined ? null : { id: me.id, name: me.name, colour: me.colour },
-		ladders: viewer === undefined ? null : laddersOf(cache, viewer.playerId),
 		feedTail: tail,
 		stamp: stampOf({
 			tick: w === null ? 0 : num(w.tickNo),

@@ -137,7 +137,7 @@ echo "dev-world: publishing the sim"
 
 echo "dev-world: starting the service on :$PORT"
 spawn "$DATA/service.pgid" bash -c 'cd "$1/htd-service" && exec env PORT="$2" SPACETIME_URL="$3" \
-	mise exec -- mix phx.server' _ "$root" "$PORT" "$STDB_URL" \
+	HTD_JOIN_CODE="$4" HTD_SYSTEM_TOKEN="$5" mise exec -- mix phx.server' _ "$root" "$PORT" "$STDB_URL" "$CODE" "$DEV_SYSTEM_TOKEN" \
 	>"$DATA/service.log" 2>&1
 service_pgid=$(cat "$DATA/service.pgid")
 wait_http "http://127.0.0.1:$PORT/health" 300 \

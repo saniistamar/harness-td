@@ -12,5 +12,7 @@
 		"#9b7bf7",
 		"#d477f0",
 		"#ef7ab8"
-	]
+	],
+	"energyCapPerWave": 1,
+	"towerCapPerWaves": 5
 }

@@ -13,4 +13,8 @@ import {
 export default {
   code: __t.string(),
   playerId: __t.u32(),
+  comment: __t.string(),
+  anchorX: __t.f64(),
+  anchorY: __t.f64(),
+  anchored: __t.bool(),
 };

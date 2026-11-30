@@ -7,7 +7,6 @@
 
 import economyJson from "../../data/game/economy.json" with { type: "json" };
 import nodesJson from "../../data/game/nodes.json" with { type: "json" };
-import techTreeJson from "../../data/game/tech-tree.json" with { type: "json" };
 import weaponsJson from "../../data/game/weapons.json" with { type: "json" };
 
 interface NodeRecord {
@@ -114,33 +113,4 @@ export function energyPool(
 /** Placement cost: base × exponent^(towers placed). */
 export function placeCost(existing: number): number {
 	return economyJson.placementBase * economyJson.placementExponent ** existing;
-}
-
-interface LadderNode {
-	readonly id: string;
-	readonly label: string;
-	readonly cost: number;
-	readonly ladder?: { readonly growth: number; readonly bound?: number };
-}
-
-/** The ladder's next tier as the door shows it: the label, the next
- *  tier's price cost × growth^tiers held, the bound (027 R29 — the chain
- *  closes at the bound; the caller reads `bound` to say `maxed`). */
-export function ladderOf(
-	nodeId: string,
-	tiers: number,
-): {
-	readonly label: string;
-	readonly cost: number;
-	readonly bound: number | null;
-} | null {
-	const node = (techTreeJson as ReadonlyArray<LadderNode>).find(
-		(n) => n.id === nodeId,
-	);
-	if (node === undefined || node.ladder === undefined) return null;
-	return {
-		label: node.label,
-		cost: node.cost * node.ladder.growth ** tiers,
-		bound: node.ladder.bound ?? null,
-	};
 }

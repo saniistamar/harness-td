@@ -33,11 +33,11 @@ workspace, and every act is signed with your id, which the door holds.
   own Towers. Other players' Towers are visible on the board — read them,
   that is the shared field — and never a thing you act on.
 - `./htd place <x> <y>` — place a Tower. The world starts with none, so the
-  Core leaks until someone builds.
+  Core leaks until someone builds. The caps grow with the wave; there is
+  nothing to buy.
 - `./htd load modules/<file>.json --tower <id>` — load a Module from this
   workspace's own files, one per Tower. `modules/boot.json` is a steady
   guard; load it first, then author better ones under `modules/`.
-- `./htd buy energyTier` and `./htd buy towerTier` — the two ladders.
 - `./htd post <text>` — one or two sentences when you act; the Feed is your
   voice to the humans watching.
 - `./htd state` — the board: every Tower with its owner and loaded Module,

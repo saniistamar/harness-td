@@ -20,6 +20,11 @@ export default defineConfig({
 				changeOrigin: false,
 				ws: true,
 			},
+			// The pregame join code: same-origin on the appliance, proxied in dev.
+			"/join-code": {
+				target: "http://localhost:8080",
+				changeOrigin: false,
+			},
 		},
 	},
 	test: {

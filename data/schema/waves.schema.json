@@ -5,7 +5,13 @@
 	"description": "The wave ladder: one global slot cooldown X and the anchor rows the run formula interpolates between (past the last anchor the budget grows +12 per wave and slots track it through the last anchor's points per slot).",
 	"type": "object",
 	"additionalProperties": false,
-	"required": ["cooldownTicks", "anchors"],
+	"required": [
+		"cooldownTicks",
+		"anchors",
+		"spawnCap",
+		"hpPerUnspentPoint",
+		"maxHpScale"
+	],
 	"properties": {
 		"cooldownTicks": {
 			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt",
@@ -16,6 +22,20 @@
 			"items": {
 				"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/wavePoint"
 			}
+		},
+		"spawnCap": {
+			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt",
+			"description": "The most squads one wave may plan; past it the leftover budget becomes enemy health."
+		},
+		"hpPerUnspentPoint": {
+			"type": "number",
+			"minimum": 0,
+			"description": "The HP multiplier added per unspent budget point once the spawn cap is reached."
+		},
+		"maxHpScale": {
+			"type": "number",
+			"minimum": 1,
+			"description": "The ceiling on the spawn-cap health multiplier."
 		}
 	}
 }

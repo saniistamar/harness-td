@@ -10,8 +10,7 @@ import {
   type Infer as __Infer,
 } from "spacetimedb";
 
-export default {
-  code: __t.string(),
-  playerId: __t.u32(),
-  nodeId: __t.string(),
+export const params = {
+  token: __t.string(),
 };
+export const returnType = __t.result(__t.string(), __t.string())

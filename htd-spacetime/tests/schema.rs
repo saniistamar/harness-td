@@ -14,7 +14,6 @@ const PAIRS: &[(&str, &str)] = &[
     ("enemies", "enemies.schema.json"),
     ("squads", "squads.schema.json"),
     ("weapons", "weapons.schema.json"),
-    ("tech-tree", "tech-tree.schema.json"),
     ("waves", "waves.schema.json"),
     ("economy", "economy.schema.json"),
     ("nodes", "nodes.schema.json"),

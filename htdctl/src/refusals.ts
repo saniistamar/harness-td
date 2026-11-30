@@ -66,11 +66,6 @@ export const KNOWN_CODES: ReadonlyArray<string> = [
 	"E_POOR",
 	// 019 P4.5 — the energy pool (the load path's allocation refusal).
 	"E_ENERGY",
-	// 019 P3 — the purchase path. 027 R29: the two cap ladders only
-	// (E_OWNED/E_LOCKED retired with the one-off raises).
-	"E_NO_TECH",
-	"E_NOT_LADDER",
-	"E_MAXED",
 	// 006 P4a — the decide grammar, appended in rule order.
 	"E_DECIDE_OPTIONS",
 	"E_DECIDE_INSTRUCTIONS",

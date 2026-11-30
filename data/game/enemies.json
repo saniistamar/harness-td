@@ -9,8 +9,12 @@
 		"speed": 0.8,
 		"leak": 5.0,
 		"bounty": 1.0,
-		"tags": ["fast", "single"],
-		"note": "the first read; a beam or bullet answers it"
+		"tags": [
+			"fast",
+			"single"
+		],
+		"note": "the first read; a beam or bullet answers it",
+		"description": "A lean hunter that runs the straight line to the Core. It folds to a single aimed shot, so it punishes a defense that is looking the other way."
 	},
 	{
 		"id": "swarm",
@@ -22,8 +26,12 @@
 		"speed": 1.3333333333333335,
 		"leak": 3.0,
 		"bounty": 0.5,
-		"tags": ["fast", "thin"],
-		"note": "one body is cheap; the formation is the threat"
+		"tags": [
+			"fast",
+			"thin"
+		],
+		"note": "one body is cheap; the formation is the threat",
+		"description": "One body is nothing; the formation is the threat. Swarms arrive in numbers and reward any weapon that hits many bodies at once."
 	},
 	{
 		"id": "tank",
@@ -35,8 +43,12 @@
 		"speed": 0.5333333333333333,
 		"leak": 10.0,
 		"bounty": 3.0,
-		"tags": ["slow", "heavy"],
-		"note": "a wide hull catches splash; a bullet does not care"
+		"tags": [
+			"slow",
+			"heavy"
+		],
+		"note": "a wide hull catches splash; a bullet does not care",
+		"description": "A wide, slow hull that outlasts single-target fire. Its bulk catches splash, but a bullet that lands does not care about its size."
 	},
 	{
 		"id": "shield",
@@ -48,8 +60,12 @@
 		"speed": 0.4,
 		"leak": 15.0,
 		"bounty": 4.0,
-		"tags": ["shield", "beamResistant"],
+		"tags": [
+			"shield",
+			"beamResistant"
+		],
 		"shieldArcDeg": 120,
-		"note": "the front arc is authored for the sim's beam rule and the renderer alike: beams approaching inside the arc splash off, outside it they land"
+		"note": "the front arc is authored for the sim's beam rule and the renderer alike: beams approaching inside the arc splash off, outside it they land",
+		"description": "A walking wall with a narrow front arc. Beams that hit the arc splash off; shots that come from the flank or behind land normally."
 	}
 ]

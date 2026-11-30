@@ -256,6 +256,8 @@ pub struct WavePlan {
     pub carriers: Vec<CarrierPick>,
     /// How many of the ordered spawns have fired.
     pub fired: u32,
+    /// The spawn-cap health multiplier (1 until the plan hits the cap).
+    pub hp_scale: f64,
 }
 
 /// One fired spawn of a wave plan, PUBLIC (019 D1/P2.3): a spawn becomes a
@@ -360,6 +362,12 @@ pub struct FeedRow {
     /// The row's facts (027 R19): `key: value` pairs joined with `· `;
     /// empty on prose rows — the prose carries itself.
     pub details: String,
+    /// The player's comment attached to the action (or the prose itself
+    /// on `agent` rows). Empty on world rows.
+    pub note: String,
+    /// The arena anchor the comment points at, when one was given.
+    pub anchor_x: Option<f64>,
+    pub anchor_y: Option<f64>,
 }
 
 /// The public read surface over `data/game/` (019 P5.4): one catalog table
@@ -406,17 +414,6 @@ pub struct CatalogSquad {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CatalogWeapon {
     /// The weapon record's id.
-    #[primary_key]
-    pub id: String,
-    #[index(btree)]
-    pub identity: Identity,
-    pub json: String,
-}
-
-#[table(accessor = catalog_tech_tree, public)]
-#[derive(Debug, Clone, PartialEq)]
-pub struct CatalogTech {
-    /// The tech node's id.
     #[primary_key]
     pub id: String,
     #[index(btree)]
@@ -593,6 +590,8 @@ pub struct Beam {
     pub id: u64,
     #[index(btree)]
     pub identity: Identity,
+    /// The firing tower (cosmetics read it; gameplay does not).
+    pub tower: u32,
     pub x1: f64,
     pub y1: f64,
     pub x2: f64,

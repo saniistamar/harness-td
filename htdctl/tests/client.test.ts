@@ -266,13 +266,13 @@ describe("the player verbs refuse without player.json", () => {
 					/no player\.json here — run `htd init` first/.test(error.message)
 				);
 			});
-		await refuses(() => placeVerb(door, ["300", "0"]));
-		await refuses(() => removeVerb(door, ["1"]));
+		await refuses(() => placeVerb(door, ["300", "0"], new Map()));
+		await refuses(() => removeVerb(door, ["1"], new Map()));
 		await refuses(() =>
 			loadVerb(door, ["x.json"], new Map([["--tower", "1"]])),
 		);
-		await refuses(() => resetVerb(door));
-		await refuses(() => postVerb(door, ["gl"]));
+		await refuses(() => resetVerb(door, new Map()));
+		await refuses(() => postVerb(door, ["gl"], new Map()));
 		expect(fake.calls).toEqual([]);
 	});
 

@@ -20,7 +20,17 @@ import {
 	PROGRAM_VERSION,
 	type ProgramJson,
 } from "../editor/types";
+import nodesJson from "../../../data/game/nodes.json";
 import { contentExtents, pinPoint, wirePath } from "./geometry";
+
+/** The authored energy cost per node key — the sim's load pricing, read
+ *  from the same data home. The editor grammar carries ticks, not energy. */
+const NODE_ENERGY: ReadonlyMap<string, number> = new Map(
+	(nodesJson as ReadonlyArray<{ key: string; energy: number }>).map((n) => [
+		n.key,
+		n.energy,
+	]),
+);
 
 /** One placed node the renderer tracks while it draws: the definition,
  *  the program row, and the element it built. */
@@ -225,6 +235,33 @@ export const renderCanvas = (
 		el.dataset.id = json.id;
 		el.style.left = `${json.x}px`;
 		el.style.top = `${json.y}px`;
+
+		// The hover read: what the node is, what it costs, what it holds.
+		// A tooltip, not an editor: the read-only surface never mutates.
+		const tipLines = [
+			def.label,
+			def.key,
+			`energy ${NODE_ENERGY.get(def.key) ?? 0}`,
+			`ticks ${def.ticks ?? "dynamic"}`,
+		];
+		const fieldEntries = Object.entries(json.fields ?? {});
+		if (fieldEntries.length > 0) {
+			tipLines.push(
+				fieldEntries
+					.map(([key, value]) => `${key}: ${staticValue(value)}`)
+					.join(" · "),
+			);
+		}
+		el.addEventListener("pointerenter", () => {
+			if (el.querySelector(".node-tip") !== null) return;
+			const tip = document.createElement("div");
+			tip.className = "node-tip";
+			tip.textContent = tipLines.join("\n");
+			el.append(tip);
+		});
+		el.addEventListener("pointerleave", () => {
+			el.querySelector(".node-tip")?.remove();
+		});
 
 		const header = document.createElement("div");
 		header.className = `node-header node-header-${def.group}`;

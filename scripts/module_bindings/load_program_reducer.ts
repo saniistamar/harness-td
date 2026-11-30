@@ -16,4 +16,8 @@ export default {
   towerId: __t.u32(),
   programJson: __t.string(),
   label: __t.string(),
+  comment: __t.string(),
+  anchorX: __t.f64(),
+  anchorY: __t.f64(),
+  anchored: __t.bool(),
 };

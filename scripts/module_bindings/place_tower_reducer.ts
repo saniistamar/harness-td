@@ -15,4 +15,8 @@ export default {
   playerId: __t.u32(),
   x: __t.f64(),
   y: __t.f64(),
+  comment: __t.string(),
+  anchorX: __t.f64(),
+  anchorY: __t.f64(),
+  anchored: __t.bool(),
 };

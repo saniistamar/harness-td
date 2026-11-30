@@ -81,34 +81,33 @@ export const FeedFollowEl = CustomElement.define({
 	events: {},
 });
 
-/** The web's spectator filter. The sim keeps the full authoritative
- *  feed; the browser keeps the leak bursts the sim already folds (one
- *  row per tick burst, 027 R49) and all but the latest core death.
- *  What remains is authorship and outcome, not an audit trail. */
+/** The event kinds the rail shows: the wave boundary and the Core's
+ *  death. Everything else the world says is telemetry — it stays in the
+ *  sim, not on the shared screen. Multiple deaths in one run stay (each
+ *  is a real restart the party needs to see). */
+const EVENT_KINDS: ReadonlySet<string> = new Set([
+	"wave_clear",
+	"boss_round",
+	"core_death",
+]);
+
+/** The web's spectator filter: player actions and comments always stay;
+ *  world rows only when they are one of the three boundary events. */
 export const spectatorRows = (
 	rows: ReadonlyArray<FeedEntryRow>,
-): ReadonlyArray<FeedEntryRow> => {
-	let lastDeathId = -1;
-	for (const row of rows) {
-		if (row.kind === "core_death") lastDeathId = row.id;
-	}
-	return rows.filter(
-		(row) => row.kind !== "core_death" || row.id === lastDeathId,
-	);
-};
+): ReadonlyArray<FeedEntryRow> =>
+	rows.filter((row) => {
+		if (row.kind === "agent") return true;
+		if (row.actor !== 0) return true;
+		return EVENT_KINDS.has(row.kind);
+	});
 
 /** The row's class (027 D11): `agent` posts are comments; the player
  *  reducers' rows are actions; the world's answers are events. An unknown
  *  kind follows its author. */
 export const rowClass = (row: FeedEntryRow): "comment" | "action" | "event" => {
 	if (row.kind === "agent") return "comment";
-	const actions = [
-		"place",
-		"load_accepted",
-		"load_refused",
-		"remove",
-		"purchase",
-	];
+	const actions = ["place", "load_accepted", "load_refused", "remove", "reset"];
 	if (Arr.contains(actions, row.kind)) return "action";
 	return row.actor === 0 ? "event" : "action";
 };
@@ -206,7 +205,10 @@ export const feedRow = (
 			[h.Class(classes)],
 			[
 				h.div([h.Class("feed-head-line")], [authorTag(author, h, true)]),
-				h.span([h.Class("feed-text")], [row.text]),
+				h.span([h.Class("feed-text")], [(row.note?.length ?? 0) > 0 ? (row.note ?? "") : row.text]),
+				...(row.anchorX === undefined || row.anchorY === undefined
+					? []
+					: [h.span([h.Class("feed-anchor")], ["pinned to the field"])]),
 			],
 		);
 	}
@@ -240,6 +242,17 @@ export const feedRow = (
 								],
 							),
 						),
+					)
+				: h.empty,
+			(row.note?.length ?? 0) > 0
+				? h.div(
+						[h.Class("feed-note")],
+						[
+							...(row.anchorX === undefined || row.anchorY === undefined
+								? []
+								: [h.span([h.Class("feed-anchor")], ["pinned"])]),
+							h.span([], [row.note ?? ""]),
+						],
 					)
 				: h.empty,
 		],

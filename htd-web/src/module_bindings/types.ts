@@ -13,6 +13,7 @@ import {
 export const Beam = __t.object("Beam", {
   id: __t.u64(),
   identity: __t.identity(),
+  tower: __t.u32(),
   x1: __t.f64(),
   y1: __t.f64(),
   x2: __t.f64(),
@@ -76,13 +77,6 @@ export const CatalogSquad = __t.object("CatalogSquad", {
 });
 export type CatalogSquad = __Infer<typeof CatalogSquad>;
 
-export const CatalogTech = __t.object("CatalogTech", {
-  id: __t.string(),
-  identity: __t.identity(),
-  json: __t.string(),
-});
-export type CatalogTech = __Infer<typeof CatalogTech>;
-
 export const CatalogWave = __t.object("CatalogWave", {
   id: __t.string(),
   identity: __t.identity(),
@@ -141,6 +135,9 @@ export const FeedRow = __t.object("FeedRow", {
   actor: __t.u32(),
   text: __t.string(),
   details: __t.string(),
+  note: __t.string(),
+  anchorX: __t.option(__t.f64()),
+  anchorY: __t.option(__t.f64()),
 });
 export type FeedRow = __Infer<typeof FeedRow>;
 

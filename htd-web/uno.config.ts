@@ -256,7 +256,7 @@ export default defineConfig({
 			// the composition and the details below it, structured — never
 			// a paragraph.
 			"feed-row":
-				"flex flex-col gap-[6px] rounded-md border border-ring-faint bg-surface px-[10px] py-[9px]",
+				"relative flex flex-col gap-[6px] overflow-hidden rounded-md border border-ring-faint border-l-2 bg-surface px-[10px] py-[9px] transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--htd-surface)_82%,var(--htd-ivory))]",
 		},
 		{ "feed-head-line": "flex items-baseline gap-[8px]" },
 		{
@@ -296,17 +296,33 @@ export default defineConfig({
 		{ "feed-world": "text-plate-grey" },
 		{ "feed-player": "" },
 		{
-			"feed-comment": "font-[family-name:var(--htd-font-ui)]",
+			"feed-comment":
+				"border-l-[color-mix(in_srgb,var(--htd-sage-live)_70%,transparent)] font-[family-name:var(--htd-font-ui)]",
+		},
+		{ "feed-action": "border-l-[var(--htd-amber)] font-mono" },
+		{ "feed-event": "border-l-[var(--htd-plate-grey)] font-mono" },
+		{
+			"feed-note":
+				"mt-[2px] flex items-baseline gap-[6px] border-l border-ring-faint pl-[8px] text-[12.5px] italic leading-snug text-ivory",
+		},
+		{
+			"feed-anchor":
+				"inline-block font-mono text-[9px] uppercase not-italic tracking-[0.14em] text-amber",
 		},
 		{
 			// A comment keeps its prose: the agent's own voice, one block.
 			"comment-line": "flex flex-col gap-[4px]",
 		},
-		{ "feed-action": "font-mono" },
-		{ "feed-event": "font-mono" },
 		{
 			"row-danger":
 				"border-[color-mix(in_srgb,var(--htd-danger)_45%,var(--htd-ring-faint))]",
+		},
+		{
+			"arena-notes": "pointer-events-none absolute inset-0 z-[2]",
+		},
+		{
+			"arena-note":
+				"absolute max-w-[180px] -translate-x-1/2 -translate-y-[130%] rounded-md border border-[color-mix(in_srgb,var(--htd-amber)_45%,var(--htd-ring-faint))] bg-[color-mix(in_srgb,var(--htd-cabinet)_88%,transparent)] px-[8px] py-[5px] font-[family-name:var(--htd-font-ui)] text-[11.5px] leading-snug text-ivory shadow-[0_6px_18px_rgba(0,0,0,0.35)] backdrop-blur-[2px]",
 		},
 		// The phone step's one read (Game screen): the arena above, the
 		// basics below — hidden from the keyboard-sized rig.
@@ -406,6 +422,10 @@ export default defineConfig({
 				"font-mono text-[11px] lowercase tracking-[0.08em] text-plate-grey",
 		},
 		{ "stat-row": "flex items-baseline justify-between gap-sm" },
+		{
+			"inspector-note":
+				"mt-[6px] border-t border-ring-faint pt-[7px] text-[12px] leading-snug text-plate-grey",
+		},
 		{ "viewer-glyph": "flex h-[56px] items-center justify-center" },
 		{ "viewer-figure": "flex items-center gap-[10px]" },
 		// The enemy's health read: one bar under the glyph, banded like the
@@ -1713,6 +1733,28 @@ export default defineConfig({
 			"node-executing",
 			{
 				"box-shadow": `0 0 0 2px ${v("sage-live")}, 0 0 12px color-mix(in srgb, ${v("sage-live")} 40%, transparent)`,
+			},
+		],
+		[
+			"node-tip",
+			{
+				position: "absolute",
+				left: "8px",
+				bottom: "calc(100% + 6px)",
+				"z-index": "5",
+				"min-width": "150px",
+				"max-width": "240px",
+				"white-space": "pre-line",
+				padding: "7px 9px",
+				"border-radius": `${BOARD.radius.md}px`,
+				border: `1px solid ${v("ring")}`,
+				background: v("cabinet"),
+				color: v("ivory"),
+				"font-family": RAMP.label.font,
+				"font-size": "10px",
+				"line-height": "1.45",
+				"pointer-events": "none",
+				"box-shadow": "0 6px 18px rgba(0,0,0,0.35)",
 			},
 		],
 		["node-invalid", { "box-shadow": `0 0 0 2px ${v("danger")}` }],

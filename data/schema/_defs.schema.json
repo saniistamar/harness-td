@@ -5,7 +5,12 @@
 	"description": "Shared definitions for the data/game collections. The schema is the shape authority: on a disagreement the schema wins and the type is fixed. The constructor (htd-spacetime/src/content) owns the cross-file arithmetic the schema cannot express.",
 	"$defs": {
 		"glyph": {
-			"enum": ["triangle", "fork", "hexagon", "ring"]
+			"enum": [
+				"triangle",
+				"fork",
+				"hexagon",
+				"ring"
+			]
 		},
 		"tag": {
 			"enum": [
@@ -33,29 +38,66 @@
 			]
 		},
 		"weaponFamily": {
-			"enum": ["beam", "bullet", "wave", "grenade"]
+			"enum": [
+				"beam",
+				"bullet",
+				"wave",
+				"grenade"
+			]
 		},
 		"weaponShape": {
-			"enum": ["hitscan", "projectile", "cone", "splash"]
+			"enum": [
+				"hitscan",
+				"projectile",
+				"cone",
+				"splash"
+			]
 		},
 		"leadBehavior": {
-			"enum": ["direct", "speed", "none"]
+			"enum": [
+				"direct",
+				"speed",
+				"none"
+			]
 		},
 		"branch": {
-			"enum": ["energy", "towers", "weapons", "utility"]
+			"enum": [
+				"energy",
+				"towers",
+				"weapons",
+				"utility"
+			]
 		},
 		"group": {
-			"enum": ["flow", "value"]
+			"enum": [
+				"flow",
+				"value"
+			]
 		},
 		"pinKind": {
-			"enum": ["exec", "number", "bool", "weapon", "any"],
-			"description": "What a pin carries: an exec edge, a number, a bool, a weapon descriptor, or `any` — value.if's polymorphic pins, resolved to one shared value type (number, bool or weapon) at compile."
+			"enum": [
+				"exec",
+				"number",
+				"bool",
+				"weapon",
+				"any"
+			],
+			"description": "What a pin carries: an exec edge, a number, a bool, a weapon descriptor, or `any` \u2014 value.if's polymorphic pins, resolved to one shared value type (number, bool or weapon) at compile."
 		},
 		"dir": {
-			"enum": ["in", "out"]
+			"enum": [
+				"in",
+				"out"
+			]
 		},
 		"fieldKind": {
-			"enum": ["number", "bool", "enum", "str", "strList"]
+			"enum": [
+				"number",
+				"bool",
+				"enum",
+				"str",
+				"strList"
+			]
 		},
 		"id": {
 			"type": "string",
@@ -80,7 +122,12 @@
 		"pinDef": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["name", "kind", "dir", "literal"],
+			"required": [
+				"name",
+				"kind",
+				"dir",
+				"literal"
+			],
 			"properties": {
 				"name": {
 					"$ref": "#/$defs/id"
@@ -99,7 +146,11 @@
 		"fieldDef": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["key", "kind", "options"],
+			"required": [
+				"key",
+				"kind",
+				"options"
+			],
 			"properties": {
 				"key": {
 					"$ref": "#/$defs/id"
@@ -118,7 +169,14 @@
 		"nodeDef": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["key", "group", "ticks", "energy", "pins", "fields"],
+			"required": [
+				"key",
+				"group",
+				"ticks",
+				"energy",
+				"pins",
+				"fields"
+			],
 			"properties": {
 				"key": {
 					"$ref": "#/$defs/id"
@@ -127,7 +185,10 @@
 					"$ref": "#/$defs/group"
 				},
 				"ticks": {
-					"type": ["integer", "null"],
+					"type": [
+						"integer",
+						"null"
+					],
 					"minimum": 0
 				},
 				"energy": {
@@ -164,7 +225,8 @@
 				"leak",
 				"bounty",
 				"tags",
-				"note"
+				"note",
+				"description"
 			],
 			"properties": {
 				"id": {
@@ -178,7 +240,7 @@
 				},
 				"hitbox": {
 					"type": "string",
-					"description": "The authored SVG path — the sim tests it, the renderer draws it."
+					"description": "The authored SVG path \u2014 the sim tests it, the renderer draws it."
 				},
 				"points": {
 					"$ref": "#/$defs/positiveInt"
@@ -207,6 +269,10 @@
 					"default": 120,
 					"description": "The shield's blocking front arc in degrees, centered on the facing toward the Core. Authored on the shield; absent means 120."
 				},
+				"description": {
+					"type": "string",
+					"description": "The bestiary entry the inspector reads: what the body is, how it moves and what answers it."
+				},
 				"note": {
 					"type": "string"
 				}
@@ -215,7 +281,12 @@
 		"squadMember": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["enemy", "x", "y", "delay"],
+			"required": [
+				"enemy",
+				"x",
+				"y",
+				"delay"
+			],
 			"properties": {
 				"enemy": {
 					"$ref": "#/$defs/id",
@@ -237,7 +308,15 @@
 		"squad": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["id", "name", "cost", "score", "profile", "read", "members"],
+			"required": [
+				"id",
+				"name",
+				"cost",
+				"score",
+				"profile",
+				"read",
+				"members"
+			],
 			"properties": {
 				"id": {
 					"$ref": "#/$defs/id"
@@ -323,7 +402,10 @@
 				{
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["kind", "amount"],
+					"required": [
+						"kind",
+						"amount"
+					],
 					"properties": {
 						"kind": {
 							"const": "raiseEnergyCap"
@@ -336,7 +418,10 @@
 				{
 					"type": "object",
 					"additionalProperties": false,
-					"required": ["kind", "amount"],
+					"required": [
+						"kind",
+						"amount"
+					],
 					"properties": {
 						"kind": {
 							"const": "raiseTowerCap"
@@ -347,7 +432,7 @@
 					}
 				}
 			],
-			"description": "Cap raises only (027 D8): the tree scales, it never unlocks — weapon and node unlock ids survive as inert fields on the items they gate."
+			"description": "Cap raises only (027 D8): the tree scales, it never unlocks \u2014 weapon and node unlock ids survive as inert fields on the items they gate."
 		},
 		"techNode": {
 			"type": "object",
@@ -392,7 +477,9 @@
 						{
 							"type": "object",
 							"additionalProperties": false,
-							"required": ["growth"],
+							"required": [
+								"growth"
+							],
 							"properties": {
 								"growth": {
 									"$ref": "#/$defs/positiveInt"
@@ -402,7 +489,10 @@
 						{
 							"type": "object",
 							"additionalProperties": false,
-							"required": ["growth", "bound"],
+							"required": [
+								"growth",
+								"bound"
+							],
 							"properties": {
 								"growth": {
 									"$ref": "#/$defs/positiveInt"
@@ -413,14 +503,19 @@
 							}
 						}
 					],
-					"description": "Repeatable cap ladder (019 P3.3): the node buys again and again; tier t costs cost × growth^(t−1) and applies the effect again. Bound caps the tiers purchasable; absent means unbounded."
+					"description": "Repeatable cap ladder (019 P3.3): the node buys again and again; tier t costs cost \u00d7 growth^(t\u22121) and applies the effect again. Bound caps the tiers purchasable; absent means unbounded."
 				}
 			}
 		},
 		"wavePoint": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["wave", "budget", "slots", "pointsPerSlot"],
+			"required": [
+				"wave",
+				"budget",
+				"slots",
+				"pointsPerSlot"
+			],
 			"properties": {
 				"wave": {
 					"$ref": "#/$defs/positiveInt"
@@ -434,7 +529,7 @@
 				"pointsPerSlot": {
 					"type": "number",
 					"minimum": 0,
-					"description": "Derived display value; must satisfy budget == slots × pointsPerSlot."
+					"description": "Derived display value; must satisfy budget == slots \u00d7 pointsPerSlot."
 				}
 			}
 		},
@@ -481,7 +576,12 @@
 		"node": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["id", "typeKey", "x", "y"],
+			"required": [
+				"id",
+				"typeKey",
+				"x",
+				"y"
+			],
 			"properties": {
 				"id": {
 					"$ref": "#/$defs/id"
@@ -504,7 +604,12 @@
 		"edge": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["from", "to", "fromPort", "toPort"],
+			"required": [
+				"from",
+				"to",
+				"fromPort",
+				"toPort"
+			],
 			"properties": {
 				"from": {
 					"$ref": "#/$defs/id"
@@ -523,7 +628,11 @@
 		"program": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["version", "nodes", "edges"],
+			"required": [
+				"version",
+				"nodes",
+				"edges"
+			],
 			"properties": {
 				"version": {
 					"$ref": "#/$defs/positiveInt"
@@ -545,7 +654,11 @@
 		"refProgram": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["name", "implemented", "program"],
+			"required": [
+				"name",
+				"implemented",
+				"program"
+			],
 			"properties": {
 				"name": {
 					"$ref": "#/$defs/id"
@@ -562,7 +675,10 @@
 		"scorecard": {
 			"type": "object",
 			"additionalProperties": false,
-			"required": ["situations", "programs"],
+			"required": [
+				"situations",
+				"programs"
+			],
 			"properties": {
 				"situations": {
 					"type": "array",

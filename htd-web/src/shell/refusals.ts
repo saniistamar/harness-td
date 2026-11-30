@@ -79,12 +79,6 @@ export const KNOWN_CODES: Record<string, true> = {
 	E_POOR: true,
 	// 019 P4.5 — the global energy pool (the load path's allocation refusal).
 	E_ENERGY: true,
-	// 019 P3 — the tech purchase path. 027 R29: purchases are the two cap
-	// ladders only — the one-off raises and unlock-effect nodes deleted
-	// from the tree (E_OWNED/E_LOCKED retired with them).
-	E_NO_TECH: true,
-	E_NOT_LADDER: true,
-	E_MAXED: true,
 	// 006 — the decide grammar and the oracle queue's system surface.
 	E_DECIDE_OPTIONS: true,
 	E_DECIDE_INSTRUCTIONS: true,

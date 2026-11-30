@@ -29,15 +29,17 @@ https://fly.io/hacksgiving/.
   existing player resumes, or is shared, at any time: `htd init` lists
   the roster and the player picks one.
 - Purses are per player (credits, energy cap and allocation, Tower
-  cap, ladders); Health, wave, clock, kills and deaths are shared. The
-  kill reward is duplicated and scaled by a rate that falls with the
-  roster size at start. Upgrades are two ladders — energy cap and
-  Tower cap; everything else is available from the first tick.
+  cap); Health, wave, clock, kills and deaths are shared. The kill
+  reward is duplicated and scaled by a rate that falls with the roster
+  size at start. The energy cap grows with the wave and the Tower cap
+  every five waves; there are no purchases and no upgrades.
 - Every tenth wave is a boss round: regular enemies carry the round's
   one modifier and are tinted by it.
-- The Feed carries comments, actions and events on one timeline, each
-  row with its author, colour-coded, its name and structured details.
-  `htd post` says why; `htd feed` reads.
+- The Feed carries comments, actions and the three boundary events on
+  one timeline, each row with its author, colour-coded and a static
+  title; the facts and any player comment ride the small text. A
+  comment may anchor to an arena point and shows there as a short
+  popup. `htd post` says why; `htd feed` reads.
 - Waves are planned at the boundary over slot cooldowns: data enemies
   with authored hitboxes, premade squads with authored scores, one
   global cooldown `X`, and a hidden plan per wave that surfaces as
@@ -55,7 +57,8 @@ https://fly.io/hacksgiving/.
   `htd init` registers the player; the opencode seat opens empty and
   delegates htd work to its subagent. The pi seat still runs `/play` and
   waits on `htd watch` until start. A player places Towers, loads Modules,
-  buys ladders and posts to the Feed. The screen shows its colour.
+  places and loads Towers and posts to the Feed. The screen shows its
+  colour.
 
 ## The hard barrier
 
@@ -71,14 +74,14 @@ https://fly.io/hacksgiving/.
 
 | Path                 | Holds                                                                                                                                                                                                      |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `data/game/`         | The authored collections (enemies, squads, weapons, tech tree, waves, economy, nodes, scorecard, manifest, the boss pool and the kill-reward rate).                                                        |
+| `data/game/`         | The authored collections (enemies, squads, weapons, waves, economy, nodes, scorecard, manifest, the boss pool and the kill-reward rate).                                                        |
 | `data/schema/`       | The hand-written JSON Schema per collection plus `_defs`; the shape authority.                                                                                                                             |
 | `prototype/`         | The 001 prototype: engine, editor, harness. Its README is the language spec.                                                                                                                               |
 | `htd-spacetime/`     | The sim (Rust wasm): node language, world, reducers, scorecard.                                                                                                                                            |
 | `htd-service/`       | The service (Phoenix): SPA host, allowlisted `/stdb` proxy, `/health`. Mix project `:htd_service`.                                                                                                         |
-| `htd-web/`           | The SPA. Read-only spectator (start excepted): the Game screen (Feed rail, arena, right column) with the Modules and Upgrades screens and the Pregame overlay.                                             |
+| `htd-web/`           | The SPA. Read-only spectator (start excepted): the Game screen (Feed rail, arena, right column) with the Modules screen and the Pregame overlay.                                             |
 | `htd-web/showcases/` | Development-only entries over the shared libs: `arena`, the scripted battle; `canvas`, the only canvas showcase (a read-only Module gallery that never mounts an arena). Never product routes.             |
-| `htdctl/`            | The player's door: a CLI and a daemon over the public `/stdb` API, one output contract, twelve verbs (the ten plus `join` and `start`). The bindings live here.                                            |
+| `htdctl/`            | The player's door: a CLI and a daemon over the public `/stdb` API, one output contract, eleven verbs (the nine plus `join` and `start`). The bindings live here.                                            |
 | `play/`              | The player workspace: `templates/mise.toml`, the `htd` wrapper, `init`, the agent skills, `modules/` with the boot Module, and `opencode/` (the host-composed agent seat).                                  |
 | `host/`              | The host orchestrator: the release installers, `host.sh`/`host.ps1`, the exact sprite set `htd-game-server` and `htd-game-player1..6`, create/status/destroy/check, and the wordlist.                      |
 | `pie/`               | The player's distro: a composed pi seat for a local seat or a player sprite, with its skills, workspace and launcher.                                                                                      |
@@ -114,26 +117,26 @@ https://fly.io/hacksgiving/.
 - The browser is read-only with one named exception: the start button
   in pregame. The Game screen pairs the Feed rail and the right
   column (time, Health, kills, deaths, players, viewer, inspector)
-  with the arena; the Modules and Upgrades screens and the Pregame
-  overlay complete the set; the navbar carries game, modules,
-  upgrades, and the connection truth as online, connecting, offline.
-  The web filters per-tick leaks and all but the latest Core death;
-  the sim keeps the full Feed. No editing, gating or world control
+  with the arena; the Modules screen and the Pregame overlay complete
+  the set; the navbar carries game, modules and the connection truth as
+  online, connecting, offline. The web keeps authored rows and the
+  wave-clear, boss-round and core-death events; other world noise stays
+  in the sim. No editing, gating or world control
   exists in the SPA. The two development-only showcases are built:
   `showcases/arena`, the scripted battle, and `showcases/canvas`, the
   only canvas showcase — a read-only Module gallery that never mounts
   an arena.
-- The data home: enemies, squads, weapons, the ladders, the wave
-  ladder, the economy, the boss pool, the node catalog and the
-  kill-reward rate are `data/game/` files whose shape `data/schema/`
-  owns; the snapshot carries code constants only, not the catalogs.
+- The data home: enemies, squads, weapons, the wave ladder, the
+  economy, the boss pool, the node catalog and the kill-reward rate are
+  `data/game/` files whose shape `data/schema/` owns; the snapshot
+  carries code constants only, not the catalogs.
 - Modules live on the agent's own filesystem. The workspace keeps them
   under `modules/`; the service knows only loaded Modules, one per
   Tower, carrying the label the load gave. No server-side library
   exists.
 - The door, in target state: `join`, `start`, `state`, `catalog`,
-  `feed`, `load <file> --tower <id>`, `place`, `remove`, `buy`,
-  `post`, `reset`, `watch`. `state` lists every Tower with its owner
+  `feed`, `load <file> --tower <id>`, `place`, `remove`, `post`,
+  `reset`, `watch`. `state` lists every Tower with its owner
   and loaded Module, and marks the player's own. `watch` waits for
   start. `load` goes file to Tower.
 - `references/` holds read-only pinned upstream source. Never edit
@@ -165,8 +168,8 @@ schema-typed messages), `arena/` (the stage mounts, the FX), `audio/`
 (the Module model: registry, shipped examples, cost, types), `game/` (the database, its codec,
 handlers, projections, motion), `shell/` (connection, changes, db,
 refusals),
-`styles/`, `views/`, `tokens.ts`; the Game, Modules, Upgrades and
-Pregame screens live under `views/`.
+`styles/`, `views/`, `tokens.ts`; the Game, Modules and Pregame
+screens live under `views/`.
 `src/module_bindings/` is
 generated. `tests/` holds the node-side pins: refusals, the Rust
 snapshot, the bindings surface and the `ajv` validation of
@@ -191,9 +194,8 @@ probe; it does not replace this strip.
   Modules screen. Props go
   down as captured-at-mount args and element commands; messages come up.
   The connection's handlers are the only writers of the game database,
-  created exactly once at entry start. The Modules and Upgrades screens
-  are
-  views over that database, not processes.
+  created exactly once at entry start. The Modules screen is a view
+  over that database, not a process.
 - Every process is a scoped Effect fiber or stream inside its mount,
   resource, or subscription. No bare timers. Nothing outlives its
   owner. A process catches its own defect, reports one `ProcessDied`,

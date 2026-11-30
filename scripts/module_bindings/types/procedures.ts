@@ -10,6 +10,7 @@ import * as ClaimSystemProcedure from "../claim_system_procedure.ts";
 import * as PendingJobsProcedure from "../pending_jobs_procedure.ts";
 import * as RotateSeedProcedure from "../rotate_seed_procedure.ts";
 import * as SetJoinCodeProcedure from "../set_join_code_procedure.ts";
+import * as WorldPhaseProcedure from "../world_phase_procedure.ts";
 
 export type ClaimSystemArgs = __Infer<typeof ClaimSystemProcedure.params>;
 export type ClaimSystemResult = __Infer<typeof ClaimSystemProcedure.returnType>;
@@ -19,4 +20,6 @@ export type RotateSeedArgs = __Infer<typeof RotateSeedProcedure.params>;
 export type RotateSeedResult = __Infer<typeof RotateSeedProcedure.returnType>;
 export type SetJoinCodeArgs = __Infer<typeof SetJoinCodeProcedure.params>;
 export type SetJoinCodeResult = __Infer<typeof SetJoinCodeProcedure.returnType>;
+export type WorldPhaseArgs = __Infer<typeof WorldPhaseProcedure.params>;
+export type WorldPhaseResult = __Infer<typeof WorldPhaseProcedure.returnType>;
 

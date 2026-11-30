@@ -91,28 +91,6 @@ pub enum LeadBehavior {
     None,
 }
 
-/// Tech-tree branch.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub enum Branch {
-    Energy,
-    Towers,
-    Weapons,
-    Utility,
-}
-
-/// What buying a tech node does. The tree scales only (027 D8): the two
-/// cap ladders, nothing else — the retired unlock ids survive as inert
-/// fields on the items they gated. (`deny_unknown_fields` does not bind
-/// on serde's internally-tagged enums; the schema's
-/// `additionalProperties: false` per arm is the authority.)
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum Effect {
-    RaiseEnergyCap { amount: u32 },
-    RaiseTowerCap { amount: u32 },
-}
-
 // ---- records ----
 
 /// An enemy: data, not code. The sim derives hp/speed/leak/bounty from this
@@ -140,6 +118,8 @@ pub struct Enemy {
     /// The shield's blocking front arc in degrees, centered on the facing
     /// toward the Core. Authored on the shield; absent means 120.
     pub shield_arc_deg: Option<f64>,
+    /// The bestiary entry the inspector reads.
+    pub description: String,
     pub note: String,
 }
 
@@ -224,24 +204,6 @@ impl Weapon {
     }
 }
 
-/// A tech-tree node.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct TechNode {
-    pub id: String,
-    pub label: String,
-    pub branch: Branch,
-    pub effect: Effect,
-    /// Credits; 0 marks the starting kit (authored owned, unpurchasable).
-    /// A ladder node's cost prices its first tier.
-    pub cost: u32,
-    pub prerequisites: Vec<String>,
-    pub tier: u32,
-    /// Present on the repeatable cap ladders (019 P3.3); absent means a
-    /// plain one-shot node.
-    pub ladder: Option<Ladder>,
-}
-
 /// One anchor of the wave ladder. The run formula interpolates between the
 /// authored anchors; `points_per_slot` is the derived display value and
 /// must satisfy `budget == slots × points_per_slot`.
@@ -265,19 +227,13 @@ pub struct Waves {
     /// many ticks later.
     pub cooldown_ticks: u32,
     pub anchors: Vec<WavePoint>,
-}
-
-/// A repeatable cap ladder (019 P3.3): the node buys again and again; tier
-/// `t` costs `cost × growth^(t−1)` and applies the effect again. `bound`
-/// caps the tiers purchasable; `None` is unbounded — geometric costs wall
-/// the ladder against linear income by design (019 D3).
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Ladder {
-    /// Cost growth per tier: 2 doubles (D3's ladders).
-    pub growth: u32,
-    /// Maximum tiers purchasable; absent means unbounded.
-    pub bound: Option<u32>,
+    /// The most squads one wave may plan. Past it, leftover budget becomes
+    /// enemy health even though no more bodies can arrive.
+    pub spawn_cap: u32,
+    /// The HP multiplier added per unspent budget point past the spawn cap.
+    pub hp_per_unspent_point: f64,
+    /// The ceiling on that multiplier.
+    pub max_hp_scale: f64,
 }
 
 /// The one wallet and its sinks.
@@ -424,6 +380,10 @@ pub struct Manifest {
     pub version: u32,
     pub energy_cap_base: u32,
     pub tower_cap_base: u32,
+    /// The energy cap grows this much per wave above wave 1.
+    pub energy_cap_per_wave: u32,
+    /// The Tower cap grows by one every this-many waves.
+    pub tower_cap_per_waves: u32,
     /// The boss cadence (027 D9): every wave this modulus hits zero is a
     /// boss round — the plan row carries the boss flag and picks carriers.
     pub boss_wave_every: u32,
@@ -446,19 +406,19 @@ pub struct Content {
     pub enemies: Vec<Enemy>,
     pub squads: Vec<Squad>,
     pub weapons: Vec<Weapon>,
-    pub tech_tree: Vec<TechNode>,
     pub waves: Waves,
     pub economy: Economy,
     pub nodes: Vec<NodeDef>,
     pub scorecard: Scorecard,
     /// The boss pool (027 D9): exactly three entries, one per modifier kind.
     pub bosses: Vec<Boss>,
-    /// The boot energy cap (027 R22): the folded base — the one-off
-    /// raises live in here; the energy ladder scales it at +2 per tier.
+    /// The boot energy cap; the wave count adds `energy_cap_per_wave`.
     pub energy_cap_base: u32,
-    /// The boot Tower cap (027 R22): the folded base — the tower ladder
-    /// scales it at +1 per tier.
+    /// The boot Tower cap; the wave count adds one every
+    /// `tower_cap_per_waves` waves.
     pub tower_cap_base: u32,
+    pub energy_cap_per_wave: u32,
+    pub tower_cap_per_waves: u32,
     /// The boss cadence, the carrier step and the carrier cap (027 D9's
     /// count rule), mirrored from the manifest.
     pub boss_wave_every: u32,
@@ -478,6 +438,8 @@ impl Content {
             version: manifest.version,
             energy_cap_base: manifest.energy_cap_base,
             tower_cap_base: manifest.tower_cap_base,
+            energy_cap_per_wave: manifest.energy_cap_per_wave,
+            tower_cap_per_waves: manifest.tower_cap_per_waves,
             boss_wave_every: manifest.boss_wave_every,
             carrier_step: manifest.carrier_step,
             carrier_cap: manifest.carrier_cap,
@@ -485,7 +447,6 @@ impl Content {
             enemies: parse("enemies", include_str!("../../../data/game/enemies.json")),
             squads: parse("squads", include_str!("../../../data/game/squads.json")),
             weapons: parse("weapons", include_str!("../../../data/game/weapons.json")),
-            tech_tree: parse("tech-tree", include_str!("../../../data/game/tech-tree.json")),
             waves: parse("waves", include_str!("../../../data/game/waves.json")),
             economy: parse("economy", include_str!("../../../data/game/economy.json")),
             nodes: parse("nodes", include_str!("../../../data/game/nodes.json")),
@@ -547,6 +508,8 @@ impl Content {
             version: self.version,
             energy_cap_base: self.energy_cap_base,
             tower_cap_base: self.tower_cap_base,
+            energy_cap_per_wave: self.energy_cap_per_wave,
+            tower_cap_per_waves: self.tower_cap_per_waves,
             boss_wave_every: self.boss_wave_every,
             carrier_step: self.carrier_step,
             carrier_cap: self.carrier_cap,
@@ -603,6 +566,20 @@ impl Content {
                     "data/game: roster {roster} past the rate table's length — join must cap it"
                 )
             })
+    }
+
+    /// The energy cap at `wave`: a deterministic reward for depth. Wave 1
+    /// carries the base; each later wave adds `energy_cap_per_wave`.
+    pub fn energy_cap(&self, wave: u32) -> u32 {
+        self.energy_cap_base
+            .saturating_add(self.energy_cap_per_wave.saturating_mul(wave.saturating_sub(1)))
+    }
+
+    /// The Tower cap at `wave`: one more every `tower_cap_per_waves` waves.
+    pub fn tower_cap(&self, wave: u32) -> u32 {
+        let step = self.tower_cap_per_waves.max(1);
+        self.tower_cap_base
+            .saturating_add(wave.saturating_sub(1) / step)
     }
 
     /// The wave plan's budget and slot count at `wave` (019 D1/P2.5):
@@ -755,9 +732,9 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         self.assert_language_shape();
         self.assert_references();
         self.assert_wave_ladder();
+        self.assert_caps();
         self.assert_bounty_yield();
         self.assert_squad_costs();
-        self.assert_cap_ladders();
         self.assert_glyph_shapes();
         self.assert_program_draws();
         self.assert_session_data();
@@ -901,7 +878,6 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
         unique(&self.enemies.iter().map(|e| e.id.clone()).collect::<Vec<_>>(), "enemy id");
         unique(&self.squads.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), "squad id");
         unique(&self.weapons.iter().map(|w| w.id.clone()).collect::<Vec<_>>(), "weapon id");
-        unique(&self.tech_tree.iter().map(|t| t.id.clone()).collect::<Vec<_>>(), "tech id");
         unique(
             &self.waves.anchors.iter().map(|w| w.wave.to_string()).collect::<Vec<_>>(),
             "wave anchor",
@@ -1094,9 +1070,9 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
 
     /// Every cross-file reference resolves: squad members to enemy ids,
     /// situations to squad ids, and tech prerequisites (with the acyclicity
-    /// tier rule), plus the scorecard programs' type keys, enum values and
-    /// edge endpoints. The retired unlock ids on weapons and nodes are
-    /// inert metadata (027 D8) — nothing resolves them.
+    /// plus the scorecard programs' type keys, enum values and edge
+    /// endpoints. The retired unlock ids on weapons and nodes are inert
+    /// metadata — nothing resolves them.
     fn assert_references(&self) {
         for squad in &self.squads {
             for member in &squad.members {
@@ -1123,25 +1099,6 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
                 "data/game: {} opens with no member",
                 squad.id
             );
-        }
-        for node in &self.tech_tree {
-            for prereq in &node.prerequisites {
-                assert!(
-                    self.tech_tree.iter().any(|t| &t.id == prereq),
-                    "data/game: {} requires unknown tech node {prereq}",
-                    node.id
-                );
-                // Acyclic: every node's tier must exceed every prerequisite's tier.
-                let p = self.tech_tree.iter().find(|t| &t.id == prereq).unwrap();
-                assert!(
-                    node.tier > p.tier,
-                    "data/game: {} tier {} does not exceed prerequisite {} tier {}",
-                    node.id,
-                    node.tier,
-                    prereq,
-                    p.tier
-                );
-            }
         }
         for reference in &self.scorecard.programs {
             self.assert_program_shapes(&reference.program, reference.implemented);
@@ -1188,6 +1145,29 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
     /// per slot, `budget == slots × pointsPerSlot` on every anchor, the
     /// feasibility rule `budget ≥ slots × cheapest squad`, and a positive
     /// global cooldown.
+    fn assert_caps(&self) {
+        assert!(
+            self.energy_cap_per_wave > 0,
+            "data/game: the energy cap must grow with the wave count"
+        );
+        assert!(
+            self.tower_cap_per_waves > 0,
+            "data/game: the Tower cap growth step must be positive"
+        );
+        assert!(
+            self.waves.spawn_cap > 0,
+            "data/game: the spawn cap must admit at least one squad"
+        );
+        assert!(
+            self.waves.hp_per_unspent_point >= 0.0,
+            "data/game: the spawn-cap HP growth is non-negative"
+        );
+        assert!(
+            self.waves.max_hp_scale >= 1.0,
+            "data/game: the spawn-cap HP ceiling is at least 1"
+        );
+    }
+
     fn assert_wave_ladder(&self) {
         let x = self.waves.cooldown_ticks;
         assert!(x >= 1, "data/game: the slot cooldown must be at least one tick");
@@ -1259,47 +1239,6 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
                 enemy.points
             );
         }
-    }
-
-    /// The cap ladders (019 P3.3): a ladder node repeats a cap raise,
-    /// prices its first tier, grows geometrically (≥ 2, D3's doubling), and
-    /// bounds at least one tier when authored so. One ladder per cap kind —
-    /// two repeatable raises of the same cap would race the sum.
-    fn assert_cap_ladders(&self) {
-        let mut energy_ladders = 0usize;
-        let mut tower_ladders = 0usize;
-        for node in &self.tech_tree {
-            let Some(ladder) = &node.ladder else { continue };
-            assert!(
-                node.cost >= 1,
-                "data/game: ladder {} must price its first tier",
-                node.id
-            );
-            assert!(
-                ladder.growth >= 2,
-                "data/game: ladder {} grows geometrically (growth ≥ 2)",
-                node.id
-            );
-            if let Some(bound) = ladder.bound {
-                assert!(
-                    bound >= 1,
-                    "data/game: ladder {} bounds at least one tier",
-                    node.id
-                );
-            }
-            match &node.effect {
-                Effect::RaiseEnergyCap { .. } => energy_ladders += 1,
-                Effect::RaiseTowerCap { .. } => tower_ladders += 1,
-            }
-        }
-        assert!(
-            energy_ladders <= 1,
-            "data/game: one repeatable energy-cap ladder at most"
-        );
-        assert!(
-            tower_ladders <= 1,
-            "data/game: one repeatable tower-cap ladder at most"
-        );
     }
 
     /// The 008 D8 shape grammar (019 P7.4): the glyph vocabulary is closed

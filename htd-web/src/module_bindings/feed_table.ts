@@ -18,4 +18,7 @@ export default __t.row({
   actor: __t.u32(),
   text: __t.string(),
   details: __t.string(),
+  note: __t.string(),
+  anchorX: __t.option(__t.f64()).name("anchor_x"),
+  anchorY: __t.option(__t.f64()).name("anchor_y"),
 });

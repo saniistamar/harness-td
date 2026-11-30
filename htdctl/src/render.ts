@@ -44,7 +44,10 @@ export function feedLine(
 	me?: number,
 	names?: Readonly<Record<string, string>>,
 ): string {
-	return `${clockText(row.tick, runStartTick)} ${voiceTag(row, me, names)} ${row.kind} · ${row.text}`;
+	const body =
+		(row.note?.length ?? 0) > 0 ? `${row.text} · ${row.note}` : row.text;
+	const facts = row.details.length > 0 ? ` · ${row.details}` : "";
+	return `${clockText(row.tick, runStartTick)} ${voiceTag(row, me, names)} ${row.kind} · ${body}${facts}`;
 }
 
 export function renderFeed(
@@ -218,18 +221,6 @@ export function renderState(data: StateData): string {
 			} · ${state} · ${m.draw}e · ${m.label ?? "—"}${
 				(m.node ?? "").length > 0 ? ` · node ${m.node}` : ""
 			}`,
-		);
-	}
-
-	if (data.ladders !== null) {
-		lines.push(
-			`ladders ${data.ladders
-				.map((ladder) => {
-					const next =
-						ladder.cost === null ? "maxed" : `next ${credits(ladder.cost)}c`;
-					return `${ladder.node.replace("Tier", "")} t${ladder.tier} · cap ${ladder.cap} · ${next}`;
-				})
-				.join(" · ")}`,
 		);
 	}
 

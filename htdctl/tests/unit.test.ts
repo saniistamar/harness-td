@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { ladderOf, placeCost, programDraw } from "../src/energy.js";
+import { placeCost, programDraw } from "../src/energy.js";
 import { normalizeOrigin, originKey, resolveOrigin } from "../src/origin.js";
 import { KNOWN_CODES, parseRefusals, refusalCode } from "../src/refusals.js";
 import { ageText, clockText, stampLine, stampOf } from "../src/stamp.js";
@@ -118,7 +118,7 @@ describe("refusals", () => {
 			),
 		) as { refusalCodes: string[] };
 		expect(KNOWN_CODES).toEqual(snapshot.refusalCodes);
-		expect(KNOWN_CODES).toHaveLength(43);
+		expect(KNOWN_CODES).toHaveLength(40);
 	});
 });
 
@@ -140,16 +140,6 @@ describe("the energy projection", () => {
 		expect(programDraw("not json")).toBe(0);
 	});
 
-	test("the ladders price their next tier over the authored chain", () => {
-		const energy = ladderOf("energyTier", 0);
-		expect(energy?.cost).toBe(40);
-		expect(energy?.bound).toBeNull();
-		expect(ladderOf("energyTier", 2)?.cost).toBe(160);
-		const tower = ladderOf("towerTier", 1);
-		expect(tower?.cost).toBe(120);
-		expect(tower?.bound).toBe(4);
-		expect(ladderOf("notALadder", 0)).toBeNull();
-	});
 
 	test("placement prices the exponent", () => {
 		expect(placeCost(0)).toBe(10);

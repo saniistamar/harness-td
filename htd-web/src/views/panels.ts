@@ -183,18 +183,24 @@ export const inspectorView = (model: Model, h: HtmlBuilder<Message>): Html => {
 			return emptyPanel(h, "inspector", "inspector");
 		}
 		const entry = bossAt(read.boss);
+		const record = enemyRecord(read.kind);
 		return h.section(
 			[h.Class("inspector"), h.Attribute("aria-label", "inspector")],
 			[
 				h.div([h.Class("panel-head")], ["inspector"]),
+				statRow(h, "enemy", record.name),
 				statRow(
 					h,
 					"health",
 					`${Math.round(read.hp)} / ${Math.round(read.maxHp)}`,
 				),
+				statRow(h, "tags", record.tags.join(" · ")),
+				statRow(h, "leak", `${record.leak}`),
+				statRow(h, "bounty", `${record.bounty}`),
 				...(entry === null
 					? []
 					: [statRow(h, "boss", bossBuffText(entry, read.spawnWave))]),
+				h.p([h.Class("inspector-note")], [record.description]),
 			],
 		);
 	}
@@ -210,16 +216,13 @@ export const inspectorView = (model: Model, h: HtmlBuilder<Message>): Html => {
 				h.div([h.Class("panel-head")], ["inspector"]),
 				statRow(h, "credits", `${Math.floor(player.credits)}`),
 				statRow(h, "towers", `${towers.length} / ${player.towerCap}`),
-				// 027 R49: the two reads name their subjects — the cap read
-				// here, the two tier counters below (the data's own labels,
-				// tech-tree.json), never the same bare noun twice.
+				// The cap read names its subject; the caps grow with the
+				// wave, so there is no tier counter to duplicate it.
 				statRow(
 					h,
 					"energy cap",
 					`${Math.round(player.energyUsed)} / ${player.energyCap}`,
 				),
-				statRow(h, "energy tier", `${player.energyTier}`),
-				statRow(h, "tower tier", `${player.towerTier}`),
 			],
 		);
 	}

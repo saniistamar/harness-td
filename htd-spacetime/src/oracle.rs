@@ -246,6 +246,23 @@ pub fn rotate_seed(
     })
 }
 
+/// The world's phase over the loopback capability: the service's
+/// join-code endpoint serves the code only while pregame.
+#[procedure]
+pub fn world_phase(ctx: &mut ProcedureContext, token: String) -> Result<String, String> {
+    let identity = ctx.database_identity();
+    ctx.try_with_tx(move |tx| {
+        check_system(&tx.db, &token)?;
+        let Some(world) = tx.db.worlds().identity().find(identity) else {
+            return Err("E_NO_WORLD: no world issued yet".into());
+        };
+        Ok(match world.phase {
+            crate::tables::SessionPhase::Pregame => "pregame".into(),
+            crate::tables::SessionPhase::Running => "running".into(),
+        })
+    })
+}
+
 /// Mint or re-mint the join code (027 D3/R3): the system-token capability,
 /// mirroring `rotate_seed`'s caller check — the appliance sets the row at
 /// boot (`HTD_JOIN_CODE` beside `HTD_SEED` in secrets.env) and re-mints on

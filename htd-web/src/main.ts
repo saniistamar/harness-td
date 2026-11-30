@@ -50,7 +50,6 @@ import { gameView } from "./views/game";
 import { modulesScreenView } from "./views/modules-screen";
 import { navbarView } from "./views/navbar";
 import { pregameView } from "./views/pregame";
-import { upgradesScreenView } from "./views/upgrades-screen";
 
 // MODEL
 
@@ -74,18 +73,13 @@ const BannerRow = Schema.Struct({
 
 export const Model = Schema.Struct({
 	status: ConnectionStatus,
-	/** The reading screen (027 D12): game, modules, upgrades. */
+	/** The reading screen: game or modules. */
 	screen: Screen,
 	/** The selection (027 R7): a Tower, a player or an enemy. */
 	selection: Schema.Option(Selection),
 	/** The selected enemy's store read — resolved at selection time and
 	 *  refreshed with every change while the selection holds. */
 	enemyRead: Schema.NullOr(EnemyReadRow),
-	/** The Upgrades screen's selected player (the tree read's selector). */
-	upgradePlayer: Schema.Option(Schema.Number),
-	/** The Upgrades screen's selected ladder — the detail panel answers it
-	 *  (027 D12, PNG 3). */
-	upgradeLadder: Schema.Option(Schema.Literals(["energyTier", "towerTier"])),
 	/** The Modules screen's player filter — none reads every player's runs
 	 *  (027 D12, PNG 2). */
 	modulesPlayer: Schema.Option(Schema.Number),
@@ -155,8 +149,6 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		screen: "game",
 		selection: Option.none(),
 		enemyRead: null,
-		upgradePlayer: Option.none(),
-		upgradeLadder: Option.none(),
 		modulesPlayer: Option.none(),
 		modulesLoadedOnly: false,
 		banner: Option.none(),
@@ -206,6 +198,29 @@ export const SendStart = Command.define("SendStart", {
 		);
 		if (sent !== null) sent.conn.reducers.start({});
 		return Message.StartSent();
+	}),
+});
+
+/** The service's join code, only while the world is pregame. The endpoint
+ *  answers 404 once the run starts, so a running page never asks. */
+export const FetchJoinCode = Command.define("FetchJoinCode", {
+	messages: [Message.JoinCodeFetched],
+	execute: Effect.gen(function* () {
+		const origin =
+			typeof location === "undefined" ? "" : location.origin;
+		const code = yield* Effect.promise(async () => {
+			try {
+				const response = await fetch(`${origin}/join-code`, {
+					headers: { accept: "application/json" },
+				});
+				if (!response.ok) return "";
+				const body = (await response.json()) as { code?: unknown };
+				return typeof body.code === "string" ? body.code : "";
+			} catch {
+				return "";
+			}
+		});
+		return Message.JoinCodeFetched({ code });
 	}),
 });
 
@@ -407,6 +422,9 @@ const gotGameChange = (
 			},
 		}),
 		commands: [
+			...(summary.phase === "Pregame" && model.joinCode.length === 0
+				? [FetchJoinCode()]
+				: []),
 			// Re-hold only on a change: a still-showing banner keeps its
 			// timer, a fresh head arms its own (the queue never restarts a
 			// hold it did not move).
@@ -466,6 +484,11 @@ export const update = (model: Model, message: Message) =>
 		ReleasedGameConnection: () => ({ model }),
 		GotGameChange: ({ summary, events, feed, selected }) =>
 			gotGameChange(model, summary, events, feed ?? [], selected),
+		JoinCodeFetched: ({ code }) => ({
+			model: modifyFields(model, {
+				joinCode: () => (code.length > 0 ? code : model.joinCode),
+			}),
+		}),
 		StaleChanged: ({ stale }) => ({
 			model: modifyFields(model, {
 				hud: (hud) => ({ ...hud, stale }),
@@ -539,9 +562,6 @@ export const update = (model: Model, message: Message) =>
 					? modifyFields(model, { enemyRead: () => read })
 					: model,
 		}),
-		UpgradePlayerSelected: ({ id }) => ({
-			model: modifyFields(model, { upgradePlayer: () => Option.some(id) }),
-		}),
 		ModulesPlayerSelected: ({ id }) => ({
 			model: modifyFields(model, {
 				modulesPlayer: () => (id === null ? Option.none() : Option.some(id)),
@@ -551,9 +571,6 @@ export const update = (model: Model, message: Message) =>
 			model: modifyFields(model, {
 				modulesLoadedOnly: (only) => !only,
 			}),
-		}),
-		UpgradeLadderSelected: ({ ladder }) => ({
-			model: modifyFields(model, { upgradeLadder: () => Option.some(ladder) }),
 		}),
 		StartRequested: () => ({
 			model,
@@ -607,12 +624,12 @@ export const view = (model: Model, h: HtmlBuilder<Message>): Document => ({
 						[h.Class("game-shell")],
 						[
 							gameView(model, h),
-							model.hud.phase === "Pregame" ? pregameView(model, h) : h.empty,
+							model.hud.wave !== 0 && model.hud.phase === "Pregame"
+								? pregameView(model, h)
+								: h.empty,
 						],
 					)
-				: model.screen === "modules"
-					? modulesScreenView(model, h)
-					: upgradesScreenView(model, h),
+				: modulesScreenView(model, h),
 		],
 	),
 });

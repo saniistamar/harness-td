@@ -120,6 +120,9 @@ const feed = (
 	actor: 0,
 	text,
 	details: "",
+	note: "",
+	anchorX: undefined,
+	anchorY: undefined,
 });
 
 /** The seeded wave: mid-arrival marks — slot 1 spent (it fires on the
@@ -406,6 +409,7 @@ export const ArenaSeed: ArenaSeed = {
 						const beam: Beam = {
 							id: BigInt(i + 1),
 							identity: IDENTITY,
+							tower: own + 1,
 							x1: tower.x,
 							y1: tower.y,
 							x2: target?.x ?? 0,
@@ -419,6 +423,7 @@ export const ArenaSeed: ArenaSeed = {
 					const killBeam: Beam = {
 						id: BigInt(Tokens.perfBeams + 1),
 						identity: IDENTITY,
+						tower: 1,
 						x1: Math.cos(towerAngles[0] ?? 0) * 400,
 						y1: Math.sin(towerAngles[0] ?? 0) * 400,
 						x2: killVictim.x,

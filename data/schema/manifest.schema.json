@@ -12,7 +12,9 @@
 		"bossWaveEvery",
 		"carrierStep",
 		"carrierCap",
-		"playerPalette"
+		"playerPalette",
+		"energyCapPerWave",
+		"towerCapPerWaves"
 	],
 	"properties": {
 		"version": {
@@ -26,7 +28,7 @@
 		},
 		"bossWaveEvery": {
 			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt",
-			"description": "The boss cadence (027 D9): every wave this modulus hits zero is a boss round — the plan row carries the boss flag and the pool picks carriers."
+			"description": "The boss cadence (027 D9): every wave this modulus hits zero is a boss round \u2014 the plan row carries the boss flag and the pool picks carriers."
 		},
 		"carrierStep": {
 			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt",
@@ -45,6 +47,14 @@
 				"pattern": "^#[0-9a-f]{6}$"
 			},
 			"description": "The player colour pool (027 R34): exactly the rate table's length of #rrggbb hues, distinct, disjoint from the reserved chrome hues (amber, sage, ivory) and from the boss tints (R17)."
+		},
+		"energyCapPerWave": {
+			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt",
+			"description": "The energy cap grows this much per wave above wave 1."
+		},
+		"towerCapPerWaves": {
+			"$ref": "https://harness-td.sanii.my.id/schema/_defs.schema.json#/$defs/positiveInt",
+			"description": "The Tower cap grows by one every this-many waves."
 		}
 	}
 }

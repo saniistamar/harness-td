@@ -1,5 +1,5 @@
-// The navbar (027 D12): the brand, the three doors (game, modules,
-// upgrades), and the connection truth (online, connecting, offline) with
+// The navbar (027 D12): the brand, the two doors (game, modules), and the
+// connection truth (online, connecting, offline) with
 // the visual indicator — the only HUD. Amber when it is not calm; the
 // truth reads the existing shell state (the status union plus the stale
 // heartbeat flag).
@@ -15,7 +15,6 @@ import { connectionTruth } from "./truth";
 const NAV: ReadonlyArray<{ screen: Screen; label: string }> = [
 	{ screen: "game", label: "game" },
 	{ screen: "modules", label: "modules" },
-	{ screen: "upgrades", label: "upgrades" },
 ];
 
 const navButton = (
@@ -111,7 +110,7 @@ const soundButton = (model: Model, h: HtmlBuilder<Message>): Html =>
 export const navbarView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	// R44: the pregame band renders bare — no wordmark, no doors, no
 	// truth (the wireframe's "navbar only"); the plate is the screen.
-	if (model.hud.phase === "Pregame") {
+	if (model.hud.wave !== 0 && model.hud.phase === "Pregame") {
 		return h.header(
 			[h.Class("navbar"), h.Attribute("aria-hidden", "true")],
 			[],

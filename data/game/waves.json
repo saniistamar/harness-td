@@ -1,10 +1,38 @@
 {
 	"cooldownTicks": 40,
 	"anchors": [
-		{ "wave": 1, "budget": 12, "slots": 2, "pointsPerSlot": 6.0 },
-		{ "wave": 3, "budget": 24, "slots": 3, "pointsPerSlot": 8.0 },
-		{ "wave": 5, "budget": 60, "slots": 5, "pointsPerSlot": 12.0 },
-		{ "wave": 8, "budget": 84, "slots": 5, "pointsPerSlot": 16.8 },
-		{ "wave": 10, "budget": 120, "slots": 6, "pointsPerSlot": 20.0 }
-	]
+		{
+			"wave": 1,
+			"budget": 12,
+			"slots": 2,
+			"pointsPerSlot": 6.0
+		},
+		{
+			"wave": 3,
+			"budget": 24,
+			"slots": 3,
+			"pointsPerSlot": 8.0
+		},
+		{
+			"wave": 5,
+			"budget": 60,
+			"slots": 5,
+			"pointsPerSlot": 12.0
+		},
+		{
+			"wave": 8,
+			"budget": 84,
+			"slots": 5,
+			"pointsPerSlot": 16.8
+		},
+		{
+			"wave": 10,
+			"budget": 120,
+			"slots": 6,
+			"pointsPerSlot": 20.0
+		}
+	],
+	"spawnCap": 20,
+	"hpPerUnspentPoint": 0.02,
+	"maxHpScale": 6.0
 }

@@ -27,6 +27,8 @@ import {
 import { latestSeq, since } from "../game/events";
 import { type Frame, renderFrame } from "../game/projections/frame";
 import { type EventRow, projectileKey, towerKey } from "../game/schema";
+import { readFeedRows } from "../game/db/store";
+import { cosmeticsOf, fireNodesOf } from "../game/cosmetics";
 import { type Bearing, bearingAt } from "../game/views/motion";
 import type { Tower } from "../module_bindings/types";
 import { ARENA, RUST, FX as Tokens } from "../tokens";
@@ -35,6 +37,8 @@ import { createSprites } from "./fx/sprites";
 import { paint } from "./render";
 import {
 	makeViewport,
+	toScreenX,
+	toScreenY,
 	toWorld,
 	towerViewport,
 	type Viewport,
@@ -181,6 +185,10 @@ export interface LoopDeps<E = ArenaEmit> {
 	readonly dpr: () => number;
 	readonly ctx: CanvasRenderingContext2D | null;
 	readonly canvas: HTMLCanvasElement;
+	/** The anchored-comment layer over the stage (null on the mini). */
+	readonly notes?: HTMLElement | null;
+	/** The fire beat seam (the host's cosmetic sound). */
+	readonly fire?: ((sound: "bright" | "heavy") => void) | undefined;
 	/** The camera override (027 D12): when present, every frame re-frames
 	 *  the viewport on the returned world point — the zoomed Tower camera
 	 *  rides the selected Tower as it moves. Absent (or null-answering,
@@ -242,6 +250,66 @@ export const createArenaLoop = <E = ArenaEmit>(
 	// The last rendered frame (027 R7): the click pick reads the entities'
 	// rendered positions off it — the same projection the painter drew.
 	let lastFrame: Frame | null = null;
+	// The fire beat: the node each tower ran last frame, so entering a
+	// fire frame is one transition, not a per-tick retrigger.
+	const lastFireNode = new Map<number, string>();
+	// Anchored comments: when each row first became visible to this mount;
+	// a note lives for NOTE_MS and then leaves the field.
+	const noteSeen = new Map<number, number>();
+	let lastNoteKey = "";
+	const NOTE_MS = 6_000;
+	const paintNotes = (now: FrameMs, vp: Viewport): void => {
+		if (deps.notes === undefined || deps.notes === null) return;
+		const rows = readFeedRows(deps.db);
+		const live = new Set<number>();
+		for (const row of rows) {
+			if (row.anchorX === undefined || row.anchorY === undefined) continue;
+			const text = row.note.length > 0 ? row.note : row.text;
+			if (text.length === 0) continue;
+			const id = Number(row.id);
+			live.add(id);
+			if (!noteSeen.has(id)) noteSeen.set(id, now);
+		}
+		for (const id of [...noteSeen.keys()]) {
+			if (!live.has(id)) noteSeen.delete(id);
+		}
+		const shown = rows
+			.filter((row) => {
+				const at = noteSeen.get(Number(row.id));
+				return (
+					at !== undefined &&
+					now - at < NOTE_MS &&
+					row.anchorX !== undefined &&
+					row.anchorY !== undefined
+				);
+			})
+			.slice(-4);
+		const key = shown
+			.map((row) => `${row.id}:${(row.note?.length ?? 0) > 0 ? row.note : row.text}`)
+			.join("|");
+		if (key === lastNoteKey) {
+			// Positions still follow the viewport (resize only).
+			for (const note of deps.notes.querySelectorAll<HTMLElement>(".arena-note")) {
+				const row = shown.find((r) => String(r.id) === note.dataset.noteId);
+				if (row?.anchorX === undefined || row.anchorY === undefined) continue;
+				note.style.left = `${toScreenX(vp, row.anchorX)}px`;
+				note.style.top = `${toScreenY(vp, row.anchorY)}px`;
+			}
+			return;
+		}
+		lastNoteKey = key;
+		deps.notes.textContent = "";
+		for (const row of shown) {
+			if (row.anchorX === undefined || row.anchorY === undefined) continue;
+			const note = document.createElement("div");
+			note.className = "arena-note";
+			note.dataset.noteId = String(row.id);
+			note.textContent = (row.note?.length ?? 0) > 0 ? (row.note ?? "") : row.text;
+			note.style.left = `${toScreenX(vp, row.anchorX)}px`;
+			note.style.top = `${toScreenY(vp, row.anchorY)}px`;
+			deps.notes.append(note);
+		}
+	};
 	// The one fade-in (008 R15a): the canvas mounts at opacity 0; the
 	// first painted frame flips it once and the token's transition does
 	// the rest — both profiles, never per frame.
@@ -310,6 +378,20 @@ export const createArenaLoop = <E = ArenaEmit>(
 			// The roster: the towers' owner hues read here, per frame, off
 			// the same snapshot the projection used (R46).
 			const players = readPlayers(deps.db);
+			for (const tower of world.towers) {
+				const current = tower.currentNode;
+				if (lastFireNode.get(tower.id) === current) continue;
+				lastFireNode.set(tower.id, current);
+				if (
+					current.length > 0 &&
+					fireNodesOf(tower.programJson).has(current)
+				) {
+					const cosmetics = cosmeticsOf(tower.programJson);
+					if (cosmetics.sound !== "standard") {
+						deps.fire?.(cosmetics.sound);
+					}
+				}
+			}
 
 			// Bearings: the segment direction and speed per entity — the
 			// nose tick, its closing gate, and the approach trail read them.
@@ -318,6 +400,7 @@ export const createArenaLoop = <E = ArenaEmit>(
 				bearings.set(key, bearingAt(row, now));
 			}
 			recordClosingProbe(projection, bearings);
+			paintNotes(now, vp);
 
 			// The ring: the events since the cursor are the only FX source
 			// (W8/R5 — no FX for events that never shipped).
@@ -359,6 +442,7 @@ export const createArenaLoop = <E = ArenaEmit>(
 							heading: m.heading,
 							weapon: m.frameWeapon,
 							colour: owner?.colour ?? null,
+							cosmetics: cosmeticsOf(m.programJson),
 						};
 					}),
 					reduced: deps.reduced(),
@@ -466,6 +550,9 @@ export interface ArenaMountBindings {
 	readonly sound?:
 		| ((events: ReadonlyArray<EventRow>, now: FrameMs) => void)
 		| undefined;
+	/** A Module's fire beat, by its cosmetic pack. The arena reports the
+	 *  beat; the host names the cue. */
+	readonly fire?: ((sound: "bright" | "heavy") => void) | undefined;
 }
 
 /** The one arena mount factory, parameterized by process name, profile
@@ -497,6 +584,10 @@ export const arenaMount = (
 						canvas.style.opacity = "0";
 						canvas.style.transition = `opacity ${ARENA.fadeInMs}ms ease`;
 						element.appendChild(canvas);
+						const notes = document.createElement("div");
+						notes.className = "arena-notes";
+						notes.setAttribute("aria-live", "polite");
+						element.appendChild(notes);
 						const ctx = canvas.getContext("2d");
 
 						/** The pick's host message (027 R7): a Tower selects its id,
@@ -523,6 +614,8 @@ export const arenaMount = (
 								dpr: () => window.devicePixelRatio || 1,
 								ctx,
 								canvas,
+								notes: profile === "stage" ? notes : null,
+								fire: bindings.fire,
 								died: (name) => bindings.died({ name }),
 								picked: pickMessage,
 								sound: bindings.sound,
@@ -574,6 +667,7 @@ export const arenaMount = (
 								document.removeEventListener("visibilitychange", onVisibility);
 								canvas.removeEventListener("click", onClick);
 								canvas.remove();
+								notes.remove();
 							},
 						};
 					}),

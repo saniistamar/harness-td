@@ -30,6 +30,11 @@ config :htd_service,
        :spa_dist,
        System.get_env("SPA_DIST") || Path.expand("../htd-web/dist", File.cwd!())
 
+# The pregame join code: the service's copy of the 600 secret. The
+# endpoint serves it only while the sim says the world is pregame.
+config :htd_service, :join_code, System.get_env("HTD_JOIN_CODE")
+config :htd_service, :stdb_db_name, System.get_env("HTD_DB_NAME", "htd")
+
 # Oracle runner (006 P5a/D4/D8): the token is the 600 secret; the gateway
 # trio is plain 644 boot env (the gateway attaches the real key server-side).
 # Guarded out of :test (F9): ambient exports on this host — a developer's

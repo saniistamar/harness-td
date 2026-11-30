@@ -278,6 +278,33 @@ const leakSound = (sampleRate: number): Float32Array => {
 	);
 };
 
+/** A tower's shot: a short ticked transient, the cosmetic pack's own
+ *  timbre. Quiet and dry — a defense fires often, so the cue is a texture,
+ *  never an announcement. */
+const fireSound = (
+	sampleRate: number,
+	pitch: number,
+	decayMs: number,
+	seed: number,
+): Float32Array => {
+	const count = ms(decayMs, sampleRate);
+	const tick = ms(10, sampleRate);
+	return softClip(
+		mix(new Float32Array(count), [
+			{
+				samples: bandpass(white(tick, seed), () => 1800 * pitch, sampleRate),
+				env: envelope(tick, sampleRate, 0.2, 2.4),
+				gain: 0.16,
+			},
+			{
+				samples: sweep("triangle", 620 * pitch, 340 * pitch, count, sampleRate),
+				env: envelope(count, sampleRate, 0.4, decayMs * 0.28),
+				gain: 0.07,
+			},
+		]),
+	);
+};
+
 // ---- the catalog ----
 
 /** The game's cues. Every name is a sound the page can play. */
@@ -287,6 +314,8 @@ export type Cue =
 	| "enemy.destroyed.swarm"
 	| "enemy.destroyed.tank"
 	| "enemy.destroyed.shield"
+	| "tower.fire.bright"
+	| "tower.fire.heavy"
 	| "core.leak";
 
 /** One cue: how long it runs, how long it waits between two plays, and
@@ -326,6 +355,16 @@ export const CUES: Readonly<Record<Cue, Sound>> = {
 		durationMs: SHIELD_MS,
 		minGapMs: 70,
 		render: ringSound,
+	},
+	"tower.fire.bright": {
+		durationMs: 70,
+		minGapMs: 90,
+		render: (rate) => fireSound(rate, 1.5, 70, 0x2f19),
+	},
+	"tower.fire.heavy": {
+		durationMs: 120,
+		minGapMs: 120,
+		render: (rate) => fireSound(rate, 0.7, 120, 0x6d2b),
 	},
 	"core.leak": {
 		durationMs: LEAK_MS,

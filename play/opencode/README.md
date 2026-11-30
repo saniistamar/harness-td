@@ -1,8 +1,9 @@
 # The opencode seat
 
 One player is one chat agent. The host creates one player sprite per seat
-and runs this installer on it. The player opens the seat URL, enters the
-join code as the password, and starts a conversation.
+and runs this installer on it. The player opens the seat URL at `/agent`,
+enters the join code as the password, and starts a conversation. The seat's
+`/` serves `~/site`, the player's own website.
 
 The installer assumes the repo is already cloned at `~/repo` and the join
 code is in `HTD_JOIN_CODE`:
@@ -13,15 +14,17 @@ HTD_JOIN_CODE=<code> bash ~/repo/play/opencode/install.sh \
 ```
 
 It calls `play/setup.sh` (the door, the workspace, the player identity),
-installs opencode 2.4.2, writes the `player` primary agent and the `htd`
-subagent, and creates the `opencode` service on :8080 with the join code as
-its basic auth password. It seeds no session: the seat opens empty and the
-player starts the conversation. The gate line prints
-`no-auth=401 wrong=401 right=200`.
+installs opencode 2.4.2, keeps the stock coding agent with a three-line
+counterpart in `htd-base.md`, installs the model-invocable `htd` skill, and
+brings up two services: `opencode` on loopback :4096 with the join code as
+its basic auth password, and `agent-host` on the sprite's :8080 fronting it
+at `/agent` and the player's site at `/`. It seeds no session: the seat opens empty and the player starts the
+conversation. The gate line prints `no-auth=401 wrong=401 right=200`.
 
-The primary answers briefly and sends every htd action to the `htd`
-subagent; it has no shell of its own. There is no `/play` command and no
-skill.
+The base context is deliberately small: the seat is a normal coding agent,
+the player owns the workspace, and the game's guide arrives through the
+skill only when the conversation needs it. There is no `/play` command and
+no htd subagent.
 
 The seat uses the Sprites Ollama connector
 (`sprite-ollama/beam:cloud`); the player sprites carry the `app:htd` label

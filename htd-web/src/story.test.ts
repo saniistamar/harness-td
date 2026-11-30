@@ -9,6 +9,7 @@ import { Command, given, message, model, story } from "foldkit/story";
 import { describe, expect, test } from "vitest";
 import {
 	ApplyMute,
+	FetchJoinCode,
 	HoldBanner,
 	init,
 	ResolveEnemy,
@@ -427,6 +428,8 @@ describe("the change feed", () => {
 					],
 				}),
 			),
+			Command.expectExact(FetchJoinCode),
+			Command.resolve(FetchJoinCode, Message.JoinCodeFetched({ code: "" })),
 			model((next) => {
 				expect(next.banner._tag).toBe("None");
 			}),
@@ -671,17 +674,6 @@ describe("the navigation and the rail", () => {
 			message(Message.Navigated({ screen: "modules" })),
 			model((next) => {
 				expect(next.screen).toBe("modules");
-			}),
-		);
-	});
-
-	test("UpgradePlayerSelected pins the selector", () => {
-		story(
-			update,
-			given(initial),
-			message(Message.UpgradePlayerSelected({ id: 2 })),
-			model((next) => {
-				expect(next.upgradePlayer._tag).toBe("Some");
 			}),
 		);
 	});

@@ -8,7 +8,6 @@ roster 1 · you are dia
   1 dia #40d0b0 · 30c · you
 towers
   —
-ladders energy t0 · cap 30 · next 40c · tower t0 · cap 6 · next 60c
 feed
   —
 tick 0 · 00:00 · 0.4s ago

@@ -141,6 +141,10 @@ export interface EncodedFeedRow {
 	actor: number;
 	text: string;
 	details: string;
+	note: string;
+	/** The arena anchor, absent on unanchored rows. */
+	anchorX?: number;
+	anchorY?: number;
 }
 
 /** `towers`, keyed by decimal id in the row id (u32 fits a number). */
@@ -208,6 +212,7 @@ export interface EncodedProjectile {
 /** `beams`, keyed by decimal u64 id. */
 export interface EncodedBeam {
 	identity: string;
+	tower: number;
 	x1: number;
 	y1: number;
 	x2: number;
@@ -330,6 +335,9 @@ export const TABLES_SCHEMA: TablesSchema = {
 		actor: { type: "number" },
 		text: { type: "string" },
 		details: { type: "string" },
+		note: { type: "string" },
+		anchorX: { type: "number" },
+		anchorY: { type: "number" },
 	},
 	[TABLES.waveStates]: {
 		identity: { type: "string" },
@@ -396,6 +404,7 @@ export const TABLES_SCHEMA: TablesSchema = {
 	},
 	[TABLES.beams]: {
 		identity: { type: "string" },
+		tower: { type: "number" },
 		x1: { type: "number" },
 		y1: { type: "number" },
 		x2: { type: "number" },

@@ -6,17 +6,17 @@
 
 use crate::programs;
 use crate::reducers::{
-    buy_tech, init, join, load_program, place_tower, post_feed, remove_tower, reset_world, start,
+    init, join, load_program, place_tower, post_feed, remove_tower, reset_world, start,
     tick, FEED_CAP, FEED_MAX_BYTES,
 };
 use crate::tables::{
     beams, catalog_bosses, catalog_economy, catalog_enemies, catalog_manifest, catalog_nodes,
-    catalog_scorecard, catalog_squads, catalog_tech_tree, catalog_waves, catalog_weapons,
+    catalog_scorecard, catalog_squads, catalog_waves, catalog_weapons,
     decide_answers, decide_requests, enemies, feed, players, projectiles, rng_secrets, runs,
     session_secrets, system_auth, tick_schedule, towers, wave_plans, wave_spawns, wave_splits,
     wave_states, worlds,
     CatalogEconomy, CatalogEnemy, CatalogManifest, CatalogNode, CatalogScorecard, CatalogSquad,
-    CatalogTech, CatalogWave, CatalogWeapon, DecideAnswer, DecideAnswerTag, DecideRequest, Enemy,
+    CatalogWave, CatalogWeapon, DecideAnswer, DecideAnswerTag, DecideRequest, Enemy,
     FeedRow, Player, SessionPhase, SystemAuth, TickSchedule, Tower, WavePlan, WaveSplit, World,
 };
 use crate::world::{
@@ -137,7 +137,7 @@ fn player_rows(test: &TestContext) -> Vec<Player> {
 /// returns the minted id. The first placement costs 10, inside walletStart.
 fn place_one(test: &TestContext) -> u32 {
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("tower placed");
     tower_rows(test).iter().map(|m| m.id).max().expect("the placed tower")
@@ -190,13 +190,13 @@ fn fund(test: &TestContext, amount: f64) {
 /// (027 D6/R29: a purchase moves the player's own cap, never the
 /// allocation). One tier lifts the boot cap 30 to 32.
 fn raise_energy_cap(test: &TestContext, tiers: usize) {
-    fund(test, 1_000_000.0);
-    for _ in 0..tiers {
-        test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-            buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
-        })
-        .expect("tier affordable and in chain");
-    }
+    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
+        let mut p = ctx.db.players().id().find(1).unwrap();
+        p.energy_cap = crate::content::Content::shared().energy_cap_base + (tiers as u32) * 2;
+        ctx.db.players().id().update(p);
+        Ok(())
+    })
+    .unwrap();
 }
 
 /// Replace the naive boot tower with the flagship: place a fresh tower at
@@ -207,7 +207,7 @@ fn raise_energy_cap(test: &TestContext, tiers: usize) {
 fn install_flagship(test: &TestContext) {
     fund(test, 1_000_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("fresh tower placed");
     assert_eq!(
@@ -248,6 +248,10 @@ fn push_to_as(test: &TestContext, player_id: u32, tower_id: u32, program: &str) 
             tower_id,
             program.to_owned(),
             "test.json".to_owned(),
+            String::new(),
+            0.0,
+            0.0,
+            false,
         )
     })
 }
@@ -320,13 +324,13 @@ fn load_program_refuses_invalid_and_keeps_the_old_running() {
     let test = ctx();
     session(&test);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("a tower placed");
     push(&test, "{oops").expect("a refusal is a row, not an error");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_MALFORMED"), "refusal: {}", refused.text);
-    assert!(refused.text.contains("test.json"), "the row names the program: {}", refused.text);
+    assert!(refused.details.contains("E_MALFORMED"), "refusal: {}", refused.text);
+    assert!(refused.details.contains("test.json"), "the row names the program: {}", refused.text);
     let row = &tower_rows(&test)[0];
     assert_eq!(row.program_json, "", "nothing was running to keep");
     assert!(row.pending_json.is_empty(), "nothing staged");
@@ -368,7 +372,7 @@ fn movement_changes_tower_position_and_arms_the_latch() {
     let test = ctx();
     session(&test);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("a tower placed");
     // RELOCATE draws 15, inside the boot purse's cap 30 (027 D6: caps are
@@ -414,12 +418,12 @@ fn placement_costs_rise_and_the_cap_holds() {
     // 10·2⁰ = 10, charged to the player's own purse (D6).
     fund(&test, 100.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("first placement");
     assert_eq!(player_rows(&test)[0].credits, 90.0, "cost 10");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0, String::new(), 0.0, 0.0, false)
     })
     .expect("second placement");
     assert_eq!(player_rows(&test)[0].credits, 70.0, "cost 20 — the count is the player's own");
@@ -427,160 +431,28 @@ fn placement_costs_rise_and_the_cap_holds() {
     // refill, take the last slots, refuse the seventh tower.
     fund(&test, 1_000_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("third placement");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -300.0, 300.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -300.0, 300.0, String::new(), 0.0, 0.0, false)
     })
     .expect("fourth placement");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, -400.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, -400.0, String::new(), 0.0, 0.0, false)
     })
     .expect("fifth placement");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, -400.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, -400.0, String::new(), 0.0, 0.0, false)
     })
     .expect("sixth placement fills the own cap");
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| {
-            place_tower(ctx, PLAYER_CODE.to_owned(), 1, 300.0, 300.0)
+            place_tower(ctx, PLAYER_CODE.to_owned(), 1, 300.0, 300.0, String::new(), 0.0, 0.0, false)
         })
         .unwrap_err();
     assert!(err.contains("E_TOWER_CAP"), "{err}");
     assert_eq!(tower_rows(&test).len(), 6);
-}
-
-#[test]
-fn buy_tech_purchases_and_debits_the_purse() {
-    // 027 D6/R29: the purchase path — a ladder tier buys with its
-    // predecessor held, enough credits, and the charge lands on the
-    // actor's purse with the actor's own cap. Pregame is live rows
-    // (027 R9): the purchase works before start.
-    let test = ctx();
-    lobby(&test);
-    fund(&test, 1_000.0);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
-        .expect("the ladder's first tier is purchasable");
-    let players = player_rows(&test);
-    assert_eq!(players[0].credits, 960.0, "the first tier costs 40");
-    assert_eq!(players[0].energy_tier, 1, "the chain advanced");
-    assert_eq!(players[0].energy_cap, 32, "base 30 + the tier's raise 2");
-    fund(&test, 79.0);
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_POOR"), "the second tier costs 80 — {err}");
-    fund(&test, 80.0);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
-        .expect("tier two buys with tier one held (R29)");
-    let players = player_rows(&test);
-    assert_eq!(players[0].energy_tier, 2);
-    assert_eq!(players[0].energy_cap, 34, "the cap moves with the chain");
-    assert_eq!(players[0].tower_tier, 0, "the other ladder untouched");
-    assert_eq!(players[0].tower_cap, crate::content::Content::shared().tower_cap_base);
-}
-
-#[test]
-fn buy_tech_refuses_retired_ids_unknown_and_poor() {
-    // 027 D8/R29: scaling only — the one-off raises and unlock-effect
-    // nodes deleted from the tree, so their retired ids refuse like any
-    // unknown id; a thin purse refuses.
-    let test = ctx();
-    lobby(&test);
-    // A retired one-off raise id: gone from the tree.
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energy2".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_NO_TECH"), "{err}");
-    // A retired unlock-effect id refuses the same way.
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "beam".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_NO_TECH"), "{err}");
-    // Unknown id.
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "nope".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_NO_TECH"), "{err}");
-    // Poor: the tower ladder's first tier costs 60.
-    fund(&test, 5.0);
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_POOR"), "{err}");
-}
-
-#[test]
-fn buy_tech_buys_ladder_tiers_until_the_bound() {
-    // 029's chain and bound: a tier costs cost × growth^(tiers held); the
-    // tower ladder stops at its bound — and the player's own tower cap
-    // moves with the raises (D6).
-    let test = ctx();
-    lobby(&test);
-    fund(&test, 10_000.0);
-    for (expected_cost, expected_cap) in [(60.0, 7), (120.0, 8), (240.0, 9), (480.0, 10)] {
-        let before = player_rows(&test)[0].credits;
-        test.with_reducer_tx(TestAuth::internal(), |ctx| {
-            buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned())
-        })
-        .expect("the bounded ladder takes another tier");
-        let players = player_rows(&test);
-        assert_eq!(players[0].credits, before - expected_cost, "tier cost doubles");
-        assert_eq!(players[0].tower_cap, expected_cap, "base 6 + the bought tiers");
-        assert_eq!(players[0].tower_tier, (expected_cap - 6) as u32, "the chain counts the tiers");
-    }
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_MAXED"), "{err}");
-    // The energy ladder is unbounded: no bound refuses it (the doubling
-    // price is the wall, not a bound).
-    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
-        .expect("the energy ladder's first tier");
-    assert_eq!(
-        player_rows(&test)[0].credits,
-        10_000.0 - 900.0 - 40.0,
-        "the four tower tiers and one energy tier debited"
-    );
-}
-
-#[test]
-fn the_ladder_tiers_survive_a_death_and_a_reset_restores_the_bases() {
-    // 027 D2/R10: tier purchases persist across wave clears and death
-    // restarts; a reset restores the manifest bases.
-    let test = ctx();
-    session(&test);
-    fund(&test, 1_000.0);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
-        .expect("the purchase");
-    // A death restart: drain health and let a leak land.
-    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
-        let id = ctx.database_identity();
-        let mut w = ctx.db.worlds().identity().find(id).unwrap();
-        w.health = 0.0;
-        ctx.db.worlds().identity().update(w);
-        Ok(())
-    })
-    .unwrap();
-    step(&test, 1);
-    assert_eq!(world_row(&test).restarts, 1, "the wave restarted");
-    let players = player_rows(&test);
-    assert_eq!(players[0].energy_tier, 1, "the tiers survive the death");
-    assert_eq!(players[0].energy_cap, 32, "the cap survives the death");
-    reset_world_tx(&test);
-    let players = player_rows(&test);
-    assert_eq!(players[0].energy_tier, 0, "the tiers reset to the bases");
-    assert_eq!(
-        players[0].energy_cap,
-        crate::content::Content::shared().energy_cap_base,
-        "the cap resets to the base"
-    );
-    assert_eq!(
-        players[0].credits,
-        crate::world::boot_resource(),
-        "the purse resets to walletStart"
-    );
 }
 
 #[test]
@@ -725,7 +597,7 @@ fn load_program_refuses_oversized_payloads_before_parsing() {
     assert!(payload.len() > 65_536, "payload is past the cap: {}", payload.len());
     push(&test, &payload).expect("a refusal is a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_TOO_LARGE"), "byte cap refused first: {}", refused.text);
+    assert!(refused.details.contains("E_TOO_LARGE"), "byte cap refused first: {}", refused.text);
     let row = &tower_rows(&test)[0];
     assert_eq!(row.program_json, "", "nothing was running");
     assert!(row.pending_json.is_empty(), "nothing staged");
@@ -749,21 +621,21 @@ fn the_refusal_order_is_no_tower_malformed_too_large_compile_energy() {
     lobby(&test);
     place_one(&test);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        load_program(ctx, PLAYER_CODE.to_owned(), 1, 99, programs::SWEEPER.to_owned(), "test.json".to_owned())
+        load_program(ctx, PLAYER_CODE.to_owned(), 1, 99, programs::SWEEPER.to_owned(), "test.json".to_owned(), String::new(), 0.0, 0.0, false)
     })
     .expect("E_NO_TOWER lands as a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_NO_TOWER"), "no such tower first: {}", refused.text);
+    assert!(refused.details.contains("E_NO_TOWER"), "no such tower first: {}", refused.text);
     push(&test, "{oops").expect("a refusal is a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_MALFORMED"), "malformed second: {}", refused.text);
+    assert!(refused.details.contains("E_MALFORMED"), "malformed second: {}", refused.text);
     push(&test, &"x".repeat(70_000)).expect("a refusal is a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_TOO_LARGE"), "byte cap third: {}", refused.text);
+    assert!(refused.details.contains("E_TOO_LARGE"), "byte cap third: {}", refused.text);
     push(&test, r#"{"version":1,"nodes":[],"edges":[]}"#).expect("a refusal is a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
     assert!(
-        refused.text.contains("E_START_COUNT") && !refused.text.contains("E_ENERGY"),
+        refused.details.contains("E_START_COUNT") && !refused.details.contains("E_ENERGY"),
         "compile codes before energy: {}",
         refused.text
     );
@@ -779,12 +651,12 @@ fn the_refusal_order_is_no_tower_malformed_too_large_compile_energy() {
         .collect();
     refused_rows.sort_by_key(|r| r.id);
     assert_eq!(refused_rows.len(), 4, "one row per refused load");
-    assert!(refused_rows[0].text.contains("E_NO_TOWER"), "no-tower first");
-    assert!(refused_rows[1].text.contains("E_MALFORMED"), "malformed second");
-    assert!(refused_rows[2].text.contains("E_TOO_LARGE"), "too-large third");
-    assert!(refused_rows[3].text.contains("E_START_COUNT"), "compile codes fourth");
+    assert!(refused_rows[0].details.contains("E_NO_TOWER"), "no-tower first");
+    assert!(refused_rows[1].details.contains("E_MALFORMED"), "malformed second");
+    assert!(refused_rows[2].details.contains("E_TOO_LARGE"), "too-large third");
+    assert!(refused_rows[3].details.contains("E_START_COUNT"), "compile codes fourth");
     assert!(
-        !refused_rows[3].text.contains("E_ENERGY"),
+        !refused_rows[3].details.contains("E_ENERGY"),
         "compile codes before energy"
     );
 }
@@ -800,15 +672,15 @@ fn staged_loads_cannot_overcommit_the_pool() {
     session(&test);
     fund(&test, 1_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("a first tower placed");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("a second tower placed");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0, String::new(), 0.0, 0.0, false)
     })
     .expect("a third tower placed");
     let towers = tower_rows(&test);
@@ -831,7 +703,7 @@ fn staged_loads_cannot_overcommit_the_pool() {
     assert_eq!(&tower_rows(&test)[1].pending_json, &spinner, "reserved");
     push_to(&test, third, &spinner).expect("the refusal lands as a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_ENERGY"), "the third staged load overcommits: {}", refused.text);
+    assert!(refused.details.contains("E_ENERGY"), "the third staged load overcommits: {}", refused.text);
     assert!(&tower_rows(&test)[2].pending_json.is_empty(), "nothing staged on the refusal");
     // The old programs still run; after the swap lands the reservation
     // releases and the freed draw covers the same program on tower three.
@@ -851,19 +723,19 @@ fn removing_a_tower_frees_its_draw() {
     session(&test);
     fund(&test, 300.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("first tower placed");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0, String::new(), 0.0, 0.0, false)
     })
     .expect("second tower placed");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("third tower placed");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, -400.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, -400.0, String::new(), 0.0, 0.0, false)
     })
     .expect("fourth tower placed");
     let spinner = grenade_spinner_program();
@@ -874,9 +746,9 @@ fn removing_a_tower_frees_its_draw() {
     push_to(&test, 3, &spinner).expect("second staged load reserves (16 + 9 = 25 ≤ 30)");
     push_to(&test, 4, &spinner).expect("the refusal lands as a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_ENERGY"), "overcommitted with the sweep live: {}", refused.text);
+    assert!(refused.details.contains("E_ENERGY"), "overcommitted with the sweep live: {}", refused.text);
     // Tower one goes; its live 7 frees.
-    test.with_reducer_tx(TestAuth::internal(), |ctx| remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1, String::new(), 0.0, 0.0, false))
         .expect("tower one removed");
     push_to(&test, 4, &spinner).expect("the freed draw covers the same load");
     assert_eq!(
@@ -996,11 +868,11 @@ fn reset_world_keeps_tower_ids_monotonic() {
     session(&test);
     fund(&test, 1_000_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("first placement");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0, String::new(), 0.0, 0.0, false)
     })
     .expect("second placement");
     assert_eq!(tower_rows(&test).iter().map(|m| m.id).max(), Some(2));
@@ -1010,14 +882,14 @@ fn reset_world_keeps_tower_ids_monotonic() {
     assert_eq!(tower_rows(&test).len(), 0, "the field wipes");
     // A placement after the reset continues from 3, without a collision.
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("placement after the reset");
     assert_eq!(tower_rows(&test).iter().map(|m| m.id).max(), Some(3));
     // Idempotent: the second reset keeps the counter forward.
     reset_world_tx(&test);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, -400.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, -400.0, String::new(), 0.0, 0.0, false)
     })
     .expect("placement after the second reset");
     assert_eq!(tower_rows(&test).iter().map(|m| m.id).max(), Some(4));
@@ -1025,7 +897,7 @@ fn reset_world_keeps_tower_ids_monotonic() {
 
 fn reset_world_tx(test: &TestContext) {
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        reset_world(ctx, PLAYER_CODE.to_owned(), 1)
+        reset_world(ctx, PLAYER_CODE.to_owned(), 1, String::new(), 0.0, 0.0, false)
     })
     .expect("reset_world should run");
 }
@@ -1793,6 +1665,7 @@ fn a_delayed_squad_does_not_clear_until_its_members_walk_in() {
             bearing: 2.1,
         }],
         fired: 0,
+        hp_scale: 1.0,
     });
     let last = state.plan.as_ref().expect("planned").last_arrival();
     assert_eq!(last, 61, "fire tick 1 + the squad's 3.0 s member delay");
@@ -2055,6 +1928,7 @@ fn plan_rows_prune_to_the_last_twenty_waves() {
                 boss: false,
                 carriers: vec![],
                 fired: 0,
+                hp_scale: 1.0,
             });
             ctx.db.wave_spawns().insert(crate::tables::WaveSpawn {
                 id: 0,
@@ -2132,11 +2006,12 @@ fn a_mid_wave_load_keeps_the_plan_in_flight_and_shapes_the_next_boundary() {
     );
     let plan2 = state.plan.as_ref().expect("the boundary planned wave 2");
     assert_eq!(plan2.wave, 2);
-    let expected = plan_for(
+    let expected = crate::world::plan_for_with_sectors(
         2,
         &(0..crate::content::Content::shared().squads.len()).collect::<Vec<_>>(),
         &[profile_after],
         plan2.nonce,
+        &state.defense_sectors(),
     );
     assert_eq!(
         plan2.spawns, expected.spawns,
@@ -2172,6 +2047,7 @@ fn squads_spawn_their_formation_at_one_bearing_over_the_member_delays() {
             bearing,
         }],
         fired: 0,
+        hp_scale: 1.0,
     });
     // The fire tick is wave-tick 1; the last member (delay 2.0 s) walks in
     // at wave-tick 41. Check right after the formation is complete: each
@@ -2229,6 +2105,7 @@ fn delayed_members_walk_in_on_their_own_ticks() {
             bearing: 2.1,
         }],
         fired: 0,
+        hp_scale: 1.0,
     });
     let members = squad.members.len();
     let at_tick = |state: &SimState| state.enemies.len();
@@ -2709,14 +2586,14 @@ fn decide_remove_tower_orphans_are_reaped_by_ttl() {
     session(&test);
     fund(&test, 1_000.0);
     place_one(&test);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, -300.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, -300.0, 0.0, String::new(), 0.0, 0.0, false))
         .expect("second tower placed");
     let second = tower_rows(&test).iter().find(|m| m.id == 2).expect("tower 2").id;
     push_to(&test, second, DECIDE_NOUL_PROGRAM).expect("decide program on tower 2");
     step(&test, 1);
     assert_eq!(request_rows(&test).len(), 1);
     assert_eq!(request_rows(&test)[0].tower_id, 2);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| remove_tower(ctx, PLAYER_CODE.to_owned(), 1, second))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| remove_tower(ctx, PLAYER_CODE.to_owned(), 1, second, String::new(), 0.0, 0.0, false))
         .expect("tower removed");
     step(&test, 620);
     assert!(request_rows(&test).is_empty(), "the orphaned request was reaped by TTL");
@@ -2788,7 +2665,7 @@ fn reset_world_preserves_the_claim_and_the_chain() {
         .expect("chain row")
         .seed;
 
-    test.with_reducer_tx(TestAuth::internal(), |ctx| reset_world(ctx, PLAYER_CODE.to_owned(), 1)).expect("reset");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| reset_world(ctx, PLAYER_CODE.to_owned(), 1, String::new(), 0.0, 0.0, false)).expect("reset");
 
     assert_eq!(claim(&test).unwrap(), "verified", "the claim survived the reset (002 R19)");
     let seed_after = test
@@ -3118,25 +2995,19 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
         rows.sort_by_key(|r| r.id);
         rows
     };
-    // The empty field leaks everything (027 D4: no boot tower) — leak rows
-    // with the damage; the first squad walks in from the rim, so the first
-    // leak lands inside 900 ticks.
+    // The empty field leaks everything (027 D4: no boot tower); the leak
+    // itself is telemetry now, not a feed row.
     step(&test, 900);
-    assert!(feed_rows(&test).iter().any(|r| r.kind == "leak" && r.text.contains("health")));
-    // Purchase.
-    fund(&test, 1_000.0);
-    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
-        .expect("the ladder tier affordable");
-    assert!(feed_rows(&test).iter().any(|r| r.kind == "purchase" && r.text.contains("energyTier")));
+    assert!(feed_rows(&test).iter().all(|r| r.kind != "leak"));
     // Place and remove.
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false))
         .expect("placed");
-    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1))
+    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1, String::new(), 0.0, 0.0, false))
         .expect("removed");
-    assert!(feed_rows(&test).iter().any(|r| r.kind == "place" && r.text.contains("tower 1")));
-    assert!(feed_rows(&test).iter().any(|r| r.kind == "remove" && r.text.contains("tower 1")));
+    assert!(feed_rows(&test).iter().any(|r| r.kind == "place" && r.details.contains("tower: 1")));
+    assert!(feed_rows(&test).iter().any(|r| r.kind == "remove" && r.details.contains("tower: 1")));
     // A tower to load into: the second placement (the first was removed).
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false))
         .expect("placed");
     // A refused load carries the codes it refused with, in a row that
     // survives (024 D2: the reducer has no refusal Err path); an accepted
@@ -3144,16 +3015,14 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
     let bad_program = "{\"version\":1,\"nodes\":[],\"edges\":[]}";
     push(&test, bad_program).expect("the refusal lands as a row");
     assert!(
-        last_row(&test, "load_refused").expect("refusal row").text.contains("E_START_COUNT"),
+        last_row(&test, "load_refused").expect("refusal row").details.contains("E_START_COUNT"),
         "the refusal carries its codes"
     );
-    // A ladder tier lifts the pool for RELOCATE (15) over the live draw.
-    fund(&test, 1_000.0);
-    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned()))
-        .expect("the ladder tier affordable");
+    // A wave-derived cap lifts the pool for RELOCATE (15) over the live draw.
+    raise_energy_cap(&test, 1);
     push(&test, programs::RELOCATE).expect("relocate staged");
     let accepted = last_row(&test, "load_accepted").expect("acceptance row");
-    assert_eq!(accepted.text, "tower 2 program live", "the headline is the party fact: {}", accepted.text);
+    assert_eq!(accepted.text, "module loaded", "the headline is static: {}", accepted.text);
     assert!(
         accepted.details.contains("module: test.json") && accepted.details.contains("draw:"),
         "the module and its draw ride the details: {}",
@@ -3175,18 +3044,12 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
     step(&test, 1);
     assert!(world_row(&test).restarts >= 1, "the depleted core died");
     let death = last_row(&test, "core_death").expect("the death row");
-    assert!(death.text.contains("restart"), "the row carries the restart count: {}", death.text);
+    assert_eq!(death.text, "core breached");
+    assert!(death.details.contains("restart:"), "the row carries the restart count: {}", death.details);
     assert!(feed_rows(&test).iter().all(|r| r.kind != "wave_restart"), "the pair is folded");
     // The wave clear: hold the field with GUARD. RELOCATE (15) is live, so
-    // the pool needs 44 — the test bought two tiers earlier (34), five
-    // more lift it to 44 (40·2^(t−1) each — the doubling is the wall).
-    fund(&test, 10_000_000.0);
-    for _ in 0..5 {
-        test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-            buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
-        })
-        .expect("the cap ladder takes another tier");
-    }
+    // the pool needs 44; the test sets the cap directly.
+    raise_energy_cap(&test, 7);
     push(&test, programs::GUARD).expect("guard staged");
     step(&test, 4000);
     let w = world_row(&test);
@@ -3196,10 +3059,11 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
         .iter()
         .find(|r| r.kind == "wave_clear")
         .expect("the wave clear row");
-    assert!(clear_row.text.contains("cleared") && clear_row.text.contains("×"), "{}", clear_row.text);
+    assert_eq!(clear_row.text, "wave cleared");
+    assert!(clear_row.details.contains("×"), "{}", clear_row.details);
     // Agent prose, and the refusals.
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        post_feed(ctx, PLAYER_CODE.to_owned(), 1, "switching to grenades next wave".to_owned())
+        post_feed(ctx, PLAYER_CODE.to_owned(), 1, "switching to grenades next wave".to_owned(), 0.0, 0.0, false)
     })
     .expect("prose accepted");
     assert!(feed_rows(&test).iter().any(|r| r.kind == "agent"));
@@ -3207,7 +3071,7 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
     // A reset closes the run: the player's boundary row lands (024 D13).
     reset_world_tx(&test);
     assert!(
-        feed_rows(&test).iter().any(|r| r.kind == "reset" && r.text.contains("run 2")),
+        feed_rows(&test).iter().any(|r| r.kind == "reset" && r.details.contains("run: 2")),
         "the reset row names the new run"
     );
 
@@ -3219,15 +3083,11 @@ fn the_feed_carries_the_system_rows_and_the_prose() {
     kinds.dedup();
     let mut expected = vec![
         "agent",
-        "join",
-        "leak",
         "load_accepted",
         "load_refused",
         "place",
-        "purchase",
         "remove",
         "reset",
-        "start",
         "core_death",
         "wave_clear",
     ];
@@ -3245,7 +3105,7 @@ fn post_feed_refuses_bad_prose_and_caps_the_table() {
     let test = ctx();
     session(&test);
     let post = |test: &TestContext, text: &str| -> Result<(), String> {
-        test.with_reducer_tx(TestAuth::internal(), |ctx| post_feed(ctx, PLAYER_CODE.to_owned(), 1, text.to_owned()))
+        test.with_reducer_tx(TestAuth::internal(), |ctx| post_feed(ctx, PLAYER_CODE.to_owned(), 1, text.to_owned(), 0.0, 0.0, false))
     };
     post(&test, "").expect_err("empty prose refuses");
     // E_MALFORMED for the empty payload.
@@ -3270,9 +3130,9 @@ fn post_feed_refuses_bad_prose_and_caps_the_table() {
     let mut rows: Vec<FeedRow> = test.db.feed().identity().filter(id).collect();
     assert_eq!(rows.len(), FEED_CAP, "the cap holds");
     rows.sort_by_key(|r| r.id);
-    assert!(rows.iter().all(|r| !r.text.contains("prose-000")), "the oldest dropped");
+    assert!(rows.iter().all(|r| !r.note.contains("prose-000")), "the oldest dropped");
     assert!(
-        rows.last().map(|r| r.text.contains(&format!("prose-{:03}", FEED_CAP + 43))) == Some(true),
+        rows.last().map(|r| r.note.contains(&format!("prose-{:03}", FEED_CAP + 43))) == Some(true),
         "the newest prose survives"
     );
 }
@@ -3293,39 +3153,25 @@ fn the_system_rows_aggregate_per_kind_per_tick() {
     };
     // Two placements inside one tick window: one row, both texts joined.
     fund(&test, 1_000.0);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false))
         .expect("placed");
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0, String::new(), 0.0, 0.0, false))
         .expect("placed");
     let place_rows = feed_rows(&test, "place");
     assert_eq!(place_rows.len(), 1, "the tick's placements fold into one row");
+    assert_eq!(place_rows[0].text, "tower placed");
     assert!(
-        place_rows[0].text.contains("tower 1") && place_rows[0].text.contains("tower 2"),
+        place_rows[0].details.contains("tower: 1") && place_rows[0].details.contains("tower: 2"),
         "the folded row carries both placements: {}",
-        place_rows[0].text
+        place_rows[0].details
     );
-    // The leak row keeps its count-and-damage shape (the tick posts it
-    // once, already aggregated).
-    step(&test, 900);
-    let leaks = feed_rows(&test, "leak");
-    assert!(
-        leaks.iter().all(|r| r.text.contains("leaked") && r.text.contains("health")),
-        "leak rows carry the count and the damage: {:?}",
-        leaks.iter().map(|r| r.text.clone()).collect::<Vec<_>>()
-    );
-    // One leak row per leaking tick: the tick's leaks fold, the ticks don't.
-    let mut ticks: Vec<u64> = leaks.iter().map(|r| r.tick).collect();
-    ticks.sort();
-    let before = ticks.len();
-    ticks.dedup();
-    assert_eq!(ticks.len(), before, "one leak row per tick: {:?}", leaks.iter().map(|r| (r.tick, r.text.clone())).collect::<Vec<_>>());
     // Agent prose never folds: each post stays its own row.
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        post_feed(ctx, PLAYER_CODE.to_owned(), 1, "first prose".to_owned())
+        post_feed(ctx, PLAYER_CODE.to_owned(), 1, "first prose".to_owned(), 0.0, 0.0, false)
     })
     .expect("prose accepted");
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        post_feed(ctx, PLAYER_CODE.to_owned(), 1, "second prose".to_owned())
+        post_feed(ctx, PLAYER_CODE.to_owned(), 1, "second prose".to_owned(), 0.0, 0.0, false)
     })
     .expect("prose accepted");
     let agent_rows = feed_rows(&test, "agent");
@@ -3342,29 +3188,15 @@ fn the_system_rows_aggregate_per_kind_per_tick() {
 fn feed_rows_carry_actor_and_details() {
     let test = ctx();
     session(&test);
-    // The session events: join attributes the player, start is the system's.
-    // R47: the join's headline is the name; the details column stays empty —
-    // the colour rides the author chip and the roster, the id the actor.
-    let join_row = last_row(&test, "join").expect("the join row");
-    assert_eq!(join_row.actor, 1);
-    assert_eq!(join_row.text, "host joined", "the join's headline: {}", join_row.text);
-    assert!(join_row.details.is_empty(), "the join carries no KV details: {}", join_row.details);
-    let start_row = last_row(&test, "start").expect("the start row");
-    assert_eq!(start_row.actor, 0);
-    assert_eq!(start_row.details, "roster: 1 · rate: 1");
-    // The action rows carry their facts.
+    // Join and start no longer land event rows; the action rows carry
+    // their facts.
+    assert!(last_row(&test, "join").is_none(), "no join event row");
+    assert!(last_row(&test, "start").is_none(), "no start event row");
     place_one(&test);
     let place_row = last_row(&test, "place").expect("the place row");
     assert_eq!(place_row.actor, 1);
-    assert_eq!(place_row.details, "cost: 10");
-    fund(&test, 1_000.0);
-    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
-    })
-    .expect("the ladder tier affordable");
-    let purchase_row = last_row(&test, "purchase").expect("the purchase row");
-    assert_eq!(purchase_row.actor, 1);
-    assert_eq!(purchase_row.details, "node: energyTier · tier: 1 · cost: 40");
+    assert_eq!(place_row.details, "tower: 1 · cost: 10");
+    raise_energy_cap(&test, 1);
     push(&test, programs::RELOCATE).expect("relocate staged");
     let accepted = last_row(&test, "load_accepted").expect("the acceptance row");
     assert_eq!(accepted.actor, 1);
@@ -3376,7 +3208,7 @@ fn feed_rows_carry_actor_and_details() {
     // Prose: the poster is the actor, the details stay empty — the prose
     // carries itself.
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        post_feed(ctx, PLAYER_CODE.to_owned(), 1, "switching to grenades".to_owned())
+        post_feed(ctx, PLAYER_CODE.to_owned(), 1, "switching to grenades".to_owned(), 0.0, 0.0, false)
     })
     .expect("prose accepted");
     let prose = last_row(&test, "agent").expect("the prose row");
@@ -3400,7 +3232,7 @@ fn folds_per_kind_and_actor() {
     };
     let place_as = |test: &TestContext, player_id: u32, x: f64| -> Result<(), String> {
         test.with_reducer_tx(TestAuth::internal(), |ctx| {
-            place_tower(ctx, PLAYER_CODE.to_owned(), player_id, x, 0.0)
+            place_tower(ctx, PLAYER_CODE.to_owned(), player_id, x, 0.0, String::new(), 0.0, 0.0, false)
         })
     };
     fund_as(&test, 1, 1_000.0);
@@ -3414,10 +3246,8 @@ fn folds_per_kind_and_actor() {
     assert_eq!(places.len(), 2, "the fold is per (kind, actor): {:?}", places.iter().map(|r| (r.actor, r.text.clone())).collect::<Vec<_>>());
     let first = places.iter().find(|r| r.actor == 1).expect("player 1's row");
     let second = places.iter().find(|r| r.actor == 2).expect("player 2's row");
-    assert!(first.text.contains("tower 1") && first.text.contains("tower 2"), "{}", first.text);
-    assert!(second.text.contains("tower 3") && second.text.contains("tower 4"), "{}", second.text);
-    assert_eq!(first.details, "cost: 10", "the fold keeps the first row's facts");
-    assert_eq!(second.details, "cost: 10");
+    assert!(first.details.contains("tower: 1") && first.details.contains("tower: 2"), "{}", first.details);
+    assert!(second.details.contains("tower: 3") && second.details.contains("tower: 4"), "{}", second.details);
 }
 
 /// Different players' rows never merge attribution (027 R13/D11): each row
@@ -3434,22 +3264,20 @@ fn cross_player_rows_never_merge() {
         rows.sort_by_key(|r| r.id);
         rows
     };
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false))
         .expect("placed");
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 2, -600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 2, -600.0, 0.0, String::new(), 0.0, 0.0, false))
         .expect("placed");
     let places = rows_of(&test, "place");
     assert_eq!(places.len(), 2, "same kind, same tick, different actors: two rows");
     let one = places.iter().find(|r| r.actor == 1).expect("player 1's row");
     let two = places.iter().find(|r| r.actor == 2).expect("player 2's row");
-    assert!(one.text.contains("tower 1") && !one.text.contains("tower 2"), "{}", one.text);
-    assert!(two.text.contains("tower 2") && !two.text.contains("tower 1"), "{}", two.text);
-    assert_eq!(one.details, "cost: 10");
-    assert_eq!(two.details, "cost: 10");
+    assert!(one.details.contains("tower: 1") && !one.details.contains("tower: 2"), "{}", one.details);
+    assert!(two.details.contains("tower: 2") && !two.details.contains("tower: 1"), "{}", two.details);
     // The prose too: two voices, four rows, each attributed to its poster.
     for (player, text) in [(1u32, "one"), (2, "two"), (1, "three"), (2, "four")] {
         test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-            post_feed(ctx, PLAYER_CODE.to_owned(), player, text.to_owned())
+            post_feed(ctx, PLAYER_CODE.to_owned(), player, text.to_owned(), 0.0, 0.0, false)
         })
         .expect("prose accepted");
     }
@@ -3468,7 +3296,7 @@ fn post_budget_refuses() {
     session_pair(&test);
     let post = |test: &TestContext, player_id: u32, text: &str| -> Result<(), String> {
         test.with_reducer_tx(TestAuth::internal(), |ctx| {
-            post_feed(ctx, PLAYER_CODE.to_owned(), player_id, text.to_owned())
+            post_feed(ctx, PLAYER_CODE.to_owned(), player_id, text.to_owned(), 0.0, 0.0, false)
         })
     };
     let agent_rows = |test: &TestContext, player_id: u32| -> Vec<FeedRow> {
@@ -3524,10 +3352,10 @@ fn wave_ended_carries_split() {
         assert_eq!(row.actor, 0, "the wave-ended event is the system's");
         let run_start = test.db.runs().id().find(split.run).expect("the run row").run_start_tick;
         let split_s = (split.clear_tick - run_start) as f64 * crate::world::TICK_MS as f64 / 1000.0;
-        assert_eq!(
-            row.details,
-            format!("wave: {} · split: {split_s:.1}", split.wave),
-            "the details carry the wave's split"
+        assert!(
+            row.details.starts_with(&format!("wave: {} · split: {split_s:.1}s · squads: ", split.wave)),
+            "the details carry the wave's split and squads: {}",
+            row.details
         );
     }
 }
@@ -3546,28 +3374,11 @@ fn cap_and_leak_filter_unchanged() {
         rows.sort_by_key(|r| r.id);
         rows
     };
-    // The leak rows: the empty field leaks everything — one row per
-    // leaking tick, the system's, the count and damage in the details.
-    step(&test, 900);
-    let leaks = rows_of(&test, "leak");
-    assert!(!leaks.is_empty(), "the empty field leaks");
-    assert!(leaks.iter().all(|r| r.actor == 0), "the leak rows are the system's");
-    assert!(
-        leaks.iter().all(|r| r.details.contains("count: ")
-            && r.details.contains("damage: ")
-            && r.details.contains("health: ")),
-        "the leak facts: {:?}",
-        leaks.first().map(|r| r.details.clone())
-    );
-    let mut ticks: Vec<u64> = leaks.iter().map(|r| r.tick).collect();
-    ticks.sort_unstable();
-    ticks.dedup();
-    assert_eq!(ticks.len(), leaks.len(), "one leak row per leaking tick");
     // The cap: flood past 256 rows — four posts per tick, R20's budget —
     // and the oldest drop while the newest stay.
     let budget = crate::content::Content::shared().economy.post_budget_per_tick as usize;
     let post = |test: &TestContext, text: &str| -> Result<(), String> {
-        test.with_reducer_tx(TestAuth::internal(), |ctx| post_feed(ctx, PLAYER_CODE.to_owned(), 1, text.to_owned()))
+        test.with_reducer_tx(TestAuth::internal(), |ctx| post_feed(ctx, PLAYER_CODE.to_owned(), 1, text.to_owned(), 0.0, 0.0, false))
     };
     for i in 0..(FEED_CAP + 44) {
         if i % budget == 0 {
@@ -3579,9 +3390,9 @@ fn cap_and_leak_filter_unchanged() {
     let mut rows: Vec<FeedRow> = test.db.feed().identity().filter(id).collect();
     assert_eq!(rows.len(), FEED_CAP, "the cap holds");
     rows.sort_by_key(|r| r.id);
-    assert!(rows.iter().all(|r| !r.text.contains("prose-000")), "the oldest dropped");
+    assert!(rows.iter().all(|r| !r.note.contains("prose-000")), "the oldest dropped");
     assert!(
-        rows.last().map(|r| r.text.contains("prose-299")) == Some(true),
+        rows.last().map(|r| r.note.contains("prose-299")) == Some(true),
         "the newest prose survives"
     );
 }
@@ -3622,13 +3433,6 @@ fn the_public_surface_carries_the_catalogs_and_the_wave_marks() {
     for row in &weapons {
         let record = c.weapons.iter().find(|w| w.id == row.id).expect("weapon id");
         let parsed: crate::content::Weapon = serde_json::from_str(&row.json).expect("weapon json parses");
-        assert_eq!(&parsed, record);
-    }
-    let tech: Vec<CatalogTech> = test.db.catalog_tech_tree().identity().filter(id).collect();
-    assert_eq!(tech.len(), c.tech_tree.len());
-    for row in &tech {
-        let record = c.tech_tree.iter().find(|t| t.id == row.id).expect("tech id");
-        let parsed: crate::content::TechNode = serde_json::from_str(&row.json).expect("tech json parses");
         assert_eq!(&parsed, record);
     }
     let nodes: Vec<CatalogNode> = test.db.catalog_nodes().identity().filter(id).collect();
@@ -3742,8 +3546,7 @@ fn the_public_surface_carries_the_catalogs_and_the_wave_marks() {
 
 /// P5.5: the refusal vocabulary is covered where the codes are emitted.
 /// `E_TOWER_CAP` at placement, `E_POOR` at placement and purchase,
-/// `E_NO_TECH` on the purchase path (the retired one-off and unlock ids
-/// refuse the same way), `E_MAXED` at the ladder bound, `E_ENERGY` on the
+/// `E_ENERGY` on the
 /// load path — and the scan test (`refusal_codes_are_complete`) proves
 /// the snapshot's vocabulary covers every literal in the sources, with
 /// `KNOWN_CODES` pinned to it on the client
@@ -3756,55 +3559,24 @@ fn the_refusal_codes_are_covered_at_their_gates() {
     fund(&test, 1_000_000.0);
     // E_CORE sits on the same path, below the cap gate — probe it while
     // the world is below its cap.
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0))
+    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false))
         .expect("within the own cap");
     let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 0.0))
+        .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 0.0, String::new(), 0.0, 0.0, false))
         .unwrap_err();
     assert!(err.contains("E_CORE"), "{err}");
     for pos in [(0.0, 400.0), (-500.0, 0.0), (-300.0, 300.0), (-500.0, -400.0), (300.0, -400.0)] {
-        test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, pos.0, pos.1))
+        test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, pos.0, pos.1, String::new(), 0.0, 0.0, false))
             .expect("within the own cap");
     }
     let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, -300.0))
+        .with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, -300.0, String::new(), 0.0, 0.0, false))
         .unwrap_err();
     assert!(err.contains("E_TOWER_CAP"), "{err}");
     assert_eq!(tower_rows(&test).len(), 6, "the own cap 6");
     // The session gates (027): E_CODE, E_NO_PLAYER, E_STARTED,
     // E_ROSTER_FULL, E_DUP_NAME, E_RUNNING, E_EMPTY_ROSTER and E_PREGAME
     // carry their own named tests below.
-    // E_NO_TECH / E_NOT_LADDER / E_MAXED / E_POOR on the purchase path
-    // (027 R29 — the ladders are the only buys).
-    fund(&test, 10_000.0);
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "nope".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_NO_TECH"), "{err}");
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "grenade2".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_NO_TECH"), "{err}");
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "beam".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_NO_TECH"), "{err}");
-    fund(&test, 5.0);
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_POOR"), "{err}");
-    fund(&test, 10_000.0);
-    for _ in 0..4 {
-        test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-            buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned())
-        })
-        .expect("the bounded ladder takes another tier");
-    }
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_MAXED"), "{err}");
     // E_ENERGY: the load path's allocation refusal is a row, never an
     // Err. Pregame never steps (R9), so the probe rides a staged
     // reservation: the sweeper's 7 plus GUARD's 29 overcommits the boot
@@ -3813,11 +3585,11 @@ fn the_refusal_codes_are_covered_at_their_gates() {
     let second = tower_rows(&test)[1].id;
     push_to(&test, second, programs::GUARD).expect("a refusal is a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_ENERGY"), "{}", refused.text);
+    assert!(refused.details.contains("E_ENERGY"), "{}", refused.text);
     // E_TOO_LARGE sits on the same load path.
     push(&test, &"x".repeat(crate::reducers::MAX_PROGRAM_BYTES + 1)).expect("a refusal is a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_TOO_LARGE"), "{}", refused.text);
+    assert!(refused.details.contains("E_TOO_LARGE"), "{}", refused.text);
 }
 
 // ---- the session: the phase machine, the players, the credential (027 P1) ----
@@ -3850,14 +3622,11 @@ fn join_in_pregame_mints_and_events() {
     assert_eq!(players[0].energy_tier, 0, "the ladders seed at 0");
     assert_eq!(players[0].tower_tier, 0);
     assert_eq!(players[0].wave_paid, 0.0);
-    // Each join is its own event row — they never fold (tick 0 for both).
+    // Join is not a feed event: the roster row is the whole announcement.
     let id = spacetimedb::Identity::ZERO;
-    let mut joins: Vec<FeedRow> =
+    let joins: Vec<FeedRow> =
         test.db.feed().identity().filter(id).filter(|r| r.kind == "join").collect();
-    joins.sort_by_key(|r| r.id);
-    assert_eq!(joins.len(), 2, "one event per join");
-    assert_eq!(joins[0].text, "ada joined", "{}", joins[0].text);
-    assert_eq!(joins[1].text, "grace joined", "{}", joins[1].text);
+    assert!(joins.is_empty(), "join no longer posts an event row");
 }
 
 /// Once running, the roster is locked: join refuses (D4/R11).
@@ -3977,25 +3746,19 @@ fn bad_code_and_player_refuse() {
     let wrong_code = "not-the-code".to_owned();
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| {
-            place_tower(ctx, wrong_code.clone(), 1, 600.0, 0.0)
+            place_tower(ctx, wrong_code.clone(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false)
         })
         .unwrap_err();
     assert!(err.contains("E_CODE"), "{err}");
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| {
-            buy_tech(ctx, "also-wrong".to_owned(), 1, "energy2".to_owned())
-        })
-        .unwrap_err();
-    assert!(err.contains("E_CODE"), "{err}");
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| {
-            post_feed(ctx, PLAYER_CODE.to_owned(), 99, "ghost".to_owned())
+            post_feed(ctx, PLAYER_CODE.to_owned(), 99, "ghost".to_owned(), 0.0, 0.0, false)
         })
         .unwrap_err();
     assert!(err.contains("E_NO_PLAYER"), "{err}");
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| {
-            remove_tower(ctx, PLAYER_CODE.to_owned(), 7, 1)
+            remove_tower(ctx, PLAYER_CODE.to_owned(), 7, 1, String::new(), 0.0, 0.0, false)
         })
         .unwrap_err();
     assert!(err.contains("E_NO_PLAYER"), "{err}");
@@ -4062,7 +3825,7 @@ fn reset_in_pregame_refuses() {
     lobby(&test);
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| {
-            reset_world(ctx, PLAYER_CODE.to_owned(), 1)
+            reset_world(ctx, PLAYER_CODE.to_owned(), 1, String::new(), 0.0, 0.0, false)
         })
         .unwrap_err();
     assert!(err.contains("E_PREGAME"), "{err}");
@@ -4147,14 +3910,10 @@ fn pregame_place_loads_are_live() {
     push(&test, programs::SWEEPER).expect("the load stages");
     assert_eq!(tower_rows(&test)[0].pending_json, programs::SWEEPER, "staged live");
     assert!(last_row(&test, "load_accepted").is_some(), "the acceptance row");
-    // Buy and post: both live in pregame.
-    fund(&test, 1_000.0);
+    // Post: live in pregame.
+    raise_energy_cap(&test, 1);
     test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
-    })
-    .expect("the purchase lands");
-    test.with_reducer_tx::<_, String>(TestAuth::internal(), |ctx| {
-        post_feed(ctx, PLAYER_CODE.to_owned(), 1, "setup chatter".to_owned())
+        post_feed(ctx, PLAYER_CODE.to_owned(), 1, "setup chatter".to_owned(), 0.0, 0.0, false)
     })
     .expect("the prose lands");
     assert!(last_row(&test, "agent").is_some(), "the prose row");
@@ -4228,11 +3987,11 @@ fn placement_charges_actor_counts_own_towers() {
     let (_a, _b) = session_two(&test);
     fund(&test, 35.0); // ada's purse
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("ada's first tower");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0, String::new(), 0.0, 0.0, false)
     })
     .expect("ada's second tower");
     let players = player_rows(&test);
@@ -4240,7 +3999,7 @@ fn placement_charges_actor_counts_own_towers() {
     assert_eq!(players[1].credits, crate::world::boot_resource(), "grace untouched");
     // grace's FIRST tower costs 10 — the count is her own, not the board's.
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 2, -600.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 2, -600.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("grace's first tower at the base price");
     let players = player_rows(&test);
@@ -4249,25 +4008,25 @@ fn placement_charges_actor_counts_own_towers() {
     // ada is poor now: her third tower (40) refuses on the purse.
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| {
-            place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, 0.0)
+            place_tower(ctx, PLAYER_CODE.to_owned(), 1, -500.0, 0.0, String::new(), 0.0, 0.0, false)
         })
         .unwrap_err();
     assert!(err.contains("E_POOR"), "{err}");
     // grace can afford the rest and her own cap 6 gates the act.
     fund_as(&test, 2, 1_000.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 2, 0.0, -400.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 2, 0.0, -400.0, String::new(), 0.0, 0.0, false)
     })
     .expect("grace's second tower");
     for pos in [(-500.0, -400.0), (-300.0, 400.0), (300.0, -400.0), (-300.0, -400.0)] {
         test.with_reducer_tx(TestAuth::internal(), |ctx| {
-            place_tower(ctx, PLAYER_CODE.to_owned(), 2, pos.0, pos.1)
+            place_tower(ctx, PLAYER_CODE.to_owned(), 2, pos.0, pos.1, String::new(), 0.0, 0.0, false)
         })
         .expect("grace fills her own cap");
     }
     let err = test
         .with_reducer_tx(TestAuth::internal(), |ctx| {
-            place_tower(ctx, PLAYER_CODE.to_owned(), 2, 300.0, 300.0)
+            place_tower(ctx, PLAYER_CODE.to_owned(), 2, 300.0, 300.0, String::new(), 0.0, 0.0, false)
         })
         .unwrap_err();
     assert!(err.contains("E_TOWER_CAP"), "{err}");
@@ -4281,7 +4040,7 @@ fn cross_player_act_reowns_and_prices() {
     let (_a, _b) = session_two(&test);
     fund(&test, 100.0);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 600.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("ada's tower");
     // grace loads into ada's tower: the act re-owns and prices her cap.
@@ -4298,19 +4057,19 @@ fn cross_player_act_reowns_and_prices() {
     // The refusal path keeps the owner and the running program: GUARD
     // draws 29 over grace's free 30 − 7 — ada still owns the tower.
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, -600.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("ada's second tower");
     push_to_as(&test, 2, 2, programs::GUARD).expect("the over-cap load refuses as a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_ENERGY"), "{}", refused.text);
+    assert!(refused.details.contains("E_ENERGY"), "{}", refused.text);
     let row = tower_rows(&test).into_iter().find(|m| m.id == 2).expect("ada's tower");
     assert_eq!(row.owner, 1, "a refused act never re-owns");
     assert!(row.pending_json.is_empty(), "a refused act never stages");
     // grace removes ada's tower: the re-own prices the refund to grace.
     let purse_before = player_rows(&test);
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        remove_tower(ctx, PLAYER_CODE.to_owned(), 2, 1)
+        remove_tower(ctx, PLAYER_CODE.to_owned(), 2, 1, String::new(), 0.0, 0.0, false)
     })
     .expect("grace removes ada's tower");
     let players = player_rows(&test);
@@ -4333,7 +4092,7 @@ fn remove_refunds_and_deallocates() {
     assert_eq!(tower_rows(&test)[0].program_json, programs::SWEEPER, "live");
     assert_eq!(player_rows(&test)[0].energy_used, 7.0, "the live draw rides the allocation");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1)
+        remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1, String::new(), 0.0, 0.0, false)
     })
     .expect("the tower removed");
     let players = player_rows(&test);
@@ -4342,7 +4101,7 @@ fn remove_refunds_and_deallocates() {
     assert_eq!(tower_rows(&test).len(), 0);
     // Replace: the own count is back to 0, so the price is 10 again.
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 0.0, 400.0, String::new(), 0.0, 0.0, false)
     })
     .expect("the replacement places at the base price");
     assert_eq!(player_rows(&test)[0].credits, 90.0, "remove-and-replace costs nothing net");
@@ -4362,7 +4121,7 @@ fn overcap_load_refuses_keeps_program() {
     // running, nothing stages.
     push(&test, programs::GUARD).expect("the refusal is a row");
     let refused = last_row(&test, "load_refused").expect("the refusal row");
-    assert!(refused.text.contains("E_ENERGY"), "{}", refused.text);
+    assert!(refused.details.contains("E_ENERGY"), "{}", refused.text);
     let row = &tower_rows(&test)[0];
     assert_eq!(row.program_json, programs::SWEEPER, "the previous program stays loaded");
     assert!(row.pending_json.is_empty(), "nothing staged");
@@ -4372,55 +4131,17 @@ fn overcap_load_refuses_keeps_program() {
     // pool takes GUARD.
     raise_energy_cap(&test, 1); // cap 32
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1)
+        remove_tower(ctx, PLAYER_CODE.to_owned(), 1, 1, String::new(), 0.0, 0.0, false)
     })
     .expect("the sweeper tower removed");
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0)
+        place_tower(ctx, PLAYER_CODE.to_owned(), 1, 200.0, 0.0, String::new(), 0.0, 0.0, false)
     })
     .expect("a fresh tower placed");
     push(&test, programs::GUARD).expect("the load fits the raised pool");
     assert_eq!(&tower_rows(&test)[0].pending_json, &programs::GUARD, "staged");
     step(&test, 1);
     assert_eq!(tower_rows(&test)[0].program_json, programs::GUARD, "applied at the next tick");
-}
-
-#[test]
-fn buy_tier_refuses_until_predecessor() {
-    // 027 R29: each ladder is a chain — the tier counter is the chain, so
-    // tiers only advance in order (the cap climbs one raise per tier), a
-    // retired id refuses like any unknown one, and the bound refuses past
-    // itself.
-    let test = ctx();
-    lobby(&test);
-    fund(&test, 10_000.0);
-    // A retired one-off raise id is gone from the tree — it refuses like
-    // any unknown id (027 R22).
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energy3".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_NO_TECH"), "{err}");
-    // The ladder walks its chain one tier at a time.
-    for tier in 1..=3u32 {
-        test.with_reducer_tx(TestAuth::internal(), |ctx| {
-            buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "energyTier".to_owned())
-        })
-        .expect("the next tier buys with its predecessor held");
-        let players = player_rows(&test);
-        assert_eq!(players[0].energy_tier, tier, "the chain advanced by one");
-        assert_eq!(players[0].energy_cap, 30 + 2 * tier, "the cap climbed one raise");
-    }
-    // The tower ladder's bound: 4 tiers then refuse.
-    for _ in 0..4 {
-        test.with_reducer_tx(TestAuth::internal(), |ctx| {
-            buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned())
-        })
-        .expect("the bounded ladder takes a tier");
-    }
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| buy_tech(ctx, PLAYER_CODE.to_owned(), 1, "towerTier".to_owned()))
-        .unwrap_err();
-    assert!(err.contains("E_MAXED"), "{err}");
 }
 
 #[test]
@@ -4652,6 +4373,7 @@ fn jump_wave(test: &TestContext, wave: u32) {
                     boss: false,
                     carriers: vec![],
                     fired: 0,
+                    hp_scale: 1.0,
                 });
             }
         }
@@ -4730,7 +4452,7 @@ fn boss_flag_on_tenth_wave() {
     // modifier — not its kind, not its family, not its tint.
     let event = boss_round_rows(&test).pop().expect("the boss round announced");
     assert_eq!(event.details, "round: 1 · wave: 10");
-    assert_eq!(event.text, "boss round 1 · wave 10");
+    assert_eq!(event.text, "boss round");
     for leak in ["hp", "armour", "resist", "beam", "#"] {
         assert!(
             !event.text.contains(leak) && !event.details.contains(leak),
@@ -5087,4 +4809,29 @@ fn scorecard_green_after_rebaseline() {
     // outcomes.
     let rows = crate::scorecard::all_rows();
     crate::scorecard::assert_pins(&rows);
+}
+
+#[test]
+fn action_comments_carry_the_arena_anchor() {
+    let test = ctx();
+    lobby(&test);
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        place_tower(
+            ctx,
+            PLAYER_CODE.to_owned(),
+            1,
+            300.0,
+            0.0,
+            "hold this flank".to_owned(),
+            -120.0,
+            80.0,
+            true,
+        )
+    })
+    .expect("placed");
+    let row = last_row(&test, "place").expect("the place row");
+    assert_eq!(row.text, "tower placed");
+    assert_eq!(row.note, "hold this flank");
+    assert_eq!(row.anchor_x, Some(-120.0));
+    assert_eq!(row.anchor_y, Some(80.0));
 }

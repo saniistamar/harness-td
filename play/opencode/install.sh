@@ -77,21 +77,47 @@ fi
 [ -n "$oc" ] || die "opencode did not land on PATH or under the npm global prefix after npm i -g"
 "$oc" --version >/dev/null || die "opencode at $oc does not exec"
 
-log "the agent files and the config"
-mkdir -p "$HOME/.config/opencode/agents"
+log "the agent files, the skill and the config"
+mkdir -p "$HOME/.config/opencode/agents" "$HOME/.config/opencode/skills"
 cp "$repo/play/opencode/opencode.jsonc" "$HOME/.config/opencode/opencode.jsonc"
-cp "$repo/play/opencode/agents/player.md" "$HOME/.config/opencode/agents/player.md"
-cp "$repo/play/opencode/agents/htd.md" "$HOME/.config/opencode/agents/htd.md"
+cp "$repo/play/opencode/htd-base.md" "$HOME/.config/opencode/htd-base.md"
+rm -f "$HOME/.config/opencode/agents/player.md" "$HOME/.config/opencode/agents/htd.md"
 rm -f "$HOME/.config/opencode/commands/play.md"
-rm -rf "$HOME/.config/opencode/skills/play"
+rm -rf "$HOME/.config/opencode/skills/play" "$HOME/.config/opencode/skills/htd"
+mkdir -p "$HOME/.config/opencode/skills/htd"
+cp "$repo/play/opencode/skills/htd/SKILL.md" "$HOME/.config/opencode/skills/htd/SKILL.md"
 
-log "the opencode service (the join code is the password)"
+log "the agent host and the site directory"
+cp "$repo/play/opencode/agent-host.mjs" "$HOME/agent-host.mjs"
+mkdir -p "$HOME/site"
+node=$(command -v node || true)
+[ -n "$node" ] || die "node did not land on PATH"
+"$node" --check "$HOME/agent-host.mjs" >/dev/null || die "the agent host does not parse"
+
+log "the opencode backend on :4096 (the join code is the password)"
 sprite-env services delete opencode >/dev/null 2>&1 || true
 sprite-env services create opencode \
 	--cmd "$oc" \
-	--args 'serve,--hostname,0.0.0.0,--port,8080' \
+	--args 'serve,--hostname,127.0.0.1,--port,4096' \
 	--dir "$HOME" \
 	--env "OPENCODE_PASSWORD=$code" \
+	--no-stream >/dev/null
+
+backend=''
+for _ in $(seq 1 30); do
+	backend=$(curl -s -o /dev/null -w '%{http_code}' -u "opencode:$code" http://localhost:4096/api/session || true)
+	[ "$backend" = 200 ] && break
+	sleep 1
+done
+[ "$backend" = 200 ] || die "the opencode backend did not answer 200 on :4096 (last $backend)"
+
+log "the seat front on :8080 — the site at /, the agent at /agent"
+sprite-env services delete agent-host >/dev/null 2>&1 || true
+sprite-env services create agent-host \
+	--cmd "$node" \
+	--args "$HOME/agent-host.mjs" \
+	--dir "$HOME" \
+	--env "PORT=8080,OPENCODE_PORT=4096,SITE_DIR=$HOME/site" \
 	--http-port 8080 --no-stream >/dev/null
 
 http_code=''
@@ -100,13 +126,13 @@ for _ in $(seq 1 30); do
 	[ "$http_code" = 200 ] && break
 	sleep 1
 done
-[ "$http_code" = 200 ] || die "the opencode service did not answer 200 on :8080 (last $http_code)"
+[ "$http_code" = 200 ] || die "the seat front did not answer 200 on :8080 (last $http_code)"
 
 log "the local gate"
-noauth=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/session)
-wrong=$(curl -s -o /dev/null -w '%{http_code}' -u "opencode:wrong-$RANDOM" http://localhost:8080/api/session)
-right=$(curl -s -o /dev/null -w '%{http_code}' -u "opencode:$code" http://localhost:8080/api/session)
-printf '[seat] api/session  no-auth=%s  wrong=%s  right=%s\n' "$noauth" "$wrong" "$right"
+noauth=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/agent/api/session)
+wrong=$(curl -s -o /dev/null -w '%{http_code}' -u "opencode:wrong-$RANDOM" http://localhost:8080/agent/api/session)
+right=$(curl -s -o /dev/null -w '%{http_code}' -u "opencode:$code" http://localhost:8080/agent/api/session)
+printf '[seat] /agent/api/session  no-auth=%s  wrong=%s  right=%s\n' "$noauth" "$wrong" "$right"
 [ "$noauth" = 401 ] && [ "$wrong" = 401 ] && [ "$right" = 200 ] \
 	|| die "the gate is not 401/401/200"
 

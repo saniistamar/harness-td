@@ -53,10 +53,14 @@ export interface FrameEntity {
 	x: number;
 	y: number;
 	glyph: FrameGlyph;
+	/** The firing tower on a projectile; absent elsewhere. */
+	tower?: number;
 }
 
 export interface FrameBeam {
 	key: string;
+	/** The firing tower (cosmetics read it; gameplay does not). */
+	tower?: number;
 	x1: number;
 	y1: number;
 	x2: number;
@@ -185,6 +189,7 @@ export function renderFrame(db: GameStore, nowMs: FrameMs): Frame {
 		entities.push({
 			key,
 			kind: "projectile",
+			tower: p.tower,
 			x: pos.x,
 			y: pos.y,
 			glyph: projectileGlyph(p.kind),
@@ -203,6 +208,7 @@ export function renderFrame(db: GameStore, nowMs: FrameMs): Frame {
 	}
 	const beams: FrameBeam[] = readBeams(db).map((b) => ({
 		key: b.id.toString(),
+		tower: b.tower,
 		x1: b.x1,
 		y1: b.y1,
 		x2: b.x2,

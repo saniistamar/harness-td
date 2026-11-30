@@ -50,8 +50,9 @@ the release tag recorded in `VERSION`. `--ref` overrides either.
 - The code lives in `/srv/htd/secrets.env` on the world and in `player.json`
   on each seat. It never enters the repo.
 
-Player steps: open the seat URL, enter the join code as the password, and
-continue the conversation. Open the world URL on the shared screen and press
+Player steps: open the seat URL at `/agent`, enter the join code as the
+password, and continue the conversation. The seat's `/` is the player's own
+site directory (`~/site`). Open the world URL on the shared screen and press
 START.
 
 ## The other commands

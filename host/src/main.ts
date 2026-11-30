@@ -234,12 +234,12 @@ async function httpStatus(url: string, user?: string): Promise<number> {
 }
 
 async function gate(url: string, code: string): Promise<void> {
-	const noauth = await httpStatus(`${url}/api/session`);
+	const noauth = await httpStatus(`${url}/agent/api/session`);
 	const wrong = await httpStatus(
-		`${url}/api/session`,
+		`${url}/agent/api/session`,
 		`opencode:wrong-${Date.now()}`,
 	);
-	const right = await httpStatus(`${url}/api/session`, `opencode:${code}`);
+	const right = await httpStatus(`${url}/agent/api/session`, `opencode:${code}`);
 	console.log(
 		`   gate ${url}: no-auth=${noauth} wrong=${wrong} right=${right}`,
 	);
@@ -284,14 +284,14 @@ async function printCard(
 			(entry) => entry.name === `htd-game-player${index + 1}`,
 		);
 		console.log(
-			`  ${names[index]?.padEnd(10) ?? "?"} ${sprite?.url ?? "(missing)"}`,
+			`  ${names[index]?.padEnd(10) ?? "?"} ${sprite?.url === undefined ? "(missing)" : `${sprite.url}/agent`}`,
 		);
 	}
 	console.log(`Join code: ${code}`);
 	console.log("");
 	console.log("Open the world URL on the shared screen and press START.");
 	console.log(
-		"Each player opens their seat URL, enters the join code as the password, and continues the conversation.",
+		"Each player opens their seat URL at /agent, enters the join code as the password, and continues the conversation.",
 	);
 	console.log("Run host.sh status to print this again.");
 }
@@ -463,11 +463,11 @@ async function status(opts: Options): Promise<number> {
 		}
 		for (const seat of seats) {
 			const right = code
-				? await httpStatus(`${seat.url}/api/session`, `opencode:${code}`)
+				? await httpStatus(`${seat.url}/agent/api/session`, `opencode:${code}`)
 				: 0;
 			console.log(
-				`gate ${seat.name}: ${await httpStatus(`${seat.url}/api/session`)} / ${await httpStatus(
-					`${seat.url}/api/session`,
+				`gate ${seat.name}: ${await httpStatus(`${seat.url}/agent/api/session`)} / ${await httpStatus(
+					`${seat.url}/agent/api/session`,
 					"opencode:wrong",
 				)} / ${right}`,
 			);
@@ -482,12 +482,12 @@ async function status(opts: Options): Promise<number> {
 		console.log("World: (missing)");
 	}
 	console.log("Seats:");
-	for (const seat of seats) console.log(`  ${seat.name}  ${seat.url}`);
+	for (const seat of seats) console.log(`  ${seat.name}  ${seat.url}/agent`);
 	if (code) console.log(`Join code: ${code}`);
 	console.log("");
 	console.log("Open the world URL on the shared screen and press START.");
 	console.log(
-		"Each player opens their seat URL, enters the join code as the password, and continues the conversation.",
+		"Each player opens their seat URL at /agent, enters the join code as the password, and continues the conversation.",
 	);
 	return 0;
 }

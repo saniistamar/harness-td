@@ -49,9 +49,6 @@ pub const REFUSAL_CODES: &[&str] = &[
     // 019 P3 — the economy (reducers.rs): the tech purchase path. 027
     // R29: purchases are the two cap ladders only — a non-ladder node
     // refuses, and the per-player tier counter is the chain.
-    "E_NO_TECH",
-    "E_NOT_LADDER",
-    "E_MAXED",
     // 006 P4a — the decide grammar (compile.rs), appended in rule order.
     "E_DECIDE_OPTIONS",
     "E_DECIDE_INSTRUCTIONS",

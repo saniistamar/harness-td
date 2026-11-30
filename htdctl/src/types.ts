@@ -12,6 +12,10 @@ export interface FeedRowData {
 	readonly text: string;
 	/** The row's structured details (`key: value · …`), as posted. */
 	readonly details: string;
+	/** The player's attached comment, when one came with the act. */
+	readonly note?: string;
+	readonly anchorX?: number;
+	readonly anchorY?: number;
 }
 
 export interface Counters {
@@ -39,17 +43,6 @@ export interface PlayerView {
 	readonly towerCap: number;
 	readonly energyTier: number;
 	readonly towerTier: number;
-}
-
-/** One cap ladder: the tier held, the cap it buys, the next tier's price
- *  (a projection over tech-tree.json — the row carries the tier only). */
-export interface LadderView {
-	readonly node: string;
-	readonly label: string;
-	readonly tier: number;
-	readonly cap: number;
-	readonly cost: number | null;
-	readonly bound: number | null;
 }
 
 export interface WorldView {
@@ -148,8 +141,6 @@ export interface StateData {
 		readonly name: string;
 		readonly colour: string;
 	} | null;
-	/** The viewer's two cap ladders; null without a credential. */
-	readonly ladders: ReadonlyArray<LadderView> | null;
 	readonly feedTail: ReadonlyArray<FeedRowData>;
 	readonly stamp: Stamp;
 }

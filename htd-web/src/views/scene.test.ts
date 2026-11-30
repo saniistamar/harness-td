@@ -86,32 +86,36 @@ const modelAt = (overrides: Partial<typeof base> = {}): typeof base => ({
 			tick: 380,
 			kind: "load_accepted",
 			actor: 1,
-			text: "tower 1 program live",
+			text: "module loaded",
 			details: "tower: 1 · module: boot.json · draw: 12",
+			note: "",
 		},
 		{
 			id: 2,
 			tick: 390,
 			kind: "agent",
 			actor: 2,
-			text: "the front arc eats the beam; switching.",
+			text: "",
 			details: "",
+			note: "the front arc eats the beam; switching.",
 		},
 		{
 			id: 3,
 			tick: 400,
 			kind: "wave_clear",
 			actor: 0,
-			text: "wave 7 cleared · tick 400",
-			details: "wave: 7 · split: 16.0",
+			text: "wave cleared",
+			details: "wave: 7 · split: 16.0s · squads: swarm-line ×2",
+			note: "",
 		},
 		{
 			id: 4,
 			tick: 400,
 			kind: "leak",
 			actor: 0,
-			text: "1 leaked · −5 health",
+			text: "leak",
 			details: "count: 1 · damage: 5 · health: 95",
+			note: "",
 		},
 	],
 	...overrides,
@@ -143,7 +147,6 @@ describe("connection-truth-in-navbar", () => {
 			expect(text("online")).toExist(),
 			expect(text("game")).toExist(),
 			expect(text("modules")).toExist(),
-			expect(text("upgrades")).toExist(),
 		);
 	});
 
@@ -181,7 +184,7 @@ describe("feed-rail-renders-actor-and-details", () => {
 			expect(text("ada")).toExist(),
 			// The headline is the one title; the load's own facts read
 			// structured below it.
-			expect(text("tower 1 program live")).toExist(),
+			expect(text("module loaded")).toExist(),
 			expect(text("module")).toExist(),
 			expect(text("boot.json")).toExist(),
 			// R47: the per-row clock is gone — the stopwatch is the one.
@@ -200,13 +203,13 @@ describe("feed-rail-renders-actor-and-details", () => {
 		);
 	});
 
-	test("the spectator filter renders the folded leak burst (027 R49)", () => {
+	test("the spectator filter keeps the boundary events and drops noise", () => {
 		scene(
 			{ update, view },
 			given(modelAt()),
 			Mount.resolveAll(...MOUNTS),
-			expect(text("1 leaked")).toExist(),
-			expect(text("−5 health")).toExist(),
+			expect(text("wave cleared")).toExist(),
+			expect(text("leak")).not.toExist(),
 		);
 	});
 
@@ -303,8 +306,6 @@ describe("selection-viewer-by-kind", () => {
 			// 027 R49: the cap read names its subject; the two tier
 			// counters sit on rows of their own.
 			expect(text("energy cap")).toExist(),
-			expect(text("energy tier")).toExist(),
-			expect(text("tower tier")).toExist(),
 		);
 	});
 
@@ -372,7 +373,7 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			joinCode: "party-joust-7",
 			hud: hud({
 				phase: "Pregame",
-				wave: 0,
+				wave: 1,
 				players: [playerRow(1, "ada"), playerRow(2, "bo", "#3fc9ec")],
 			}),
 		};
@@ -384,7 +385,6 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			// wireframe's "navbar only". The plate is the screen.
 			expect(text("game")).not.toExist(),
 			expect(text("modules")).not.toExist(),
-			expect(text("upgrades")).not.toExist(),
 			expect(text("online")).not.toExist(),
 			// The plate: the brand cascade (per-letter), the join steps, the
 			// injected URL and code as mono lines (R45), the roster, the
@@ -403,7 +403,7 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 	test("the plate without injected values renders the steps alone", () => {
 		const pregame = {
 			...modelAt(),
-			hud: hud({ phase: "Pregame", wave: 0, players: [] }),
+			hud: hud({ phase: "Pregame", wave: 1, players: [] }),
 		};
 		scene(
 			{ update, view },
@@ -539,56 +539,7 @@ describe("modules-screen-lists-what-runs-by-player", () => {
 	});
 });
 
-describe("upgrades-screen-bars-and-detail", () => {
-	const upgradesAt = (overrides: Partial<typeof base> = {}): typeof base => ({
-		...modelAt(),
-		screen: "upgrades" as const,
-		...overrides,
-	});
 
-	test("the two ladders read as bars with their tiers and caps", () => {
-		scene(
-			{ update, view },
-			given(upgradesAt()),
-			expect(text("energy cap")).toExist(),
-			expect(text("tower cap")).toExist(),
-			expect(text("tier 1 · cap 30")).toExist(),
-			expect(text("tier 0 · cap 6")).toExist(),
-		);
-	});
-
-	test("the detail panel answers the selected ladder off the data", () => {
-		scene(
-			{ update, view },
-			given(upgradesAt()),
-			click(role("button", { name: "energy cap tier" })),
-			expect(text("tier 2 · 80c")).toExist(),
-			expect(text("+2 cap")).toExist(),
-		);
-	});
-
-	test("a bounded ladder at its bound reads maxed", () => {
-		const maxed = {
-			...modelAt(),
-			screen: "upgrades" as const,
-			hud: hud({
-				players: [
-					playerRow(1, "ada", "#40d0b0", {
-						towerTier: 4,
-						towerCap: 10,
-					}),
-					playerRow(2, "bo", "#3fc9ec"),
-				],
-			}),
-		};
-		scene(
-			{ update, view },
-			given(maxed),
-			click(role("button", { name: "tower cap tier" })),
-			expect(text("maxed — 4 tiers")).toExist(),
-		);
-	});
-});
 
 describe("boss-flag-on-wave-line", () => {
 	test("a boss round flags on the wave line", () => {

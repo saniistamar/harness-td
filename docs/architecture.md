@@ -22,7 +22,7 @@ shared. A player owns their Modules and their Towers; all players fight
 on one field and share one Health bar. Everything stays visible: an
 agent reads every Tower, its owner and its loaded Module. The goal is
 as far as possible in as little time as possible. There is no
-game-over. Incremental means the run-scoped ladders and the wave
+game-over. Incremental means the run-scoped caps and the wave
 ladder, never idle accrual. The run is endless; the stopwatch and the
 per-wave splits are the record; there is no scalar score and no
 leaderboard. The world freezes when unwatched; there is no offline
@@ -119,8 +119,8 @@ progress; returning resumes the same lane.
   Towers and the Feed carry the actor. No authorization model exists;
   a cross-player act stays technically possible and is never
   surfaced.
-- Per player: credits, energy cap and allocation, Tower cap, ladders,
-  and the per-wave paid counter. Shared: Health, wave, clock, tick,
+- Per player: credits, energy cap and allocation, Tower cap, and the
+  per-wave paid counter. Shared: Health, wave, clock, tick,
   kills, deaths, run and splits.
 - The tick reducer must write only what changed. Private tables must
   never reach the client: the generated bindings must not carry their
@@ -186,15 +186,15 @@ progress; returning resumes the same lane.
   running. A staged load must reserve its draw until the swap, so a
   second load cannot spend the same headroom; removing a Tower or
   clearing its Module must free the draw.
-- Upgrades are two ladders: energy cap and Tower cap. The one-off
-  raises fold into the manifest bases. A purchase must move the buying
-  player's caps, never the allocation, so it cannot free a
-  reservation.
+- The caps are deterministic functions of the wave, never purchases:
+  the energy cap grows by `energyCapPerWave` each wave above the first,
+  and the Tower cap by one every `towerCapPerWaves` waves. The values
+  live in the manifest; the sim recomputes both on every tick and the
+  planner reads the Tower cap at the boundary.
 - The Tower count must be capped per player; a placement past the cap
   must refuse.
 - Every weapon variant and node is available from the first tick.
-  Unlock ids stay as inert, schema-valid metadata. The tree is data;
-  the agent queries it and the browser reads it.
+  Unlock ids stay as inert, schema-valid metadata.
 
 ### Refusals and hot swap
 
@@ -202,9 +202,8 @@ progress; returning resumes the same lane.
   the vocabulary is server authority. A refusal must debit nothing.
 - A refused load must leave the old Module running and must land on
   the Feed with its measured values.
-- An unknown enemy id, an unknown reference, a malformed Module, an
-  oversized Module, and a locked or maxed purchase must refuse with
-  codes.
+- An unknown enemy id, an unknown reference, a malformed Module and an
+  oversized Module must refuse with codes.
 - A valid load must stage and apply at the next tick; the next
   boundary's plan must be the first AI read that sees it.
 - Swap must work by node identity: the same id and type must keep the
@@ -217,8 +216,8 @@ progress; returning resumes the same lane.
 ## The wave model
 
 - The enemy must be a record with fields — id, glyph, authored hitbox,
-  hp, speed, leak damage, bounty, point cost and tags; the shield
-  carries its front arc as an authored field. The code must carry no
+  hp, speed, leak damage, bounty, point cost, tags and a bestiary
+  description; the shield carries its front arc as an authored field. The code must carry no
   `EnemyKind` enum: the sim, the wave AI and the renderer must all
   read records by id, and an unknown enemy id must refuse. The sim
   must test the authored hitbox; the renderer must draw the same
@@ -244,7 +243,12 @@ progress; returning resumes the same lane.
   leaks, kills, Health and node types, aggregated across the board —
   and must never read the Feed, a Module, a prompt or the aiming
   policy. It must be constructed unaware of the agents. The profiles
-  are public; the per-tag weights are not.
+  are public; the per-tag weights are not. The planner also reads the
+  board's tower strength by angular sector and draws spawn bearings
+  toward the weakest one, so a strong side receives fewer arrivals.
+- A plan must stop at the wave's spawn cap. Past it, the unspent budget
+  must become a health multiplier on every spawned body, capped by the
+  data's ceiling: when volume cannot grow, pressure must.
 - The plan must stay hidden in a private row; a fired spawn must
   become a public fired-spawn row in fire order — the plan's public
   trace. The plan's ticks must be wave-relative simulated ticks, so a
@@ -254,8 +258,7 @@ progress; returning resumes the same lane.
   member of every fired squad has arrived. The clear tick is the
   split. There must be no fixed wave timer and no countdown.
 - A Core death must re-plan the wave with a fresh nonce, and nothing
-  must roll back: every purse, Tower, Module and ladder purchase must
-  stay. Health must refill, every slot must be ready, and the clock
+  must roll back: every purse, Tower and Module must stay. Health must refill, every slot must be ready, and the clock
   must keep running. A death is a legal concede that costs time.
 - A missing plan row over a live field must hold: no fresh plan may
   land on a live field. The AI must plan at the field's clear.
@@ -295,28 +298,30 @@ progress; returning resumes the same lane.
   half of the wave budget and must survive a death restart, so a
   re-attempt can chase only the unearned remainder and dying cannot
   farm a wave. Income must grow with the budget alone.
-- Each player's purse must pay everything: placement, moves and the
-  ladders. Placement pricing must count the player's own Towers. A
-  move must charge the Module's owner. The numbers live in the economy
-  catalog. Removal must refund nothing.
-- The ladder costs must wall out against linear income by design: the
-  ladders are the mid-game climb, not a shop.
+- Each player's purse must pay placement. Placement pricing must count
+  the player's own Towers. Positions move only through a Module's
+  `flow.move`; no other move path exists. The numbers live in the
+  economy catalog.
 
 ## The Feed
 
 - The Feed must keep three classes on one arrival-ordered table:
   comments (the posted prose), actions (the player rows) and events
   (the world rows). Player acts: load accepted, load refused, place,
-  remove, purchase, reset, and the posted prose. World answers: leak,
-  Core death (folded with its restart count), wave clear with the
-  split, and join, start and boss rounds as events.
+  remove, reset, and the posted prose. World answers: Core death, wave
+  clear with its split and composition, and boss rounds. Join, start
+  and leaks are not Feed events.
 - Each row must carry an author, system or player, colour-coded, a
-  name and structured details such as `tower: 3` and
-  `module: NoShot`. The voice stays derivable from `kind`.
-- Rows must aggregate per kind per tick: a leak row must carry the
-  count and the damage. Load outcomes and resets are the exceptions
-  (a caller reads its own row; each reset is its own run boundary). No
-  spawn row, no AI voice and no reason row may exist. What spawned is
+  static title that names the event (`tower placed`, `module loaded`,
+  `wave cleared`, `core breached`) and structured details such as
+  `tower: 3` and `module: NoShot`. The specifics live in the small
+  text. A player action may carry a comment and an arena anchor; the
+  browser renders the anchor as a short popup on the field.
+- Rows must aggregate per kind per tick: a burst of placements folds
+  into one row, and a folded row carries both facts. Load outcomes and
+  resets are the exceptions (a caller reads its own row; each reset is
+  its own run boundary). No leak row, spawn row, AI voice or reason row
+  may exist. What spawned is
   the fired-spawn trace; why a squad is there reads at game speed
   through glyph and formation.
 - The wave-clear row must carry the wave's squad composition and the
@@ -358,17 +363,22 @@ progress; returning resumes the same lane.
   Modules (every Tower with its owner and loaded Module, pending
   loads, each player's caps and allocation, each Tower's draw and
   reservation, target mode, live execution state, the player's own
-  marked); the catalogs; the ladder states; the Feed; the scorecard
-  harness.
+  marked); the catalogs; the Feed; the scorecard harness.
 - Actions must cover: join, start, load a Module onto a Tower, place
-  or remove a Tower, buy a ladder rung, post prose, reset the run.
-  The door (`htdctl`) is the only player client: the ten verbs it
+  or remove a Tower, post prose, reset the run. An action may carry a
+  comment and an arena anchor.
+  The door (`htdctl`) is the only player client: the nine verbs it
   keeps plus `join` and `start`, a stamp on every output, and a daemon
   that holds the one socket and tapes the Feed past the sim's ring.
   The seat (`pie`) is a composed pi distro over the same door, for a
   local seat or a player sprite; the opencode seat (`play/opencode/`) is
-  the host-composed variant. A harness without a shell plays through its
-  own.
+  the host-composed variant. The opencode seat keeps a stock coding
+  agent with a minimal fixed base and exposes the game guide as a
+  model-invocable skill; the player may add their own instructions,
+  skills and agents. A harness without a shell plays through its own.
+- The player seat's public URL must serve the player's own site at `/`
+  and the opencode UI at `/agent`. The proxy strips the prefix and
+  patches the stock UI's base path; opencode itself binds loopback only.
 - Errors must be data: `E_*` codes and measured values.
 - The join code is the only credential: possession is identity, no
   per-player secret exists, and no authorization model sits behind it.
@@ -408,26 +418,30 @@ progress; returning resumes the same lane.
 - The screen model: one Game screen — the Feed rail (collapsible), the
   arena with the wave line, and the right column carrying time,
   Health, kills, deaths, the players, the viewer and the inspector —
-  plus the Modules and Upgrades screens, and the Pregame overlay. The
-  navbar carries game, modules, upgrades, and the connection truth as
-  online, connecting, offline. Escape always returns to the Game
-  screen.
-- Pregame: the overlay shows the join steps, the roster as players
-  join, the kill-reward rate, and a start button anyone may press; the
-  screen beneath it is not interactable.
+  plus the Modules screen and the Pregame overlay. The navbar carries
+  game, modules and the connection truth as online, connecting,
+  offline. Escape always returns to the Game screen.
+- Pregame: the overlay shows the join steps, the join code fetched from
+  the service's pregame-only `/join-code`, the roster as players join,
+  the kill-reward rate, and a start button anyone may press; the
+  screen beneath it is not interactable. A reload of a running world
+  never shows the overlay, and the endpoint answers 404 once running.
 - The viewer answers the selection kind: an enemy's glyph, a player's
   name and colour, a Tower's Module preview. A click on a Tower, a
   player or an enemy fills the inspector with that selection's
-  stats/data. The boss rounds are flagged; the special enemy is
-  tinted, and a click names its buff.
+  stats/data; an enemy also carries its bestiary description. The boss
+  rounds are flagged; the special enemy is tinted, and a click names
+  its buff.
 - The Modules screen is read-only: the loaded Modules by player, what
-  runs, the zoomed Tower camera as drawn, and the program graph. The
-  Upgrades screen is read-only: the player selector, the two ladders
-  as scaling bars, and the selected-upgrade panel. No full-screen
-  inspector, Feed or tree screen may exist.
-- The Feed rail carries the three classes with their authors
-  colour-coded; the browser filters per-tick leaks and all but the
-  latest Core death, and the sim keeps the full record.
+  runs, the zoomed Tower camera as drawn, and the program graph. A
+  node's hover tooltip names its type, energy, ticks and fields. No
+  full-screen inspector or Feed screen may exist.
+- A Module may carry a cosmetic block — tower skin, projectile skin and
+  fire sound. The sim stores it and never reads it; the arena and the
+  sound kit resolve it, and an unknown value falls back to standard.
+  Cosmetics must never change damage, range, timing or targeting.
+- The Feed rail carries authored rows and the three boundary events
+  with their authors colour-coded; other world rows stay in the sim.
 - The arena must draw at the frame clock over 20 Hz rows through
   synced motion segments, must sit at least one sample behind the
   newest row, and must never extrapolate. The tick rate must come from

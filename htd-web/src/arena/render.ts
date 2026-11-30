@@ -8,6 +8,8 @@
 // tokens; nothing here carries a magic number.
 
 import { bossAt } from "../game/bosses";
+import type { Cosmetics } from "../game/cosmetics";
+import { DEFAULT_COSMETICS, towerSkinColour } from "../game/cosmetics";
 import { SMALLEST_HITBOX_RADIUS } from "../game/enemies";
 import type { Frame } from "../game/projections/frame";
 import type { Bearing } from "../game/views/motion";
@@ -55,6 +57,8 @@ export interface PaintInput {
 		/** The owner's minted hue (027 R34/R46): a live tower wears it as
 		 *  its fill wash; staged/idle stay hollow. */
 		readonly colour: string | null;
+		/** The Module's cosmetic read — a client-side skin only. */
+		readonly cosmetics?: Cosmetics;
 	}>;
 	readonly reduced: boolean;
 	readonly now: number;
@@ -271,7 +275,13 @@ const drawTracers = (
 		const age = beamAge(beam, fx.beamSeen(), input.now);
 		if (age >= 1) continue;
 		ctx.globalAlpha = CURVES.linear(age) * Tokens.beam.alpha;
-		ctx.strokeStyle = PALETTE.accentDim;
+		const beamOwner = input.towers.find(
+			(t) => beam.tower !== undefined && t.key === `towers:${beam.tower}`,
+		);
+		ctx.strokeStyle =
+			towerSkinColour(
+				(beamOwner?.cosmetics ?? DEFAULT_COSMETICS).tower,
+			) ?? PALETTE.accentDim;
 		ctx.lineWidth = Math.max(Tokens.minGlyphPx / 2, GLYPH.beamW * vp.scale * 4);
 		ctx.beginPath();
 		ctx.moveTo(toScreenX(vp, beam.x1), toScreenY(vp, beam.y1));
@@ -515,6 +525,7 @@ const drawTower = (
 		heading: number;
 		weapon: string;
 		colour: string | null;
+		cosmetics?: Cosmetics;
 	},
 	heat: number,
 ): void => {
@@ -577,6 +588,18 @@ const drawTower = (
 	);
 	ctx.fill();
 	ctx.stroke();
+
+	// The Module's tower skin: a thin outer ring in the skin hue, over the
+	// owner's fill — the cosmetic never replaces the ownership read.
+	const skin = towerSkinColour((tower.cosmetics ?? DEFAULT_COSMETICS).tower);
+	if (skin !== null && !idle) {
+		ctx.globalAlpha = 0.9;
+		ctx.strokeStyle = skin;
+		ctx.lineWidth = Math.max(Tokens.minGlyphPx / 2, 1.5);
+		ctx.beginPath();
+		ctx.arc(sx, sy, half + 4, 0, Math.PI * 2);
+		ctx.stroke();
+	}
 
 	// The staged breathing pulse: the visible beat that a swap is staged.
 	if (staged && !input.reduced) {
@@ -913,19 +936,42 @@ export const paint = (
 	for (const entity of input.frame.entities) {
 		if (entity.kind !== "projectile") continue;
 		const isShell = entity.glyph.shape === "shell";
-		ctx.fillStyle = PALETTE.accentDim;
-		ctx.beginPath();
-		ctx.arc(
-			toScreenX(input.vp, entity.x),
-			toScreenY(input.vp, entity.y),
-			Math.max(
-				Tokens.minGlyphPx / 2,
-				len(input.vp, isShell ? GLYPH.shell : GLYPH.bolt),
-			),
-			0,
-			Math.PI * 2,
+		const owner = input.towers.find(
+			(t) => entity.tower !== undefined && t.key === `towers:${entity.tower}`,
 		);
-		ctx.fill();
+		const cosmetics = owner?.cosmetics ?? DEFAULT_COSMETICS;
+		const skin = towerSkinColour(cosmetics.tower);
+		const style = cosmetics.projectile;
+		const x = toScreenX(input.vp, entity.x);
+		const y = toScreenY(input.vp, entity.y);
+		const r = Math.max(
+			Tokens.minGlyphPx / 2,
+			len(input.vp, isShell ? GLYPH.shell : GLYPH.bolt),
+		);
+		ctx.fillStyle = skin ?? PALETTE.accentDim;
+		ctx.strokeStyle = skin ?? PALETTE.accentDim;
+		if (style === "spark") {
+			ctx.lineWidth = Math.max(1, r * 0.6);
+			ctx.beginPath();
+			ctx.moveTo(x - r * 1.6, y);
+			ctx.lineTo(x + r * 1.6, y);
+			ctx.moveTo(x, y - r * 1.6);
+			ctx.lineTo(x, y + r * 1.6);
+			ctx.stroke();
+		} else if (style === "comet") {
+			ctx.globalAlpha = 0.5;
+			ctx.beginPath();
+			ctx.arc(x - r * 1.8, y + r * 0.8, r * 0.7, 0, Math.PI * 2);
+			ctx.fill();
+			ctx.globalAlpha = 1;
+			ctx.beginPath();
+			ctx.arc(x, y, r, 0, Math.PI * 2);
+			ctx.fill();
+		} else {
+			ctx.beginPath();
+			ctx.arc(x, y, r, 0, Math.PI * 2);
+			ctx.fill();
+		}
 	}
 	for (const entity of input.frame.entities) {
 		if (entity.kind !== "enemy") continue;

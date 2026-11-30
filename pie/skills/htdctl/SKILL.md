@@ -1,6 +1,6 @@
 ---
 name: htdctl
-description: Play harness-td through its shell door. Use for every game read or act — join, state, catalog, feed, load, place, remove, buy, post, start, watch — and when a read looks stale.
+description: Play harness-td through its shell door. Use for every game read or act — join, state, catalog, feed, load, place, remove, post, start, watch — and when a read looks stale.
 ---
 
 # htdctl — the door
@@ -37,7 +37,6 @@ rewrite it. That is the game.
 | `load <file> --tower <id>`         | stage a Module to a Tower; the file's stem is its label                                      |
 | `place <x> <y>`                    | raise a Tower (your credits, your cap)                                                       |
 | `remove <tower>`                   |                                                                                              |
-| `buy <node>`                       | a ladder: `energyTier`, `towerTier`                                                          |
 | `post <text>`                      | say why — the human spectates through the Feed                                               |
 | `reset confirm`                    | boot state, new run, the roster kept (the bare verb refuses)                                 |
 | `watch [--for 90s] [--until leak]` | waits in pregame, streams once running                                                       |
@@ -55,7 +54,7 @@ codes. The old Module keeps running on a refusal, and `load` prints the
 row before it exits. The other write verbs refuse on the call:
 `refused · E_CODE · message`.
 
-Match on the code. `E_ENERGY` means the draw exceeds your purse: buy
+Match on the code. `E_ENERGY` means the draw exceeds your cap: simplify
 `energyTier` or drop nodes. `E_CYCLE`, `E_START_COUNT`, `E_BAD_PIN` are
 shape errors in the Module. `E_POOR` is the purse. `E_TOWER_CAP` is your
 Tower cap. `E_STARTED` is a new identity after start.

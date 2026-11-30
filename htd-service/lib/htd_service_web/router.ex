@@ -12,6 +12,7 @@ defmodule HtdServiceWeb.Router do
   scope "/", HtdServiceWeb do
     pipe_through :api
     get "/health", HealthController, :show
+    get "/join-code", JoinCodeController, :show
   end
 
   # SpacetimeDB under the /stdb prefix: /stdb/v1/* is forwarded to

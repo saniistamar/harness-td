@@ -37,7 +37,6 @@ const ALL_TABLES = [
 	tables.catalogNodes,
 	tables.catalogScorecard,
 	tables.catalogSquads,
-	tables.catalogTechTree,
 	tables.catalogWaves,
 	tables.catalogWeapons,
 	tables.waveSpawns,
@@ -51,7 +50,6 @@ export const CATALOG_NAMES = [
 	"squads",
 	"weapons",
 	"nodes",
-	"tech",
 	"waves",
 	"economy",
 	"scorecard",
@@ -263,10 +261,6 @@ function bindRows(conn: DbConnection, cache: SessionCache): void {
 	nodes.onInsert((_c, row) => cache.setCatalog("nodes", row));
 	nodes.onUpdate((_c, _old, row) => cache.setCatalog("nodes", row));
 	nodes.onDelete((_c, row) => cache.removeCatalog("nodes", row.id));
-	const tech = conn.db.catalogTechTree as unknown as CatalogTable;
-	tech.onInsert((_c, row) => cache.setCatalog("tech", row));
-	tech.onUpdate((_c, _old, row) => cache.setCatalog("tech", row));
-	tech.onDelete((_c, row) => cache.removeCatalog("tech", row.id));
 	const waves = conn.db.catalogWaves as unknown as CatalogTable;
 	waves.onInsert((_c, row) => cache.setCatalog("waves", row));
 	waves.onUpdate((_c, _old, row) => cache.setCatalog("waves", row));

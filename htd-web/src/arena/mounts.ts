@@ -5,6 +5,7 @@
 // on nothing leaves the selection alone.
 
 import { soundSeam } from "../audio/binding";
+import { borrowAudio } from "../audio/service";
 import { Message } from "../message";
 import { borrowGameDb } from "../shell/db";
 import { arenaMount } from "./mount";
@@ -16,6 +17,11 @@ export const ArenaMount = arenaMount("arena", "stage", {
 	pickedEnemy: Message.SelectedEnemy,
 	died: Message.ProcessDied,
 	sound: soundSeam(),
+	fire: (sound) =>
+		borrowAudio().play(
+			sound === "bright" ? "tower.fire.bright" : "tower.fire.heavy",
+			{ gain: 0.55 },
+		),
 });
 
 /** The Modules screen's zoomed Tower camera (027 D12): the same lib over

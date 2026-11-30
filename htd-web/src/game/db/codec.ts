@@ -203,6 +203,9 @@ export function encodeFeedRow(j: FeedRow): EncodedFeedRow {
 		actor: j.actor,
 		text: j.text,
 		details: j.details,
+		note: j.note,
+		...(j.anchorX === undefined ? {} : { anchorX: j.anchorX }),
+		...(j.anchorY === undefined ? {} : { anchorY: j.anchorY }),
 	};
 }
 
@@ -215,6 +218,11 @@ export function decodeFeedRow(rowId: string, cells: Cells): FeedRow {
 		actor: num(cells, "actor"),
 		text: str(cells, "text"),
 		details: str(cells, "details"),
+		note: str(cells, "note"),
+		anchorX:
+			typeof cells.anchorX === "number" ? cells.anchorX : undefined,
+		anchorY:
+			typeof cells.anchorY === "number" ? cells.anchorY : undefined,
 	};
 }
 
@@ -390,6 +398,7 @@ export function decodeProjectile(rowId: string, cells: Cells): Projectile {
 export function encodeBeam(b: Beam): EncodedBeam {
 	return {
 		identity: encodeIdentity(b.identity),
+		tower: b.tower,
 		x1: b.x1,
 		y1: b.y1,
 		x2: b.x2,
@@ -402,6 +411,7 @@ export function decodeBeam(rowId: string, cells: Cells): Beam {
 	return {
 		id: decodeU64(rowId),
 		identity: decodeIdentity(str(cells, "identity")),
+		tower: num(cells, "tower"),
 		x1: num(cells, "x1"),
 		y1: num(cells, "y1"),
 		x2: num(cells, "x2"),

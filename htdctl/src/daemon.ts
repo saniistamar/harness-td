@@ -529,6 +529,10 @@ export async function runDaemon(
 				const towerId = asNumber(body.tower);
 				const programJson = asString(body.program);
 				const label = asString(body.label) ?? "";
+				const comment = asString(body.comment) ?? "";
+				const anchorX = asNumber(body.anchorX) ?? 0;
+				const anchorY = asNumber(body.anchorY) ?? 0;
+				const anchored = body.anchored === true;
 				if (
 					credential === null ||
 					towerId === undefined ||
@@ -550,6 +554,10 @@ export async function runDaemon(
 									towerId,
 									programJson,
 									label,
+									comment,
+									anchorX,
+									anchorY,
+									anchored,
 								})
 								.then(() => undefined),
 							CALL_TIMEOUT_MS,
@@ -622,6 +630,10 @@ export async function runDaemon(
 				const credential = credentialOf(body);
 				const x = asNumber(body.x);
 				const y = asNumber(body.y);
+				const comment = asString(body.comment) ?? "";
+				const anchorX = asNumber(body.anchorX) ?? 0;
+				const anchorY = asNumber(body.anchorY) ?? 0;
+				const anchored = body.anchored === true;
 				if (credential === null || x === undefined || y === undefined) {
 					json(res, 400, { error: "place needs code, playerId, x and y" });
 					return;
@@ -634,6 +646,10 @@ export async function runDaemon(
 							playerId: credential.playerId,
 							x,
 							y,
+							comment,
+							anchorX,
+							anchorY,
+							anchored,
 						}),
 					credential.playerId,
 				);
@@ -643,6 +659,10 @@ export async function runDaemon(
 			case "/remove": {
 				const credential = credentialOf(body);
 				const towerId = asNumber(body.tower);
+				const comment = asString(body.comment) ?? "";
+				const anchorX = asNumber(body.anchorX) ?? 0;
+				const anchorY = asNumber(body.anchorY) ?? 0;
+				const anchored = body.anchored === true;
 				if (credential === null || towerId === undefined) {
 					json(res, 400, { error: "remove needs code, playerId and tower" });
 					return;
@@ -654,26 +674,10 @@ export async function runDaemon(
 							code: credential.code,
 							playerId: credential.playerId,
 							towerId,
-						}),
-					credential.playerId,
-				);
-				json(res, 200, { write: result, stamp: stamp(session) });
-				return;
-			}
-			case "/buy": {
-				const credential = credentialOf(body);
-				const node = asString(body.node);
-				if (credential === null || node === undefined) {
-					json(res, 400, { error: "buy needs code, playerId and node" });
-					return;
-				}
-				const result = await call(
-					"purchase",
-					(s) =>
-						s.conn.reducers.buyTech({
-							code: credential.code,
-							playerId: credential.playerId,
-							nodeId: node,
+							comment,
+							anchorX,
+							anchorY,
+							anchored,
 						}),
 					credential.playerId,
 				);
@@ -683,6 +687,9 @@ export async function runDaemon(
 			case "/post": {
 				const credential = credentialOf(body);
 				const text = asString(body.text);
+				const anchorX = asNumber(body.anchorX) ?? 0;
+				const anchorY = asNumber(body.anchorY) ?? 0;
+				const anchored = body.anchored === true;
 				if (credential === null || text === undefined) {
 					json(res, 400, { error: "post needs code, playerId and text" });
 					return;
@@ -694,6 +701,9 @@ export async function runDaemon(
 							code: credential.code,
 							playerId: credential.playerId,
 							text,
+							anchorX,
+							anchorY,
+							anchored,
 						}),
 					credential.playerId,
 				);
@@ -702,6 +712,10 @@ export async function runDaemon(
 			}
 			case "/reset": {
 				const credential = credentialOf(body);
+				const comment = asString(body.comment) ?? "";
+				const anchorX = asNumber(body.anchorX) ?? 0;
+				const anchorY = asNumber(body.anchorY) ?? 0;
+				const anchored = body.anchored === true;
 				if (credential === null) {
 					json(res, 400, { error: "reset needs code and playerId" });
 					return;
@@ -712,6 +726,10 @@ export async function runDaemon(
 						s.conn.reducers.resetWorld({
 							code: credential.code,
 							playerId: credential.playerId,
+							comment,
+							anchorX,
+							anchorY,
+							anchored,
 						}),
 					credential.playerId,
 				);

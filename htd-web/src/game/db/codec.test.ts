@@ -118,6 +118,7 @@ describe("rows in both directions", () => {
 		const beam = {
 			id: 11n,
 			identity: new Identity(11n),
+			tower: 1,
 			x1: 0,
 			y1: 0,
 			x2: 30,

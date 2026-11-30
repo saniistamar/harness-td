@@ -153,7 +153,7 @@ export async function loadVerb(
 	flags: ReadonlyMap<string, string | true>,
 ): Promise<number> {
 	const credential = needCredential(door);
-	const usage = "htdctl load <file> --tower <id>";
+	const usage = "htdctl load <file> --tower <id> [--comment <text>] [--anchor <x,y>]";
 	requireArgs(args, 1, usage);
 	const file = args[0] ?? "";
 	const towerText = flagText(flags, "--tower");
@@ -172,6 +172,7 @@ export async function loadVerb(
 			tower: towerId,
 			program: programJson,
 			label,
+			...commentOf(flags),
 		},
 	);
 	const row = response.load.row;
@@ -185,15 +186,17 @@ export async function loadVerb(
 export async function placeVerb(
 	door: Door,
 	args: ReadonlyArray<string>,
+	flags: ReadonlyMap<string, string | true>,
 ): Promise<number> {
 	const credential = needCredential(door);
-	const usage = "htdctl place <x> <y>";
+	const usage =
+		"htdctl place <x> <y> [--comment <text>] [--anchor <x,y>]";
 	requireArgs(args, 2, usage);
 	const x = parseNumber(args[0], usage);
 	const y = parseNumber(args[1], usage);
 	const response = await door.call<{ write: WriteResult; stamp: string }>(
 		"/place",
-		{ code: credential.code, playerId: credential.playerId, x, y },
+		{ code: credential.code, playerId: credential.playerId, x, y, ...commentOf(flags) },
 	);
 	return reportWrite(door, response.write, response.stamp);
 }
@@ -201,28 +204,16 @@ export async function placeVerb(
 export async function removeVerb(
 	door: Door,
 	args: ReadonlyArray<string>,
+	flags: ReadonlyMap<string, string | true>,
 ): Promise<number> {
 	const credential = needCredential(door);
-	const usage = "htdctl remove <tower>";
+	const usage =
+		"htdctl remove <tower> [--comment <text>] [--anchor <x,y>]";
 	requireArgs(args, 1, usage);
 	const towerId = parseNumber(args[0], usage);
 	const response = await door.call<{ write: WriteResult; stamp: string }>(
 		"/remove",
-		{ code: credential.code, playerId: credential.playerId, tower: towerId },
-	);
-	return reportWrite(door, response.write, response.stamp);
-}
-
-export async function buyVerb(
-	door: Door,
-	args: ReadonlyArray<string>,
-): Promise<number> {
-	const credential = needCredential(door);
-	const usage = "htdctl buy <node>";
-	requireArgs(args, 1, usage);
-	const response = await door.call<{ write: WriteResult; stamp: string }>(
-		"/buy",
-		{ code: credential.code, playerId: credential.playerId, node: args[0] },
+		{ code: credential.code, playerId: credential.playerId, tower: towerId, ...commentOf(flags) },
 	);
 	return reportWrite(door, response.write, response.stamp);
 }
@@ -230,26 +221,34 @@ export async function buyVerb(
 export async function postVerb(
 	door: Door,
 	args: ReadonlyArray<string>,
+	flags: ReadonlyMap<string, string | true>,
 ): Promise<number> {
 	const credential = needCredential(door);
-	const usage = "htdctl post <text>";
+	const usage = "htdctl post <text> [--anchor <x,y>]";
 	requireArgs(args, 1, usage);
+	const anchor = commentOf(flags);
 	const response = await door.call<{ write: WriteResult; stamp: string }>(
 		"/post",
 		{
 			code: credential.code,
 			playerId: credential.playerId,
 			text: args.join(" "),
+			anchorX: anchor.anchorX,
+			anchorY: anchor.anchorY,
+			anchored: anchor.anchored,
 		},
 	);
 	return reportWrite(door, response.write, response.stamp);
 }
 
-export async function resetVerb(door: Door): Promise<number> {
+export async function resetVerb(
+	door: Door,
+	flags: ReadonlyMap<string, string | true>,
+): Promise<number> {
 	const credential = needCredential(door);
 	const response = await door.call<{ write: WriteResult; stamp: string }>(
 		"/reset",
-		{ code: credential.code, playerId: credential.playerId },
+		{ code: credential.code, playerId: credential.playerId, ...commentOf(flags) },
 	);
 	return reportWrite(door, response.write, response.stamp);
 }
@@ -280,6 +279,28 @@ const flagText = (
 	const value = flags.get(name);
 	return typeof value === "string" ? value : undefined;
 };
+
+/** A player action's optional note and arena anchor. `--anchor x,y` is
+ *  display-only: the sim clamps it and the browser shows a short popup at
+ *  that point. */
+function commentOf(flags: ReadonlyMap<string, string | true>): {
+	comment: string;
+	anchorX: number;
+	anchorY: number;
+	anchored: boolean;
+} {
+	const comment = flagText(flags, "--comment") ?? "";
+	const anchor = flagText(flags, "--anchor");
+	if (anchor === undefined) {
+		return { comment, anchorX: 0, anchorY: 0, anchored: false };
+	}
+	const parts = anchor.split(",").map((part) => Number(part.trim()));
+	const [x, y] = parts;
+	if (parts.length !== 2 || x === undefined || y === undefined || !Number.isFinite(x) || !Number.isFinite(y)) {
+		throw new DoorError(`not an anchor: ${anchor} (use x,y)`, 2);
+	}
+	return { comment, anchorX: x, anchorY: y, anchored: true };
+}
 
 function reportWrite(door: Door, write: WriteResult, stamp: string): number {
 	door.print(renderWrite(write, stamp));

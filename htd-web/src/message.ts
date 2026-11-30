@@ -35,6 +35,9 @@ export const FeedEntryRow = Schema.Struct({
 	actor: Schema.Number,
 	text: Schema.String,
 	details: Schema.String,
+	note: Schema.optional(Schema.String),
+	anchorX: Schema.optional(Schema.Number),
+	anchorY: Schema.optional(Schema.Number),
 });
 export type FeedEntryRow = typeof FeedEntryRow.Type;
 
@@ -99,8 +102,8 @@ export type HudSummaryRow = typeof HudSummaryRow.Type;
 export type HudPlayer = typeof HudPlayerRow.Type;
 export type HudTower = typeof HudRosterEntryRow.Type;
 
-/** The screens (027 D12): the Game, the Modules, the Upgrades. */
-export const Screen = Schema.Literals(["game", "modules", "upgrades"]);
+/** The screens: the Game and the Modules. */
+export const Screen = Schema.Literals(["game", "modules"]);
 export type Screen = typeof Screen.Type;
 
 /** The selection (027 D12/R7): a Tower, a player or an enemy. The enemy's
@@ -175,19 +178,13 @@ export const Message = defineMessageUnion({
 	 *  with the row's viewer fields. */
 	EnemyResolved: { read: Schema.NullOr(EnemyReadRow) },
 
-	// The Upgrades screen's player selector (the tree's read, moved).
-	UpgradePlayerSelected: { id: Schema.Number },
-
 	// The Modules screen's filter row (027 D12, PNG 2): which player's
 	// what-runs list (null reads every player) and the loaded/not toggle.
 	ModulesPlayerSelected: { id: Schema.NullOr(Schema.Number) },
 	ModulesLoadedToggled: {},
 
-	// The Upgrades screen's selected ladder (027 D12, PNG 3): the detail
-	// panel beneath the bars answers it.
-	UpgradeLadderSelected: {
-		ladder: Schema.Literals(["energyTier", "towerTier"]),
-	},
+	/** The service's pregame join-code answer. */
+	JoinCodeFetched: { code: Schema.String },
 
 	// The pregame start (027 D5): the browser's ONLY mutation. The request
 	// opens the command; the sent record closes it (the phase flips on the

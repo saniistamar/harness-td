@@ -8,7 +8,6 @@ import { readCredential } from "./credential.js";
 import { statePaths } from "./memory.js";
 import { resolveOrigin } from "./origin.js";
 import {
-	buyVerb,
 	catalogVerb,
 	feedVerb,
 	joinVerb,
@@ -31,25 +30,27 @@ Verbs:
                             minted id and colour (closes at start)
   start                     the world starts; the roster locks
   state [--board] [--programs]
-                            the field, the roster, the ladders, the feed
-                            tail (and the arena, or the module programs)
+                            the field, the roster, the caps, the feed tail
+                            (and the arena, or the module programs)
   catalog [<name> [<id>]]   the authored catalogs: manifest, enemies,
                             bosses, squads, weapons, nodes, tech, waves,
                             economy, scorecard
   feed [<n>] [--since <tick>]
   load <file> --tower <id>  stage a program from a file; the outcome is a
                             feed row
-  place <x> <y>
-  remove <tower>
-  buy <node>                the two cap ladders (energyTier, towerTier)
-  post <text>
+  place <x> <y>             place a Tower
+  remove <tower>            remove a Tower
+  post <text>               post prose to the Feed
   reset confirm             a new run at once; the roster stays (the bare
                             verb refuses)
+
+Action flags: --comment <text> attaches a note, --anchor <x,y> pins it to
+the arena (place, load, remove, reset; post takes --anchor alone).
   watch [--for <dur>] [--until <kind>]
                             waits for start, then streams
   daemon status|stop
 
-Player verbs (join buys the seat; place, remove, load, buy, post, reset
+Player verbs (join buys the seat; place, remove, load, post, reset
 carry it) read player.json from this folder — "htd init" writes it. The
 system-shaped verbs (state, catalog, feed, watch) read without one.
 
@@ -160,13 +161,11 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 		case "load":
 			return loadVerb(door, parsed.args, parsed.flags);
 		case "place":
-			return placeVerb(door, parsed.args);
+			return placeVerb(door, parsed.args, parsed.flags);
 		case "remove":
-			return removeVerb(door, parsed.args);
-		case "buy":
-			return buyVerb(door, parsed.args);
+			return removeVerb(door, parsed.args, parsed.flags);
 		case "post":
-			return postVerb(door, parsed.args);
+			return postVerb(door, parsed.args, parsed.flags);
 		case "reset": {
 			if (parsed.args[0] !== "confirm") {
 				throw new DoorError(
@@ -174,7 +173,7 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 					2,
 				);
 			}
-			return resetVerb(door);
+			return resetVerb(door, parsed.flags);
 		}
 		case "watch": {
 			const until = flagText(parsed.flags, "--until");

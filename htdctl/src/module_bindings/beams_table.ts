@@ -13,6 +13,7 @@ import {
 export default __t.row({
   id: __t.u64().primaryKey(),
   identity: __t.identity(),
+  tower: __t.u32(),
   x1: __t.f64().name("x_1"),
   y1: __t.f64().name("y_1"),
   x2: __t.f64().name("x_2"),

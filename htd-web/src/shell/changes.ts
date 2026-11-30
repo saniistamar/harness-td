@@ -76,6 +76,9 @@ export function createChangeListener(
 						actor: row.actor,
 						text: row.text,
 						details: row.details,
+						note: row.note,
+						...(row.anchorX === undefined ? {} : { anchorX: row.anchorX }),
+						...(row.anchorY === undefined ? {} : { anchorY: row.anchorY }),
 					}));
 				// The selected enemy's read refreshes with the transaction so a
 				// mid-fight selection tracks its row (027 R7).

@@ -147,7 +147,7 @@ describe("beams", () => {
 		await field(r);
 		const frame = renderFrame(r.db, frameMs(5000));
 		expect(frame.beams).toEqual([
-			{ key: "77", x1: 0, y1: 0, x2: 30, y2: 40, ttl: 5 },
+			{ key: "77", tower: 0, x1: 0, y1: 0, x2: 30, y2: 40, ttl: 5 },
 		]);
 	});
 });

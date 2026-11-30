@@ -15,11 +15,19 @@ import enemiesJson from "../../../data/game/enemies.json";
  *  client reads; the sim stats stay the sim's read). */
 export interface EnemyRecord {
 	id: string;
+	name: string;
 	glyph: string;
 	/** The authored SVG path — the sim tests it, the renderer draws it. */
 	hitbox: string;
 	/** The authored hp — the spawn-time full health (019 P6.1). */
 	hp: number;
+	points: number;
+	speed: number;
+	leak: number;
+	bounty: number;
+	tags: ReadonlyArray<string>;
+	/** The bestiary entry the inspector reads. */
+	description: string;
 }
 
 export const ENEMIES: ReadonlyArray<EnemyRecord> = enemiesJson;
