@@ -13,7 +13,6 @@ import PostFeedReducer from "../post_feed_reducer.js";
 import RemoveTowerReducer from "../remove_tower_reducer.js";
 import ResetWorldReducer from "../reset_world_reducer.js";
 import StartReducer from "../start_reducer.js";
-import SubmitAnswerReducer from "../submit_answer_reducer.js";
 
 export type JoinParams = __Infer<typeof JoinReducer>;
 export type LoadProgramParams = __Infer<typeof LoadProgramReducer>;
@@ -22,5 +21,4 @@ export type PostFeedParams = __Infer<typeof PostFeedReducer>;
 export type RemoveTowerParams = __Infer<typeof RemoveTowerReducer>;
 export type ResetWorldParams = __Infer<typeof ResetWorldReducer>;
 export type StartParams = __Infer<typeof StartReducer>;
-export type SubmitAnswerParams = __Infer<typeof SubmitAnswerReducer>;
 

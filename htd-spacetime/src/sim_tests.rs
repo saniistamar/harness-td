@@ -12,11 +12,11 @@ use crate::reducers::{
 use crate::tables::{
     beams, catalog_bosses, catalog_economy, catalog_enemies, catalog_manifest, catalog_nodes,
     catalog_scorecard, catalog_squads, catalog_waves, catalog_weapons,
-    decide_answers, decide_requests, enemies, feed, players, projectiles, rng_secrets, runs,
+    enemies, feed, players, projectiles, rng_secrets, runs,
     session_secrets, system_auth, tick_schedule, towers, wave_plans, wave_spawns, wave_splits,
     wave_states, worlds,
     CatalogEconomy, CatalogEnemy, CatalogManifest, CatalogNode, CatalogScorecard, CatalogSquad,
-    CatalogWave, CatalogWeapon, DecideAnswer, DecideAnswerTag, DecideRequest, Enemy,
+    CatalogWave, CatalogWeapon, Enemy,
     FeedRow, Player, SessionPhase, SystemAuth, TickSchedule, Tower, WavePlan, WaveSplit, World,
 };
 use crate::world::{
@@ -60,7 +60,7 @@ fn boot(test: &TestContext) {
 
 // ---- the session preamble (027 P1) ----
 
-/// The test's join code, minted through the oracle procedure exactly as the
+/// The test's join code, minted through the system procedure exactly as the
 /// appliance does at boot (027 R3).
 const TEST_CODE: &str = "party-joust-7";
 /// The code every player reducer carries in the tests (027 D3).
@@ -72,7 +72,7 @@ const PLAYER_CODE: &str = TEST_CODE;
 fn set_code(test: &TestContext) -> Result<String, String> {
     claim(test)?;
     let mut pctx = test.procedure_context(TestAuth::internal());
-    crate::oracle::set_join_code(&mut pctx, SYSTEM_TOKEN.to_owned(), TEST_CODE.to_owned())
+    crate::system::set_join_code(&mut pctx, SYSTEM_TOKEN.to_owned(), TEST_CODE.to_owned())
 }
 
 /// Join a named player through the real reducer; returns the minted id
@@ -2192,8 +2192,7 @@ fn enemy_field(test: &TestContext) -> SimState {
 fn module_bindings_never_see_the_private_tables() {
     // 006 D1 freeze: private tables are filtered from TS codegen — nothing
     // under htd-web/src/module_bindings/ may mention the secret table, its
-    // row type, or any other private row (the oracle queue's requests and
-    // the system claim).
+    // row type, or any other private row (the system claim and the plans).
     let root = format!(
         "{}/../htd-web/src/module_bindings",
         env!("CARGO_MANIFEST_DIR")
@@ -2211,8 +2210,6 @@ fn module_bindings_never_see_the_private_tables() {
             for needle in [
                 "rng_secrets",
                 "RngSecret",
-                "decide_requests",
-                "DecideRequest",
                 "system_auth",
                 "SystemAuth",
                 "wave_plans",
@@ -2232,371 +2229,36 @@ fn module_bindings_never_see_the_private_tables() {
     );
 }
 
-// ---- the oracle queue and the system role (006 P4c-d) ----
+// ---- the system role (006 D6): claim, rotation and the phase gate ----
 
-/// The test's system token: tests claim with it and drive answers through
-/// `submit_answer` — the seeded fake oracle. No HTTP anywhere (the runner
-/// itself is P5; this is the sim side of its contract).
 const SYSTEM_TOKEN: &str = "3f2a1c9e8b7d6f5e4a3b2c1d0e9f8a7b3f2a1c9e8b7d6f5e4a3b2c1d0e9f8a7b";
 const OTHER_TOKEN: &str = "0102030405060708090a0b0c0d0e0f100102030405060708090a0b0c0d0e0f10";
-
-/// Operator material for `rotate_seed` (R5): exactly 64 hex chars, the
-/// shape the procedure demands. A second constant proves a different
-/// material re-keys differently.
 const ROTATE_MATERIAL_A: &str = "11aa22bb33cc44dd55ee66ff00a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3";
 const ROTATE_MATERIAL_B: &str = "f0e1d2c3b4a5968778695a4b3c2d1e0ff0e1d2c3b4a5968778695a4b3c2d1e0f";
 
-/// start → decide.noul(true → rotate 90, false → rotate 10).
-const DECIDE_NOUL_PROGRAM: &str = r#"{"version":1,"nodes":[
-    {"id":"s","type":"flow.start","x":0,"y":0},
-    {"id":"d","type":"decide.noul","x":0,"y":0,"fields":{"instructions":"push now?"}},
-    {"id":"t","type":"flow.rotate","x":0,"y":0,"fields":{"deg":90}},
-    {"id":"f","type":"flow.rotate","x":0,"y":0,"fields":{"deg":10}}],
-  "edges":[
-    {"from":{"node":"s","pin":"next"},"to":{"node":"d","pin":"in"}},
-    {"from":{"node":"d","pin":"true"},"to":{"node":"t","pin":"in"}},
-    {"from":{"node":"d","pin":"false"},"to":{"node":"f","pin":"in"}}]}"#;
-
-/// Two chained decides: the fallback retires `da` while `db` is still
-/// live — the degradation test needs both states at once. Different node
-/// ids ⇒ different digests.
-const DECIDE_CHAIN_PROGRAM: &str = r#"{"version":1,"nodes":[
-    {"id":"s","type":"flow.start","x":0,"y":0},
-    {"id":"da","type":"decide.noul","x":0,"y":0,"fields":{"instructions":"push now?"}},
-    {"id":"db","type":"decide.noul","x":0,"y":0,"fields":{"instructions":"and now?"}},
-    {"id":"t","type":"flow.rotate","x":0,"y":0,"fields":{"deg":90}},
-    {"id":"f","type":"flow.rotate","x":0,"y":0,"fields":{"deg":10}}],
-  "edges":[
-    {"from":{"node":"s","pin":"next"},"to":{"node":"da","pin":"in"}},
-    {"from":{"node":"da","pin":"true"},"to":{"node":"db","pin":"in"}},
-    {"from":{"node":"da","pin":"false"},"to":{"node":"db","pin":"in"}},
-    {"from":{"node":"db","pin":"true"},"to":{"node":"t","pin":"in"}},
-    {"from":{"node":"db","pin":"false"},"to":{"node":"f","pin":"in"}}]}"#;
-
-/// The same decide node id and type, different true-out target — the
-/// hot-swap carry fixture.
-const DECIDE_NOUL_SWAPPED: &str = r#"{"version":1,"nodes":[
-    {"id":"s","type":"flow.start","x":0,"y":0},
-    {"id":"d","type":"decide.noul","x":0,"y":0,"fields":{"instructions":"push now?"}},
-    {"id":"t","type":"flow.rotate","x":0,"y":0,"fields":{"deg":180}},
-    {"id":"f","type":"flow.rotate","x":0,"y":0,"fields":{"deg":10}}],
-  "edges":[
-    {"from":{"node":"s","pin":"next"},"to":{"node":"d","pin":"in"}},
-    {"from":{"node":"d","pin":"true"},"to":{"node":"t","pin":"in"}},
-    {"from":{"node":"d","pin":"false"},"to":{"node":"f","pin":"in"}}]}"#;
-
-/// A program with no decide node — swaps the pending frame away.
-const PLAIN_PROGRAM: &str = r#"{"version":1,"nodes":[
-    {"id":"s","type":"flow.start","x":0,"y":0},
-    {"id":"w","type":"flow.wait","x":0,"y":0,"fields":{"t":5}}],
-  "edges":[
-    {"from":{"node":"s","pin":"next"},"to":{"node":"w","pin":"in"}}]}"#;
-
 fn claim(test: &TestContext) -> Result<String, String> {
     let mut pctx = test.procedure_context(TestAuth::internal());
-    crate::oracle::claim_system(&mut pctx, SYSTEM_TOKEN.to_owned())
+    crate::system::claim_system(&mut pctx, SYSTEM_TOKEN.to_owned())
 }
 
 fn claim_as(test: &TestContext, token: &str) -> Result<String, String> {
     let mut pctx = test.procedure_context(TestAuth::internal());
-    crate::oracle::claim_system(&mut pctx, token.to_owned())
-}
-
-fn drain(test: &TestContext, token: &str, limit: u32) -> Result<Vec<crate::oracle::OracleJob>, String> {
-    let mut pctx = test.procedure_context(TestAuth::internal());
-    crate::oracle::pending_jobs(&mut pctx, token.to_owned(), limit)
+    crate::system::claim_system(&mut pctx, token.to_owned())
 }
 
 fn rotate(test: &TestContext, token: &str, material: &str) -> Result<String, String> {
     let mut pctx = test.procedure_context(TestAuth::internal());
-    crate::oracle::rotate_seed(&mut pctx, token.to_owned(), material.to_owned())
+    crate::system::rotate_seed(&mut pctx, token.to_owned(), material.to_owned())
 }
 
-fn submit(test: &TestContext, digest: &str, answer: DecideAnswerTag, source: &str) -> Result<(), String> {
-    test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        crate::oracle::submit_answer(
-            ctx,
-            SYSTEM_TOKEN.to_owned(),
-            digest.to_owned(),
-            answer,
-            source.to_owned(),
-            "jev-latest".to_owned(),
-        )
-    })
+fn phase(test: &TestContext, token: &str) -> Result<String, String> {
+    let mut pctx = test.procedure_context(TestAuth::internal());
+    crate::system::world_phase(&mut pctx, token.to_owned())
 }
 
-fn submit_as(test: &TestContext, token: &str, digest: &str) -> Result<(), String> {
-    test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        crate::oracle::submit_answer(
-            ctx,
-            token.to_owned(),
-            digest.to_owned(),
-            DecideAnswerTag::Bool(true),
-            "jev".to_owned(),
-            "jev-latest".to_owned(),
-        )
-    })
-}
-
-fn request_rows(test: &TestContext) -> Vec<DecideRequest> {
-    let id = spacetimedb::Identity::ZERO;
-    let mut rows: Vec<DecideRequest> = test.db.decide_requests().identity().filter(id).collect();
-    rows.sort_by_key(|r| r.id);
-    rows
-}
-
-fn answer_rows(test: &TestContext) -> Vec<DecideAnswer> {
-    let id = spacetimedb::Identity::ZERO;
-    let mut rows: Vec<DecideAnswer> = test.db.decide_answers().identity().filter(id).collect();
-    rows.sort_by_key(|a| a.id);
-    rows
-}
-
-#[test]
-fn decide_noul_round_trips_through_the_queue() {
-    let test = ctx();
-    session(&test);
-    place_one(&test);
-    assert_eq!(claim(&test).unwrap(), "verified", "the session's claim verifies");
-    push(&test, DECIDE_NOUL_PROGRAM).expect("decide program accepted");
-    step(&test, 1);
-
-    // The capture appended one private request; the frame is pending.
-    let rows = request_rows(&test);
-    assert_eq!(rows.len(), 1, "one request row");
-    let row = &rows[0];
-    assert_eq!(row.tower_id, 1, "the boot tower asked");
-    assert_eq!(row.node_id, "d");
-    assert_eq!(row.question_kind, "noul");
-    assert_eq!(row.instructions, "push now?");
-    assert!(row.options.is_empty());
-    assert_eq!(row.state, "0,0", "unwired pins serialize their literal defaults");
-    assert_eq!(row.requested_at, 1, "stamped with the capture tick");
-    assert!(!row.dispatched && !row.answered);
-    assert_eq!(tower_rows(&test)[0].frame_node, "d", "occupied-while-pending");
-
-    // The runner's drain: oldest first, dispatched marked.
-    let jobs = drain(&test, SYSTEM_TOKEN, 10).expect("drain with the claimed token");
-    assert_eq!(jobs.len(), 1);
-    assert_eq!(jobs[0].digest, row.digest);
-    assert_eq!(jobs[0].question_kind, "noul");
-    assert_eq!(jobs[0].instructions, "push now?");
-    assert_eq!(jobs[0].tower_id, 1);
-    assert_eq!(request_rows(&test)[0].dispatched, true, "the drain marks dispatched");
-    assert!(drain(&test, SYSTEM_TOKEN, 10).unwrap().is_empty(), "dispatched rows do not re-drain");
-
-    // The seeded fake oracle: the test answers through the reducer.
-    submit(&test, &row.digest, DecideAnswerTag::Bool(true), "jev").expect("answer accepted");
-    let answers = answer_rows(&test);
-    assert_eq!(answers.len(), 1);
-    assert_eq!(answers[0].source, "jev");
-    assert_eq!(answers[0].model, "jev-latest");
-    assert_eq!(answers[0].answer, DecideAnswerTag::Bool(true));
-    assert!(!answers[0].consumed, "not consumed until a frame takes it");
-    assert_eq!(request_rows(&test)[0].answered, true);
-    assert!(!world_row(&test).oracle_degraded, "a live jev answer never degrades");
-
-    // The next tick hydrates the answer; the frame consumes and routes true.
-    step(&test, 1);
-    assert_eq!(tower_rows(&test)[0].frame_node, "t", "the true branch is framed");
-    let answers = answer_rows(&test);
-    assert_eq!(answers.len(), 1, "the row lingers for provenance");
-    assert!(answers[0].consumed, "consumed during the tick's writes");
-    step(&test, 8);
-    assert_eq!(tower_rows(&test)[0].heading, 90.0, "the true branch ran");
-}
-
-#[test]
-fn decide_duplicate_digest_dedups_while_pending() {
-    let test = ctx();
-    session(&test);
-    place_one(&test);
-    push(&test, DECIDE_NOUL_PROGRAM).expect("decide program accepted");
-    step(&test, 1);
-    step(&test, 30);
-    let rows = request_rows(&test);
-    assert_eq!(rows.len(), 1, "re-pends dedup onto the live unanswered row");
-    assert_eq!(rows[0].requested_at, 1, "the original ask, not a re-stamp");
-    assert_eq!(tower_rows(&test)[0].frame_occupied, 30, "the timeout clock persists");
-}
-
-#[test]
-fn decide_timeout_falls_back_and_sets_degraded() {
-    let test = ctx();
-    session(&test);
-    place_one(&test);
-    claim(&test).expect("claim");
-    push(&test, DECIDE_NOUL_PROGRAM).expect("decide program accepted");
-    step(&test, 1);
-    // The live question drains once — the runner is on it.
-    assert_eq!(drain(&test, SYSTEM_TOKEN, 10).expect("drain").len(), 1, "the live question drains");
-    // Occupancy: capture on tick 1, the 200th occupied tick falls on 201.
-    step(&test, 220);
-
-    let answers = answer_rows(&test);
-    assert_eq!(answers.len(), 1, "one fallback row");
-    assert_eq!(answers[0].source, "fallback");
-    assert_eq!(answers[0].model, "", "fallbacks name no model");
-    assert!(answers[0].consumed, "the frame consumed its own draw");
-    assert!(world_row(&test).oracle_degraded, "the degraded bit is public state");
-    assert_eq!(request_rows(&test).len(), 1, "the request row lingers for provenance");
-    // R4: the fallback satisfied the question — the request retires and
-    // never drains again; a late gateway answer hits E_ANSWERED.
-    assert!(request_rows(&test)[0].answered, "the fallback retired the request");
-    assert!(
-        drain(&test, SYSTEM_TOKEN, 10).unwrap().is_empty(),
-        "drained jobs stop after the frame's timeout — dead questions never re-drain"
-    );
-    let digest = &request_rows(&test)[0].digest;
-    let err = submit(&test, digest, DecideAnswerTag::Bool(true), "jev").unwrap_err();
-    assert!(err.contains("E_ANSWERED"), "{err}");
-    assert!(tower_rows(&test)[0].heading != 0.0, "the fallback answer routed a branch");
-}
-
-#[test]
-fn jev_answer_clears_the_degraded_bit() {
-    let test = ctx();
-    session(&test);
-    place_one(&test);
-    claim(&test).expect("claim");
-    push(&test, DECIDE_CHAIN_PROGRAM).expect("decide chain accepted");
-    // da times out: the fallback retires its question (R4) and degrades
-    // the world; the frame routes on into db, whose ask is still live.
-    step(&test, 221);
-    assert!(world_row(&test).oracle_degraded, "degraded after the fallback");
-    let rows = request_rows(&test);
-    assert_eq!(rows.len(), 2, "the retired ask plus db's live ask");
-    assert!(rows[0].answered, "the fallback satisfied da's question");
-    assert!(!rows[1].answered, "db's question is live");
-    let digest_b = rows[1].digest.clone();
-    // A fallback-sourced answer lands on the live ask but never clears the
-    // bit — only a gateway answer does.
-    submit(&test, &digest_b, DecideAnswerTag::Bool(true), "fallback")
-        .expect("fallback-sourced submit accepted");
-    step(&test, 1);
-    assert!(world_row(&test).oracle_degraded, "only jev answers clear the bit");
-    // The looping program re-asks da's digest after its TTL reap — the
-    // fresh ask is live again — and THIS gateway answer clears the bit.
-    step(&test, 388);
-    let fresh = request_rows(&test)
-        .into_iter()
-        .find(|r| !r.answered)
-        .expect("the re-asked question is live again after the TTL");
-    let digest_a = fresh.digest.clone();
-    submit(&test, &digest_a, DecideAnswerTag::Bool(true), "jev").expect("fresh ask takes the answer");
-    assert!(!world_row(&test).oracle_degraded, "a jev answer lands, the bit clears");
-    step(&test, 1);
-    assert_eq!(tower_rows(&test)[0].frame_node, "db", "the frame consumed and routed on");
-}
-
-#[test]
-fn fallback_ingestion_raises_the_bit_and_a_later_jev_answer_clears_it() {
-    // F1: the runner's fast-fallback paths (over budget, no gateway,
-    // transport, give-up) submit source=fallback with no frame timeout in
-    // sight — the degraded bit must rise on ANY fallback ingestion, not
-    // only the tower's own timeout draw.
-    let test = ctx();
-    session(&test);
-    place_one(&test);
-    claim(&test).expect("claim");
-    push(&test, DECIDE_CHAIN_PROGRAM).expect("decide chain accepted");
-    step(&test, 1);
-    assert!(!world_row(&test).oracle_degraded, "the world boots undegraded");
-    let digest_a = request_rows(&test)[0].digest.clone();
-
-    // The runner-style submit: source=fallback on a live ask.
-    submit(&test, &digest_a, DecideAnswerTag::Bool(true), "fallback")
-        .expect("runner fallback submit accepted");
-    assert!(world_row(&test).oracle_degraded, "a fallback ingestion raises the bit");
-
-    // The frame routes on the fallback answer into the chain's second ask.
-    step(&test, 1);
-    let fresh = request_rows(&test)
-        .into_iter()
-        .find(|r| !r.answered)
-        .expect("the chained ask is live");
-    let digest_b = fresh.digest.clone();
-
-    // A later gateway answer lands and clears the bit.
-    submit(&test, &digest_b, DecideAnswerTag::Bool(true), "jev").expect("jev answer accepted");
-    assert!(!world_row(&test).oracle_degraded, "a later jev answer clears the bit");
-    step(&test, 1);
-    assert_eq!(tower_rows(&test)[0].frame_node, "t", "the jev answer routed the chain");
-}
-
-#[test]
-fn decide_hot_swap_carries_the_frame_and_the_digest() {
-    let test = ctx();
-    session(&test);
-    place_one(&test);
-    claim(&test).expect("claim");
-    push(&test, DECIDE_NOUL_PROGRAM).expect("decide program accepted");
-    step(&test, 1);
-    let digest = request_rows(&test)[0].digest.clone();
-
-    // Same node id + same node type: the frame carries across the swap.
-    push(&test, DECIDE_NOUL_SWAPPED).expect("swap staged");
-    step(&test, 1);
-    let rows = request_rows(&test);
-    assert_eq!(rows.len(), 1, "the carried frame rides the same request");
-    assert_eq!(rows[0].digest, digest, "same digest");
-    assert_eq!(tower_rows(&test)[0].frame_node, "d", "still pending");
-    assert_eq!(tower_rows(&test)[0].frame_digest, digest, "the poll state persisted");
-    assert_eq!(tower_rows(&test)[0].program_json, DECIDE_NOUL_SWAPPED, "the swap consumed");
-
-    submit(&test, &digest, DecideAnswerTag::Bool(true), "jev").expect("answer accepted");
-    step(&test, 9);
-    assert_eq!(tower_rows(&test)[0].heading, 180.0, "routed through the NEW program's true out");
-}
-
-#[test]
-fn decide_late_answer_is_stored_unconsumed_then_reaped() {
-    let test = ctx();
-    session(&test);
-    place_one(&test);
-    claim(&test).expect("claim");
-    push(&test, DECIDE_NOUL_PROGRAM).expect("decide program accepted");
-    step(&test, 1);
-    let digest = request_rows(&test)[0].digest.clone();
-    // The answer lands while the ask is live — stored unconsumed, because
-    // the frame only reads hydrated answers on its next poll.
-    submit(&test, &digest, DecideAnswerTag::Bool(true), "jev").expect("answer stored");
-    // Swap the decide node away BEFORE that poll: nobody consumes the
-    // answer (R4 retired the ask already — submit answered it; a frame
-    // timing out afterwards would refuse any later answer outright).
-    push(&test, PLAIN_PROGRAM).expect("plain program staged");
-    step(&test, 1);
-    assert_ne!(tower_rows(&test)[0].frame_node, "d", "the decide frame is gone");
-    assert_eq!(answer_rows(&test).len(), 1, "only the jev answer — no fallback ever drew");
-    let stored = answer_rows(&test)[0].clone();
-    assert!(!stored.consumed, "nobody consumed it");
-    assert_eq!(request_rows(&test)[0].answered, true, "the request is marked answered");
-    step(&test, 5);
-    assert!(!answer_rows(&test)[0].consumed, "still nothing polls it");
-
-    // The TTL reaps the unconsumed answer (and the long-answered request).
-    step(&test, 850);
-    assert!(answer_rows(&test).iter().all(|a| a.id != stored.id), "the answer was reaped");
-    assert!(request_rows(&test).is_empty(), "the request past its TTL was reaped");
-}
-
-#[test]
-fn decide_remove_tower_orphans_are_reaped_by_ttl() {
-    let test = ctx();
-    session(&test);
-    fund(&test, 1_000.0);
-    place_one(&test);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| place_tower(ctx, PLAYER_CODE.to_owned(), 1, -300.0, 0.0, String::new(), 0.0, 0.0, false))
-        .expect("second tower placed");
-    let second = tower_rows(&test).iter().find(|m| m.id == 2).expect("tower 2").id;
-    push_to(&test, second, DECIDE_NOUL_PROGRAM).expect("decide program on tower 2");
-    step(&test, 1);
-    assert_eq!(request_rows(&test).len(), 1);
-    assert_eq!(request_rows(&test)[0].tower_id, 2);
-    test.with_reducer_tx(TestAuth::internal(), |ctx| remove_tower(ctx, PLAYER_CODE.to_owned(), 1, second, String::new(), 0.0, 0.0, false))
-        .expect("tower removed");
-    step(&test, 620);
-    assert!(request_rows(&test).is_empty(), "the orphaned request was reaped by TTL");
+fn set_code_with(test: &TestContext, token: &str, code: &str) -> Result<String, String> {
+    let mut pctx = test.procedure_context(TestAuth::internal());
+    crate::system::set_join_code(&mut pctx, token.to_owned(), code.to_owned())
 }
 
 #[test]
@@ -2604,23 +2266,12 @@ fn system_claim_wins_once_and_tokens_gate_everything() {
     let test = ctx();
     boot(&test);
 
-    // Before any claim: privileged calls refuse with E_NO_CLAIM.
-    let err = drain(&test, SYSTEM_TOKEN, 10).unwrap_err();
-    assert!(err.contains("E_NO_CLAIM"), "{err}");
+    // Before any claim: every privileged call refuses with E_NO_CLAIM.
     let err = rotate(&test, SYSTEM_TOKEN, ROTATE_MATERIAL_A).unwrap_err();
     assert!(err.contains("E_NO_CLAIM"), "{err}");
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| {
-            crate::oracle::submit_answer(
-                ctx,
-                SYSTEM_TOKEN.to_owned(),
-                "deadbeef".to_owned(),
-                DecideAnswerTag::Bool(true),
-                "jev".to_owned(),
-                String::new(),
-            )
-        })
-        .unwrap_err();
+    let err = phase(&test, SYSTEM_TOKEN).unwrap_err();
+    assert!(err.contains("E_NO_CLAIM"), "{err}");
+    let err = set_code_with(&test, SYSTEM_TOKEN, "early").unwrap_err();
     assert!(err.contains("E_NO_CLAIM"), "{err}");
 
     // First claim deposits; a repeat verifies; a different token refuses.
@@ -2629,9 +2280,7 @@ fn system_claim_wins_once_and_tokens_gate_everything() {
     let err = claim_as(&test, OTHER_TOKEN).unwrap_err();
     assert!(err.contains("E_BAD_TOKEN"), "{err}");
     assert!(err.contains("different token"), "{err}");
-    // The shape floor (R1): the token is exactly 64 hex chars — empty,
-    // wrong length and non-hex all refuse E_BAD_TOKEN before any row
-    // is touched.
+    // The shape floor (R1): exactly 64 hex chars.
     assert_eq!(
         claim_as(&test, "").unwrap_err(),
         "E_BAD_TOKEN: token must be exactly 64 hex chars"
@@ -2641,13 +2290,13 @@ fn system_claim_wins_once_and_tokens_gate_everything() {
     let err = claim_as(&test, &"zz".repeat(32)).unwrap_err();
     assert!(err.contains("E_BAD_TOKEN") && err.contains("64 hex chars"), "{err}");
 
-    // The token gates the drain, the seed rotation, and the write-back.
-    let err = drain(&test, OTHER_TOKEN, 10).unwrap_err();
-    assert!(err.contains("E_BAD_TOKEN"), "{err}");
-    assert!(drain(&test, SYSTEM_TOKEN, 10).is_ok());
+    // The token gates rotation and the phase read.
     let err = rotate(&test, OTHER_TOKEN, ROTATE_MATERIAL_A).unwrap_err();
     assert!(err.contains("E_BAD_TOKEN"), "{err}");
-    let err = submit_as(&test, OTHER_TOKEN, "whatever").unwrap_err();
+    assert_eq!(phase(&test, SYSTEM_TOKEN).unwrap(), "pregame");
+    let err = phase(&test, OTHER_TOKEN).unwrap_err();
+    assert!(err.contains("E_BAD_TOKEN"), "{err}");
+    let err = set_code_with(&test, OTHER_TOKEN, "sneaky").unwrap_err();
     assert!(err.contains("E_BAD_TOKEN"), "{err}");
 }
 
@@ -2676,7 +2325,6 @@ fn reset_world_preserves_the_claim_and_the_chain() {
         .expect("chain row")
         .seed;
     assert_eq!(seed_before, seed_after, "reset_world never touches the chain row");
-    assert!(!world_row(&test).oracle_degraded, "a reset world starts undegraded");
     let claims: Vec<SystemAuth> = test.db.system_auth().iter().collect();
     assert_eq!(claims.len(), 1, "one claim row");
     assert_eq!(claims[0].token_hash.len(), 32, "the stored hash is exactly 32 bytes");
@@ -2695,162 +2343,22 @@ fn rotate_seed_rekeys_with_operator_material() {
             .find(spacetimedb::Identity::ZERO)
             .expect("chain row")
     };
-    let salt_before = secret().digest_salt;
     let seed1 = secret().seed;
-    // Rotating XORs the operator's material into the seed (R5: a deliberate
-    // re-key, not autonomous leak recovery).
     assert_eq!(rotate(&test, SYSTEM_TOKEN, ROTATE_MATERIAL_A).unwrap(), "rotated");
     let seed2 = secret().seed;
     assert_ne!(seed1, seed2, "the operator material moved the seed");
     assert_eq!(seed2.len(), 32, "the stored seed is exactly 32 bytes");
-    // XOR is an involution: re-keying with the SAME material restores the
-    // seed (no tick ran — the chain itself never moved between rotations),
-    // which documents the XOR shape honestly.
     assert_eq!(rotate(&test, SYSTEM_TOKEN, ROTATE_MATERIAL_A).unwrap(), "rotated");
     assert_eq!(secret().seed, seed1, "rotating twice with the same material is idempotent");
-    // Different material re-keys elsewhere.
     assert_eq!(rotate(&test, SYSTEM_TOKEN, ROTATE_MATERIAL_B).unwrap(), "rotated");
     let seed3 = secret().seed;
     assert_ne!(seed3, seed1, "a different material re-keys differently");
-    // Malformed material refuses with its own shape code and touches
-    // nothing (never reuses E_BAD_TOKEN for a shape refusal).
     let err = rotate(&test, SYSTEM_TOKEN, "not-hex-material").unwrap_err();
     assert!(err.contains("E_BAD_MATERIAL"), "{err}");
     let err = rotate(&test, SYSTEM_TOKEN, "a").unwrap_err();
     assert!(err.contains("E_BAD_MATERIAL"), "{err}");
-    // A refused token touches nothing.
     rotate(&test, OTHER_TOKEN, ROTATE_MATERIAL_B).expect_err("wrong token refuses");
     assert_eq!(secret().seed, seed3, "the refused calls left the chain alone");
-    // Rotation never touches the digest salt: digests stay stable across
-    // rotations (R3).
-    assert_eq!(secret().digest_salt, salt_before, "the digest salt is untouched");
-}
-
-#[test]
-fn submit_answer_refuses_unknown_double_and_bad_source() {
-    let test = ctx();
-    session(&test);
-    place_one(&test);
-    claim(&test).expect("claim");
-    // Unknown digest — nothing was ever asked. The refusal must not echo
-    // the caller-supplied string back.
-    let err = submit(&test, "not-a-digest", DecideAnswerTag::Bool(true), "jev").unwrap_err();
-    assert!(err.contains("E_NO_REQUEST"), "{err}");
-    assert!(!err.contains("not-a-digest"), "the refusal never echoes the caller-supplied digest: {err}");
-
-    push(&test, DECIDE_NOUL_PROGRAM).expect("decide program accepted");
-    step(&test, 1);
-    let digest = request_rows(&test)[0].digest.clone();
-
-    let err = test
-        .with_reducer_tx(TestAuth::internal(), |ctx| {
-            crate::oracle::submit_answer(
-                ctx,
-                SYSTEM_TOKEN.to_owned(),
-                digest.clone(),
-                DecideAnswerTag::Bool(true),
-                "psychic".to_owned(),
-                String::new(),
-            )
-        })
-        .unwrap_err();
-    assert!(err.contains("E_BAD_SOURCE"), "{err}");
-
-    submit(&test, &digest, DecideAnswerTag::Bool(true), "jev").expect("first answer lands");
-    let err = submit(&test, &digest, DecideAnswerTag::Bool(false), "jev").unwrap_err();
-    assert!(err.contains("E_ANSWERED"), "{err}");
-}
-
-#[test]
-fn decide_reask_within_ttl_consumes_the_cached_answer() {
-    let test = ctx();
-    session(&test);
-    place_one(&test);
-    claim(&test).expect("claim");
-    push(&test, DECIDE_NOUL_PROGRAM).expect("decide program accepted");
-    step(&test, 1);
-    let digest = request_rows(&test)[0].digest.clone();
-    let jobs = drain(&test, SYSTEM_TOKEN, 10).expect("first drain");
-    assert_eq!(jobs.len(), 1);
-    submit(&test, &digest, DecideAnswerTag::Bool(true), "jev").expect("answer lands");
-    step(&test, 1);
-    assert_eq!(tower_rows(&test)[0].heading, 0.0, "the answer is consumed next tick");
-    step(&test, 7);
-    assert_eq!(tower_rows(&test)[0].heading, 90.0, "the first cycle routed true");
-    // The looping program re-asks the same digest well inside the TTL
-    // (006 R4): the re-ask is a cache hit — the stored answer re-hydrates
-    // and feeds the frame again. No new row, no re-drain, no gateway
-    // spend; `dispatched` stays exactly as the first drain left it.
-    // (16 ticks land exactly on the second cycle's rotate completion — one
-    // more tick would be the third re-ask's cache-hit write-back.)
-    step(&test, 7);
-    assert_eq!(tower_rows(&test)[0].heading, 180.0, "the cached answer fed the second cycle");
-    let rows = request_rows(&test);
-    assert_eq!(rows.len(), 1, "one row — the cache hit wrote no fresh ask");
-    assert!(rows[0].answered, "the answered row stays retired");
-    assert!(rows[0].dispatched, "dispatched untouched by the cache hit");
-    assert!(drain(&test, SYSTEM_TOKEN, 10).unwrap().is_empty(), "nothing new to spend");
-    let answers = answer_rows(&test);
-    assert_eq!(answers.len(), 1, "no gateway spend: the stored answer was reused");
-    assert!(answers[0].consumed, "the cached answer was consumed again");
-}
-
-#[test]
-fn decide_hydrate_takes_the_newest_answer_and_supersedes_older_rows() {
-    let test = ctx();
-    session(&test);
-    place_one(&test);
-    claim(&test).expect("claim");
-    push(&test, DECIDE_NOUL_PROGRAM).expect("decide program accepted");
-    step(&test, 1);
-    let digest = request_rows(&test)[0].digest.clone();
-    // Two unconsumed answers for one digest — the state a re-drain leaves
-    // behind (the first answer landed, its ask died, the re-ask drained
-    // again before any frame polled).
-    stage_answer(&test, &digest, DecideAnswerTag::Bool(false));
-    stage_answer(&test, &digest, DecideAnswerTag::Bool(true));
-    step(&test, 1);
-    // The frame reads the NEWEST (highest row id): Bool(true) routes true.
-    step(&test, 8);
-    assert_eq!(tower_rows(&test)[0].heading, 90.0, "the newest answer fed the frame");
-    let answers = answer_rows(&test);
-    assert_eq!(answers.len(), 2);
-    assert_eq!(answers[0].answer, DecideAnswerTag::Bool(false));
-    assert_eq!(answers[1].answer, DecideAnswerTag::Bool(true));
-    assert!(answers.iter().all(|a| a.consumed), "both rows end consumed");
-
-    // Without a polling frame the supersede still lands: stage two more
-    // answers, swap the decide node away, and the older row retires at
-    // write-back while the newest waits unconsumed for whoever polls next.
-    push(&test, PLAIN_PROGRAM).expect("plain program staged");
-    stage_answer(&test, &digest, DecideAnswerTag::Bool(false));
-    stage_answer(&test, &digest, DecideAnswerTag::Bool(false));
-    step(&test, 1);
-    assert_ne!(tower_rows(&test)[0].frame_node, "d", "no frame polls the digest");
-    let answers = answer_rows(&test);
-    assert_eq!(answers.len(), 4);
-    assert!(answers[2].consumed, "the superseded older row was consumed at write-back");
-    assert!(!answers[3].consumed, "the newest answer waits, unconsumed");
-}
-
-/// Insert an unconsumed answer row directly — the fixture for the
-/// multi-answer-per-digest state only a re-drain can produce (submit_answer
-/// refuses an already-answered ask).
-fn stage_answer(test: &TestContext, digest: &str, answer: DecideAnswerTag) {
-    test.with_reducer_tx::<_, ()>(TestAuth::internal(), |ctx| {
-        ctx.db.decide_answers().insert(DecideAnswer {
-            id: 0,
-            identity: ctx.database_identity(),
-            digest: digest.to_owned(),
-            answer,
-            source: "jev".into(),
-            model: "jev-latest".into(),
-            created_at: ctx.timestamp,
-            consumed: false,
-        });
-        Ok(())
-    })
-    .expect("answer row staged");
 }
 
 // ---- the run, the feed, the rows and the snapshot (019 P5) ----
@@ -3367,13 +2875,6 @@ fn wave_ended_carries_split() {
 fn cap_and_leak_filter_unchanged() {
     let test = ctx();
     session(&test);
-    let rows_of = |test: &TestContext, kind: &str| -> Vec<FeedRow> {
-        let id = spacetimedb::Identity::ZERO;
-        let mut rows: Vec<FeedRow> = test.db.feed().identity().filter(id).collect();
-        rows.retain(|r| r.kind == kind);
-        rows.sort_by_key(|r| r.id);
-        rows
-    };
     // The cap: flood past 256 rows — four posts per tick, R20's budget —
     // and the oldest drop while the newest stay.
     let budget = crate::content::Content::shared().economy.post_budget_per_tick as usize;
@@ -3778,17 +3279,17 @@ fn bad_code_and_player_refuse() {
     assert!(err.contains("E_CODE"), "{err}");
 }
 
-/// The join code is the oracle's to set (R3): the system token gates the
+/// The join code is the system capability's to set (R3): the token gates the
 /// procedure, a re-mint replaces the code, and an empty code refuses.
 #[test]
-fn set_join_code_via_oracle() {
+fn set_join_code_via_system() {
     let test = ctx();
     boot(&test);
     claim(&test).expect("claim");
     // Wrong token refuses; the row stays empty.
     let mut pctx = test.procedure_context(TestAuth::internal());
     let err =
-        crate::oracle::set_join_code(&mut pctx, OTHER_TOKEN.to_owned(), "sneaky".to_owned()).unwrap_err();
+        crate::system::set_join_code(&mut pctx, OTHER_TOKEN.to_owned(), "sneaky".to_owned()).unwrap_err();
     assert!(err.contains("E_BAD_TOKEN"), "{err}");
     assert_eq!(
         test.db.session_secrets().identity().find(spacetimedb::Identity::ZERO).expect("row").code,
@@ -3798,19 +3299,19 @@ fn set_join_code_via_oracle() {
     // The empty code refuses its own shape.
     let mut pctx = test.procedure_context(TestAuth::internal());
     let err =
-        crate::oracle::set_join_code(&mut pctx, SYSTEM_TOKEN.to_owned(), String::new()).unwrap_err();
+        crate::system::set_join_code(&mut pctx, SYSTEM_TOKEN.to_owned(), String::new()).unwrap_err();
     assert!(err.contains("E_MALFORMED"), "{err}");
     // The real mint: join accepts.
     let mut pctx = test.procedure_context(TestAuth::internal());
     assert_eq!(
-        crate::oracle::set_join_code(&mut pctx, SYSTEM_TOKEN.to_owned(), TEST_CODE.to_owned()).unwrap(),
+        crate::system::set_join_code(&mut pctx, SYSTEM_TOKEN.to_owned(), TEST_CODE.to_owned()).unwrap(),
         "set"
     );
     join_tx(&test, TEST_CODE, "ada").expect("the code opens the door");
     // A re-mint (the leak recovery, R14): the old code dies, the new one
     // works — the rotation is not a session boundary.
     let mut pctx = test.procedure_context(TestAuth::internal());
-    crate::oracle::set_join_code(&mut pctx, SYSTEM_TOKEN.to_owned(), "fresh-code".to_owned())
+    crate::system::set_join_code(&mut pctx, SYSTEM_TOKEN.to_owned(), "fresh-code".to_owned())
         .expect("the re-mint");
     let err = join_tx(&test, TEST_CODE, "grace").unwrap_err();
     assert!(err.contains("E_CODE"), "the old code is dead: {err}");
@@ -4167,10 +3668,8 @@ fn resource_reads_owner_purse() {
         crate::world::SimPlayer { id: 2, credits: 7.0, wave_paid: 0.0, tower_cap: 4 },
     ];
     let prog = crate::world::compiled(json).expect("the purse program compiles");
-    let mut rich = Runtime::new(prog.clone(), 200.0, 0.0);
-    rich.tower_id = 1;
-    let mut poor = Runtime::new(prog, -200.0, 0.0);
-    poor.tower_id = 2;
+    let rich = Runtime::new(prog.clone(), 200.0, 0.0);
+    let poor = Runtime::new(prog, -200.0, 0.0);
     state.towers = vec![
         crate::world::TowerUnit { id: 1, owner: 1, kills: 0, damage: 0.0, rt: rich },
         crate::world::TowerUnit { id: 2, owner: 2, kills: 0, damage: 0.0, rt: poor },
@@ -4277,10 +3776,8 @@ fn tower_counters_attribute_owner() {
     ];
     let beam = crate::world::compiled(beam_json).expect("the beam program compiles");
     let bolt = crate::world::compiled(bolt_json).expect("the bolt program compiles");
-    let mut beam_rt = Runtime::new(beam, 200.0, 0.0);
-    beam_rt.tower_id = 1;
-    let mut bolt_rt = Runtime::new(bolt, -200.0, 0.0);
-    bolt_rt.tower_id = 2;
+    let beam_rt = Runtime::new(beam, 200.0, 0.0);
+    let bolt_rt = Runtime::new(bolt, -200.0, 0.0);
     state.towers = vec![
         crate::world::TowerUnit { id: 1, owner: 1, kills: 0, damage: 0.0, rt: beam_rt },
         crate::world::TowerUnit { id: 2, owner: 2, kills: 0, damage: 0.0, rt: bolt_rt },

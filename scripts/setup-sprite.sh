@@ -15,9 +15,9 @@
 #   - the htd-service Phoenix release on :8080 (SPA + /stdb proxy),
 #     registered as the sprite service `htd-service` with --http-port 8080
 #   - the htd-web SPA dist at /srv/htd/web/dist
-#   - the oracle runner inside htd-service (006 D4): claims the system role
-#     over loopback, drains decide jobs, consults the TypeSafe gateway
-#     (HTD_SYSTEM_TOKEN rides secrets.env; TYPESAFE_* ride env — steps 3/6)
+#   - the join-code gate inside htd-service (006 D6): claims the system
+#     role over loopback and reads the world phase (HTD_SYSTEM_TOKEN rides
+#     secrets.env; the loopback URL rides env — steps 3/6)
 #
 # Process model (sprite facts, journals/002 D5 + probe-sprite-ws F3/F6):
 #   - spacetime runs as a raw daemon: `nohup setsid`, survives sprite
@@ -428,21 +428,18 @@ if ! claim_once; then
   claim_once || die "claim_system refused even after the recovery republish: $CLAIM_OUT — delete the database (spacetime delete $STDDB_NAME -s $STDB_URL), then re-run — the script republishes when the database is missing"
 fi
 
-# Verify the token WITHOUT draining (F5): the wrong-token probe must refuse.
-# There is deliberately NO right-token pending_jobs probe: pending_jobs
-# DRAINS — it marks rows dispatched (at-most-once, 006 R7) — so a
-# verification call would steal a live frame's job from the runner. The
-# claim's claimed|verified answer above already exercised the privileged
-# path with our token; this probe proves the refusal half.
-wrong_out=$(curl -sS -X POST "$STDB_URL/v1/database/$STDDB_NAME/call/pending_jobs" \
+# Verify the token WITHOUT a write (F5): a wrong token must refuse on the
+# phase read. The claim's claimed|verified answer already exercised the
+# privileged path with our token; this probe proves the refusal half.
+wrong_out=$(curl -sS -X POST "$STDB_URL/v1/database/$STDDB_NAME/call/world_phase" \
   -H 'Content-Type: application/json' \
-  -d '["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", 1]') \
-  || die "wrong-token pending_jobs call failed: $wrong_out"
+  -d '["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"]') \
+  || die "wrong-token world_phase call failed: $wrong_out"
 printf '%s' "$wrong_out" | python3 -c 'import json,sys
 r = json.load(sys.stdin)
 assert isinstance(r, list) and len(r) == 2 and r[0] == 1 and isinstance(r[1], str) and r[1].startswith("E_BAD_TOKEN"), r' \
-  || die "a WRONG token was NOT refused on pending_jobs — token RBAC is broken: $wrong_out"
-log "queue verified: wrong token refuses (no right-token drain probe — pending_jobs marks dispatched, R7)"
+  || die "a WRONG token was NOT refused on world_phase — token RBAC is broken: $wrong_out"
+log "token verified: wrong token refuses on world_phase"
 
 # ---- step 5.5: set the join code on the module (027 D3/R37) ---------------
 # The same loopback /call shape as claim_system; the procedure answers the
@@ -479,13 +476,9 @@ else
   log "htd-service release unchanged — untar skipped"
 fi
 
-# The boot contract env is plain 644 configuration: SPACETIME_URL (the
-# runner's loopback door) and, when the operator supplies one, the D8
-# gateway trio. The token and seed live in the 600 secrets.env and reach
-# the service via the same sourcing below.
-TYPESAFE_BASE_URL=${TYPESAFE_BASE_URL:-}
-TYPESAFE_MODEL=${TYPESAFE_MODEL:-jev-latest}
-TYPESAFE_RATE_LIMIT=${TYPESAFE_RATE_LIMIT:-60}
+# The boot contract env is plain 644 configuration: SPACETIME_URL and the
+# SPA home. The system token and seed live in the 600 secrets.env and reach
+# the service through the same sourcing below.
 {
   cat <<EOF
 SPACETIME_URL=$STDB_URL
@@ -493,31 +486,9 @@ SPA_DIST=$WEB_DIST
 PORT=8080
 PHX_HOST=$PHX_HOST
 EOF
-  if [[ -n "$TYPESAFE_BASE_URL" ]]; then
-    # the D8 gateway trio; the real key attaches server-side — none of these is secret
-    printf 'TYPESAFE_BASE_URL=%s\n' "$TYPESAFE_BASE_URL"
-    printf 'TYPESAFE_MODEL=%s\n' "$TYPESAFE_MODEL"
-    printf 'TYPESAFE_RATE_LIMIT=%s\n' "$TYPESAFE_RATE_LIMIT"
-  fi
 } > "$ENVFILE"
 chmod 644 "$ENVFILE"
 log "boot env written to $ENVFILE (chmod 644)"
-
-# Egress probe (006 Risk): degraded mode is the DESIGNED steady state, so a
-# dead gateway warns and moves on, and no gateway at all is the plain local
-# shape. A probe POST; any reachable HTTP answer counts (404/405 included —
-# reachability, not authorization).
-if [[ -n "$TYPESAFE_BASE_URL" ]]; then
-  probe_code=$(curl -sS -m 10 -o /dev/null -w '%{http_code}' -X POST "$TYPESAFE_BASE_URL" 2>/dev/null || true)
-  probe_code=${probe_code:-000}
-  if [[ "$probe_code" == "000" ]]; then
-    log "WARN: gateway unreachable at $TYPESAFE_BASE_URL (probe 000) — runner will idle degraded; egress may need sprite-side attention"
-  else
-    log "gateway probe code=$probe_code (reachable)"
-  fi
-else
-  log "no TYPESAFE_BASE_URL set — the oracle answers degraded; the game runs without it"
-fi
 
 # ---- step 7: SPA dist ------------------------------------------------------
 DIST_HASH=$(sha256sum "$DIST_TAR" | cut -d' ' -f1)
@@ -535,9 +506,9 @@ fi
 # ---- step 8: htd-service as the sprite service `htd-service` -----------------
 # Re-create only on drift (release/env changed); a healthy service is
 # left alone so a recovery re-run never bounces a live world. SERVICE_ENV
-# concatenates secrets.env + env: the runner's HTD_SYSTEM_TOKEN rides
-# secrets.env and the TYPESAFE_* trio rides env — any edit to either
-# file changes the env-hash stamp and re-creates the service.
+# concatenates secrets.env + env: HTD_SYSTEM_TOKEN rides secrets.env and
+# the loopback URL rides env — any edit changes the env-hash stamp and
+# re-creates the service.
 SERVICE_ENV=$(cat "$SECRETS" "$ENVFILE" | grep -v '^#' | tr '\n' ',' | sed 's/,$//')
 need_recreate=0
 state=$(sprite-env services get "$SERVICE_NAME" 2>/dev/null | grep -io 'running\|stopped\|exited\|created' | head -1 || true)

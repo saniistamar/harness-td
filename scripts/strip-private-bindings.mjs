@@ -1,7 +1,7 @@
 // Post-regen patch: TS codegen always emits every row *type* in the module
-// schema, including the rows of private tables — the 006 private tables
-// (rng_secrets, decide_requests, system_auth) would otherwise surface their
-// `RngSecret`/`DecideRequest`/`SystemAuth` schemas in types.ts. Nothing
+// schema, including the rows of private tables — the private tables
+// (rng_secrets, system_auth, wave_plans, session_secrets) would otherwise
+// surface their `RngSecret`/`SystemAuth`/... schemas in types.ts. Nothing
 // generated references them (private tables are accessors-only), so the
 // blocks are stripped after every `spacetime generate`. The module-side
 // freeze test (htd-spacetime sim_tests::module_bindings_never_see_the_private_tables)
@@ -15,12 +15,10 @@ import { join } from "node:path";
 
 const NEEDLES = [
 	"RngSecret",
-	"DecideRequest",
 	"SystemAuth",
 	"WavePlan",
 	"SessionSecret",
 	"rng_secrets",
-	"decide_requests",
 	"system_auth",
 	"wave_plans",
 	"session_secrets",
@@ -59,7 +57,6 @@ for (const root of roots) {
 		const before = readFileSync(file, "utf8");
 		const after = stripTypes(before, [
 			"RngSecret",
-			"DecideRequest",
 			"SystemAuth",
 			"WavePlan",
 			"SessionSecret",

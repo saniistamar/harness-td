@@ -35,5 +35,4 @@ export default __t.row({
   kills: __t.u64(),
   leaks: __t.u32(),
   waveKills: __t.u32().name("wave_kills"),
-  oracleDegraded: __t.bool().name("oracle_degraded"),
 });

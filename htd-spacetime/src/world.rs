@@ -11,11 +11,10 @@ use crate::geom::{ARENA_RADIUS, CORE_RADIUS, dist};
 use crate::language::compile::compile;
 use crate::language::interpret::{Runtime, tick_runtime};
 use crate::language::types::{
-    CompiledProgram, DecisionAnswer, DecisionRequest, Host, WorldReader, sanitize, wrap,
+    CompiledProgram, Host, WorldReader, sanitize, wrap,
 };
 use rand_chacha::ChaCha12Rng;
 use rand_core::{RngCore, SeedableRng};
-use std::collections::HashMap;
 
 // ---- tuning table (002 D8/D9: baselines, tuned by the pinned scorecard) ----
 
@@ -60,10 +59,6 @@ pub fn boot_resource() -> f64 {
 /// √(200² + 65.6²) ≈ 265.5 on the far-side bearings — so a 300-range
 /// aimed weapon covers the whole rim from here; the cone's 236 does not.
 pub const BOOT_TOWER_POS: (f64, f64) = (200.0, 0.0);
-/// The headless runs' digest salt (006 R3): production worlds hydrate the
-/// per-world salt from the private `rng_secrets` row; the pure sim's
-/// fixed-seam default pins one salt so headless digests stay stable.
-pub const HEADLESS_DIGEST_SALT: [u8; 32] = [0; 32];
 
 // ---- the wave plan (019 D1) — hidden scoring knobs (R6: tunable) ----
 
@@ -777,25 +772,6 @@ pub struct SimState {
     /// Kills in the current wave only; resets when the wave number changes
     /// or a wave restarts (M1).
     pub wave_kills: u32,
-    /// The oracle queue (006 P4c): answers hydrated from unconsumed
-    /// `decide_answers` rows ahead of the step (reducer calls arrive
-    /// outside the tick), keyed by digest; the digests frames consumed
-    /// this step (the reducer marks those rows consumed during its
-    /// writes); requests captured this step (dedup + insert); fallback
-    /// answers drawn on timeout (public rows, degraded raised).
-    pub decide_answers: HashMap<String, DecisionAnswer>,
-    pub decide_consumed: Vec<String>,
-    pub decide_pends: Vec<DecisionRequest>,
-    pub decide_fallbacks: Vec<(String, DecisionAnswer)>,
-    /// The per-world digest salt (006 R3): production worlds hydrate it
-    /// from the private `rng_secrets` row; the headless default is the
-    /// fixed constant below. Decide digests are keyed with it through the
-    /// tower readers.
-    pub digest_salt: [u8; 32],
-    /// Set by any fallback draw this run; cleared only by a `jev`-sourced
-    /// answer landing (D4's degradation contract). The tick writes it back
-    /// to `worlds.oracle_degraded`.
-    pub oracle_degraded: bool,
     pub towers: Vec<TowerUnit>,
     pub enemies: Vec<Enemy>,
     pub projectiles: Vec<Projectile>,
@@ -855,12 +831,6 @@ impl SimState {
             kills_lifetime: 0,
             leaks_lifetime: 0,
             wave_kills: 0,
-            decide_answers: HashMap::new(),
-            decide_consumed: Vec::new(),
-            decide_pends: Vec::new(),
-            decide_fallbacks: Vec::new(),
-            digest_salt: HEADLESS_DIGEST_SALT,
-            oracle_degraded: false,
             towers: Vec::new(),
             enemies: Vec::new(),
             projectiles: Vec::new(),
@@ -871,7 +841,6 @@ impl SimState {
         let (x, y) = BOOT_TOWER_POS;
         let (mut rt, error) = compile_or_idle(program_json, x, y);
         rt.error = error;
-        rt.tower_id = state.next_tower_id;
         state.towers.push(TowerUnit { id: state.next_tower_id, owner: 0, kills: 0, damage: 0.0, rt });
         state.next_tower_id += 1;
         state
@@ -880,7 +849,6 @@ impl SimState {
     pub fn add_tower(&mut self, x: f64, y: f64, program_json: &str) {
         let (mut rt, error) = compile_or_idle(program_json, x, y);
         rt.error = error;
-        rt.tower_id = self.next_tower_id;
         self.towers.push(TowerUnit {
             id: self.next_tower_id,
             owner: 0,
@@ -1030,7 +998,7 @@ impl SimState {
         for i in 0..self.towers.len() {
             let mut queue = SpawnQueue::default();
             {
-                let SimState { towers, enemies, tick_no, players, decide_answers, decide_consumed, digest_salt, .. } = self;
+                let SimState { towers, enemies, tick_no, players, .. } = self;
                 let x = towers[i].rt.x;
                 let y = towers[i].rt.y;
                 let heading = towers[i].rt.heading;
@@ -1047,23 +1015,12 @@ impl SimState {
                     heading,
                     target_mode,
                     rng: &mut rng,
-                    answers: decide_answers,
-                    consumed: decide_consumed,
-                    digest_salt: *digest_salt,
                 };
                 tick_runtime(&mut towers[i].rt, &mut reader, &mut queue);
             }
             let tower = self.towers[i].id;
             let (x, y) = (self.towers[i].rt.x, self.towers[i].rt.y);
             self.apply_queue(tower, x, y, &queue);
-            // Oracle queue drain (006 P4c): captured requests and fallback
-            // answers ride the spawn queue out of the interpreter; the
-            // reducer turns them into rows.
-            self.decide_pends.append(&mut queue.pends);
-            self.decide_fallbacks.append(&mut queue.fallbacks);
-            if queue.degraded {
-                self.oracle_degraded = true;
-            }
         }
         self.rng = Some(rng);
 
@@ -1553,26 +1510,11 @@ pub fn compile_or_idle(program_json: &str, x: f64, y: f64) -> (Runtime, Option<S
 #[derive(Default)]
 struct SpawnQueue {
     spawns: Vec<(&'static str, f64)>,
-    /// Decide requests captured this tick (006 P4): the reducer dedups by
-    /// digest and writes the `decide_requests` rows.
-    pends: Vec<DecisionRequest>,
-    /// Fallback answers drawn on decide timeouts (D5: the draw consumed
-    /// the stream; the reducer writes the public fallback answer row and
-    /// raises the degraded bit).
-    fallbacks: Vec<(String, DecisionAnswer)>,
-    degraded: bool,
 }
 
 impl Host for SpawnQueue {
     fn spawn(&mut self, weapon: &'static str, heading_deg: f64) {
         self.spawns.push((weapon, wrap(heading_deg)));
-    }
-    fn pend_decision(&mut self, request: DecisionRequest) {
-        self.pends.push(request);
-    }
-    fn fallback_decision(&mut self, digest: String, answer: DecisionAnswer) {
-        self.fallbacks.push((digest, answer));
-        self.degraded = true;
     }
 }
 
@@ -1592,14 +1534,6 @@ struct TowerReader<'a> {
     heading: f64,
     target_mode: &'static str,
     rng: &'a mut ChaCha12Rng,
-    /// The tick's hydrated decide answers, keyed by digest (006 P4c);
-    /// `decision_answer` takes one out — a consumed answer cannot feed a
-    /// second frame — and records the digest for the reducer's write-back.
-    answers: &'a mut HashMap<String, DecisionAnswer>,
-    consumed: &'a mut Vec<String>,
-    /// The world's digest salt (006 R3), read straight through to the
-    /// decide captures.
-    digest_salt: [u8; 32],
 }
 
 impl<'a> TowerReader<'a> {
@@ -1727,16 +1661,6 @@ impl WorldReader for TowerReader<'_> {
     fn random(&mut self, min: f64, max: f64) -> f64 {
         let (lo, hi) = if min <= max { (min, max) } else { (max, min) };
         lo + draw01(self.rng) * (hi - lo)
-    }
-
-    fn decision_answer(&mut self, digest: &str) -> Option<DecisionAnswer> {
-        let answer = self.answers.remove(digest)?;
-        self.consumed.push(digest.to_owned());
-        Some(answer)
-    }
-
-    fn digest_salt(&self) -> [u8; 32] {
-        self.digest_salt
     }
 }
 

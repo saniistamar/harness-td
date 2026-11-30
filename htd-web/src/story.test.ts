@@ -60,6 +60,7 @@ function summary(overrides: Partial<HudSummaryRow> = {}): HudSummaryRow {
 		tick: 10,
 		phase: "Running",
 		boss: false,
+		strength: 12,
 		roster: [],
 		players: [player(1, "ada")],
 		counters: { health: 100, kills: 0, deaths: 0, waveKills: 0 },

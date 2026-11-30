@@ -50,9 +50,9 @@ defmodule HtdService.MixProject do
       {:bandit, "~> 1.5"},
       {:reverse_it, "~> 0.3"},
       {:mint_web_socket, "~> 1.0"},
-      # Oracle runner's HTTP POSTs (006 P5a): plain JSON to loopback /call and
-      # the TypeSafe gateway (D4: no websocket client, no SDK dependency).
-      # Already in the lock as ReverseIt's pool client.
+      # The loopback phase call's HTTP POST (006 D6): plain JSON to /call,
+      # no websocket client and no SDK dependency. Already in the lock as
+      # ReverseIt's pool client.
       {:finch, "~> 0.25"}
     ]
   end

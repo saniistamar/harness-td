@@ -164,9 +164,6 @@ progress; returning resumes the same lane.
 - `value.if` must be a typed value-level select: both branches must
   share one value type, a mismatch must refuse at compile, and both
   wired branches must count toward the load-time allocation.
-- The decide family must ask its questions through the oracle queue
-  (below) and must occupy the frame for its catalog consult cost.
-  `value.decision` must be one last-writer-wins register per Tower.
 - The world vocabulary in value nodes must own the tag enum; the enemy
   catalog's tags must be a subset of it.
 
@@ -376,6 +373,10 @@ progress; returning resumes the same lane.
   agent with a minimal fixed base and exposes the game guide as a
   model-invocable skill; the player may add their own instructions,
   skills and agents. A harness without a shell plays through its own.
+- Provider access must be discovered inside the sprite from
+  `GET /v1/gateway/list`. Free opencode models are the baseline; an
+  Ollama or OpenRouter connector is an additive provider, never a
+  committed id or URL. The label policy is the access boundary.
 - The player seat's public URL must serve the player's own site at `/`
   and the opencode UI at `/agent`. The proxy strips the prefix and
   patches the stock UI's base path; opencode itself binds loopback only.
@@ -384,30 +385,19 @@ progress; returning resumes the same lane.
   per-player secret exists, and no authorization model sits behind it.
   The system role stays a token capability.
 
-## The oracle
+## The system capability
 
-- The oracle queue must be the sim's only egress. The sim must never
-  open a socket; the service must be the sole executor, running under
-  a claimed system role over loopback only.
+- The sim must not open a socket. The service's only sim write path is the
+  loopback `/call` surface under a claimed system role.
 - The role must be a capability: the claim row must store only a token
   digest, every privileged call must verify in constant time, and a
   wrong token must refuse. The supported recovery for a lost token is
   delete and republish.
-- A decide frame must stay occupied and poll. One decide must pend per
-  Tower. A duplicate question inside the dedup window must reuse the
-  pending row; a re-ask after the answer landed must consume the
-  stored answer without a second executor call.
-- Dispatch must be at-most-once. The frame timeout must be strictly
-  shorter than the request lifetime, so a live frame's request always
-  survives.
-- Degradation must be public world state. Any fallback answer must set
-  the degraded bit, only a real answer must clear it during play, and
-  a reset must start undegraded. Fallback draws must be agent-opaque.
-- The question digest must salt with a per-world private value set
-  once and never rotated, so the digest is not a public commitment to
-  a guessable question. Any future value node that reads non-public
-  state into a decide input must fold that state's secrecy into the
-  digest or stay out.
+- `world_phase` must gate the join-code endpoint: the code is served only
+  while the world is pregame. `set_join_code` and `rotate_seed` are the
+  other privileged writes; none has a public route.
+- There is no external inference node and no TypeSafe dependency. The
+  sim's node catalog is closed and deterministic.
 
 ## The client
 

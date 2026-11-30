@@ -79,6 +79,7 @@ const waveLine = (model: Model, h: HtmlBuilder<Message>): Html => {
 			...(world && model.hud.boss
 				? [h.span([h.Class("wave-boss")], ["boss"])]
 				: []),
+			counter("strength", world ? `${model.hud.strength}` : DASH),
 			counter("kills", world ? `${model.hud.counters.kills}` : DASH),
 			counter("deaths", world ? `${model.hud.counters.deaths}` : DASH),
 			counter("time", world ? clockText(model.hud) : DASH),
@@ -301,6 +302,7 @@ const mobileStats = (model: Model, h: HtmlBuilder<Message>): Html => {
 				world ? `${Math.round(health)} / ${Math.round(RUST.healthMax)}` : DASH,
 				world ? healthClass(health) : "",
 			),
+			stat("strength", world ? `${model.hud.strength}` : DASH),
 			stat("kills", world ? `${model.hud.counters.kills}` : DASH),
 			stat("deaths", world ? `${model.hud.counters.deaths}` : DASH),
 			stat("time", world ? clockText(model.hud) : DASH),

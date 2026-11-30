@@ -94,15 +94,6 @@ export interface TowerView {
 	readonly node: string;
 }
 
-export interface MindView {
-	readonly degraded: boolean;
-	readonly answers: ReadonlyArray<{
-		readonly source: string;
-		readonly model: string;
-		readonly ageMs: number;
-	}>;
-}
-
 export interface SplitView {
 	readonly wave: number;
 	readonly clearTick: number;
@@ -131,7 +122,6 @@ export interface StateData {
 	readonly modifier: ModifierView | null;
 	readonly epochs: ReadonlyArray<Epoch>;
 	readonly sinceLastRead: Counters | null;
-	readonly mind: MindView | null;
 	readonly towers: ReadonlyArray<TowerView>;
 	/** Every seat: id, name, colour (027 D13). */
 	readonly roster: ReadonlyArray<PlayerView>;

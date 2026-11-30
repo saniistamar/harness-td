@@ -118,7 +118,7 @@ describe("refusals", () => {
 			),
 		) as { refusalCodes: string[] };
 		expect(KNOWN_CODES).toEqual(snapshot.refusalCodes);
-		expect(KNOWN_CODES).toHaveLength(40);
+		expect(KNOWN_CODES).toHaveLength(34);
 	});
 });
 

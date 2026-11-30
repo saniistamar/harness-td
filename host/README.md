@@ -38,8 +38,12 @@ the release tag recorded in `VERSION`. `--ref` overrides either.
 ## What `create` does
 
 - Exact names only: `htd-game-server`, `htd-game-player1` … `htd-game-player6`.
-  No suffix. The player sprites carry the `app:htd` label the Sprites Ollama
-  connector requires; the tool still selects and destroys by name.
+  No suffix. The player sprites carry the `app:htd` label the connector
+  access policy requires; the tool still selects and destroys by name.
+- `--model ID` sets the seat's opencode model (`sprite-ollama/<model>`,
+  `sprite-openrouter/<model>`, or an `opencode/...` free model). Without it
+  the seat defaults to the free tier and exposes whatever connectors the
+  sprite can see.
 - If any of the set exists, it lists them and asks to delete all before
   recreating. That is the reset; there is no in-game reset. `--yes` skips the
   prompt.

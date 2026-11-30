@@ -91,27 +91,6 @@ export const CatalogWeapon = __t.object("CatalogWeapon", {
 });
 export type CatalogWeapon = __Infer<typeof CatalogWeapon>;
 
-export const DecideAnswer = __t.object("DecideAnswer", {
-  id: __t.u64(),
-  identity: __t.identity(),
-  digest: __t.string(),
-  get answer() {
-    return DecideAnswerTag;
-  },
-  source: __t.string(),
-  model: __t.string(),
-  createdAt: __t.timestamp(),
-  consumed: __t.bool(),
-});
-export type DecideAnswer = __Infer<typeof DecideAnswer>;
-
-// The tagged union or sum type for the algebraic type `DecideAnswerTag`.
-export const DecideAnswerTag = __t.enum("DecideAnswerTag", {
-  Bool: __t.bool(),
-  Index: __t.u32(),
-  Num: __t.f64(),
-});
-export type DecideAnswerTag = __Infer<typeof DecideAnswerTag>;
 export const Enemy = __t.object("Enemy", {
   id: __t.u64(),
   identity: __t.identity(),
@@ -140,19 +119,6 @@ export const FeedRow = __t.object("FeedRow", {
   anchorY: __t.option(__t.f64()),
 });
 export type FeedRow = __Infer<typeof FeedRow>;
-
-export const OracleJob = __t.object("OracleJob", {
-  digest: __t.string(),
-  questionKind: __t.string(),
-  instructions: __t.string(),
-  options: __t.array(__t.string()),
-  min: __t.f64(),
-  max: __t.f64(),
-  state: __t.string(),
-  towerId: __t.u32(),
-  nodeId: __t.string(),
-});
-export type OracleJob = __Infer<typeof OracleJob>;
 
 export const PlanSpawn = __t.object("PlanSpawn", {
   tick: __t.u32(),
@@ -239,9 +205,6 @@ export const Tower = __t.object("Tower", {
   frameMode: __t.string(),
   frameTx: __t.f64(),
   frameTy: __t.f64(),
-  frameDigest: __t.string(),
-  frameOccupied: __t.u32(),
-  decision: __t.f64(),
   restarting: __t.bool(),
   latch: __t.string(),
   currentNode: __t.string(),
@@ -324,7 +287,6 @@ export const World = __t.object("World", {
   kills: __t.u64(),
   leaks: __t.u32(),
   waveKills: __t.u32(),
-  oracleDegraded: __t.bool(),
 });
 export type World = __Infer<typeof World>;
 

@@ -8,12 +8,7 @@
 // moves the read, never the program.
 
 import { costBadge, DYNAMIC_COST_TITLE } from "../editor/cost";
-import {
-	isDecide,
-	literalDefault,
-	nodeType,
-	pinsFor,
-} from "../editor/registry";
+import { literalDefault, nodeType, pinsFor } from "../editor/registry";
 import {
 	type NodeType,
 	type PinDef,
@@ -277,14 +272,6 @@ export const renderCanvas = (
 			cost.setAttribute("aria-label", DYNAMIC_COST_TITLE);
 		}
 		header.append(cost);
-		// The decide family's oracle marker reads the same as the editor's.
-		if (isDecide(def.key)) {
-			const consult = document.createElement("span");
-			consult.className = "cost consult";
-			consult.dataset.consult = "";
-			consult.textContent = "oracle";
-			header.append(consult);
-		}
 		el.append(header);
 
 		for (const p of pins) {

@@ -76,6 +76,8 @@ export interface HudSummary {
 	tick: number;
 	phase: Phase;
 	boss: boolean;
+	/** The live wave's budget — the wave's strength read (019 P5.4). */
+	strength: number;
 	roster: HudRosterEntry[];
 	players: HudPlayer[];
 	counters: HudCounters;
@@ -173,6 +175,7 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 		tick: world === null ? 0 : Number(world.tickNo),
 		phase: world === null ? "Pregame" : (world.phase.tag as Phase),
 		boss: waveState?.boss ?? false,
+		strength: waveState?.budget ?? 0,
 		roster,
 		players,
 		counters: {

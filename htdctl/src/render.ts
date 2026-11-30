@@ -2,7 +2,7 @@
 // here are the door's contract, pinned by the golden tests.
 
 import economyJson from "../../data/game/economy.json" with { type: "json" };
-import { ageText, clockText, stampLine } from "./stamp.js";
+import { clockText, stampLine } from "./stamp.js";
 import type {
 	BoardData,
 	CatalogData,
@@ -183,17 +183,6 @@ export function renderState(data: StateData): string {
 		);
 	}
 
-	if (data.mind !== null) {
-		const answers =
-			data.mind.answers.length === 0
-				? "no answers"
-				: data.mind.answers
-						.map((a) => `${a.source} ${ageText(a.ageMs)} ago`)
-						.join(" · ");
-		lines.push(
-			`mind oracle ${data.mind.degraded ? "degraded" : "ok"} · ${answers}`,
-		);
-	}
 
 	lines.push(
 		`roster ${data.roster.length}${data.you === null ? "" : ` · you are ${data.you.name}`}`,

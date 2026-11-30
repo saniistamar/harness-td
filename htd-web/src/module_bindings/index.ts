@@ -41,11 +41,9 @@ import PostFeedReducer from "./post_feed_reducer";
 import RemoveTowerReducer from "./remove_tower_reducer";
 import ResetWorldReducer from "./reset_world_reducer";
 import StartReducer from "./start_reducer";
-import SubmitAnswerReducer from "./submit_answer_reducer";
 
 // Import all procedure arg schemas
 import * as ClaimSystemProcedure from "./claim_system_procedure";
-import * as PendingJobsProcedure from "./pending_jobs_procedure";
 import * as RotateSeedProcedure from "./rotate_seed_procedure";
 import * as SetJoinCodeProcedure from "./set_join_code_procedure";
 import * as WorldPhaseProcedure from "./world_phase_procedure";
@@ -61,7 +59,6 @@ import CatalogScorecardRow from "./catalog_scorecard_table";
 import CatalogSquadsRow from "./catalog_squads_table";
 import CatalogWavesRow from "./catalog_waves_table";
 import CatalogWeaponsRow from "./catalog_weapons_table";
-import DecideAnswersRow from "./decide_answers_table";
 import EnemiesRow from "./enemies_table";
 import FeedRow from "./feed_table";
 import PlayersRow from "./players_table";
@@ -217,23 +214,6 @@ const tablesSchema = __schema({
       { name: 'catalog_weapons_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, CatalogWeaponsRow),
-  decideAnswers: __table({
-    name: 'decide_answers',
-    indexes: [
-      { accessor: 'digest', name: 'decide_answers_digest_idx_btree', algorithm: 'btree', columns: [
-        'digest',
-      ] },
-      { accessor: 'id', name: 'decide_answers_id_idx_btree', algorithm: 'btree', columns: [
-        'id',
-      ] },
-      { accessor: 'identity', name: 'decide_answers_identity_idx_btree', algorithm: 'btree', columns: [
-        'identity',
-      ] },
-    ],
-    constraints: [
-      { name: 'decide_answers_id_key', constraint: 'unique', columns: ['id'] },
-    ],
-  }, DecideAnswersRow),
   enemies: __table({
     name: 'enemies',
     indexes: [
@@ -379,13 +359,11 @@ const reducersSchema = __reducers(
   __reducerSchema("remove_tower", RemoveTowerReducer),
   __reducerSchema("reset_world", ResetWorldReducer),
   __reducerSchema("start", StartReducer),
-  __reducerSchema("submit_answer", SubmitAnswerReducer),
 );
 
 /** The schema information for all procedures in this module. This is defined the same way as the procedures would have been defined in the server. */
 const proceduresSchema = __procedures(
   __procedureSchema("claim_system", ClaimSystemProcedure.params, ClaimSystemProcedure.returnType),
-  __procedureSchema("pending_jobs", PendingJobsProcedure.params, PendingJobsProcedure.returnType),
   __procedureSchema("rotate_seed", RotateSeedProcedure.params, RotateSeedProcedure.returnType),
   __procedureSchema("set_join_code", SetJoinCodeProcedure.params, SetJoinCodeProcedure.returnType),
   __procedureSchema("world_phase", WorldPhaseProcedure.params, WorldPhaseProcedure.returnType),
@@ -411,8 +389,6 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "catalog_waves": Omit<typeof tablesSchema.schemaType.tables["catalogWaves"], "accessorName"> & { readonly accessorName: "catalog_waves" };
     /** @deprecated Use `catalogWeapons` instead. This alias will be removed in the next major version. */
     readonly "catalog_weapons": Omit<typeof tablesSchema.schemaType.tables["catalogWeapons"], "accessorName"> & { readonly accessorName: "catalog_weapons" };
-    /** @deprecated Use `decideAnswers` instead. This alias will be removed in the next major version. */
-    readonly "decide_answers": Omit<typeof tablesSchema.schemaType.tables["decideAnswers"], "accessorName"> & { readonly accessorName: "decide_answers" };
     /** @deprecated Use `waveSpawns` instead. This alias will be removed in the next major version. */
     readonly "wave_spawns": Omit<typeof tablesSchema.schemaType.tables["waveSpawns"], "accessorName"> & { readonly accessorName: "wave_spawns" };
     /** @deprecated Use `waveSplits` instead. This alias will be removed in the next major version. */
@@ -446,7 +422,6 @@ const tableAccessorAliases = {
   "catalog_squads": "catalogSquads",
   "catalog_waves": "catalogWaves",
   "catalog_weapons": "catalogWeapons",
-  "decide_answers": "decideAnswers",
   "wave_spawns": "waveSpawns",
   "wave_splits": "waveSplits",
   "wave_states": "waveStates",
@@ -490,8 +465,6 @@ export type Tables = __TablesBase & {
   readonly "catalog_waves": __TablesBase["catalogWaves"];
   /** @deprecated Use `catalogWeapons` instead. This alias will be removed in the next major version. */
   readonly "catalog_weapons": __TablesBase["catalogWeapons"];
-  /** @deprecated Use `decideAnswers` instead. This alias will be removed in the next major version. */
-  readonly "decide_answers": __TablesBase["decideAnswers"];
   /** @deprecated Use `waveSpawns` instead. This alias will be removed in the next major version. */
   readonly "wave_spawns": __TablesBase["waveSpawns"];
   /** @deprecated Use `waveSplits` instead. This alias will be removed in the next major version. */

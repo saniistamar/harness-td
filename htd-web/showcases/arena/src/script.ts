@@ -541,7 +541,6 @@ export const bootScript = (): void => {
 			kills,
 			leaks,
 			waveKills: 0,
-			oracleDegraded: false,
 			runStartTick: 0n,
 			runOrdinal: 1n,
 			...rest,

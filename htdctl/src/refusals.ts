@@ -66,16 +66,9 @@ export const KNOWN_CODES: ReadonlyArray<string> = [
 	"E_POOR",
 	// 019 P4.5 — the energy pool (the load path's allocation refusal).
 	"E_ENERGY",
-	// 006 P4a — the decide grammar, appended in rule order.
-	"E_DECIDE_OPTIONS",
-	"E_DECIDE_INSTRUCTIONS",
-	"E_DECIDE_SCALE",
-	// 006 P4c — the oracle queue's system surface.
+	// 006 P4c — the system capability.
 	"E_NO_CLAIM",
 	"E_BAD_TOKEN",
-	"E_NO_REQUEST",
-	"E_ANSWERED",
-	"E_BAD_SOURCE",
 	// 006 P4 fix — R5's operator-material shape refusal.
 	"E_BAD_MATERIAL",
 	// 027 P1 — the session: the credential and the phase gates

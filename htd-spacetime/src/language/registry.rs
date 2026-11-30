@@ -3,7 +3,7 @@
 //! into the content singleton; the runtime reads them through here. Tick
 //! costs are data — retuning is a catalog edit, not a code change (019 D7).
 
-use super::types::{CompiledNode, CompiledProgram, DecisionKind, FieldValue};
+use super::types::{CompiledNode, CompiledProgram, FieldValue};
 
 pub const START: &str = "flow.start";
 pub const ROTATE: &str = "flow.rotate";
@@ -15,19 +15,6 @@ pub const INIT: &str = "flow.init";
 pub const TARGET: &str = "flow.target";
 /// The typed conditional value (016 D7): its branches share one value type.
 pub const IF_VALUE: &str = "value.if";
-
-/// The decide family (006 D3): flow nodes that consult the oracle queue.
-pub const DECIDE_NOUL: &str = "decide.noul";
-pub const DECIDE_CHOICE: &str = "decide.choice";
-pub const DECIDE_SCORE: &str = "decide.score";
-
-/// Tick cost of one decide consultation (2 s of tower attention). A
-/// pending frame re-pends on this cost each attempt; worst-case occupancy
-/// is the timeout — 200 ticks (10 s) — after which the frame falls back to
-/// a hidden-stream draw (see `interpret::DECIDE_TIMEOUT_TICKS`). The
-/// catalog's decide defs must carry the same cost (the content
-/// constructor pins it).
-pub const DECIDE_TICKS: u32 = 40;
 
 /// The sim's implemented weapons — the ids `flow.fire` delivers at runtime,
 /// each through a shape the sim implements (beam hitscan, bolt projectile,
@@ -54,9 +41,6 @@ pub const INTERPRETED: &[&str] = &[
     MOVE,
     INIT,
     TARGET,
-    DECIDE_NOUL,
-    DECIDE_CHOICE,
-    DECIDE_SCORE,
     "value.constant",
     "value.heading",
     "value.bearing",
@@ -65,7 +49,6 @@ pub const INTERPRETED: &[&str] = &[
     "value.count",
     "value.tick",
     "value.resource",
-    "value.decision",
     "value.random",
     "value.add",
     "value.sub",
@@ -116,32 +99,6 @@ pub fn node_type(key: &str) -> Option<&'static NodeDef> {
 
 pub fn field_num(node: &CompiledNode, key: &str) -> f64 {
     node.fields.get(key).map(|v| v.as_number()).unwrap_or(0.0)
-}
-
-/// The node's free-string field (instructions); missing reads as empty.
-pub fn field_str<'a>(node: &'a CompiledNode, key: &str) -> &'a str {
-    node.fields.get(key).map(|v| v.as_str()).unwrap_or("")
-}
-
-/// The node's string-list field (choice options); missing reads as empty.
-pub fn field_list(node: &CompiledNode, key: &str) -> Vec<String> {
-    node.fields.get(key).map(|v| v.as_list()).unwrap_or_default()
-}
-
-/// True for the decide family (006 D3) — the oracle-queue flow nodes.
-pub fn is_decide(key: &str) -> bool {
-    key.starts_with("decide.")
-}
-
-/// The question primitive behind a decide node key.
-pub fn decide_kind(key: &str) -> Option<DecisionKind> {
-    let suffix = key.strip_prefix("decide.")?;
-    match suffix {
-        "noul" => Some(DecisionKind::Noul),
-        "choice" => Some(DecisionKind::Choice),
-        "score" => Some(DecisionKind::Score),
-        _ => None,
-    }
 }
 
 /// Resolve an enum field ("bolt"/"nearest"/...) to its 'static option string.

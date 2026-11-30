@@ -3,7 +3,6 @@ htd start begins the run · roster 1 · rate ×1
 health 100% · credits 30
 energy 0/30 · towers 0/6 · next place 10
 kills 0 · wave kills 0 · pool left 0 · leaks 0 · restarts 0
-mind oracle ok · no answers
 roster 1 · you are dia
   1 dia #40d0b0 · 30c · you
 towers

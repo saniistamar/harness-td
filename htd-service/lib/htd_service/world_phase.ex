@@ -24,14 +24,14 @@ defmodule HtdService.WorldPhase do
   end
 
   defp post do
-    token = Application.get_env(:htd_service, :oracle_token)
-    base = Application.get_env(:htd_service, :oracle_stdb_url, "http://127.0.0.1:3000")
+    token = Application.get_env(:htd_service, :system_token)
+    base = Application.get_env(:htd_service, :stdb_url, "http://127.0.0.1:3000")
     db = Application.get_env(:htd_service, :stdb_db_name, @default_db)
 
     if is_binary(token) and token != "" do
       url = "#{base}/v1/database/#{db}/call/world_phase"
 
-      case HtdService.Oracle.Client.post_json(
+      case HtdService.Http.post_json(
              url,
              Jason.encode!([token]),
              headers: [{"content-type", "application/json"}],

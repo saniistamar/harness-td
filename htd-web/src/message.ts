@@ -84,6 +84,8 @@ export const HudSummaryRow = Schema.Struct({
 	phase: Schema.Literals(["Pregame", "Running"]),
 	/** The live wave's boss flag (027 D9/R35) — the enabling datum. */
 	boss: Schema.Boolean,
+	/** The live wave's budget — the strength read beside the kills. */
+	strength: Schema.Number,
 	roster: Schema.Array(HudRosterEntryRow),
 	players: Schema.Array(HudPlayerRow),
 	counters: Schema.Struct({

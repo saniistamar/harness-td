@@ -199,14 +199,18 @@ HTD_JOIN_CODE=<code> bash ~/repo/play/opencode/install.sh \
   --world-url <world-url>/stdb/ --name <name>
 ```
 
-It calls `play/setup.sh`, installs opencode 2.4.2, writes the `player`
-primary agent and the `htd` subagent, and creates the service on :8080
-with the join code as its password. The player opens the seat URL, enters
-the code as the password, and starts the conversation. The primary answers
-briefly and delegates htd work to the subagent; it has no shell. The seat
-uses the Sprites Ollama connector (`sprite-ollama/beam:cloud`); the player
-sprites carry the `app:htd` label it requires. No separate model key is
-stored.
+It calls `play/setup.sh`, installs opencode 2.4.2, keeps the stock
+coding agent with a small base context, installs the model-invocable `htd`
+skill, and creates the service on :8080 with the join code as its password.
+The player opens the seat URL, enters the code as the password, and starts
+the conversation.
+
+The seat renders its opencode config inside the sprite from
+`GET /v1/gateway/list`. Free opencode models are the baseline; an Ollama
+or OpenRouter connector becomes a provider only when the sprite's label
+policy admits it. The player sprites carry `app:htd` for that policy. No
+connector id, gateway URL, or provider key is committed; `HTD_MODEL`
+selects the default (`--model` on the host).
 
 ### On a player sprite
 
@@ -444,7 +448,7 @@ per out-dir.
   the default extensionless specifiers (Vite resolves them).
 - Strip the private row types from all three trees. The generator
   emits the schema type of every table, including the private
-  `rng_secrets`, `decide_requests`, and `system_auth` rows. Nothing
+  `rng_secrets`, `system_auth`, `wave_plans` and `session_secrets` rows. Nothing
   generated references them. Run
   `node scripts/strip-private-bindings.mjs htd-web/src/module_bindings
   htdctl/src/module_bindings scripts/module_bindings`. It is idempotent
@@ -470,12 +474,8 @@ by hand.
 | Variable              | Consumer                                    | Meaning                                                                                                                                                                             |
 | --------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `HTD_SEED`            | the sim, via the publish environment        | Required, 64 hex characters. Keys the hidden stream at `init`. The sprite generates one on first deploy. Local dev exports a fixed dev seed. A publish without it fails validation. |
-| `HTD_SYSTEM_TOKEN`    | `htd-service` and the startup script        | 64 hex characters. The system-role capability that claims and drains the oracle queue. The sprite generates one on first deploy.                                                    |
+| `HTD_SYSTEM_TOKEN`    | `htd-service` and the startup script        | 64 hex characters. The system-role capability behind the join-code gate and seed rotation. The sprite generates one on first deploy.                                                |
 | `HTD_JOIN_CODE`       | players, `htdctl`, the startup script       | Three lowercase words joined by hyphens, or a legacy 16-hex code. Minted once on first deploy into `secrets.env`, set on the world through loopback, printed at boot. A credential: never print its value in the repo. |
-| `TYPESAFE_BASE_URL`   | `htd-service`                               | The TypeSafe gateway URL for the oracle nodes. Unset (the default) leaves the runner idle: the sim answers degraded and the game plays.                                             |
-| `TYPESAFE_MODEL`      | `htd-service`                               | The gateway model string. Default `jev-latest`.                                                                                                                                     |
-| `TYPESAFE_RATE_LIMIT` | `htd-service`                               | Gateway calls per minute. Default 60.                                                                                                                                               |
-| `HTD_ORACLE_BURST`    | `htd-service`, from the service environment | The run's token-bucket burst. Default 10.                                                                                                                                           |
 
 ### The system role and claim recovery
 
@@ -500,12 +500,11 @@ player verbs — load a Module onto a Tower, place or remove a Tower,
 post prose, reset (`htd-spacetime/src/reducers.rs`). Actions may carry a
 short comment and an arena anchor.
 Every player call carries the join code and the player id. A Module is
-JSON per the language spec in `prototype/README.md`. The oracle adds
-four procedures (`claim_system`, `pending_jobs`, `rotate_seed`,
-`world_phase`), one reducer (`submit_answer`), and the loopback
-procedure that sets the join code. All of them take the system token, and none has a public
-route: they serve only the loopback `/call` surface
-(`htd-spacetime/src/oracle.rs`).
+JSON per the language spec in `prototype/README.md`. The system
+capability adds four procedures (`claim_system`, `rotate_seed`,
+`world_phase`, `set_join_code`). All of them take the system token, and
+none has a public route: they serve only the loopback `/call` surface
+(`htd-spacetime/src/system.rs`).
 
 `htdctl` is the headless door: the proof that the API is agent-usable and
 the tool a harness plays through. It connects with the code and player id
@@ -599,39 +598,12 @@ codes and the stamp; `htdctl/scripts/first-session.sh` boots a fresh
 world and plays the first act. Both take `--url`; the first session
 writes its transcripts under `.agents/work/` (gitignored).
 
-## Oracle nodes
+## Program nodes
 
-`decide.noul`, `decide.choice`, and `decide.score` are flow nodes that ask
-TypeSafe Jev a question through the queue. `value.decision` reads the last
-consumed `decide.score` answer as a number.
-
-- A consult costs 40 ticks. The node stays occupied and re-checks the
-  answer each tick.
-- One decide pends per Tower. The frame is the only Tower-side poller.
-- After 200 occupied ticks (10 s) with no answer, the node draws a
-  fallback from the hidden stream and continues.
-- The wired value inputs serialize into the question's state string.
-  `instructions`, the choice options, and the score bounds are node
-  fields.
-- The sim makes no external calls. It writes private request rows, and
-  `htd-service` is the only executor (`htd-spacetime/src/oracle.rs`).
-
-### Degradation
-
-`worlds.oracle_degraded` is public. A sim-side timeout sets it from
-inside the tick. Any answer ingested with `source = fallback` also sets
-it: no gateway, over budget, a gateway error, a give-up deadline. A
-`source = jev` answer clears it. The watch shows the "oracle degraded /
-random fallback" chip while the bit is set.
-
-The answer rows are public and carry `source` and the answering `model`.
-The request rows and the question state stay private.
-
-`docs/architecture.md` states the design requirements: the appliance
-shape, the vocabulary, the hidden stream, the language model, the wave
-model, the bosses, the economy, the Feed, the scorecard, the player
-API, the oracle queue and the client. Where the code differs, the
-document states the target.
+The language catalog is 30 nodes plus the four weapon descriptors. Flow
+nodes pay ticks, value nodes are free reads, and `flow.fire`/`value.lead`
+take a weapon descriptor. There is no external-call node and no third-party
+inference service in the seat's game path.
 
 ## License
 

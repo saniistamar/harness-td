@@ -51,6 +51,7 @@ Options:
   --yes             skip the reset and destroy confirmations
   --ref REF         repo tag, branch or commit the sprites clone
   --repo-url URL    repository the sprites clone
+  --model ID        opencode model id (default: the free tier)
   -h, --help        this text
   --version         print the host version
 `;
@@ -63,6 +64,7 @@ interface Options {
 	yes: boolean;
 	ref?: string;
 	repoUrl: string;
+	model?: string;
 }
 
 function parse(argv: string[]): Options {
@@ -101,6 +103,9 @@ function parse(argv: string[]): Options {
 				break;
 			case "--repo-url":
 				opts.repoUrl = next();
+				break;
+			case "--model":
+				opts.model = next();
 				break;
 			case "-h":
 			case "--help":
@@ -407,7 +412,14 @@ async function create(opts: Options): Promise<number> {
 			`${cloneCommand(ref, opts.repoUrl)} && bash ~/repo/play/opencode/install.sh --world-url ${q(
 				`${worldUrl}/stdb/`,
 			)} --name ${q(seat.name)}`,
-			{ org: opts.org, env: { HTD_JOIN_CODE: code }, inherit: true },
+			{
+				org: opts.org,
+				env: {
+					HTD_JOIN_CODE: code,
+					...(opts.model ? { HTD_MODEL: opts.model } : {}),
+				},
+				inherit: true,
+			},
 		);
 		await setPublic(seat.sprite, { org: opts.org });
 		await gate(seatUrl, code);

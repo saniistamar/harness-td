@@ -13,7 +13,6 @@ import type {
 	Counters,
 	Epoch,
 	FeedRowData,
-	MindView,
 	ModifierView,
 	PlayerView,
 	SplitView,
@@ -172,28 +171,7 @@ export function stateData(
 		};
 	}
 
-	const mind: MindView | null =
-		w === null
-			? null
-			: {
-					degraded: w.oracleDegraded,
-					answers: [...cache.answers.values()]
-						.sort((a, b) =>
-							Number(
-								b.createdAt.microsSinceUnixEpoch -
-									a.createdAt.microsSinceUnixEpoch,
-							),
-						)
-						.slice(0, 3)
-						.map((a) => ({
-							source: a.source,
-							model: a.model,
-							ageMs: Math.max(
-								0,
-								now - Number(a.createdAt.microsSinceUnixEpoch / 1000n),
-							),
-						})),
-				};
+
 
 	const tail = cache.feedRows().slice(-3).map(toRowData);
 
@@ -224,7 +202,6 @@ export function stateData(
 		modifier,
 		epochs: memory.epochs,
 		sinceLastRead: memory.lastRead,
-		mind,
 		towers: towerViews,
 		roster,
 		you:

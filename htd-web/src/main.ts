@@ -121,6 +121,7 @@ const emptySummary: Summary = {
 	tick: 0,
 	phase: "Pregame",
 	boss: false,
+	strength: 0,
 	roster: [],
 	players: [],
 	counters: { health: 0, kills: 0, deaths: 0, waveKills: 0 },

@@ -24,7 +24,7 @@ fn content_parses_with_the_authored_counts() {
     assert_eq!(c.weapons.len(), 4);
     assert_eq!(c.waves.anchors.len(), 5);
     assert_eq!(c.cooldown_ticks(), 40, "the one global slot cooldown X");
-    assert_eq!(c.nodes.len(), 38, "34 language nodes + the four weapon descriptors");
+    assert_eq!(c.nodes.len(), 34, "30 language nodes + the four weapon descriptors");
     assert_eq!(c.scorecard.situations.len(), 8);
     assert_eq!(c.scorecard.programs.len(), 6);
     assert_eq!(c.energy_cap_base, 30, "the folded boot cap (027 R22)");
@@ -531,7 +531,6 @@ fn flow_nodes_have_ticks_and_value_nodes_do_not() {
         Some(6),
         "rotate keeps the 6-tick cost the sim pins"
     );
-    assert_eq!(c.node_def("decide.noul").unwrap().ticks, Some(40));
 }
 
 #[test]

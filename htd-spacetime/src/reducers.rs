@@ -11,12 +11,9 @@ use crate::geom::{clamp_point, in_keepout};
 use crate::language::compile::compile;
 use crate::language::interpret::{current_node, Frame, FRAME_EMPTY};
 use crate::language::registry;
-use crate::language::types::DecisionAnswer;
-use crate::oracle::DECIDE_TTL_SECS;
 use crate::tables::{
     Beam, CatalogBoss, CatalogEnemy, CatalogEconomy, CatalogManifest, CatalogNode, CatalogScorecard,
-    CatalogSquad, CatalogWave, CatalogWeapon, CarrierPick, DecideAnswer,
-    DecideAnswerTag, DecideRequest, Enemy, FeedRow, Player, Run, SessionPhase, SessionSecret,
+    CatalogSquad, CatalogWave, CatalogWeapon, CarrierPick, Enemy, FeedRow, Player, Run, SessionPhase, SessionSecret,
     TickSchedule, Tower, PlanSpawn, Projectile, RngSecret, WaveEvent, WaveModifier, WavePlan,
     WaveSpawn, WaveSplit, WaveState, World,
 };
@@ -29,7 +26,7 @@ use crate::world::{
 use crate::tables::{
     beams, catalog_bosses, catalog_economy, catalog_enemies, catalog_manifest, catalog_nodes,
     catalog_scorecard, catalog_squads, catalog_waves, catalog_weapons,
-    decide_answers, decide_requests, enemies, feed, players, projectiles, rng_secrets, runs,
+    enemies, feed, players, projectiles, rng_secrets, runs,
     session_secrets, tick_schedule, towers, wave_plans, wave_spawns, wave_splits, wave_states,
     worlds,
 };
@@ -37,7 +34,6 @@ use crate::EnvAccess;
 use rand_chacha::ChaCha12Rng;
 use rand_core::{RngCore, SeedableRng};
 use spacetimedb::{Identity, ReducerContext, ScheduleAt, Table, reducer};
-use std::collections::HashMap;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -81,7 +77,6 @@ pub fn init(ctx: &ReducerContext) {
             kills: 0,
             leaks: 0,
             wave_kills: 0,
-            oracle_degraded: false,
             run_start_tick: 0,
             run_ordinal: 0,
         });
@@ -94,11 +89,6 @@ pub fn init(ctx: &ReducerContext) {
         ctx.db.rng_secrets().insert(RngSecret {
             identity,
             seed: key.to_vec(),
-            // The digest salt (006 R3): keyed once from the publish instant,
-            // like the chain's XOR stream — uniqueness across republishes is
-            // its job, not secrecy (it lives on this private row anyway).
-            // rotate_seed never touches it.
-            digest_salt: expand_key_u64(ctx.timestamp.to_micros_since_unix_epoch() as u64).to_vec(),
         });
         let (budget, slots, slot_ready) = wave_marks(1, None);
         ctx.db.wave_states().insert(WaveState {
@@ -677,10 +667,6 @@ pub fn reset_world(
     // same value.
     w.run_start_tick = 0;
     w.run_ordinal += 1;
-    // Degradation is world state, not claim state: a reset world starts
-    // undegraded. The claim row and the hidden chain are untouched (006
-    // D6 / 002 R19) — orphaned queue rows reap at their TTL.
-    w.oracle_degraded = false;
     let run_ordinal = w.run_ordinal;
     let rate = w.rate;
     ctx.db.worlds().identity().update(w);
@@ -789,11 +775,6 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         .as_slice()
         .try_into()
         .expect("rng_secrets.seed is exactly 32 bytes");
-    let digest_salt: [u8; 32] = secret_row
-        .digest_salt
-        .as_slice()
-        .try_into()
-        .expect("rng_secrets.digest_salt is exactly 32 bytes");
     let mut tower_rows: Vec<Tower> = ctx.db.towers().identity().filter(identity).collect();
     tower_rows.sort_by_key(|m| m.id);
     // The roster's purses hydrate as board state (027 D6): the payout
@@ -806,43 +787,6 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     projectile_rows.sort_by_key(|p| p.id);
     let mut beam_rows: Vec<Beam> = ctx.db.beams().identity().filter(identity).collect();
     beam_rows.sort_by_key(|b| b.id);
-
-    // Oracle queue hygiene (006 P4c): rows past the queue TTL reap first —
-    // orphaned requests (removed towers, health restarts) and answers
-    // that never got consumed (late arrivals, fallback receipts) age out
-    // here. Then unconsumed answers hydrate ahead of the SimState build:
-    // reducer calls (submit_answer) arrive outside the tick, and this is
-    // the ingest step that lets a decide frame see one this tick.
-    reap_expired_queue(ctx, identity);
-    // Unconsumed answers hydrate ahead of the SimState build: reducer calls
-    // (submit_answer) arrive outside the tick, and this is the ingest step
-    // that lets a decide frame see one this tick. Per digest the NEWEST
-    // unconsumed answer (highest row id) is the one frames read (006 R4's
-    // supersede: a fresh answer replaces prior unconsumed rows for its
-    // digest); the superseded lower ids are marked consumed at write-back
-    // so a stale answer can never hydrate later.
-    let mut fresh_answers: Vec<_> = ctx
-        .db
-        .decide_answers()
-        .identity()
-        .filter(identity)
-        .filter(|row| !row.consumed)
-        .collect();
-    fresh_answers.sort_by(|a, b| a.digest.cmp(&b.digest).then(a.id.cmp(&b.id)));
-    let (decide_answers_map, superseded_answer_ids) = {
-        let mut map: HashMap<String, DecisionAnswer> = HashMap::new();
-        let mut chosen: HashMap<String, u64> = HashMap::new();
-        let mut superseded: Vec<u64> = Vec::new();
-        for row in fresh_answers {
-            // Ascending (digest, id): the last row per digest wins the map,
-            // each displaced older id rides out to the write-back.
-            if let Some(old_id) = chosen.insert(row.digest.clone(), row.id) {
-                superseded.push(old_id);
-            }
-            map.insert(row.digest.clone(), decision_answer_sim(row.answer));
-        }
-        (map, superseded)
-    };
 
     // The current wave's plan (019 D1): one private row per wave. A missing
     // row means the first live tick plans wave 1 inside step().
@@ -894,12 +838,6 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         kills_lifetime: world_row.kills,
         leaks_lifetime: world_row.leaks,
         wave_kills: world_row.wave_kills,
-        decide_answers: decide_answers_map,
-        decide_consumed: Vec::new(),
-        decide_pends: Vec::new(),
-        decide_fallbacks: Vec::new(),
-        digest_salt,
-        oracle_degraded: world_row.oracle_degraded,
         towers: tower_rows.iter().map(tower_sim).collect(),
         enemies: enemy_rows.iter().map(enemy_sim).collect(),
         projectiles: projectile_rows.iter().map(|r| projectile_sim(r)).collect(),
@@ -938,9 +876,6 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
     w.leaks = state.leaks_lifetime;
     w.wave_kills = state.wave_kills;
     w.last_tick_at = ctx.timestamp;
-    // Fallback draws this tick raised it; nothing in the tick path clears
-    // it — that is `submit_answer`'s jev branch (006 D4).
-    w.oracle_degraded = state.oracle_degraded;
     if paused {
         w.pause_skips += 1;
     }
@@ -1219,147 +1154,7 @@ pub fn tick(ctx: &ReducerContext, sched: TickSchedule) -> Result<(), String> {
         &mut beam_rows,
     );
 
-    // Oracle queue writes (006 P4c), all after the step:
-    // - consumed answers are marked consumed during the tick's writes (a
-    //   hydrated answer feeds exactly one frame; the rows linger for their
-    //   provenance until the TTL reaps them); superseded rows (a newer
-    //   answer replaced them at hydrate, R4) retire alongside;
-    // - captured requests dedup onto live unanswered rows by digest (no
-    //   new row); a re-ask of an ANSWERED question is a cache hit — the
-    //   stored answer re-hydrates, no gateway spend;
-    // - fallback answers land as public rows with source = "fallback" and
-    //   consumed = true (the frame consumed its own draw), and the request
-    //   row retires so dead questions never drain again.
-    for digest in &state.decide_consumed {
-        for mut row in ctx.db.decide_answers().digest().filter(digest.as_str()) {
-            if !row.consumed {
-                row.consumed = true;
-                ctx.db.decide_answers().id().update(row);
-            }
-        }
-    }
-    // R4's supersede: rows that lost this tick's hydrate to a newer answer
-    // retire even though no frame polled their digest.
-    for id in superseded_answer_ids {
-        if let Some(mut row) = ctx.db.decide_answers().id().find(id) {
-            row.consumed = true;
-            ctx.db.decide_answers().id().update(row);
-        }
-    }
-    let created_at = ctx.timestamp;
-    let timeout_at = created_at + Duration::from_secs(DECIDE_TTL_SECS);
-    for req in state.decide_pends.drain(..) {
-        match ctx.db.decide_requests().digest().find(&req.digest) {
-            // Live unanswered request: the node re-pends on it, no new row
-            // (006 D3 — the dedup window is the request's TTL).
-            Some(row) if !row.answered => {}
-            // Answered request within the TTL (006 R4): the re-ask is a
-            // cache hit. Un-consuming the newest stored answer rides it back
-            // through the next hydrate like a fresh arrival — no new row,
-            // no re-drain, no gateway spend; `dispatched` stays untouched.
-            Some(row) => match ctx
-                .db
-                .decide_answers()
-                .digest()
-                .filter(req.digest.as_str())
-                .max_by_key(|a| a.id)
-            {
-                Some(mut answer) => {
-                    answer.consumed = false;
-                    ctx.db.decide_answers().id().update(answer);
-                }
-                // Unreachable while both rows share the TTL (every answered
-                // row has its answer row), but a corrupted queue must not
-                // strand the frame: a fresh ask replaces the dead row.
-                None => {
-                    let mut row = row;
-                    row.question_kind = req.kind.as_str().into();
-                    row.state = req.state;
-                    row.instructions = req.instructions;
-                    row.options = req.options;
-                    row.min = req.min;
-                    row.max = req.max;
-                    row.requested_at = req.requested_at;
-                    row.dispatched = false;
-                    row.answered = false;
-                    row.created_at = created_at;
-                    row.timeout_at = timeout_at;
-                    ctx.db.decide_requests().id().update(row);
-                }
-            },
-            None => {
-                ctx.db.decide_requests().insert(DecideRequest {
-                    id: 0,
-                    identity,
-                    tower_id: req.tower_id,
-                    node_id: req.node_id,
-                    question_kind: req.kind.as_str().into(),
-                    state: req.state,
-                    instructions: req.instructions,
-                    options: req.options,
-                    min: req.min,
-                    max: req.max,
-                    digest: req.digest,
-                    requested_at: req.requested_at,
-                    dispatched: false,
-                    answered: false,
-                    created_at,
-                    timeout_at,
-                });
-            }
-        }
-    }
-    for (digest, answer) in state.decide_fallbacks.drain(..) {
-        // R4: the fallback satisfies the question — the request row retires
-        // (answered), so `pending_jobs` never drains a question the sim
-        // already served from the stream, and a late gateway answer hits
-        // E_ANSWERED instead of landing on a served ask.
-        if let Some(mut request) = ctx.db.decide_requests().digest().find(&digest) {
-            request.answered = true;
-            ctx.db.decide_requests().id().update(request);
-        }
-        ctx.db.decide_answers().insert(DecideAnswer {
-            id: 0,
-            identity,
-            digest,
-            answer: decision_answer_tag(answer),
-            source: "fallback".into(),
-            model: String::new(),
-            created_at,
-            consumed: true,
-        });
-    }
     Ok(())
-}
-
-/// Delete queue rows past their TTL (006 P4c/6): requests past
-/// `timeout_at`, answers past `created_at + DECIDE_TTL_SECS` (consumed or
-/// not — the late-answer rule).
-fn reap_expired_queue(ctx: &ReducerContext, identity: Identity) {
-    let now = ctx.timestamp;
-    let ttl = Duration::from_secs(crate::oracle::DECIDE_TTL_SECS);
-    let dead_requests: Vec<u64> = ctx
-        .db
-        .decide_requests()
-        .identity()
-        .filter(identity)
-        .filter(|r| r.timeout_at < now)
-        .map(|r| r.id)
-        .collect();
-    for id in dead_requests {
-        ctx.db.decide_requests().id().delete(id);
-    }
-    let dead_answers: Vec<u64> = ctx
-        .db
-        .decide_answers()
-        .identity()
-        .filter(identity)
-        .filter(|a| now.duration_since(a.created_at).map(|age| age > ttl).unwrap_or(false))
-        .map(|a| a.id)
-        .collect();
-    for id in dead_answers {
-        ctx.db.decide_answers().id().delete(id);
-    }
 }
 
 // ---- row <-> sim mapping ----
@@ -1390,9 +1185,6 @@ fn empty_tower(id: u32, identity: Identity, x: f64, y: f64) -> Tower {
         frame_mode: String::new(),
         frame_tx: 0.0,
         frame_ty: 0.0,
-        frame_digest: FRAME_EMPTY.into(),
-        frame_occupied: 0,
-        decision: 0.0,
         restarting: false,
         latch: "[]".into(),
         current_node: FRAME_EMPTY.into(),
@@ -1440,8 +1232,6 @@ fn tower_sim(row: &Tower) -> TowerUnit {
     rt.y = row.y;
     rt.target_mode = parse_mode(&row.target_mode);
     rt.restarting = row.restarting;
-    rt.decision = row.decision;
-    rt.tower_id = row.id;
     rt.latch = parse_latch(&row.latch);
     if !row.frame_node.is_empty() {
         if let Some(key) = parse_node_key(&row.frame_key) {
@@ -1456,10 +1246,6 @@ fn tower_sim(row: &Tower) -> TowerUnit {
                 mode: parse_mode(&row.frame_mode),
                 tx: row.frame_tx,
                 ty: row.frame_ty,
-                digest: row.frame_digest.clone(),
-                occupied: row.frame_occupied,
-                state: String::new(),
-                answer: None,
             });
         }
     }
@@ -1486,7 +1272,6 @@ fn write_runtime(row: &mut Tower, unit: &TowerUnit) {
     row.heading = unit.rt.heading;
     row.target_mode = unit.rt.target_mode.to_owned();
     row.restarting = unit.rt.restarting;
-    row.decision = unit.rt.decision;
     row.latch = latch_json(&unit.rt.latch);
     row.current_node = current_node(&unit.rt).to_owned();
     // The active program's source rides on the runtime: a consumed hot swap
@@ -1508,8 +1293,6 @@ fn write_runtime(row: &mut Tower, unit: &TowerUnit) {
             row.frame_mode = f.mode.to_owned();
             row.frame_tx = f.tx;
             row.frame_ty = f.ty;
-            row.frame_digest = f.digest.clone();
-            row.frame_occupied = f.occupied;
         }
         None => {
             row.frame_node = FRAME_EMPTY.into();
@@ -1524,8 +1307,6 @@ fn write_runtime(row: &mut Tower, unit: &TowerUnit) {
             row.frame_mode.clear();
             row.frame_tx = 0.0;
             row.frame_ty = 0.0;
-            row.frame_digest = FRAME_EMPTY.into();
-            row.frame_occupied = 0;
         }
     }
     // The staged swap was consumed by this tick (or never staged).
@@ -1656,26 +1437,6 @@ fn enemy_row(e: &SimEnemy, identity: Identity) -> Enemy {
         speed: e.speed,
         elite: e.elite,
         boss: e.boss,
-    }
-}
-
-// ---- decide answer mapping (the DecisionAnswer mirror, WaveEvent style) ----
-
-/// Row tag → sim answer.
-fn decision_answer_sim(tag: DecideAnswerTag) -> DecisionAnswer {
-    match tag {
-        DecideAnswerTag::Bool(b) => DecisionAnswer::Bool(b),
-        DecideAnswerTag::Index(i) => DecisionAnswer::Index(i),
-        DecideAnswerTag::Num(v) => DecisionAnswer::Num(v),
-    }
-}
-
-/// Sim answer → row tag.
-fn decision_answer_tag(answer: DecisionAnswer) -> DecideAnswerTag {
-    match answer {
-        DecisionAnswer::Bool(b) => DecideAnswerTag::Bool(b),
-        DecisionAnswer::Index(i) => DecideAnswerTag::Index(i),
-        DecisionAnswer::Num(v) => DecideAnswerTag::Num(v),
     }
 }
 

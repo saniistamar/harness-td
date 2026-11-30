@@ -63,10 +63,6 @@ pub struct World {
     pub leaks: u32,
     /// Kills in the current wave; resets when the wave changes (M1).
     pub wave_kills: u32,
-    /// Degraded oracle (006 D4): set when any decide timed out to a
-    /// fallback draw, cleared when a `jev`-sourced answer lands. The HUD's
-    /// degraded chip reads it.
-    pub oracle_degraded: bool,
 }
 
 /// One row per player (027 D4/D6): the roster. `id` mints from the world's
@@ -136,12 +132,6 @@ pub struct RngSecret {
     pub identity: Identity,
     /// ChaCha12 seed for the next tick: 32 bytes, exactly.
     pub seed: Vec<u8>,
-    /// The decide digest salt (006 R3): 32 bytes, set once at init from the
-    /// publish-timestamp stream — its job is uniqueness (unlinking digests
-    /// across republishes), not secrecy, but it shares this private row
-    /// with the chain key so subscribers never see it. `rotate_seed` never
-    /// touches it: digests stay stable across rotations.
-    pub digest_salt: Vec<u8>,
 }
 
 /// The boundary rolls of the wave in progress (006 D2), mirrored from
@@ -518,14 +508,6 @@ pub struct Tower {
     pub frame_mode: String,
     pub frame_tx: f64,
     pub frame_ty: f64,
-    /// Decide frames persist their poll state (006 P4): the request digest
-    /// the frame polls on (survives ticks and hot-swap carry) and the
-    /// ticks spent pending (the 200-tick timeout clock).
-    pub frame_digest: String,
-    pub frame_occupied: u32,
-    /// The last consumed `decide.score` answer, exposed through
-    /// `value.decision` (the target_mode precedent — tower-local context).
-    pub decision: f64,
     /// Dead-end idle flag.
     pub restarting: bool,
     /// JSON array of node ids whose `flow.init` fired this load.
@@ -609,81 +591,6 @@ pub struct TickSchedule {
     #[index(btree)]
     pub identity: Identity,
     pub scheduled_at: ScheduleAt,
-}
-
-// ---- the oracle queue (006 P4c/D4): the sim's only egress ----
-
-/// A pending oracle question, one per decide capture that found no live
-/// unanswered row with its digest. PRIVATE: state strings stay off the
-/// wire; the system runner reads them through `pending_jobs`.
-#[table(accessor = decide_requests, private)]
-#[derive(Debug, Clone, PartialEq)]
-pub struct DecideRequest {
-    #[primary_key]
-    #[auto_inc]
-    pub id: u64,
-    #[index(btree)]
-    pub identity: Identity,
-    pub tower_id: u32,
-    pub node_id: String,
-    /// noul | choice | score.
-    pub question_kind: String,
-    /// The captured value pins, serialized in declared-pin order.
-    pub state: String,
-    pub instructions: String,
-    pub options: Vec<String>,
-    /// `decide.score` scale bounds — the runner's job payload carries them
-    /// (the row is their only carrier between capture and drain).
-    pub min: f64,
-    pub max: f64,
-    /// sha256 over (tower id, node id, kind, state, options) — the dedup
-    /// key. Unique: a re-ask of an answered question replaces its row.
-    #[unique]
-    pub digest: String,
-    /// The tick the question was captured on.
-    pub requested_at: u64,
-    /// The runner drained it (`pending_jobs`).
-    pub dispatched: bool,
-    /// An answer landed (`submit_answer`).
-    pub answered: bool,
-    pub created_at: spacetimedb::Timestamp,
-    /// created_at + the queue TTL; the tick reaps rows past it.
-    pub timeout_at: spacetimedb::Timestamp,
-}
-
-/// An answer kind: noul answers bool, choice an option index, score a
-/// number. Mirrors the sim's `DecisionAnswer` (the row layer owns the
-/// spacetime type).
-#[derive(Debug, Clone, Copy, PartialEq, SpacetimeType)]
-pub enum DecideAnswerTag {
-    Bool(bool),
-    Index(u32),
-    Num(f64),
-}
-
-/// A landed oracle answer. PUBLIC by design: agents may read answers —
-/// there is no state string here and none may ever be added. Consumed rows
-/// linger until the TTL reaps them (answer provenance stays visible in the
-/// data; D4's model-drift receipt).
-#[table(accessor = decide_answers, public)]
-#[derive(Debug, Clone, PartialEq)]
-pub struct DecideAnswer {
-    #[primary_key]
-    #[auto_inc]
-    pub id: u64,
-    #[index(btree)]
-    pub identity: Identity,
-    #[index(btree)]
-    pub digest: String,
-    pub answer: DecideAnswerTag,
-    /// jev | fallback — where this answer came from.
-    pub source: String,
-    /// The model string that produced it ("" for fallback draws).
-    pub model: String,
-    pub created_at: spacetimedb::Timestamp,
-    /// A frame consumed it during a tick's writes; the tick's ingest never
-    /// reads it again.
-    pub consumed: bool,
 }
 
 /// The system role's claim (006 D6/R1): one row, the sha256 of the token

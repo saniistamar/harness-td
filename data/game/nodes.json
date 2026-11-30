@@ -102,49 +102,6 @@
 		]
 	},
 	{
-		"key": "decide.noul",
-		"group": "flow",
-		"ticks": 40,
-		"energy": 2,
-		"unlock": "decide",
-		"pins": [
-			{ "name": "in", "kind": "exec", "dir": "in", "literal": false },
-			{ "name": "a", "kind": "number", "dir": "in", "literal": true },
-			{ "name": "b", "kind": "number", "dir": "in", "literal": true },
-			{ "name": "true", "kind": "exec", "dir": "out", "literal": false },
-			{ "name": "false", "kind": "exec", "dir": "out", "literal": false }
-		],
-		"fields": [{ "key": "instructions", "kind": "str", "options": [] }]
-	},
-	{
-		"key": "decide.choice",
-		"group": "flow",
-		"ticks": 40,
-		"energy": 2,
-		"unlock": "decide",
-		"pins": [{ "name": "in", "kind": "exec", "dir": "in", "literal": false }],
-		"fields": [
-			{ "key": "instructions", "kind": "str", "options": [] },
-			{ "key": "options", "kind": "strList", "options": [] }
-		]
-	},
-	{
-		"key": "decide.score",
-		"group": "flow",
-		"ticks": 40,
-		"energy": 2,
-		"unlock": "decide",
-		"pins": [
-			{ "name": "in", "kind": "exec", "dir": "in", "literal": false },
-			{ "name": "next", "kind": "exec", "dir": "out", "literal": false }
-		],
-		"fields": [
-			{ "key": "instructions", "kind": "str", "options": [] },
-			{ "key": "min", "kind": "number", "options": [] },
-			{ "key": "max", "kind": "number", "options": [] }
-		]
-	},
-	{
 		"key": "value.constant",
 		"group": "value",
 		"ticks": null,
@@ -217,16 +174,6 @@
 	},
 	{
 		"key": "value.resource",
-		"group": "value",
-		"ticks": null,
-		"energy": 1,
-		"pins": [
-			{ "name": "out", "kind": "number", "dir": "out", "literal": false }
-		],
-		"fields": []
-	},
-	{
-		"key": "value.decision",
 		"group": "value",
 		"ticks": null,
 		"energy": 1,

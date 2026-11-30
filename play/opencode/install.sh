@@ -79,8 +79,15 @@ fi
 
 log "the agent files, the skill and the config"
 mkdir -p "$HOME/.config/opencode/agents" "$HOME/.config/opencode/skills"
-cp "$repo/play/opencode/opencode.jsonc" "$HOME/.config/opencode/opencode.jsonc"
 cp "$repo/play/opencode/htd-base.md" "$HOME/.config/opencode/htd-base.md"
+node=$(command -v node || true)
+[ -n "$node" ] || die "node did not land on PATH"
+# Discover the connectors this sprite may use from inside the sprite. The
+# gateway list is identity-scoped; no connector id or URL is committed.
+"$node" "$repo/play/opencode/render-config.mjs" \
+	--out "$HOME/.config/opencode/opencode.jsonc" \
+	|| die "the opencode config renderer failed"
+chmod 600 "$HOME/.config/opencode/opencode.jsonc"
 rm -f "$HOME/.config/opencode/agents/player.md" "$HOME/.config/opencode/agents/htd.md"
 rm -f "$HOME/.config/opencode/commands/play.md"
 rm -rf "$HOME/.config/opencode/skills/play" "$HOME/.config/opencode/skills/htd"
@@ -90,8 +97,6 @@ cp "$repo/play/opencode/skills/htd/SKILL.md" "$HOME/.config/opencode/skills/htd/
 log "the agent host and the site directory"
 cp "$repo/play/opencode/agent-host.mjs" "$HOME/agent-host.mjs"
 mkdir -p "$HOME/site"
-node=$(command -v node || true)
-[ -n "$node" ] || die "node did not land on PATH"
 "$node" --check "$HOME/agent-host.mjs" >/dev/null || die "the agent host does not parse"
 
 log "the opencode backend on :4096 (the join code is the password)"

@@ -70,8 +70,7 @@ describe("rows in both directions", () => {
 			wave: 7,
 			restarts: 3n,
 			kills: 9n,
-			oracleDegraded: true,
-		});
+			});
 		expect(decodeWorld(cellsOf({ ...encodeWorld(w) }))).toEqual(w);
 	});
 

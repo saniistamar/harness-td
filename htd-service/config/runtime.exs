@@ -35,26 +35,12 @@ config :htd_service,
 config :htd_service, :join_code, System.get_env("HTD_JOIN_CODE")
 config :htd_service, :stdb_db_name, System.get_env("HTD_DB_NAME", "htd")
 
-# Oracle runner (006 P5a/D4/D8): the token is the 600 secret; the gateway
-# trio is plain 644 boot env (the gateway attaches the real key server-side).
-# Guarded out of :test (F9): ambient exports on this host — a developer's
-# HTD_SYSTEM_TOKEN, TYPESAFE_BASE_URL, HTD_ORACLE_BURST — must never hijack
-# the suite; tests inject config through runner opts and stay on the
-# neutral config.exs defaults (token nil, no gateway).
+# The loopback phase capability (006 D6). The token is the 600 secret; the
+# URL is local. Guarded out of :test (F9): an ambient HTD_SYSTEM_TOKEN on
+# this host must never hijack the suite.
 if config_env() != :test do
-  config :htd_service, :oracle_stdb_url, System.get_env("SPACETIME_URL", "http://127.0.0.1:3000")
-  config :htd_service, :oracle_token, System.get_env("HTD_SYSTEM_TOKEN")
-  config :htd_service, :oracle_gateway_url, System.get_env("TYPESAFE_BASE_URL")
-  config :htd_service, :oracle_model, System.get_env("TYPESAFE_MODEL", "jev-latest")
-
-  config :htd_service,
-         :oracle_rate_limit,
-         String.to_integer(System.get_env("TYPESAFE_RATE_LIMIT", "60"))
-
-  # D8's spirit — the burst is a knob too.
-  config :htd_service,
-         :oracle_burst,
-         String.to_integer(System.get_env("HTD_ORACLE_BURST", "10"))
+  config :htd_service, :stdb_url, System.get_env("SPACETIME_URL", "http://127.0.0.1:3000")
+  config :htd_service, :system_token, System.get_env("HTD_SYSTEM_TOKEN")
 end
 
 if config_env() == :prod do

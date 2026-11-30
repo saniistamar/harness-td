@@ -66,8 +66,7 @@ never costs the clock. A held daemon connection keeps the appliance awake;
 `daemon stop` (or fifteen idle minutes) lets it idle, the cloud may pause
 it, and the next call wakes it — the world resumes where it slept. The
 `paused`, `stale`, `slept`, and `reconnected` tones in the stamp tell you
-what the daemon knows about the read; `mind oracle` tells you whether the
-wave AI answered.
+what the daemon knows about the read.
 
 `HTD_URL` and `HTD_DB` name the world (default `http://127.0.0.1:8080/stdb/`, db `htd`); `--url` and `--db` override per call. `htdctl daemon status` shows the socket's health; `daemon stop` ends it.
 The daemon's tape lives under `~/.local/state/htdctl/`; `feed --since`

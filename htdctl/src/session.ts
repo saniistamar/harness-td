@@ -7,7 +7,6 @@ import { Effect } from "effect";
 import { DbConnection, tables } from "./module_bindings/index.js";
 import type {
 	Beam,
-	DecideAnswer,
 	Enemy,
 	FeedRow,
 	Player,
@@ -40,7 +39,6 @@ const ALL_TABLES = [
 	tables.catalogWaves,
 	tables.catalogWeapons,
 	tables.waveSpawns,
-	tables.decideAnswers,
 ];
 
 export const CATALOG_NAMES = [
@@ -81,7 +79,6 @@ export class SessionCache {
 	readonly beams = new Map<bigint, Beam>();
 	readonly feed = new Map<bigint, FeedRow>();
 	readonly waveSpawns = new Map<bigint, WaveSpawn>();
-	readonly answers = new Map<bigint, DecideAnswer>();
 	readonly catalogs = new Map<CatalogName, Map<string, string>>();
 
 	applied = false;
@@ -226,10 +223,6 @@ function bindRows(conn: DbConnection, cache: SessionCache): void {
 	conn.db.waveSpawns.onInsert((_c, row) => {
 		cache.waveSpawns.set(row.id, row);
 	});
-	conn.db.decideAnswers.onInsert((_c, row) => {
-		cache.answers.set(row.id, row);
-	});
-
 	const emitFeed = (row: FeedRow, fresh: boolean): void => {
 		cache.feed.set(row.id, row);
 		for (const listener of cache.feedListeners) listener(row, fresh);

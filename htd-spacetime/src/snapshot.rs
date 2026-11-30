@@ -46,22 +46,15 @@ pub const REFUSAL_CODES: &[&str] = &[
     // 019 P4.5 — the energy pool (reducers.rs): the load path's
     // allocation refusal.
     "E_ENERGY",
-    // 019 P3 — the economy (reducers.rs): the tech purchase path. 027
-    // R29: purchases are the two cap ladders only — a non-ladder node
-    // refuses, and the per-player tier counter is the chain.
-    // 006 P4a — the decide grammar (compile.rs), appended in rule order.
-    "E_DECIDE_OPTIONS",
-    "E_DECIDE_INSTRUCTIONS",
-    "E_DECIDE_SCALE",
-    // 006 P4c — the oracle queue's system surface (oracle.rs).
+    // 019 P3 — the economy (reducers.rs): the placement and load paths.
+    // 027 R29: purchases are the two cap ladders only — the per-player
+    // tier counter is the chain.
+    // 006 P4c — the system capability (system.rs).
     "E_NO_CLAIM",
     "E_BAD_TOKEN",
-    "E_NO_REQUEST",
-    "E_ANSWERED",
-    "E_BAD_SOURCE",
     // 006 P4 fix — R5's operator-material shape refusal (rotate_seed).
     "E_BAD_MATERIAL",
-    // 027 P1 — the session (reducers.rs, oracle.rs): the credential and the
+    // 027 P1 — the session (reducers.rs, system.rs): the credential and the
     // phase gates (D3/D4/D5, R8, R11, R32).
     "E_CODE",
     "E_NO_PLAYER",
@@ -214,7 +207,7 @@ fn refusal_codes_are_complete() {
         include_str!("language/interpret.rs"),
         include_str!("language/types.rs"),
         include_str!("reducers.rs"),
-        include_str!("oracle.rs"),
+        include_str!("system.rs"),
     ];
     let mut found: Vec<String> = Vec::new();
     for src in sources {

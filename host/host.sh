@@ -25,6 +25,7 @@ Usage: host.sh [create|status|destroy|check] [options]
   --yes             skip the reset and destroy confirmations
   --ref REF         repo tag, branch or commit the sprites clone
   --repo-url URL    repository the sprites clone
+  --model ID        opencode model id (default: the free tier)
 EOF
 	exit 0
 	;;

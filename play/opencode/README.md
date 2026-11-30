@@ -26,10 +26,13 @@ the player owns the workspace, and the game's guide arrives through the
 skill only when the conversation needs it. There is no `/play` command and
 no htd subagent.
 
-The seat uses the Sprites Ollama connector
-(`sprite-ollama/beam:cloud`); the player sprites carry the `app:htd` label
-the connector requires. The provider and both Ollama models are in
-`opencode.jsonc`; no separate model key is copied into the seat.
+The seat discovers its providers from inside the sprite:
+`render-config.mjs` calls `GET /v1/gateway/list`, and adds an Ollama or
+OpenRouter provider only for a connector the sprite's label policy admits.
+Free opencode models are the baseline; the player sprites carry `app:htd`
+for the connector policy. No connector id, gateway URL, or provider key is
+committed. `HTD_MODEL` selects the default; `sprite-ollama/<model>` and
+`sprite-openrouter/<model>` are the generated provider ids.
 
 The join code is the only credential. It is not committed; `player.json`
 holds it on the seat and is gitignored by `play/init.ts`.

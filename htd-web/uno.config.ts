@@ -1644,7 +1644,7 @@ export default defineConfig({
 			},
 		],
 		// A status line inside the plate: block-level, so the plate stacks
-		// its connection, oracle, and dead-process lines.
+		// its connection and dead-process lines.
 		["status-line", { display: "block" }],
 
 		// ---- the editor's markers and controls (P9.4: the styles move from

@@ -49,8 +49,8 @@ export interface PinDef {
 export interface FieldDef {
 	key: string;
 	label: string;
-	/** "str" — free string (`instructions`); "strlist" — list of strings
-	 *  (`decide.choice` options); both mirror the sim's FieldKind. */
+	/** "str" — free string; "strlist" — list of strings. Both mirror
+	 *  the sim's FieldKind. */
 	kind: "number" | "bool" | "enum" | "str" | "strlist";
 	options?: string[];
 	default: FieldValue;

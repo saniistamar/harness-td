@@ -9,18 +9,18 @@
 //! Layout: `language` (registry, compiler/validator, interpreter), `geom`
 //! (arena constants), `world` (the pure sim), `content` (the
 //! `data/game` home), `programs` (the program library), `tables` (spacetime
-//! rows), `reducers` (init/push/place/remove/reset/tick), `oracle` (the
-//! decide queue's system surface: claim, drain, submit, rotate — 006
-//! D4/D6). Tests live under `#[cfg(test)]` so the table/reducer
+//! rows), `reducers` (init/push/place/remove/reset/tick), `system` (the
+//! join-code and seed-rotation capability: claim, rotate, phase, set code —
+//! 006 D4/D6). Tests live under `#[cfg(test)]` so the table/reducer
 //! registrations share the test binary (`test_utils` in-process
 //! datastore).
 
 pub mod content;
 pub mod geom;
 pub mod language;
-pub mod oracle;
 pub mod programs;
 pub mod reducers;
+pub mod system;
 pub mod tables;
 pub mod world;
 

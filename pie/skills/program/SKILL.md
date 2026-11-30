@@ -49,21 +49,7 @@ The file's stem is the label the feed carries. An accepted load
 stages and swaps at the next tick; the row says `draw/cap staged`. A
 refused load keeps the old Module running and its row carries the codes:
 `E_CYCLE`, `E_START_COUNT`, `E_BAD_PIN`, `E_DUP_ID`,
-`E_DECIDE_INSTRUCTIONS`, `E_DECIDE_OPTIONS`, `E_DECIDE_SCALE`,
 `E_TOO_LARGE`, `E_ENERGY`. Read the code, fix the Module, load again.
-
-## The oracle's question nodes
-
-`decide.noul` (yes/no), `decide.choice` (one of your options), and
-`decide.score` (a number in your bounds) consult the wave AI. They cost
-40 ticks — ten to forty times a normal node — and one decide may pend per
-Tower: the node stays occupied and polls until the answer hydrates or
-200 occupied ticks (10 s) pass, when a hidden fallback draws and the world
-flags `oracle_degraded`. `state` shows it as `mind oracle ok|degraded`
-with the last answers' source and age (`jev` is a real answer,
-`fallback` a timeout). `value.decision` reads the last score answer.
-Write the question in `instructions`; keep the payload small — the wired
-inputs serialize into it.
 
 ## Judging a Module
 

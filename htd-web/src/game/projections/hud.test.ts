@@ -34,6 +34,7 @@ describe("an empty world", () => {
 			tick: 0,
 			phase: "Pregame",
 			boss: false,
+			strength: 0,
 			roster: [],
 			players: [],
 			stale: true,
@@ -63,8 +64,7 @@ describe("a populated world", () => {
 				waveKills: 12,
 				health: 77,
 				leaks: 5,
-				oracleDegraded: true,
-			}),
+					}),
 		);
 		r.h.waveState({ ...waveState(neutralModifier), boss: true });
 		r.h.playerUpserted(
@@ -85,6 +85,7 @@ describe("a populated world", () => {
 		expect(hud.tick).toBe(1234);
 		expect(hud.phase).toBe("Running");
 		expect(hud.boss).toBe(true);
+		expect(hud.strength).toBe(12);
 		expect(hud.restarts).toBe(3);
 		expect(hud.stale).toBe(false);
 		expect(hud.counters).toEqual({

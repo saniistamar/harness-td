@@ -73,7 +73,6 @@ export interface EncodedWorld {
 	kills: string;
 	leaks: number;
 	waveKills: number;
-	oracleDegraded: boolean;
 	/** The stopwatch's zero and the run ordinal (019 P5): u64 → decimal. */
 	runStartTick: string;
 	runOrdinal: string;
@@ -171,9 +170,6 @@ export interface EncodedTower {
 	frameMode: string;
 	frameTx: number;
 	frameTy: number;
-	frameDigest: string;
-	frameOccupied: number;
-	decision: number;
 	restarting: boolean;
 	latch: string;
 	currentNode: string;
@@ -297,7 +293,6 @@ export const TABLES_SCHEMA: TablesSchema = {
 		kills: { type: "string" },
 		leaks: { type: "number" },
 		waveKills: { type: "number" },
-		oracleDegraded: { type: "boolean" },
 		runStartTick: { type: "string" },
 		runOrdinal: { type: "string" },
 	},
@@ -370,9 +365,6 @@ export const TABLES_SCHEMA: TablesSchema = {
 		frameMode: { type: "string" },
 		frameTx: { type: "number" },
 		frameTy: { type: "number" },
-		frameDigest: { type: "string" },
-		frameOccupied: { type: "number" },
-		decision: { type: "number" },
 		restarting: { type: "boolean" },
 		latch: { type: "string" },
 		currentNode: { type: "string" },

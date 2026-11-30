@@ -917,14 +917,13 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
 
     /// The language shape the runtime compiles against: flow nodes pay
     /// ticks (exactly start/wait/move carry no fixed cost), value nodes
-    /// stay free, rotate keeps the 6-tick cost the sim pins, decide nodes
-    /// carry `DECIDE_TICKS`, weapons ride descriptor values (016 D5:
-    /// `flow.fire`/`value.lead` take a weapon pin; the descriptor defs are
-    /// one per family), `value.if` is typed through `any` pins, and the
-    /// enum vocabularies bind to the runtime's constants and to the
-    /// language's Tag variants.
+    /// stay free, rotate keeps the 6-tick cost the sim pins, weapons ride
+    /// descriptor values (016 D5: `flow.fire`/`value.lead` take a weapon
+    /// pin; the descriptor defs are one per family), `value.if` is typed
+    /// through `any` pins, and the enum vocabularies bind to the runtime's
+    /// constants and to the language's Tag variants.
     fn assert_language_shape(&self) {
-        use crate::language::registry::{Group, PinKind, DECIDE_TICKS, PROJECTILES, TARGET_MODES};
+        use crate::language::registry::{Group, PinKind, PROJECTILES, TARGET_MODES};
 
         for node in &self.nodes {
             match node.group {
@@ -955,11 +954,6 @@ fn outline_grammar(path: &str) -> (usize, Vec<(f64, (f64, f64), (f64, f64))>) {
             self.node_def("flow.rotate").unwrap().ticks,
             Some(6),
             "data/game: rotate keeps the 6-tick cost the sim pins — constant, zero delta included"
-        );
-        assert_eq!(
-            self.node_def("decide.noul").unwrap().ticks,
-            Some(DECIDE_TICKS),
-            "data/game: decide carries DECIDE_TICKS"
         );
 
         // The weapon seam (016 D3/D5): fire and lead take a weapon input

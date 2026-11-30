@@ -1,8 +1,8 @@
-// The regenerated bindings are the client's only schema surface (W6/006):
+// The regenerated bindings are the client's only schema surface (W6):
 // these pins hold the generated tree to the row shapes this client reads —
-// the public answer table exists, the wave/world/enemy rows carry the 006
-// columns, and the private tables (rng_secrets, decide_requests, system_auth)
-// appear NOWHERE (the sim-side freeze test mirrors this scan).
+// the wave/world/enemy rows carry their columns, the system procedures are
+// present, and the private tables (rng_secrets, system_auth) appear NOWHERE
+// (the sim-side freeze test mirrors this scan).
 
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,24 +14,14 @@ const read = (...parts: string[]): string =>
 	readFileSync(join(BINDINGS, ...parts), "utf8");
 
 describe("sim bindings surface", () => {
-	it("the public decide answer table exists and is wired into the index", () => {
-		// 006 P4c: decide_answers is the public answer surface — the row the
-		// HUD-adjacent surfaces could read; its presence here is the sanity
-		// pin (decide_requests must never appear beside it).
-		expect(existsSync(join(BINDINGS, "decide_answers_table.ts"))).toBe(true);
-		const index = read("index.ts");
-		expect(index).toContain("decide_answers_table");
-		expect(index).toContain('"decide_answers"');
-	});
-
 	it("the regenerated procedure surface is present", () => {
-		// The system-role queue: claim/pending/submit/rotate are the runner's
-		// contract (the client never calls them; the codegen proves the surface).
+		// The system capability: claim/rotate/phase/set-code. The client never
+		// calls them; the codegen proves the surface.
 		for (const file of [
 			"claim_system_procedure.ts",
-			"pending_jobs_procedure.ts",
 			"rotate_seed_procedure.ts",
-			"submit_answer_reducer.ts",
+			"world_phase_procedure.ts",
+			"set_join_code_procedure.ts",
 		]) {
 			expect(existsSync(join(BINDINGS, file)), file).toBe(true);
 		}
@@ -39,8 +29,6 @@ describe("sim bindings surface", () => {
 
 	it("the rows the HUD and store read carry the 006 columns", () => {
 		const types = read("types.ts");
-		// worlds.oracle_degraded — the degraded chip's ONLY input.
-		expect(types).toMatch(/oracleDegraded: __t\.bool\(\)/);
 		// wave_states.modifier + elites_spawned — the banner's input.
 		expect(types).toMatch(
 			/export const WaveModifier = __t\.object\("WaveModifier"/,
@@ -58,8 +46,6 @@ describe("sim bindings surface", () => {
 		const needles = [
 			"rng_secrets",
 			"RngSecret",
-			"decide_requests",
-			"DecideRequest",
 			"system_auth",
 			"SystemAuth",
 			"wave_plans",

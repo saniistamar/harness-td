@@ -16,14 +16,14 @@ serde_json = "1"
 # SeedableRng) at the compatible 0.6 line rand_chacha 0.3 is built against.
 rand_chacha = "0.3.1"
 rand_core = "0.6"
-# Decide request digests and the system-token hash (006 D4/R1).
+# The system-token hash (006 D6/R1).
 # wasm32-unknown-unknown-safe.
 sha2 = "0.10"
 
 # test-utils is inert under wasm (its items are native-only) and gives the
 # in-process TestContext / TestClock used by the unit tests below. `unstable`
 # is inert the same way and unlocks the test-side ProcedureContext builder
-# so the oracle procedures are drivable in-process (no HTTP).
+# so the system procedures are drivable in-process (no HTTP).
 [dev-dependencies]
 jsonschema = { version = "0.63.2", default-features = false }
 spacetimedb = { version = "=2.16.3", features = ["test-utils", "unstable"] }

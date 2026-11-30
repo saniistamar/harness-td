@@ -68,6 +68,8 @@ const hud = (overrides: Partial<HudSummaryRow> = {}): HudSummaryRow => ({
 	wave: 7,
 	tick: 400,
 	phase: "Running",
+	boss: false,
+	strength: 12,
 	elapsedTicks: 320,
 	roster: [rosterEntry(1), rosterEntry(2, "staged")],
 	players: [playerRow(1, "ada"), playerRow(2, "bo", "#3fc9ec")],
@@ -232,6 +234,8 @@ describe("the Game screen", () => {
 			Mount.resolveAll(...MOUNTS),
 			// R44: the counters' labels sit in the 10px uppercase mono plane,
 			// their values beside them.
+			expect(text("strength")).toExist(),
+			expect(text("12")).toExist(),
 			expect(text("kills")).toExist(),
 			expect(text("4")).toExist(),
 			expect(text("deaths")).toExist(),
@@ -387,21 +391,23 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			expect(text("game")).not.toExist(),
 			expect(text("modules")).not.toExist(),
 			expect(text("online")).not.toExist(),
-			// The plate: the brand cascade (per-letter), the join steps, the
-			// injected URL and code as mono lines (R45), the roster, the
-			// rate, the start button.
+			// The plate: the brand cascade (per-letter), the injected URL and
+			// CODE line (R45), the roster, the rate, the start button.
 			expect(selector(".banner-cells")).toExist(),
 			expect(text("waiting for players…")).toExist(),
 			expect(text("http://host:8080")).toExist(),
-			expect(text("party-joust-7")).toExist(),
+			expect(text("CODE: party-joust-7")).toExist(),
 			expect(text("ada")).toExist(),
 			expect(text("bo")).toExist(),
-			expect(text("kill reward ×0.75 at this roster")).toExist(),
+			expect(text("Credit rate at 2 players: 0.75x")).toExist(),
+			expect(
+				text("1 · htd init — the url, the code, then a name"),
+			).not.toExist(),
 			expect(text("start")).toExist(),
 		);
 	});
 
-	test("the plate without injected values renders the steps alone", () => {
+	test("the plate without injected values renders the roster and rate alone", () => {
 		const pregame = {
 			...modelAt(),
 			hud: hud({ phase: "Pregame", wave: 1, players: [] }),
@@ -411,7 +417,7 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			given(pregame),
 			Mount.resolveAll(ARENA_NEUTRAL),
 			expect(text("no players yet")).toExist(),
-			expect(text("kill reward ×1 at this roster")).toExist(),
+			expect(text("Credit rate at 1 player: 1x")).toExist(),
 			expect(selector(".pregame-line")).not.toExist(),
 		);
 	});
@@ -428,7 +434,7 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			{ update, view },
 			given(lone),
 			Mount.resolveAll(ARENA_NEUTRAL),
-			expect(text("kill reward ×1 at this roster")).toExist(),
+			expect(text("Credit rate at 1 player: 1x")).toExist(),
 			expect(text("start")).toExist(),
 		);
 		const empty = {
@@ -440,7 +446,7 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			given(empty),
 			Mount.resolveAll(ARENA_NEUTRAL),
 			expect(text("no players yet")).toExist(),
-			expect(text("kill reward ×1 at this roster")).toExist(),
+			expect(text("Credit rate at 1 player: 1x")).toExist(),
 		);
 	});
 
@@ -450,7 +456,7 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			given(modelAt()),
 			Mount.resolveAll(...MOUNTS),
 			expect(text("waiting for players…")).not.toExist(),
-			expect(text("kill reward ×0.75 at this roster")).not.toExist(),
+			expect(text("Credit rate at 2 players: 0.75x")).not.toExist(),
 		);
 	});
 });

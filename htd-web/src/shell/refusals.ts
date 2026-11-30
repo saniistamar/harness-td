@@ -79,15 +79,9 @@ export const KNOWN_CODES: Record<string, true> = {
 	E_POOR: true,
 	// 019 P4.5 — the global energy pool (the load path's allocation refusal).
 	E_ENERGY: true,
-	// 006 — the decide grammar and the oracle queue's system surface.
-	E_DECIDE_OPTIONS: true,
-	E_DECIDE_INSTRUCTIONS: true,
-	E_DECIDE_SCALE: true,
+	// 006 — the system capability.
 	E_NO_CLAIM: true,
 	E_BAD_TOKEN: true,
-	E_NO_REQUEST: true,
-	E_ANSWERED: true,
-	E_BAD_SOURCE: true,
 	E_BAD_MATERIAL: true,
 	// 027 P1 — the session: the credential and the phase gates
 	// (D3/D4/D5, R8, R11, R32).
