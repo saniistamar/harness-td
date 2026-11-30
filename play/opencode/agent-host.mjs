@@ -113,8 +113,13 @@ const proxy = (req, res) => {
 				up.on("data", (chunk) => chunks.push(chunk));
 				up.on("end", () => {
 					const body = rewriteHtml(Buffer.concat(chunks).toString("utf8"));
+					const headers = { ...up.headers };
+					delete headers["content-encoding"];
+					delete headers["transfer-encoding"];
+					delete headers["content-length"];
+					delete headers["connection"];
 					res.writeHead(up.statusCode ?? 502, {
-						...up.headers,
+						...headers,
 						"content-type": "text/html; charset=utf-8",
 						"content-length": Buffer.byteLength(body),
 					});
@@ -127,8 +132,13 @@ const proxy = (req, res) => {
 				up.on("data", (chunk) => chunks.push(chunk));
 				up.on("end", () => {
 					const body = patchAsset(path, Buffer.concat(chunks).toString("utf8"));
+					const headers = { ...up.headers };
+					delete headers["content-encoding"];
+					delete headers["transfer-encoding"];
+					delete headers["content-length"];
+					delete headers["connection"];
 					res.writeHead(up.statusCode ?? 502, {
-						...up.headers,
+						...headers,
 						"content-type": "text/javascript; charset=utf-8",
 						"content-length": Buffer.byteLength(body),
 					});
