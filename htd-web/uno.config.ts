@@ -465,10 +465,6 @@ export default defineConfig({
 				"font-mono text-[12px] lowercase tracking-[0.18em] text-plate-grey",
 		},
 		{
-			"pregame-steps":
-				"flex w-full list-none flex-col gap-[4px] m-0 p-0 font-mono text-[11px] leading-snug text-plate-grey",
-		},
-		{
 			// R45: the plate's URL and join code — mono data lines a guest
 			// reads across the table and relays.
 			"pregame-line":
@@ -476,8 +472,7 @@ export default defineConfig({
 		},
 		{ "pregame-roster": "flex w-full flex-wrap gap-[6px]" },
 		{
-			"pregame-rate":
-				"font-mono text-[12px] lowercase tracking-[0.1em] text-amber",
+			"pregame-rate": "font-mono text-[12px] tracking-[0.1em] text-amber",
 		},
 		{
 			"pregame-start":
