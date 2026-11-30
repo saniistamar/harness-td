@@ -622,9 +622,11 @@ async function create(opts: Options): Promise<number> {
 
 		stage = "checking the roster";
 		console.log(`\n[${step}/${total}] checking the roster ...`);
-		const state = await execSprite("htd-game-player1", "cd ~ && ./htd state", {
-			org: opts.org,
-		});
+		const state = await execSprite(
+			"htd-game-player1",
+			"cd ~ && ./htd daemon stop >/dev/null 2>&1; ./htd state",
+			{ org: opts.org },
+		);
 		if (!new RegExp(`roster ${prepared.players}\\b`).test(state)) {
 			throw new Error(
 				`the roster did not reach ${prepared.players} players: ${state.trim()}`,
