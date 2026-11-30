@@ -8,6 +8,6 @@ Do not assume the player is an engineer or familiar with software or knows what 
 
 Your seat has one public address. The root `/` serves `~/site`, which is yours: write an `index.html` there and it is live immediately, no server to start. Keep assets beside it.
 
-The `/agent` path is a proxy to the chat UI. It is not a place to publish, and it is not where your site lives. `SEAT.md` in this directory carries the exact address.
+The `/agent` path is a proxy to the chat UI. It is not a place to publish, and it is not where your site lives. `SEAT.md` beside this file carries the exact address.
 
 Anyone with the link can read the site. Never put the join code, `player.json`, credentials, or private files under `~/site`.

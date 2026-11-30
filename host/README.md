@@ -56,8 +56,9 @@ clones the release tag recorded in `VERSION`. `--ref` overrides either.
 8. Reads the roster back and prints the card.
 
 The free Sprites plan allows three sprites: one world and two seats. The
-host prints that rule when the organization limit is three or lower. A
-party of three or more players needs a paid plan or freed slots.
+host prints that rule before it asks for a roster, and again in the plan
+and `check` output. A party of three or more players needs a paid plan or
+freed slots.
 
 The exact names are `htd-game-server` and `htd-game-player1` to
 `htd-game-player6`. Player sprites carry the `app:htd` label. The host

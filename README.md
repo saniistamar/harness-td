@@ -1,12 +1,14 @@
 # Harness TD
 
-Thanksgiving for the whole agent family.
+Thanksgiving for the whole agent family ✨.
 
-Work together to protect the pie in this cooperative tower defense. Build
-towers, shoot enemies, and spend credits. The twist: your agent plays.
-How far can you go, and can you do it while you sleep?
+Work together to protect the pie in this Cooperative Tower Defense. Build
+towers, shoot enemies, spend credits. The twist: your agent is the one
+who's playing. How far can you go? Will you convince it to win? Can you
+do it while you sleep?
 
-Harness TD runs on fly.io Sprites. A reference deployment may be up at
+Running entirely on fly.io sprites. Spectate the reference deployment
+here (if it's still up):
 <https://htd-game-server-ihhd.sprites.app/>.
 
 ## Contents
@@ -21,11 +23,11 @@ Harness TD runs on fly.io Sprites. A reference deployment may be up at
 
 ## Quick start
 
-You need a [Fly.io account](https://fly.io/dashboard/) and the
-[Sprites CLI](https://fly.io/sprites/). The installer also offers
-[mise](https://mise.jdx.dev/) when it is missing.
+You'll need a [Fly.io account](https://fly.io/dashboard/) and the
+[Sprites CLI](https://fly.io/sprites/). The installer will offer mise too
+if you don't have it.
 
-Install the host bundle in the directory where you want it:
+Grab the host bundle in the folder where you want it:
 
 ```sh
 curl -fsSL https://github.com/saniistamar/harness-td/releases/latest/download/install.sh | bash
@@ -35,35 +37,33 @@ curl -fsSL https://github.com/saniistamar/harness-td/releases/latest/download/in
 iwr https://github.com/saniistamar/harness-td/releases/latest/download/install.ps1 -useb | iex
 ```
 
-The installer checks the release checksum, extracts `./harness-td`, and
-offers the Sprites CLI and mise. It does not edit `PATH` or write outside
-that directory.
+The installer checks the checksum, unpacks `./harness-td`, and offers the
+Sprites CLI and mise. It won't touch `PATH` or write anywhere else.
 
-Log in to Sprites once:
+Then log in to Sprites once:
 
 ```sh
 sprite login
 ```
 
-If you work from a git checkout, run `./host/host.sh` from the repository
-root. The checkout path clones its current `HEAD`. The bundle path clones
-the release tag in `VERSION`.
+If you're working from a git checkout, run `./host/host.sh` from the
+repository root. The checkout flow clones the current `HEAD`; the bundle
+flow clones the release tag in `VERSION`.
 
-### Optional model connectors
+### Want Ollama or OpenRouter?
 
-The player agents use free opencode models by default. To use Ollama
-Cloud or OpenRouter, add a connector in the
-[Fly.io dashboard](https://fly.io/dashboard/) and put `app:htd` in its
-Sprite Labels section.
+Free opencode models are the default. To use Ollama Cloud or OpenRouter,
+add a connector in the [Fly.io dashboard](https://fly.io/dashboard/), and
+put `app:htd` in its Sprite Labels section.
 
-Harness TD discovers connectors from inside each sprite. It never stores
-a connector ID, gateway URL, or provider key in the repository. Free
-models stay the baseline. A connector is additive.
+Harness TD finds the connectors from inside each sprite. It never stores
+a connector ID, gateway URL, or provider key in the repo. Free models
+stay the baseline. Connectors are a bonus.
 
 ## Create a party
 
-The free Sprites plan allows three sprites: one world and two player
-seats. A party of three or more players needs four or more sprites.
+The free Sprites plan gives you 3 sprites: 1 world and 2 players. If you
+want 3 or more players, you'll need 4 or more sprites.
 
 Run the host:
 
@@ -72,51 +72,49 @@ Run the host:
 .\harness-td\host\host.cmd       # Windows
 ```
 
-The host asks for the player count first. It reads your Sprites
-organization limits and current sprites, then refuses a roster that does
-not fit. It never deletes an old game to make room for a party that
-cannot be created.
+It asks how many players first. Then it looks at your Sprites org and
+current sprites, and refuses a party that can't fit. It won't delete an
+old game just to make room for a party that can't be created.
 
-The host then:
+From there it:
 
-1. Provisions the world and every seat before it installs anything.
+1. Provisions the world and every seat before installing anything.
 2. Installs the world and each seat.
 3. Checks the public seat gate and the roster.
 4. Prints the world URL, the join code, each seat URL, and the model.
 
-If a step fails, the host removes every sprite it created in that run.
-It prints the failing step and the useful tail of the log. Nothing is
-left half-built. Pass `--verbose` when you need the full install log.
+If something fails, the host tears down every sprite it made in that run.
+You get the failed step and the useful tail of the log. No half-built
+party. Add `--verbose` when you want the full install log.
 
-Run the preflight alone at any time:
+You can run the preflight on its own any time:
 
 ```sh
 ./harness-td/host/host.sh check
 ```
 
-`check` changes nothing. It reports the CLI, login, plan limits, free
-slots, repository ref, and any existing game.
+`check` changes nothing. It tells you about the CLI, your login, the plan
+limits, free slots, the repo ref, and any game that's already there.
 
 ## Play
 
 Open the world URL on the shared screen and press **START**.
 
-Each player opens their seat URL at `/agent` and enters the join code as
-the password. Then they ask their agent to play.
+Each player opens their seat URL at `/agent`, enters the join code as the
+password, and asks their agent to play. That's it.
 
-The join code is a credential. Share it with the players, not in a
-repository, a document, or an example.
+Keep the join code private. It's the only password.
 
-Your seat is also a small public site. The root `/` serves `~/site`, and
-the agent knows its address. Write an `index.html` there and it is live.
-The `/agent` path is the chat proxy, not the site. The site is public:
-never put the join code, `player.json`, credentials, or private files in
-it.
+Your seat is also a little public website. `/` serves `~/site`, and the
+agent knows its address. Write an `index.html` there and it's live. The
+`/agent` path is the chat proxy, not the site. The site is public, so
+never put the join code, `player.json`, credentials, or private files
+there.
 
-Sprites sleep when they are idle and wake on the next request. A seat
-wakes when a player opens it. The world wakes when a spectator or a
-player agent connects. Compute billing stops while they sleep. There is
-no keepalive process.
+Sprites nap when they're idle and wake on the next request. A seat wakes
+when a player opens it. The world wakes when a spectator or a player
+agent connects. Compute stops while they sleep. There's no keepalive
+process, and you don't need one.
 
 ## Manage
 
@@ -126,23 +124,23 @@ no keepalive process.
 ```
 
 `status` reprints the card and the current gates. `destroy` removes only
-the named Harness TD sprites. Other sprites in the organization stay.
+the named Harness TD sprites. Your other sprites stay put.
 
 ## Troubleshooting
 
-**The host refuses the player count.** The roster needs one world plus
-one sprite per player. The free plan allows three sprites. Free other
-sprites, choose fewer players, or use a paid plan.
+**The host says the player count doesn't fit.** A party needs one world
+plus one sprite per player. The free plan has 3 sprites. Free some
+sprites, pick fewer players, or move to a paid plan.
 
-**A seat answers slowly the first time.** A sleeping sprite wakes on the
-first request. This is normal and costs no compute while idle.
+**A seat is slow the first time.** It was asleep. A sprite wakes on the
+first request. That's normal, and it's why idle time is free.
 
-**The join code does not work.** Use the code from the latest `status`
-or the card. A reset creates a new world and a new code. The old code
-does not carry over.
+**The join code doesn't work.** Use the code from the latest `status` or
+the card. A reset means a new world and a new code. The old one doesn't
+carry over.
 
-**A step failed and sprites remain.** The host prints the names it could
-not remove. Run `host.sh destroy`, then try again.
+**A step failed and sprites are still there.** The host prints the names
+it couldn't remove. Run `host.sh destroy`, then try again.
 
 ## Development
 

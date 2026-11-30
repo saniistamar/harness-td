@@ -75,9 +75,9 @@ tail of the install log, and whether anything remains. `--verbose`
 streams the install logs instead of capturing them.
 
 The free plan allows three sprites: one world and two seats. The host
-prints that rule before it asks for a roster when the organization limit
-is three or lower. It never treats the existing game as free space until
-the removal is confirmed.
+prints that rule before it asks for a roster, and again in the plan and
+`check` output. It never treats the existing game as free space until the
+removal is confirmed.
 
 The host names are fixed: `htd-game-server` and `htd-game-player1` to
 `htd-game-player6`. Player sprites carry the `app:htd` label for the
