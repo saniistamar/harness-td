@@ -45,9 +45,10 @@ honors it and updates it on a lasting preference.
 
 The installer opens one session titled `HARNESS TD - <name>` and sends a
 host bootstrap: read the seat files and `./htd state`, then welcome the
-player with their public page, the phase and player count, and three
-choices. It does not act before the player answers. The prompt is queued
-through the backend API, so the installer does not wait for the model.
+player with their public page and three choices. The party may still be
+assembling; the agent reads the live board when the player chooses. It
+does not act before the player answers. The prompt is queued through the
+backend API, so the installer does not wait for the model.
 
 The seat discovers its providers from inside the sprite:
 `render-config.mjs` calls `GET /v1/gateway/list`, and adds an Ollama or

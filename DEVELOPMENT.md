@@ -298,8 +298,9 @@ honors it and updates it on a lasting preference.
 
 The installer opens one session titled `HARNESS TD - <name>` and sends a
 host bootstrap: read `AGENTS.md`, `SEAT.md` and `SYSTEM.md`, run
-`./htd state`, then welcome the player with their public page, the phase
-and player count, and three choices. The agent does not act before the
+`./htd state`, then welcome the player with their public page and three
+choices. The party may still be assembling; the agent reads the live board
+when the player chooses. The agent does not act before the
 player answers. The prompt uses `POST /api/session` and
 `POST /api/session/:id/prompt`; the prompt endpoint queues the message
 and returns, so the installer does not wait for the model.

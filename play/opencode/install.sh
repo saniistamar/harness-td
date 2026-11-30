@@ -130,7 +130,7 @@ done
 
 log "the opening session"
 title="HARNESS TD - $name"
-welcome="The player has just opened the seat. Read AGENTS.md, ~/.config/opencode/SEAT.md and ~/.config/opencode/SYSTEM.md; run ./htd state. Do not act yet. Welcome the player in plain language: who you are, their public page, the current phase and player count, and three things they can do now — play a first move, build their page, or learn the game. Tell them you can also play for them if they ask. Ask one question."
+welcome="The player has just opened the seat. Read AGENTS.md, ~/.config/opencode/SEAT.md and ~/.config/opencode/SYSTEM.md; run ./htd state. The party may still be assembling: do not report a player count or phase. Do not act yet. Welcome the player in plain language: who you are, their public page, and three things they can do now — play a first move, build their page, or learn the game. Tell them you can also play for them if they ask, and that you will read the live board when they choose. Ask one question."
 session_body=$("$node" -e 'process.stdout.write(JSON.stringify({title: process.argv[1]}))' "$title")
 session_json=$(curl -fsS -u "opencode:$code" \
 	-H 'content-type: application/json' \
