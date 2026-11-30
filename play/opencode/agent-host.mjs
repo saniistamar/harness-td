@@ -97,6 +97,8 @@ const patchAsset = (path, body) => {
 const proxy = (req, res) => {
 	const target = (req.url ?? "/").slice(AGENT.length) || "/";
 	const headers = { ...req.headers, host: `127.0.0.1:${OPENCODE_PORT}` };
+	// The rewrite needs plain text: never ask the backend to compress.
+	delete headers["accept-encoding"];
 	const upstream = request(
 		{
 			hostname: "127.0.0.1",
