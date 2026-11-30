@@ -90,7 +90,7 @@ https://fly.io/hacksgiving/.
 | `scripts/`           | `setup-sprite.sh` (the payload deploy path), `dev-world.sh` (the local world), `build-payload.sh`, `vocab-scan.sh` (the stale-term gate), and the `spacetime.json` generate config. No package of its own. |
 | `ARCHITECTURE.md`    | The design requirements.                                                                                                                                                                                    |
 | `DEVELOPMENT.md`     | The technical map, local development loop, host internals, seat and door.                                                                                                                                  |
-| `references/`        | Pinned upstream submodules: SpacetimeDB `v2.16.3`, pi agent CLI `v1.6.1`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`.                 |
+| `references/`        | Pinned upstream submodules: SpacetimeDB `v2.16.3`, sprites-docs, fly-docs, foldkit `foldkit@0.171.0`, unocss `v66.13.0`, tinybase `v10.1.0`, effect `effect@4.1.6`.                 |
 | `README.md`          | The consumer entry: install, create a party, play, manage.                                                                                                                                                  |
 | `slides/`            | Sketches: the intent. The docs state the requirements.                                                                                                                                                     |
 

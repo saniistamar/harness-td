@@ -36,7 +36,7 @@ is [README.md](README.md). The design requirements are
 | `scripts/` | `setup-sprite.sh` (payload deploy), `dev-world.sh`, `build-payload.sh`, `vocab-scan.sh`, and the `spacetime.json` generate config. |
 | `ARCHITECTURE.md` | The design requirements. |
 | `DEVELOPMENT.md` | This file. |
-| `references/` | Pinned upstream submodules: SpacetimeDB 2.16.3, pi CLI 1.6.1, sprites-docs, fly-docs, foldkit 0.171.0, unocss 66.13.0, tinybase 10.1.0, effect 4.1.6. |
+| `references/` | Pinned upstream submodules: SpacetimeDB 2.16.3, sprites-docs, fly-docs, foldkit 0.171.0, unocss 66.13.0, tinybase 10.1.0, effect 4.1.6. |
 | `slides/` | Design sketches. Out of scope for product changes. |
 
 ## The host
