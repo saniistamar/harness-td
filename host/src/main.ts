@@ -626,7 +626,9 @@ async function create(opts: Options): Promise<number> {
 			org: opts.org,
 		});
 		if (!new RegExp(`roster ${prepared.players}\\b`).test(state)) {
-			throw new Error(`the roster did not reach ${prepared.players} players`);
+			throw new Error(
+				`the roster did not reach ${prepared.players} players: ${state.trim()}`,
+			);
 		}
 
 		await printCard(

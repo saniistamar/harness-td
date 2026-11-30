@@ -7,7 +7,7 @@
 set -eu
 
 clone=${HTD_REPO:-__HTD_CLONE__}
-: "${HTD_PLAYER:=$PWD/.htd/player.json}"
+: "${HTD_PLAYER:=$(pwd)/.htd/player.json}"
 export HTD_PLAYER
 cli="$clone/htdctl/dist/cli.js"
 if [ ! -f "$cli" ]; then

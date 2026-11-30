@@ -169,6 +169,7 @@ echo "== build the door"
 ln -sfn ../htdctl/node_modules "$clone/scripts/node_modules"
 
 echo "== htd init"
+export HTD_PLAYER="$ws/.htd/player.json"
 init_args=()
 [ -n "$world_url" ] && init_args+=(--url "$world_url")
 [ -n "$code" ] && init_args+=(--code "$code")
