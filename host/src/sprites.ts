@@ -135,13 +135,34 @@ export async function createSprite(
 	await run("sprite", withOrg(args, opts.org));
 }
 
+const pause = (ms: number): Promise<void> =>
+	new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Publishing is idempotent, but the control plane intermittently times out
+ * after the sprite is already running. Retry the update rather than tearing
+ * down a complete party. */
 export async function setPublic(
 	name: string,
 	opts: SpriteOptions = {},
 ): Promise<void> {
-	await run(
-		"sprite",
-		withOrg(["config", "update", "--url-auth", "public", name], opts.org),
+	const args = withOrg(
+		["config", "update", "--url-auth", "public", name],
+		opts.org,
+	);
+	let last: unknown;
+	for (let attempt = 1; attempt <= 5; attempt += 1) {
+		try {
+			await run("sprite", args);
+			return;
+		} catch (error) {
+			last = error;
+			if (attempt < 5) await pause(attempt * 2_000);
+		}
+	}
+	throw new Error(
+		`could not publish ${name} after 5 attempts: ${
+			last instanceof Error ? last.message : String(last)
+		}`,
 	);
 }
 
