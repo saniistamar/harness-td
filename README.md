@@ -56,6 +56,17 @@ cd harness-td/host
 
 The setup script will walk you through the deployment process. You can run it again to tear down the deployment.
 
+If it's successful, you should have the following:
+1. A **join code**: use this to login to the agent(s)
+2. The link to the live game server (the **server URL**)
+3. The link to each player agent
+
+When you're ready, you can start the game in the server URL.
+
+### 3. How to Play
+
+Ask your agent!
+
 ## License
 
 MIT — see `LICENSE`. The authored data under `data/`, the decks under
