@@ -141,6 +141,8 @@ export const Player = __t.object("Player", {
   energyTier: __t.u32(),
   towerTier: __t.u32(),
   wavePaid: __t.f64(),
+  displayName: __t.string(),
+  siteUrl: __t.string(),
 });
 export type Player = __Infer<typeof Player>;
 

@@ -242,7 +242,11 @@ export default defineConfig({
 		},
 		{
 			"feed-head":
-				"font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-plate-grey",
+				"flex items-baseline justify-between font-mono text-[9px] font-semibold uppercase tracking-[0.16em] text-plate-grey",
+		},
+		{
+			"feed-order":
+				"text-[9px] font-normal lowercase tracking-[0.08em] text-plate-grey",
 		},
 		{
 			// 027 R49: the rows keep their full content height — a
@@ -356,9 +360,9 @@ export default defineConfig({
 			"game-column":
 				"flex w-[clamp(280px,22vw,360px)] flex-shrink-0 flex-col gap-md overflow-y-auto border-l border-ring bg-panel px-sm py-sm board-down:w-full board-down:border-l-0 board-down:border-t mobile:hidden",
 		},
-		// The selection answers from the column's foot: the gap between the
-		// players and the viewer is the column's one breathing room.
-		{ "column-tail": "mt-auto flex flex-col gap-md" },
+		// The roster reads as a stack; the viewer and inspector follow it —
+		// no pinned foot, so the old dead gap under the players is gone.
+		{ "column-tail": "flex flex-col gap-md" },
 		{ "time-read": "flex flex-col gap-[4px]" },
 		{
 			"rail-label":
@@ -394,16 +398,62 @@ export default defineConfig({
 				"font-mono text-[12px] text-ivory [font-variant-numeric:tabular-nums]",
 		},
 		{ "players-row": "flex flex-col gap-[4px]" },
-		{ "player-chips": "flex flex-wrap gap-[6px]" },
+		{
+			"player-reads": "flex flex-col border-t border-ring-faint",
+		},
+		{
+			"player-read":
+				"flex flex-col gap-[7px] border-b border-ring-faint px-[2px] py-[9px]",
+		},
+		{
+			"player-read-head": "flex items-center justify-between gap-[8px]",
+		},
+		{
+			"player-identity": "flex min-w-0 items-center gap-[6px]",
+		},
+		{
+			"player-swatch":
+				"inline-block size-[8px] shrink-0 rounded-[2px] border border-[color-mix(in_srgb,var(--htd-ring)_60%,transparent)]",
+		},
+		{
+			"player-read-name":
+				"overflow-hidden text-ellipsis whitespace-nowrap font-flap text-[16px] font-semibold tracking-[0.06em]",
+		},
+		{
+			"player-link":
+				"underline decoration-dotted decoration-[color-mix(in_srgb,currentColor_55%,transparent)] underline-offset-[3px] hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber",
+		},
+		{
+			"player-credit":
+				"flex shrink-0 items-center gap-[4px] text-amber [font-variant-numeric:tabular-nums]",
+		},
+		{ "player-credit-icon": "shrink-0" },
+		{
+			"player-credit-value": "font-mono text-[13px] text-ivory",
+		},
+		{
+			"player-gauge": "grid grid-cols-[42px_1fr_46px] items-center gap-[7px]",
+		},
+		{
+			"player-gauge-label":
+				"font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-plate-grey",
+		},
+		{
+			"player-gauge-track":
+				"h-[5px] overflow-hidden rounded-[2px] bg-ring-faint",
+		},
+		{
+			"player-gauge-fill": "block h-full rounded-[2px] bg-amber",
+		},
+		{
+			"player-gauge-value":
+				"text-right font-mono text-[10px] text-ivory [font-variant-numeric:tabular-nums]",
+		},
 		{
 			"player-chip":
 				"cursor-pointer rounded-sm border border-ring-faint bg-surface px-[8px] py-[3px] font-mono text-[12px] lowercase hover:border-ring",
 		},
 		{ "player-chip-selected": "border-amber" },
-		{
-			"player-chip-purse":
-				"ml-[4px] font-mono text-[10px] text-plate-grey [font-variant-numeric:tabular-nums]",
-		},
 		// ---- the viewer and the inspector (027 D12/R7) ----
 		{
 			viewer:
@@ -458,11 +508,7 @@ export default defineConfig({
 		},
 		{
 			"pregame-plate":
-				"flex w-[min(460px,88vw)] flex-col items-center gap-md rounded-lg border border-ring bg-panel p-lg shadow-[inset_0_1px_0_rgba(242,228,207,0.06)]",
-		},
-		{
-			"pregame-waiting":
-				"font-mono text-[12px] lowercase tracking-[0.18em] text-plate-grey",
+				"flex w-[min(500px,90vw)] flex-col items-center gap-md rounded-lg border border-ring bg-panel p-lg shadow-[inset_0_1px_0_rgba(242,228,207,0.06)]",
 		},
 		{
 			// R45: the plate's URL and join code — mono data lines a guest
@@ -470,9 +516,28 @@ export default defineConfig({
 			"pregame-line":
 				"font-mono text-[12px] tracking-[0.06em] text-amber [font-variant-numeric:tabular-nums] [overflow-wrap:anywhere]",
 		},
-		{ "pregame-roster": "flex w-full flex-wrap gap-[6px]" },
+		{ "pregame-roster": "flex w-full flex-wrap justify-center gap-[6px]" },
+		{
+			"pregame-count":
+				"font-mono text-[12px] tracking-[0.1em] text-ivory [font-variant-numeric:tabular-nums]",
+		},
 		{
 			"pregame-rate": "font-mono text-[12px] tracking-[0.1em] text-amber",
+		},
+		{
+			"pregame-guide":
+				"grid w-full grid-cols-3 border-t border-ring-faint pt-[6px]",
+		},
+		{
+			"guide-frame":
+				"flex min-w-0 flex-col items-center gap-[2px] px-[4px] py-[2px] text-center [&+&]:border-l [&+&]:border-ring-faint",
+		},
+		{ "guide-svg": "h-[64px] w-full text-ivory" },
+		{ "guide-ink": "text-ivory" },
+		{ "guide-signal": "text-amber" },
+		{
+			"guide-caption":
+				"font-mono text-[10px] lowercase leading-tight tracking-[0.02em] text-plate-grey",
 		},
 		{
 			"pregame-start":

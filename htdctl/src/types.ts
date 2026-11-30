@@ -36,6 +36,8 @@ export interface Epoch {
 export interface PlayerView {
 	readonly id: number;
 	readonly name: string;
+	readonly displayName: string;
+	readonly siteUrl: string;
 	readonly colour: string;
 	readonly credits: number;
 	readonly energyCap: number;

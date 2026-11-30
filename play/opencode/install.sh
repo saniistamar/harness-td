@@ -71,7 +71,8 @@ cd "$HOME"
 log "workspace: $HOME · repo: $repo"
 log "the door and the player identity"
 bash "$repo/play/setup.sh" --url "$repo_url" --clone "$repo" --yes \
-	--world-url "$world_url" --code "$code" --name "$name"
+	--world-url "$world_url" --code "$code" --name "$name" \
+	--site-url "$public_url"
 
 log "opencode 2.4.2"
 npm i -g --allow-scripts=@opencode/cli @opencode/cli@2.4.2 2>&1 | tail -1

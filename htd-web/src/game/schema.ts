@@ -110,6 +110,8 @@ export interface EncodedPlayer {
 	identity: string;
 	paletteIndex: number;
 	name: string;
+	displayName: string;
+	siteUrl: string;
 	colour: string;
 	credits: number;
 	energyCap: number;
@@ -307,6 +309,8 @@ export const TABLES_SCHEMA: TablesSchema = {
 		identity: { type: "string" },
 		paletteIndex: { type: "number" },
 		name: { type: "string" },
+		displayName: { type: "string" },
+		siteUrl: { type: "string" },
 		colour: { type: "string" },
 		credits: { type: "number" },
 		energyCap: { type: "number" },

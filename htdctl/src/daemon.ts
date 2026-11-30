@@ -597,12 +597,13 @@ export async function runDaemon(
 			case "/join": {
 				const code = asString(body.code);
 				const name = asString(body.name);
+				const siteUrl = asString(body.siteUrl) ?? "";
 				if (code === undefined || name === undefined) {
 					json(res, 400, { error: "join needs code and name" });
 					return;
 				}
 				const result = await call("join", (s) =>
-					s.conn.reducers.join({ code, name }),
+					s.conn.reducers.join({ code, name, siteUrl }),
 				);
 				// The minted seat: the players row keyed on the new id — the
 				// join's own feed row names it, the row carries the colour.
@@ -619,6 +620,26 @@ export async function runDaemon(
 					await sleep(20);
 				}
 				json(res, 200, { write: result, player, stamp: stamp(session) });
+				return;
+			}
+			case "/name": {
+				const code = asString(body.code);
+				const playerId = asNumber(body.playerId);
+				const displayName = asString(body.displayName);
+				if (
+					code === undefined ||
+					playerId === undefined ||
+					displayName === undefined
+				) {
+					json(res, 400, {
+						error: "name needs code, playerId, and displayName",
+					});
+					return;
+				}
+				const result = await call("name", (s) =>
+					s.conn.reducers.setDisplayName({ code, playerId, displayName }),
+				);
+				json(res, 200, { write: result, stamp: stamp(session) });
 				return;
 			}
 			case "/start": {

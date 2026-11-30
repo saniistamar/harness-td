@@ -11,8 +11,8 @@
 // staggered across the window on their own timer schedule (P8.6 retune
 // 12; the re-sit retune moves them off the reissue grid so one 24-frame
 // sequence covers all three): ~0.6s the kill — a beam ends at the gone
-// point AND the Board moves with the mark (kills +1, resource +20, the
-// W14 pay); ~0.85s the leak — the core takes 8 and a hostile dies at
+// point AND the Board moves with the mark (kills +1, the W14 pay);
+// ~0.85s the leak — the core takes 8 and a hostile dies at
 // the rim contact; ~1.05s the hot swap (a staged tower going live).
 // The dramas are honest client-visible facts; scenario 1's live loopback
 // boot stays P10.3's.
@@ -242,7 +242,6 @@ export const ArenaSeed: ArenaSeed = {
 				// the latest values (the counter cannot lie, W10).
 				let health = RUST.healthMax * 0.64;
 				let kills = 1387n;
-				let resource = 240;
 
 				// The applied batch lands silent (W8, R5). The seed's own first
 				// burst must queue BEHIND markApplied's silence-clear microtask,
@@ -520,13 +519,12 @@ export const ArenaSeed: ArenaSeed = {
 						// The dramas ride their own timer schedule so one
 						// 24-frame sequence covers all three (re-sit retune 6's
 						// anchoring). The kill's payoff moves the Board WITH the
-						// mark: kills +1, resource +20 through the same
-						// apply-path write (re-sit retune 5, W14).
+						// mark: kills +1 through the same apply-path write
+						// (re-sit retune 5, W14).
 						window.setTimeout(() => {
 							handlers.beamInserted(killBeam);
 							handlers.enemyDeleted(killVictim);
 							kills += 1n;
-							resource += 20;
 							handlers.world(world(simTick, health, { kills }));
 						}, 600);
 						window.setTimeout(() => {

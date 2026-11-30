@@ -7,12 +7,15 @@ import { Option } from "effect";
 import {
 	click,
 	expect,
+	findAll,
 	given,
 	Mount,
 	role,
+	type SceneSimulation,
 	scene,
 	selector,
 	text,
+	textContent,
 } from "foldkit/scene";
 import { expect as assert, describe, test } from "vitest";
 import { ArenaMount, TowerCameraMount } from "../arena/mounts";
@@ -53,6 +56,8 @@ const playerRow = (
 ): HudSummaryRow["players"][number] => ({
 	id,
 	name,
+	displayName: "",
+	siteUrl: "",
 	colour,
 	credits: 42,
 	energyCap: 30,
@@ -215,6 +220,22 @@ describe("feed-rail-renders-actor-and-details", () => {
 		);
 	});
 
+	test("the newest row reads first and the oldest last", () => {
+		scene(
+			{ update, view },
+			given(modelAt()),
+			Mount.resolveAll(...MOUNTS),
+			expect(text("newest first")).toExist(),
+			(simulation: SceneSimulation<typeof base, Message>) => {
+				const rows = findAll(simulation.html, ".feed-row");
+				assert(rows.length).toBeGreaterThan(1);
+				assert(textContent(rows[0]!)).toContain("wave cleared");
+				assert(textContent(rows.at(-1)!)).toContain("module loaded");
+				return simulation;
+			},
+		);
+	});
+
 	test("the rail carries no collapse handle (the native scrollbar is the one)", () => {
 		scene(
 			{ update, view },
@@ -293,23 +314,33 @@ describe("selection-viewer-by-kind", () => {
 		);
 	});
 
-	test("a player has no viewer; the inspector reads the purse and the two tiers", () => {
-		const selecting = {
+	test("a player row reads the vanity name, the gauges and the purse", () => {
+		const read = {
 			...modelAt(),
-			selection: Option.some({ tag: "player" as const, id: 2 }),
+			hud: hud({
+				players: [
+					playerRow(1, "ada", "#40d0b0", {
+						displayName: "Ada L.",
+						siteUrl: "https://example.test/ada",
+						credits: 42,
+						energyUsed: 9,
+						energyCap: 30,
+						towerCap: 6,
+					}),
+				],
+			}),
 		};
 		scene(
 			{ update, view },
-			given(selecting),
+			given(read),
 			Mount.resolveAll(...MOUNTS),
-			// The chip already wears the name and the colour: no viewer.
-			expect(text("viewer")).not.toExist(),
-			expect(text("credits")).toExist(),
+			expect(text("Ada L.")).toExist(),
+			expect(selector('a[href="https://example.test/ada"]')).toExist(),
+			expect(text("9/30")).toExist(),
+			expect(text("2/6")).toExist(),
 			expect(text("42")).toExist(),
-			expect(text("towers")).toExist(),
-			// 027 R49: the cap read names its subject; the two tier
-			// counters sit on rows of their own.
-			expect(text("energy cap")).toExist(),
+			expect(text("credits")).not.toExist(),
+			expect(selector(".player-read button")).not.toExist(),
 		);
 	});
 
@@ -370,8 +401,8 @@ describe("selection-viewer-by-kind", () => {
 	});
 });
 
-describe("pregame-overlay-shows-roster-and-rate", () => {
-	test("the overlay shows the plate, the bare band, the roster and the rate (R44)", () => {
+describe("pregame-overlay-shows-count-primer-and-rate", () => {
+	test("the overlay shows the plate, the count, the primer and the rate (R44)", () => {
 		const pregame = {
 			...modelAt(),
 			joinUrl: "http://host:8080",
@@ -392,14 +423,17 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			expect(text("modules")).not.toExist(),
 			expect(text("online")).not.toExist(),
 			// The plate: the brand cascade (per-letter), the injected URL and
-			// CODE line (R45), the roster, the rate, the start button.
+			// CODE line (R45), the joined count, the rate, the primer, start.
 			expect(selector(".banner-cells")).toExist(),
-			expect(text("waiting for players…")).toExist(),
 			expect(text("http://host:8080")).toExist(),
 			expect(text("CODE: party-joust-7")).toExist(),
-			expect(text("ada")).toExist(),
-			expect(text("bo")).toExist(),
+			expect(text("2 players")).toExist(),
+			expect(selector(".pregame-roster .player-chip")).not.toExist(),
 			expect(text("Credit rate at 2 players: 0.75x")).toExist(),
+			// The primer is drawings, not a player list.
+			expect(text("your agent plays")).toExist(),
+			expect(text("towers run modules")).toExist(),
+			expect(text("keep the Core alive")).toExist(),
 			expect(
 				text("1 · htd init — the url, the code, then a name"),
 			).not.toExist(),
@@ -407,7 +441,7 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 		);
 	});
 
-	test("the plate without injected values renders the roster and rate alone", () => {
+	test("the plate without injected values renders the count and rate alone", () => {
 		const pregame = {
 			...modelAt(),
 			hud: hud({ phase: "Pregame", wave: 1, players: [] }),
@@ -416,7 +450,7 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			{ update, view },
 			given(pregame),
 			Mount.resolveAll(ARENA_NEUTRAL),
-			expect(text("no players yet")).toExist(),
+			expect(text("0 players")).toExist(),
 			expect(text("Credit rate at 1 player: 1x")).toExist(),
 			expect(selector(".pregame-line")).not.toExist(),
 		);
@@ -445,7 +479,7 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			{ update, view },
 			given(empty),
 			Mount.resolveAll(ARENA_NEUTRAL),
-			expect(text("no players yet")).toExist(),
+			expect(text("0 players")).toExist(),
 			expect(text("Credit rate at 1 player: 1x")).toExist(),
 		);
 	});
@@ -455,7 +489,7 @@ describe("pregame-overlay-shows-roster-and-rate", () => {
 			{ update, view },
 			given(modelAt()),
 			Mount.resolveAll(...MOUNTS),
-			expect(text("waiting for players…")).not.toExist(),
+			expect(text("start")).not.toExist(),
 			expect(text("Credit rate at 2 players: 0.75x")).not.toExist(),
 		);
 	});
@@ -545,8 +579,6 @@ describe("modules-screen-lists-what-runs-by-player", () => {
 		);
 	});
 });
-
-
 
 describe("boss-flag-on-wave-line", () => {
 	test("a boss round flags on the wave line", () => {

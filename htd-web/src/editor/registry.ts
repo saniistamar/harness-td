@@ -17,7 +17,6 @@ export const TARGET = "flow.target";
 /** The typed conditional value (016 D7): its branches share one value type. */
 export const IF_VALUE = "value.if";
 
-
 /** The descriptor node keys — one per weapon family (019 P4.3); the family
  *  is the key suffix and weapons.json carries the record each outputs. */
 export const WEAPON_DESCRIPTORS = [
@@ -29,6 +28,54 @@ export const WEAPON_DESCRIPTORS = [
 
 /** flow.target's policy modes (016 D2) — the test pins the data's options. */
 export const TARGET_MODES = ["nearest", "strongest", "advanced"] as const;
+
+/** The human line behind each node's hover card. One sentence per key;
+ *  the registry test keeps the catalogue covered. */
+export const NODE_DESCRIPTIONS: Readonly<Record<string, string>> = {
+	"flow.start":
+		"The program's first step. It runs once each time the tower starts its turn.",
+	"flow.rotate": "Turns the tower by the given degrees before the next step.",
+	"flow.fire": "Fires the wired weapon along the tower's current aim.",
+	"flow.wait": "Pauses for the given number of ticks, then continues.",
+	"flow.if": "Takes the true or false path of a condition.",
+	"flow.move": "Moves the tower by the given offset; the arena clamps it.",
+	"flow.init":
+		"Runs the next step once per load, then takes the after path on later turns.",
+	"flow.target":
+		"Picks the enemy to aim at: nearest, strongest, or closest to the Core.",
+	"value.constant": "A number you type. Useful as a threshold or an offset.",
+	"value.heading": "The tower's current facing, in degrees.",
+	"value.bearing":
+		"The direction from the tower to the selected enemy, in degrees.",
+	"value.lead": "Aim ahead of a moving enemy for the wired weapon.",
+	"value.distance":
+		"The distance from the tower to the selected enemy; infinite with no target.",
+	"value.count": "How many enemies are on the field.",
+	"value.tick": "The world's current tick.",
+	"value.resource": "The tower owner's credit balance.",
+	"value.random": "A fresh random number between the two bounds.",
+	"value.add": "The sum of two numbers.",
+	"value.sub": "The first number minus the second.",
+	"value.mul": "The product of two numbers.",
+	"value.div":
+		"The first number divided by the second; zero is refused at load.",
+	"value.mod": "The remainder after dividing the first number by the second.",
+	"value.lt": "True when the first number is less than the second.",
+	"value.gt": "True when the first number is greater than the second.",
+	"value.eq": "True when the two numbers are equal.",
+	"value.and": "True only when both conditions are true.",
+	"value.or": "True when either condition is true.",
+	"value.not": "Flips a condition.",
+	"value.if": "Chooses one of two values from a condition.",
+	"weapon.beam": "A beam weapon. Wire it into fire or lead.",
+	"weapon.bullet": "A bullet weapon. Wire it into fire or lead.",
+	"weapon.wave": "A wave weapon. Wire it into fire or lead.",
+	"weapon.grenade": "A grenade weapon. Wire it into fire or lead.",
+	"value.target_tag": "True when the selected enemy carries the chosen tag.",
+};
+
+export const nodeDescription = (key: string): string =>
+	NODE_DESCRIPTIONS[key] ?? "";
 
 const execIn: PinDef = { name: "in", label: "", kind: "exec", dir: "in" };
 const execNext: PinDef = { name: "next", label: "", kind: "exec", dir: "out" };
@@ -323,7 +370,6 @@ export const NODE_TYPES: NodeType[] = [
 			},
 		],
 	},
-
 ];
 
 export function nodeType(key: string): NodeType {
@@ -332,7 +378,6 @@ export function nodeType(key: string): NodeType {
 	return def;
 }
 
-
 /** The node's pins; the catalog is static. */
 export function pinsFor(
 	def: NodeType,
@@ -340,7 +385,6 @@ export function pinsFor(
 ): PinDef[] {
 	return def.pins;
 }
-
 
 /** Default literal value for an unwired literal input pin — mirror of the
  * server's fallbacks (types.rs LITERAL_FALLBACK_NUM=0, bool pins read false;

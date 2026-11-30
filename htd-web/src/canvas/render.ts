@@ -7,15 +7,20 @@
 // every listener left off — save the Modules view's own drag-pan, which
 // moves the read, never the program.
 
+import nodesJson from "../../../data/game/nodes.json";
 import { costBadge, DYNAMIC_COST_TITLE } from "../editor/cost";
-import { literalDefault, nodeType, pinsFor } from "../editor/registry";
+import {
+	literalDefault,
+	nodeDescription,
+	nodeType,
+	pinsFor,
+} from "../editor/registry";
 import {
 	type NodeType,
 	type PinDef,
 	PROGRAM_VERSION,
 	type ProgramJson,
 } from "../editor/types";
-import nodesJson from "../../../data/game/nodes.json";
 import { contentExtents, pinPoint, wirePath } from "./geometry";
 
 /** The authored energy cost per node key — the sim's load pricing, read
@@ -233,8 +238,10 @@ export const renderCanvas = (
 
 		// The hover read: what the node is, what it costs, what it holds.
 		// A tooltip, not an editor: the read-only surface never mutates.
+		const description = nodeDescription(def.key);
 		const tipLines = [
 			def.label,
+			...(description.length > 0 ? [description] : []),
 			def.key,
 			`energy ${NODE_ENERGY.get(def.key) ?? 0}`,
 			`ticks ${def.ticks ?? "dynamic"}`,

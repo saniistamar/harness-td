@@ -40,6 +40,7 @@ import PlaceTowerReducer from "./place_tower_reducer.js";
 import PostFeedReducer from "./post_feed_reducer.js";
 import RemoveTowerReducer from "./remove_tower_reducer.js";
 import ResetWorldReducer from "./reset_world_reducer.js";
+import SetDisplayNameReducer from "./set_display_name_reducer.js";
 import StartReducer from "./start_reducer.js";
 
 // Import all procedure arg schemas
@@ -358,6 +359,7 @@ const reducersSchema = __reducers(
   __reducerSchema("post_feed", PostFeedReducer),
   __reducerSchema("remove_tower", RemoveTowerReducer),
   __reducerSchema("reset_world", ResetWorldReducer),
+  __reducerSchema("set_display_name", SetDisplayNameReducer),
   __reducerSchema("start", StartReducer),
 );
 

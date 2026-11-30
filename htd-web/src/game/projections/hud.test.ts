@@ -64,7 +64,7 @@ describe("a populated world", () => {
 				waveKills: 12,
 				health: 77,
 				leaks: 5,
-					}),
+			}),
 		);
 		r.h.waveState({ ...waveState(neutralModifier), boss: true });
 		r.h.playerUpserted(
@@ -98,6 +98,8 @@ describe("a populated world", () => {
 			{
 				id: 1,
 				name: "ada",
+				displayName: "",
+				siteUrl: "",
 				colour: "#40d0b0",
 				credits: 42,
 				energyCap: 30,

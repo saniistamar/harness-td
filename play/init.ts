@@ -38,11 +38,13 @@ const JOIN_SETTLE_TIMEOUT_MS = 5_000;
 const USAGE = `htd init — the register: join the world, or resume an existing player.
 
 Usage: htd init [--url <base>] [--code <code>] [--db <name>]
+                [--site-url <url>]
                 (--name <name> | --player <name>)
 
   --url <base>      the world's door URL (default ${DEFAULT_URL})
   --code <code>     the join code the host printed at boot
   --db <name>       the database name (default ${DEFAULT_DB})
+  --site-url <url>  optional public site for this seat (http/https)
   --name <name>     create a new player (creating closes at start)
   --player <name>   adopt an existing player (works at any time)
 
@@ -55,6 +57,7 @@ interface Flags {
 	url?: string;
 	code?: string;
 	db?: string;
+	siteUrl?: string;
 	name?: string;
 	player?: string;
 }
@@ -62,7 +65,7 @@ interface Flags {
 interface Register {
 	roster(): Array<Player>;
 	phase(): string | undefined;
-	join(code: string, name: string): Promise<void>;
+	join(code: string, name: string, siteUrl: string): Promise<void>;
 	waitFor(name: string): Promise<Player>;
 	close(): void;
 }
@@ -91,6 +94,10 @@ function parse(argv: ReadonlyArray<string>): Flags {
 				break;
 			case "--db":
 				flags.db = value;
+				i += 1;
+				break;
+			case "--site-url":
+				flags.siteUrl = value;
 				i += 1;
 				break;
 			case "--name":
@@ -213,8 +220,8 @@ async function connectWorld(url: string, db: string): Promise<Register> {
 	return {
 		roster,
 		phase: () => phaseTag(world),
-		join: async (code, name) => {
-			await conn.reducers.join({ code, name });
+		join: async (code, name, siteUrl) => {
+			await conn.reducers.join({ code, name, siteUrl });
 		},
 		waitFor: async (name) => {
 			for (
@@ -286,7 +293,7 @@ async function createOrAdopt(
 	const existing = register.roster().find((r) => r.name === name);
 	if (existing !== undefined) return { row: existing, how: "resumed" };
 	try {
-		await register.join(code, name);
+		await register.join(code, name, flags.siteUrl ?? "");
 	} catch (error) {
 		fail(`refused · ${error instanceof Error ? error.message : String(error)}`);
 	}
@@ -301,6 +308,7 @@ function writePlayerJson(
 		playerId: number;
 		name: string;
 		colour: string;
+		siteUrl: string;
 	},
 ): void {
 	const file = join(ws, "player.json");
@@ -346,6 +354,7 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 			playerId: row.id,
 			name: row.name,
 			colour: row.colour,
+			siteUrl: flags.siteUrl ?? "",
 		});
 
 		out(

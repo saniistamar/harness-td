@@ -52,7 +52,8 @@ clones the release tag recorded in `VERSION`. `--ref` overrides either.
 5. Creates the world and every seat before it installs anything.
 6. Installs the world, sets its URL public, and waits for `/health`.
 7. Installs each seat in roster order, sets its URL public, and retries
-   the gate until it answers `401/401/200`.
+   the gate until it answers `401/401/200`. The seat's public URL rides
+   its join, so its player name links to that site in the roster.
 8. Reads the roster back and prints the card.
 
 The free Sprites plan allows three sprites: one world and two seats. The

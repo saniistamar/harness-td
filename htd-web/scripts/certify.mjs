@@ -325,7 +325,7 @@ const probe = (page) =>
 		const waveFlap = document.querySelector(".wave-line .flap-cell");
 		const scroller = document.querySelector(".feed-scroll");
 		const rows = [...document.querySelectorAll(".feed-row")];
-		const lastRow = rows.at(-1)?.getBoundingClientRect();
+		const firstRow = rows[0]?.getBoundingClientRect();
 		const scrollBox = scroller?.getBoundingClientRect();
 		return {
 			wave: waveFlap?.getAttribute("aria-label") ?? "",
@@ -343,14 +343,14 @@ const probe = (page) =>
 			pregameLines: texts(".pregame-line"),
 			// R44: the band renders bare — the element present, no contents.
 			navBandChildren: document.querySelector(".navbar")?.childElementCount,
-			playerChips: texts(".players-row .player-chip"),
+			playerChips: texts(".players-row .player-read"),
 			railFollows:
 				scroller != null &&
 				scrollBox != null &&
-				lastRow != null &&
+				firstRow != null &&
 				scroller.scrollHeight > scroller.clientHeight + 4 &&
-				lastRow.bottom <= scrollBox.bottom + 1 &&
-				lastRow.top >= scrollBox.top - 1,
+				firstRow.top >= scrollBox.top - 1 &&
+				firstRow.bottom <= scrollBox.bottom + 1,
 			healthText: texts(".stats-row .stat .stat-value")[0] ?? "",
 			bannerRect: rectOf(".wave-banner"),
 			inspectorRect: rectOf(".inspector"),

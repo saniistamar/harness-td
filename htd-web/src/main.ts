@@ -96,8 +96,8 @@ export const Model = Schema.Struct({
 	joinUrl: Schema.String,
 	joinCode: Schema.String,
 	veil: Schema.Boolean,
-	/** The page's voice (the navbar's switch): the sound is the
-	 *  spectator's choice, and the page starts closed. */
+	/** The page's voice (the navbar's switch): the page starts open;
+	 *  the browser still waits for the first gesture to start audio. */
 	muted: Schema.Boolean,
 	/** The first change after a (re)connect is the replay: it lays the
 	 *  baseline and announces nothing (F2 — a mid-run join never
@@ -157,7 +157,7 @@ export const init: Runtime.ApplicationInit<Model, Message> = () => ({
 		joinUrl: plateParams().joinUrl,
 		joinCode: plateParams().joinCode,
 		veil: false,
-		muted: true,
+		muted: false,
 		synced: false,
 		hud: emptySummary,
 		cursor: 0,
@@ -207,8 +207,7 @@ export const SendStart = Command.define("SendStart", {
 export const FetchJoinCode = Command.define("FetchJoinCode", {
 	messages: [Message.JoinCodeFetched],
 	execute: Effect.gen(function* () {
-		const origin =
-			typeof location === "undefined" ? "" : location.origin;
+		const origin = typeof location === "undefined" ? "" : location.origin;
 		const code = yield* Effect.promise(async () => {
 			try {
 				const response = await fetch(`${origin}/join-code`, {
@@ -228,8 +227,8 @@ export const FetchJoinCode = Command.define("FetchJoinCode", {
 // THE PAGE'S VOICE
 
 /** The navbar's sound switch: the model flips, the command applies it to
- *  the borrowed audio service. The page starts muted — the sound is the
- *  spectator's choice, and a closed page holds no audio context at all. */
+ *  the borrowed audio service. The page starts open; a muted page holds
+ *  no audio context at all. */
 export const ApplyMute = Command.define("ApplyMute", {
 	args: { muted: Schema.Boolean },
 	messages: [Message.MuteApplied],
@@ -285,11 +284,6 @@ const keepSelected = (
 	const value = held.value;
 	if (value.tag === "tower") {
 		return Arr.contains(rosterIds(after), value.id)
-			? { selection: held, enemyRead: null }
-			: { selection: Option.none(), enemyRead: null };
-	}
-	if (value.tag === "player") {
-		return Arr.some(after.players, (p) => p.id === value.id)
 			? { selection: held, enemyRead: null }
 			: { selection: Option.none(), enemyRead: null };
 	}
@@ -535,12 +529,6 @@ export const update = (model: Model, message: Message) =>
 		SelectedTower: ({ id }) => ({
 			model: modifyFields(model, {
 				selection: () => Option.some({ tag: "tower" as const, id }),
-				enemyRead: () => null,
-			}),
-		}),
-		SelectedPlayer: ({ id }) => ({
-			model: modifyFields(model, {
-				selection: () => Option.some({ tag: "player" as const, id }),
 				enemyRead: () => null,
 			}),
 		}),

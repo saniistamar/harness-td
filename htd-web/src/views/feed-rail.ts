@@ -1,22 +1,23 @@
 // The feed rail (027 D11/D12): the memory — comments, actions and events
-// on one arrival-ordered timeline, newest toward the working area. Every
-// row carries its author (system or player, colour-coded), its name and
-// the structured details; world rows say `world`. The rail is the only
-// scrolling region on the screen, collapsed by the handle on its inner
-// edge. The spectator filter (the per-tick leaks and all but the latest
-// Core death) keeps authorship and outcome, not an audit.
+// on one arrival-ordered timeline, newest at the top. Every row carries
+// its author (system or player, colour-coded), its name and the
+// structured details; world rows say `world`. The rail is the only
+// scrolling region on the screen. The spectator filter (the per-tick
+// leaks and all but the latest Core death) keeps authorship and outcome,
+// not an audit.
 
 import { Array as Arr } from "effect";
 import { CustomElement } from "foldkit";
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
 import type { FeedEntryRow, HudPlayer, Message } from "../message";
+import { playerLabel } from "./player-name";
 
 /** The feed's follow element (027 R49): the rail keeps the newest row
  *  fully in viewport at rest. The element watches its own rows and holds
- *  its scroll parent pinned to the bottom for as long as the reader
- *  rests there; a scroll up lifts the pin, a scroll back down arms it
- *  again. The oldest-at-top order stays — only the scroll follows. */
+ *  its scroll parent pinned to the top for as long as the reader rests
+ *  there; a scroll down lifts the pin, a scroll back up arms it again.
+ *  Newest-first order stays — only the scroll follows. */
 class FeedFollow extends HTMLElement {
 	private observer: MutationObserver | undefined;
 	private scroller: HTMLElement | undefined;
@@ -52,16 +53,16 @@ class FeedFollow extends HTMLElement {
 	private readonly onScroll = (): void => {
 		const el = this.scroller;
 		if (el === undefined) return;
-		this.pinned = el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+		this.pinned = el.scrollTop <= 1;
 	};
 
-	/** The follow itself: a pinned scroller rides the newest row. The
-	 *  at-rest test lives on scroll events — re-testing AFTER rows grow
-	 *  would call a pinned reader unpinned and drop the follow. */
+	/** The follow itself: a pinned scroller rides the newest row at the
+	 *  top. The at-rest test lives on scroll events — re-testing AFTER
+	 *  rows grow would call a pinned reader unpinned and drop the follow. */
 	private follow(): void {
 		const el = this.scroller;
 		if (el === undefined || !this.pinned) return;
-		el.scrollTop = el.scrollHeight;
+		el.scrollTop = 0;
 	}
 }
 
@@ -119,7 +120,9 @@ const authorOf = (
 	players: ReadonlyArray<HudPlayer>,
 ): { name: string; colour: string | null } => {
 	const player = players.find((p) => p.id === row.actor);
-	if (player !== undefined) return { name: player.name, colour: player.colour };
+	if (player !== undefined) {
+		return { name: playerLabel(player), colour: player.colour };
+	}
 	return { name: "world", colour: null };
 };
 
@@ -205,7 +208,10 @@ export const feedRow = (
 			[h.Class(classes)],
 			[
 				h.div([h.Class("feed-head-line")], [authorTag(author, h, true)]),
-				h.span([h.Class("feed-text")], [(row.note?.length ?? 0) > 0 ? (row.note ?? "") : row.text]),
+				h.span(
+					[h.Class("feed-text")],
+					[(row.note?.length ?? 0) > 0 ? (row.note ?? "") : row.text],
+				),
 				...(row.anchorX === undefined || row.anchorY === undefined
 					? []
 					: [h.span([h.Class("feed-anchor")], ["pinned to the field"])]),
@@ -259,11 +265,11 @@ export const feedRow = (
 	);
 };
 
-/** The rail's body: the arrival-ordered timeline, newest at the bottom —
- *  toward the working area. The rows ride the follow element (027 R49):
- *  at rest the newest row stays fully in viewport. */
+/** The rail's body: the arrival-ordered timeline, newest at the top. The
+ *  rows ride the follow element (027 R49): at rest the newest row stays
+ *  fully in viewport. */
 export const feedRowsView = (model: Model, h: HtmlBuilder<Message>): Html => {
-	const rows = spectatorRows(model.feed);
+	const rows = [...spectatorRows(model.feed)].reverse();
 	const follow = FeedFollowEl.withMessage(h);
 	// R44: an empty state renders empty — no teaching copy.
 	return follow(
@@ -285,7 +291,16 @@ export const feedRailView = (model: Model, h: HtmlBuilder<Message>): Html =>
 		[
 			h.div(
 				[h.Class("feed-scroll")],
-				[h.div([h.Class("feed-head")], ["feed"]), feedRowsView(model, h)],
+				[
+					h.div(
+						[h.Class("feed-head")],
+						[
+							h.span([], ["feed"]),
+							h.span([h.Class("feed-order")], ["newest first"]),
+						],
+					),
+					feedRowsView(model, h),
+				],
 			),
 		],
 	);

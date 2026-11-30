@@ -355,14 +355,16 @@ progress; returning resumes the same lane.
   code and the player id. The door and the agent instructions act only
   on the player's own things; reading stays whole-field.
 - Queries must cover: the session and the roster (pregame or live, the
-  players with their names and colours); world, wave and run (Health,
+  players with their join names, vanity names, optional public sites
+  and colours); world, wave and run (Health,
   credits, budget, slot readiness, stopwatch inputs); Towers and
   Modules (every Tower with its owner and loaded Module, pending
   loads, each player's caps and allocation, each Tower's draw and
   reservation, target mode, live execution state, the player's own
   marked); the catalogs; the Feed; the scorecard harness.
-- Actions must cover: join, start, load a Module onto a Tower, place
-  or remove a Tower, post prose, reset the run. An action may carry a
+- Actions must cover: join (with an optional public site), set a vanity
+  name at any time, start, load a Module onto a Tower, place or remove a
+  Tower, post prose, reset the run. An action may carry a
   comment and an arena anchor.
   The door (`htdctl`) is the only player client: the nine verbs it
   keeps plus `join` and `start`, a stamp on every output, and a daemon
@@ -410,31 +412,36 @@ progress; returning resumes the same lane.
   control. The steering surface lives outside this SPA.
 - The screen model: one Game screen — the Feed rail (collapsible), the
   arena with the wave line, and the right column carrying time,
-  Health, kills, deaths, the players, the viewer and the inspector —
-  plus the Modules screen and the Pregame overlay. The navbar carries
+  Health, kills, deaths, the player rows, the viewer and the inspector
+  — plus the Modules screen and the Pregame overlay. The navbar carries
   game, modules and the connection truth as online, connecting,
   offline. Escape always returns to the Game screen.
 - Pregame: the overlay shows the join steps, the join code fetched from
-  the service's pregame-only `/join-code`, the roster as players join,
-  the kill-reward rate, and a start button anyone may press; the
-  screen beneath it is not interactable. A reload of a running world
-  never shows the overlay, and the endpoint answers 404 once running.
-- The viewer answers the selection kind: an enemy's glyph, a player's
-  name and colour, a Tower's Module preview. A click on a Tower, a
-  player or an enemy fills the inspector with that selection's
-  stats/data; an enemy also carries its bestiary description. The boss
-  rounds are flagged; the special enemy is tinted, and a click names
-  its buff.
+  the service's pregame-only `/join-code`, the joined-player count, the
+  kill-reward rate, a three-picture primer, and a start button anyone
+  may press; the screen beneath it is not interactable. It does not
+  list player names. A reload of a running world never shows the
+  overlay, and the endpoint answers 404 once running.
+- A player row is a read: the vanity name (falling back to the join
+  name), credits with a coin mark, and energy and Tower usage bars with
+  numbers. The name links to the player's registered public site. A
+  player is not a selection; only a Tower or an enemy fills the viewer
+  and inspector. The viewer answers a Tower's Module preview or an
+  enemy's glyph; an enemy also carries its bestiary description. The
+  boss rounds are flagged; the special enemy is tinted, and a click
+  names its buff.
 - The Modules screen is read-only: the loaded Modules by player, what
   runs, the zoomed Tower camera as drawn, and the program graph. A
-  node's hover tooltip names its type, energy, ticks and fields. No
-  full-screen inspector or Feed screen may exist.
+  node's hover tooltip carries its human description, type, energy,
+  ticks and fields. No full-screen inspector or Feed screen may exist.
 - A Module may carry a cosmetic block — tower skin, projectile skin and
   fire sound. The sim stores it and never reads it; the arena and the
   sound kit resolve it, and an unknown value falls back to standard.
   Cosmetics must never change damage, range, timing or targeting.
 - The Feed rail carries authored rows and the three boundary events
-  with their authors colour-coded; other world rows stay in the sim.
+  with their authors colour-coded, newest at the top; other world rows
+  stay in the sim. New rows never yank a reader who has scrolled into
+  the history.
 - The arena must draw at the frame clock over 20 Hz rows through
   synced motion segments, must sit at least one sample behind the
   newest row, and must never extrapolate. The tick rate must come from

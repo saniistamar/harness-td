@@ -6,8 +6,8 @@
 
 use crate::programs;
 use crate::reducers::{
-    init, join, load_program, place_tower, post_feed, remove_tower, reset_world, start,
-    tick, FEED_CAP, FEED_MAX_BYTES,
+    init, join, load_program, place_tower, post_feed, remove_tower, reset_world,
+    set_display_name, start, tick, FEED_CAP, FEED_MAX_BYTES,
 };
 use crate::tables::{
     beams, catalog_bosses, catalog_economy, catalog_enemies, catalog_manifest, catalog_nodes,
@@ -78,8 +78,12 @@ fn set_code(test: &TestContext) -> Result<String, String> {
 /// Join a named player through the real reducer; returns the minted id
 /// (R33: the counter, never the chain).
 fn join_named(test: &TestContext, name: &str) -> Result<u32, String> {
+    join_named_with_site(test, name, "")
+}
+
+fn join_named_with_site(test: &TestContext, name: &str, site_url: &str) -> Result<u32, String> {
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        join(ctx, TEST_CODE.to_owned(), name.to_owned())
+        join(ctx, TEST_CODE.to_owned(), name.to_owned(), site_url.to_owned())
     })?;
     let id = spacetimedb::Identity::ZERO;
     Ok(test
@@ -94,7 +98,7 @@ fn join_named(test: &TestContext, name: &str) -> Result<u32, String> {
 
 fn join_tx(test: &TestContext, code: &str, name: &str) -> Result<(), String> {
     test.with_reducer_tx(TestAuth::internal(), |ctx| {
-        join(ctx, code.to_owned(), name.to_owned())
+        join(ctx, code.to_owned(), name.to_owned(), String::new())
     })
 }
 
@@ -3115,6 +3119,7 @@ fn join_in_pregame_mints_and_events() {
     assert_eq!(players[0].colour, palette[0], "the colour is the data's hue");
     assert_eq!(players[1].colour, palette[1]);
     assert_eq!(players[0].name, "ada");
+    assert_eq!(players[0].site_url, "", "a join without a site registers none");
     let economy = &crate::content::Content::shared().economy;
     assert_eq!(players[0].credits, economy.wallet_start as f64, "the purse seeds at walletStart");
     let manifest = crate::content::Content::shared().manifest();
@@ -3128,6 +3133,52 @@ fn join_in_pregame_mints_and_events() {
     let joins: Vec<FeedRow> =
         test.db.feed().identity().filter(id).filter(|r| r.kind == "join").collect();
     assert!(joins.is_empty(), "join no longer posts an event row");
+}
+
+/// The optional site URL rides the join: the host registers the seat's
+/// public address, and a malformed one refuses before the mint.
+#[test]
+fn join_registers_an_optional_site_url() {
+    let test = ctx();
+    boot(&test);
+    set_code(&test).expect("the code mints");
+    join_named_with_site(&test, "ada", "https://htd-game-player1-ihhd.sprites.app/")
+        .expect("the host registers the seat site");
+    let players = player_rows(&test);
+    assert_eq!(
+        players[0].site_url,
+        "https://htd-game-player1-ihhd.sprites.app",
+        "the trailing slash strips"
+    );
+    let err = join_named_with_site(&test, "grace", "javascript:alert(1)")
+        .expect_err("a non-http site refuses");
+    assert!(err.contains("E_MALFORMED"), "{err}");
+    assert_eq!(player_rows(&test).len(), 1, "the refusal mints nothing");
+}
+
+/// The vanity name is the player's to edit at any time; empty clears back
+/// to the join name. The roster name itself stays the door's handle.
+#[test]
+fn set_display_name_edits_and_clears() {
+    let test = ctx();
+    let ada = lobby(&test);
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        set_display_name(ctx, TEST_CODE.to_owned(), ada, "Ada Lovelace".to_owned())
+    })
+    .expect("the edit lands");
+    assert_eq!(player_rows(&test)[0].display_name, "Ada Lovelace");
+    assert_eq!(player_rows(&test)[0].name, "host", "the join name stays");
+    test.with_reducer_tx(TestAuth::internal(), |ctx| {
+        set_display_name(ctx, TEST_CODE.to_owned(), ada, String::new())
+    })
+    .expect("empty clears");
+    assert_eq!(player_rows(&test)[0].display_name, "");
+    let err = test
+        .with_reducer_tx(TestAuth::internal(), |ctx| {
+            set_display_name(ctx, "wrong".to_owned(), ada, "Nope".to_owned())
+        })
+        .expect_err("the code is the credential");
+    assert!(err.contains("E_CODE"), "{err}");
 }
 
 /// Once running, the roster is locked: join refuses (D4/R11).

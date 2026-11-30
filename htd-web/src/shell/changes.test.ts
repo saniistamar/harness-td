@@ -22,11 +22,9 @@ import {
 import type { Message as ShellMessage } from "../message";
 import { createChangeListener } from "./changes";
 
-type Selection = import("effect").Option.Option<
+type Selection = Option.Option<
 	Extract<
-		| { tag: "tower"; id: number }
-		| { tag: "player"; id: number }
-		| { tag: "enemy"; id: string },
+		{ tag: "tower"; id: number } | { tag: "enemy"; id: string },
 		{ tag: "enemy" }
 	>
 >;

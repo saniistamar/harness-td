@@ -66,7 +66,9 @@ host.sh check
 5. Create the world and every seat before installing anything.
 6. Install the world, set the URL public, and wait for `/health`.
 7. Install each seat in roster order, set the URL public, and retry the
-   gate until it answers `401/401/200`.
+   gate until it answers `401/401/200`. The installer passes the seat's
+   public URL into `play/setup.sh --site-url`, so the join registers the
+   site the roster links to.
 8. Read the roster back through `./htd state` and print the card.
 
 Every created sprite is tracked. On any failure the host destroys every

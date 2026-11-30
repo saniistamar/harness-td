@@ -11,14 +11,15 @@
 # the URL and the code itself (027 D13).
 #
 # Usage: setup.sh [--url <repo-url>] [--clone <dir>] [--yes]
-#                 [--world-url <door>] [--code <code>]
+#                 [--world-url <door>] [--code <code>] [--site-url <url>]
 #                 [--name <name> | --player <name>] [<repo-url>]
 # Exit codes: 0 done · 1 unmet · 2 usage.
 set -euo pipefail
 
 usage() {
 	echo "usage: setup.sh [--url <repo-url>] [--clone <dir>] [--yes]" \
-		"[--world-url <door>] [--code <code>] [--name <name> | --player <name>] [<repo-url>]" >&2
+		"[--world-url <door>] [--code <code>] [--site-url <url>]" \
+		"[--name <name> | --player <name>] [<repo-url>]" >&2
 	exit 2
 }
 
@@ -27,6 +28,7 @@ clone_dir=''
 assume_yes=0
 world_url=''
 code=''
+site_url=''
 new_name=''
 adopt_name=''
 while [ $# -gt 0 ]; do
@@ -49,6 +51,11 @@ while [ $# -gt 0 ]; do
 	--code)
 		[ $# -ge 2 ] || usage
 		code=$2
+		shift 2
+		;;
+	--site-url)
+		[ $# -ge 2 ] || usage
+		site_url=$2
 		shift 2
 		;;
 	--name)
@@ -164,6 +171,7 @@ echo "== htd init"
 init_args=()
 [ -n "$world_url" ] && init_args+=(--url "$world_url")
 [ -n "$code" ] && init_args+=(--code "$code")
+[ -n "$site_url" ] && init_args+=(--site-url "$site_url")
 [ -n "$new_name" ] && init_args+=(--name "$new_name")
 [ -n "$adopt_name" ] && init_args+=(--player "$adopt_name")
 if [ ${#init_args[@]} -gt 0 ]; then

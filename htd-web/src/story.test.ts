@@ -45,6 +45,8 @@ const player = (
 ): HudSummaryRow["players"][number] => ({
 	id,
 	name,
+	displayName: "",
+	siteUrl: "",
 	colour: "#40d0b0",
 	credits: 30,
 	energyCap: 30,
@@ -636,19 +638,19 @@ describe("the selection (027 R7)", () => {
 });
 
 describe("the sound switch", () => {
-	test("the page starts muted, and the applied record opens the voice", () => {
+	test("the page starts open, and the press mutes it", () => {
 		story(
 			update,
 			given(initial),
 			message(Message.MuteToggled()),
 			model((next) => {
 				// The press asks; the model waits for what the player did.
-				expect(next.muted).toBe(true);
+				expect(next.muted).toBe(false);
 			}),
 			Command.expectExact(ApplyMute),
-			Command.resolve(ApplyMute, Message.MuteApplied({ muted: false })),
+			Command.resolve(ApplyMute, Message.MuteApplied({ muted: true })),
 			model((next) => {
-				expect(next.muted).toBe(false);
+				expect(next.muted).toBe(true);
 			}),
 		);
 	});
@@ -656,12 +658,12 @@ describe("the sound switch", () => {
 	test("the press asks for the other state", () => {
 		story(
 			update,
-			given({ ...initial, muted: false }),
+			given({ ...initial, muted: true }),
 			message(Message.MuteToggled()),
 			Command.expectExact(ApplyMute),
-			Command.resolve(ApplyMute, Message.MuteApplied({ muted: true })),
+			Command.resolve(ApplyMute, Message.MuteApplied({ muted: false })),
 			model((next) => {
-				expect(next.muted).toBe(true);
+				expect(next.muted).toBe(false);
 			}),
 		);
 	});

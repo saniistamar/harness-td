@@ -23,4 +23,6 @@ export default __t.row({
   energyTier: __t.u32().name("energy_tier"),
   towerTier: __t.u32().name("tower_tier"),
   wavePaid: __t.f64().name("wave_paid"),
+  displayName: __t.string().name("display_name"),
+  siteUrl: __t.string().name("site_url"),
 });

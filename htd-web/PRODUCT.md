@@ -73,8 +73,9 @@ credential: a holder of the code is who they say they are.
   code, prints the URL and the code, and waits in pregame.
 - The world waits in pregame: no tick, no plan. New identities join
   only in pregame; the roster is fixed once the game starts. The
-  pregame overlay shows the join steps, the roster as players join,
-  the kill-reward rate, and a start button anyone may press. An
+  pregame overlay shows the join steps, the joined-player count, the
+  kill-reward rate, a three-picture primer, and a start button anyone
+  may press. An
   existing player resumes, or is shared, at any time from the
   workspace's `init`.
 - The wave is a public point budget, slot count and slot refill marks.
@@ -109,13 +110,16 @@ credential: a holder of the code is who they say they are.
   Health, kills, deaths, the players, the viewer and the inspector.
   Feed rows carry an author (system or player, colour-coded), a name
   and structured details such as `tower: 3` and `module: NoShot`.
-  Players show by name and colour; clicking one selects it. The
-  viewer answers the selection kind: an enemy's glyph, a player's name
-  and colour, a Tower's Module preview. A click on a Tower, a player
-  or an enemy fills the inspector with that selection's stats/data.
+  Each player row shows the player's vanity name, credits with a coin
+  mark, and energy and Tower usage bars. The name links to the player's
+  public site when the seat registered one; players are not selections.
+  The viewer answers a Tower or enemy selection: an enemy's glyph, or a
+  Tower's Module preview. A click on a Tower or an enemy fills the
+  inspector with that selection's stats/data.
 - Pregame rides over the Game screen as an overlay: the join steps,
-  the roster, the kill-reward rate, and start. Start is the browser's
-  only mutation; the screen beneath the overlay is not interactable.
+  the joined-player count, the kill-reward rate, a three-picture primer,
+  and start. Start is the browser's only mutation; the screen beneath
+  the overlay is not interactable.
 - The Modules screen is read-only: the loaded Modules by player, what
   runs (name, description, loaded when, energy, loaded or not), the
   zoomed Tower camera as drawn, and the program graph. There is no

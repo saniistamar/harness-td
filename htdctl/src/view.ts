@@ -100,6 +100,8 @@ export function stateData(
 		.map((p) => ({
 			id: p.id,
 			name: p.name,
+			displayName: p.displayName,
+			siteUrl: p.siteUrl,
 			colour: p.colour,
 			credits: p.credits,
 			energyCap: p.energyCap,

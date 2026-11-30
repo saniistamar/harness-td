@@ -14,6 +14,7 @@ import {
 	feedVerb,
 	joinVerb,
 	loadVerb,
+	nameVerb,
 	placeVerb,
 	postVerb,
 	removeVerb,
@@ -294,7 +295,11 @@ describe("join and start", () => {
 	test("join-prints-id-and-colour", async () => {
 		const fake = await fakeDaemon(({ route, body }) => {
 			if (route === "/join") {
-				expect(body).toEqual({ code: "GLUE", name: "mem" });
+				expect(body).toEqual({
+					code: "GLUE",
+					name: "mem",
+					siteUrl: "https://seat.example/",
+				});
 				return {
 					json: {
 						write: {
@@ -319,7 +324,11 @@ describe("join and start", () => {
 		});
 		const printed: Array<string> = [];
 		const door = doorFor(fake.origin, fake.paths, null, printed);
-		const code = await joinVerb(door, ["GLUE", "mem"]);
+		const code = await joinVerb(
+			door,
+			["GLUE", "mem"],
+			new Map([["--site-url", "https://seat.example/"]]),
+		);
 		expect(code).toBe(0);
 		expect(printed).toEqual([
 			"joined · player 3 · mem · #6a8df5\ntick 0 · 00:00 · 0.1s ago",
@@ -343,6 +352,34 @@ describe("join and start", () => {
 		const door = doorFor(fake.origin, fake.paths, null, printed);
 		expect(await joinVerb(door, ["GLUE", "eve"])).toBe(1);
 		expect(printed[0]).toContain("refused · E_STARTED");
+	});
+
+	test("name sends the credential and the display text", async () => {
+		const fake = await fakeDaemon(({ route, body }) => {
+			if (route === "/name") {
+				expect(body).toEqual({
+					code: "GLUE",
+					playerId: 2,
+					displayName: "Vesper Lynd",
+				});
+				return {
+					json: {
+						write: {
+							ok: true,
+							code: null,
+							message: null,
+							row: null,
+						},
+						stamp: "tick 4 · 00:00 · 0.1s ago",
+					},
+				};
+			}
+			return { json: {} };
+		});
+		const printed: Array<string> = [];
+		const door = doorFor(fake.origin, fake.paths, credentialOf, printed);
+		expect(await nameVerb(door, ["Vesper", "Lynd"])).toBe(0);
+		expect(printed[0]).toContain("ok");
 	});
 
 	test("start prints the sim's own row and exits on it", async () => {

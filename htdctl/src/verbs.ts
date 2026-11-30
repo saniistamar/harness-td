@@ -115,16 +115,18 @@ export async function feedVerb(
 export async function joinVerb(
 	door: Door,
 	args: ReadonlyArray<string>,
+	flags: ReadonlyMap<string, string | true> = new Map(),
 ): Promise<number> {
-	const usage = "htdctl join <code> <name>";
+	const usage = "htdctl join <code> <name> [--site-url <url>]";
 	requireArgs(args, 2, usage);
 	const code = args[0] ?? "";
 	const name = args.slice(1).join(" ");
+	const siteUrl = flagText(flags, "--site-url") ?? "";
 	const response = await door.call<{
 		write: WriteResult;
 		player: JoinOutcome | null;
 		stamp: string;
-	}>("/join", { code, name });
+	}>("/join", { code, name, siteUrl });
 	if (!response.write.ok) {
 		door.print(renderWrite(response.write, response.stamp));
 		return 1;
@@ -136,6 +138,23 @@ export async function joinVerb(
 	}
 	door.print(renderJoin(response.player, response.stamp));
 	return 0;
+}
+
+export async function nameVerb(
+	door: Door,
+	args: ReadonlyArray<string>,
+): Promise<number> {
+	const credential = needCredential(door);
+	const displayName = args.join(" ");
+	const response = await door.call<{ write: WriteResult; stamp: string }>(
+		"/name",
+		{
+			code: credential.code,
+			playerId: credential.playerId,
+			displayName,
+		},
+	);
+	return reportWrite(door, response.write, response.stamp);
 }
 
 export async function startVerb(door: Door): Promise<number> {
@@ -153,7 +172,8 @@ export async function loadVerb(
 	flags: ReadonlyMap<string, string | true>,
 ): Promise<number> {
 	const credential = needCredential(door);
-	const usage = "htdctl load <file> --tower <id> [--comment <text>] [--anchor <x,y>]";
+	const usage =
+		"htdctl load <file> --tower <id> [--comment <text>] [--anchor <x,y>]";
 	requireArgs(args, 1, usage);
 	const file = args[0] ?? "";
 	const towerText = flagText(flags, "--tower");
@@ -189,14 +209,19 @@ export async function placeVerb(
 	flags: ReadonlyMap<string, string | true>,
 ): Promise<number> {
 	const credential = needCredential(door);
-	const usage =
-		"htdctl place <x> <y> [--comment <text>] [--anchor <x,y>]";
+	const usage = "htdctl place <x> <y> [--comment <text>] [--anchor <x,y>]";
 	requireArgs(args, 2, usage);
 	const x = parseNumber(args[0], usage);
 	const y = parseNumber(args[1], usage);
 	const response = await door.call<{ write: WriteResult; stamp: string }>(
 		"/place",
-		{ code: credential.code, playerId: credential.playerId, x, y, ...commentOf(flags) },
+		{
+			code: credential.code,
+			playerId: credential.playerId,
+			x,
+			y,
+			...commentOf(flags),
+		},
 	);
 	return reportWrite(door, response.write, response.stamp);
 }
@@ -207,13 +232,17 @@ export async function removeVerb(
 	flags: ReadonlyMap<string, string | true>,
 ): Promise<number> {
 	const credential = needCredential(door);
-	const usage =
-		"htdctl remove <tower> [--comment <text>] [--anchor <x,y>]";
+	const usage = "htdctl remove <tower> [--comment <text>] [--anchor <x,y>]";
 	requireArgs(args, 1, usage);
 	const towerId = parseNumber(args[0], usage);
 	const response = await door.call<{ write: WriteResult; stamp: string }>(
 		"/remove",
-		{ code: credential.code, playerId: credential.playerId, tower: towerId, ...commentOf(flags) },
+		{
+			code: credential.code,
+			playerId: credential.playerId,
+			tower: towerId,
+			...commentOf(flags),
+		},
 	);
 	return reportWrite(door, response.write, response.stamp);
 }
@@ -248,7 +277,11 @@ export async function resetVerb(
 	const credential = needCredential(door);
 	const response = await door.call<{ write: WriteResult; stamp: string }>(
 		"/reset",
-		{ code: credential.code, playerId: credential.playerId, ...commentOf(flags) },
+		{
+			code: credential.code,
+			playerId: credential.playerId,
+			...commentOf(flags),
+		},
 	);
 	return reportWrite(door, response.write, response.stamp);
 }
@@ -296,7 +329,13 @@ function commentOf(flags: ReadonlyMap<string, string | true>): {
 	}
 	const parts = anchor.split(",").map((part) => Number(part.trim()));
 	const [x, y] = parts;
-	if (parts.length !== 2 || x === undefined || y === undefined || !Number.isFinite(x) || !Number.isFinite(y)) {
+	if (
+		parts.length !== 2 ||
+		x === undefined ||
+		y === undefined ||
+		!Number.isFinite(x) ||
+		!Number.isFinite(y)
+	) {
 		throw new DoorError(`not an anchor: ${anchor} (use x,y)`, 2);
 	}
 	return { comment, anchorX: x, anchorY: y, anchored: true };

@@ -13,8 +13,9 @@ import { InspectorCanvasMount } from "../canvas/mount";
 import { bossAt, bossBuffText } from "../game/bosses";
 import { enemyRecord } from "../game/enemies";
 import type { Model } from "../main";
-import { Message } from "../message";
+import type { Message } from "../message";
 import { WARNING } from "../tokens";
+import { playerLabel, playerName } from "./player-name";
 
 /** The enemy glyph as drawn: the authored hitbox path, tinted by the
  *  boss modifier's data tint when the body carries one — a colour wash
@@ -108,8 +109,8 @@ const emptyPanel = (
 		[h.div([h.Class("panel-head")], [label])],
 	);
 
-/** The viewer: what the selection looks like (027 D12). A player has no
- *  viewer — the chip already wears the name and the colour. */
+/** The viewer: what the selection looks like (027 D12). The column's
+ *  player rows already carry the player's read. */
 export const viewerView = (model: Model, h: HtmlBuilder<Message>): Html => {
 	const selection = model.selection;
 	if (Option.isNone(selection)) {
@@ -136,9 +137,6 @@ export const viewerView = (model: Model, h: HtmlBuilder<Message>): Html => {
 			],
 		);
 	}
-	if (value.tag === "player") {
-		return emptyPanel(h, "viewer", "viewer");
-	}
 	const tower = model.hud.roster.find((m) => m.id === value.id);
 	if (tower === undefined) {
 		return emptyPanel(h, "viewer", "viewer");
@@ -163,7 +161,7 @@ export const viewerView = (model: Model, h: HtmlBuilder<Message>): Html => {
 				[
 					owner === undefined
 						? "unowned"
-						: `${owner.name} owns tower ${tower.id}`,
+						: `${playerLabel(owner)} owns tower ${tower.id}`,
 				],
 			),
 		],
@@ -204,28 +202,6 @@ export const inspectorView = (model: Model, h: HtmlBuilder<Message>): Html => {
 			],
 		);
 	}
-	if (value.tag === "player") {
-		const player = model.hud.players.find((p) => p.id === value.id);
-		if (player === undefined) {
-			return emptyPanel(h, "inspector", "inspector");
-		}
-		const towers = model.hud.roster.filter((m) => m.owner === player.id);
-		return h.section(
-			[h.Class("inspector"), h.Attribute("aria-label", "inspector")],
-			[
-				h.div([h.Class("panel-head")], ["inspector"]),
-				statRow(h, "credits", `${Math.floor(player.credits)}`),
-				statRow(h, "towers", `${towers.length} / ${player.towerCap}`),
-				// The cap read names its subject; the caps grow with the
-				// wave, so there is no tier counter to duplicate it.
-				statRow(
-					h,
-					"energy cap",
-					`${Math.round(player.energyUsed)} / ${player.energyCap}`,
-				),
-			],
-		);
-	}
 	const tower = model.hud.roster.find((m) => m.id === value.id);
 	if (tower === undefined) {
 		return emptyPanel(h, "inspector", "inspector");
@@ -235,41 +211,135 @@ export const inspectorView = (model: Model, h: HtmlBuilder<Message>): Html => {
 		[h.Class("inspector"), h.Attribute("aria-label", "inspector")],
 		[
 			h.div([h.Class("panel-head")], ["inspector"]),
-			statRow(h, "owner", owner?.name ?? "unowned"),
+			statRow(h, "owner", owner === undefined ? "unowned" : playerLabel(owner)),
 			statRow(h, "kills", `${tower.kills}`),
 			statRow(h, "damage", `${Math.round(tower.damage)}`),
 		],
 	);
 };
 
-/** A player chip in the players row (027 D12): the name in the player's
- *  colour, the purse beside it; a click selects. */
-export const playerChip = (
+/** The purse's mark: a stack of coins, drawn in the signal colour. The
+ *  number stays plain beside it; the icon replaces the old `c`. */
+const creditIcon = (h: HtmlBuilder<Message>): Html =>
+	h.svg(
+		[
+			h.Class("player-credit-icon"),
+			h.Attribute("viewBox", "0 0 16 16"),
+			h.Attribute("width", "13"),
+			h.Attribute("height", "13"),
+			h.AriaHidden(true),
+		],
+		[
+			h.ellipse(
+				[
+					h.Attribute("cx", "8"),
+					h.Attribute("cy", "4.3"),
+					h.Attribute("rx", "5.2"),
+					h.Attribute("ry", "2.1"),
+					h.Attribute("fill", "none"),
+					h.Attribute("stroke", "currentColor"),
+					h.Attribute("stroke-width", "1.2"),
+				],
+				[],
+			),
+			h.path(
+				[
+					h.Attribute("d", "M2.8 7.1c0 1.2 2.3 2.1 5.2 2.1s5.2-.9 5.2-2.1"),
+					h.Attribute("fill", "none"),
+					h.Attribute("stroke", "currentColor"),
+					h.Attribute("stroke-width", "1.2"),
+				],
+				[],
+			),
+			h.path(
+				[
+					h.Attribute("d", "M2.8 10c0 1.2 2.3 2.1 5.2 2.1s5.2-.9 5.2-2.1"),
+					h.Attribute("fill", "none"),
+					h.Attribute("stroke", "currentColor"),
+					h.Attribute("stroke-width", "1.2"),
+				],
+				[],
+			),
+			h.path(
+				[
+					h.Attribute("d", "M2.8 4.3v5.7M13.2 4.3v5.7"),
+					h.Attribute("fill", "none"),
+					h.Attribute("stroke", "currentColor"),
+					h.Attribute("stroke-width", "1.2"),
+				],
+				[],
+			),
+		],
+	);
+
+/** A player row in the right column: the vanity name (linked when the
+ *  seat registered a site), the purse, and the two live usage bars. The
+ *  row is a read, never a selection. */
+export const playerRead = (
 	model: Model,
 	player: Model["hud"]["players"][number],
 	h: HtmlBuilder<Message>,
 ): Html => {
-	const selected =
-		Option.isSome(model.selection) &&
-		model.selection.value.tag === "player" &&
-		model.selection.value.id === player.id;
-	return h.button(
+	const towers = model.hud.roster.filter((tower) => tower.owner === player.id);
+	const gauge = (label: string, used: number, cap: number): Html => {
+		const pct = cap > 0 ? Math.max(0, Math.min(100, (used / cap) * 100)) : 0;
+		return h.div(
+			[h.Class("player-gauge")],
+			[
+				h.span([h.Class("player-gauge-label")], [label]),
+				h.span(
+					[h.Class("player-gauge-track"), h.AriaHidden(true)],
+					[
+						h.i([
+							h.Class("player-gauge-fill"),
+							h.Attribute("style", `width: ${pct.toFixed(1)}%`),
+						]),
+					],
+				),
+				h.span([h.Class("player-gauge-value")], [`${Math.round(used)}/${cap}`]),
+			],
+		);
+	};
+	return h.div(
+		[h.Class("player-read")],
 		[
-			h.Class(
-				["player-chip", selected ? "player-chip-selected" : ""]
-					.filter(Boolean)
-					.join(" "),
+			h.div(
+				[h.Class("player-read-head")],
+				[
+					h.span(
+						[
+							h.Class("player-identity"),
+							h.Attribute("style", `color: ${player.colour}`),
+						],
+						[
+							h.i([
+								h.Class("player-swatch"),
+								h.Attribute("style", `background: ${player.colour}`),
+								h.AriaHidden(true),
+							]),
+							playerName(player, h, "player-read-name"),
+						],
+					),
+					h.span(
+						[h.Class("player-credit")],
+						[
+							creditIcon(h),
+							h.span(
+								[
+									h.Class("player-credit-value"),
+									h.Attribute(
+										"aria-label",
+										`${Math.floor(player.credits)} credits`,
+									),
+								],
+								[`${Math.floor(player.credits)}`],
+							),
+						],
+					),
+				],
 			),
-			h.Attribute("aria-pressed", String(selected)),
-			h.Attribute("style", `color: ${player.colour}`),
-			h.OnClick(Message.SelectedPlayer({ id: player.id })),
-		],
-		[
-			player.name,
-			h.span(
-				[h.Class("player-chip-purse")],
-				[`${Math.floor(player.credits)}c`],
-			),
+			gauge("energy", player.energyUsed, player.energyCap),
+			gauge("towers", towers.length, player.towerCap),
 		],
 	);
 };

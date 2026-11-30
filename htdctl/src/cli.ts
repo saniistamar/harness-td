@@ -12,6 +12,7 @@ import {
 	feedVerb,
 	joinVerb,
 	loadVerb,
+	nameVerb,
 	placeVerb,
 	postVerb,
 	removeVerb,
@@ -28,6 +29,8 @@ Usage: htdctl <verb> [args] [--url <base>] [--db <name>]
 Verbs:
   join <code> <name>        register a new seat in pregame; prints the
                             minted id and colour (closes at start)
+                            --site-url <url> registers your public site
+  name <display>            set your vanity name (empty clears it)
   start                     the world starts; the roster locks
   state [--board] [--programs]
                             the field, the roster, the caps, the feed tail
@@ -50,7 +53,7 @@ the arena (place, load, remove, reset; post takes --anchor alone).
                             waits for start, then streams
   daemon status|stop
 
-Player verbs (join buys the seat; place, remove, load, post, reset
+Player verbs (join buys the seat; name, place, remove, load, post, reset
 carry it) read player.json from this folder — "htd init" writes it. The
 system-shaped verbs (state, catalog, feed, watch) read without one.
 
@@ -155,7 +158,9 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 		case "feed":
 			return feedVerb(door, parsed.args, parsed.flags);
 		case "join":
-			return joinVerb(door, parsed.args);
+			return joinVerb(door, parsed.args, parsed.flags);
+		case "name":
+			return nameVerb(door, parsed.args);
 		case "start":
 			return startVerb(door);
 		case "load":

@@ -26,6 +26,10 @@ export type Phase = "Pregame" | "Running";
 export interface HudPlayer {
 	id: number;
 	name: string;
+	/** The player's vanity name; empty falls back to `name`. */
+	displayName: string;
+	/** The player's optional public site; empty when none. */
+	siteUrl: string;
 	/** The join-minted `#rrggbb` (027 R34). */
 	colour: string;
 	credits: number;
@@ -128,6 +132,8 @@ export function hudSummary(db: GameStore, nowMs: FrameMs): HudSummary {
 	const players = readPlayers(db).map((p) => ({
 		id: p.id,
 		name: p.name,
+		displayName: p.displayName,
+		siteUrl: p.siteUrl,
 		colour: p.colour,
 		credits: p.credits,
 		energyCap: p.energyCap,

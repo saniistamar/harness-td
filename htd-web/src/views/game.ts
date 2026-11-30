@@ -15,7 +15,7 @@ import { RUST, WARNING } from "../tokens";
 import { feedRailView } from "./feed-rail";
 import { flapCell } from "./flap";
 import { bannerView } from "./overlays";
-import { inspectorView, playerChip, viewerView } from "./panels";
+import { inspectorView, playerRead, viewerView } from "./panels";
 
 /** W7: wave 0 is the projection's no-world answer — the screen renders
  *  "—" until a world row lands. */
@@ -252,22 +252,14 @@ const columnView = (model: Model, h: HtmlBuilder<Message>): Html => {
 					model.hud.players.length === 0
 						? h.span([h.Class("panel-empty")], ["no players yet"])
 						: h.div(
-								[h.Class("player-chips")],
-								model.hud.players.map((player) => playerChip(model, player, h)),
+								[h.Class("player-reads")],
+								model.hud.players.map((player) => playerRead(model, player, h)),
 							),
 				],
 			),
 			h.div(
 				[h.Class("column-tail")],
-				[
-					// A player has no viewer: the chip already carries the
-					// name and the colour (the inspector reads the numbers).
-					Option.isSome(model.selection) &&
-					model.selection.value.tag === "player"
-						? h.empty
-						: viewerView(model, h),
-					inspectorView(model, h),
-				],
+				[viewerView(model, h), inspectorView(model, h)],
 			),
 		],
 	);

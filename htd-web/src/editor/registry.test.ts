@@ -7,6 +7,7 @@ import {
 	IF_VALUE,
 	literalDefault,
 	MOVE,
+	NODE_DESCRIPTIONS,
 	NODE_TYPES,
 	nodeType,
 	START,
@@ -67,6 +68,17 @@ describe("registry mirror", () => {
 		}
 		const extra = catalogKeys.filter((k) => !edKeys.includes(k));
 		expect(extra).toEqual([]);
+	});
+
+	it("gives every node a human description", () => {
+		for (const n of catalog) {
+			const description = NODE_DESCRIPTIONS[n.key];
+			expect(description, `${n.key} description`).toBeTruthy();
+			expect(
+				description!.split(/\s+/).length,
+				`${n.key} stays short`,
+			).toBeLessThanOrEqual(20);
+		}
 	});
 
 	it("pins every node tick cost against the catalog — values free", () => {

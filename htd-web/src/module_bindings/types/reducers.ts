@@ -12,6 +12,7 @@ import PlaceTowerReducer from "../place_tower_reducer";
 import PostFeedReducer from "../post_feed_reducer";
 import RemoveTowerReducer from "../remove_tower_reducer";
 import ResetWorldReducer from "../reset_world_reducer";
+import SetDisplayNameReducer from "../set_display_name_reducer";
 import StartReducer from "../start_reducer";
 
 export type JoinParams = __Infer<typeof JoinReducer>;
@@ -20,5 +21,6 @@ export type PlaceTowerParams = __Infer<typeof PlaceTowerReducer>;
 export type PostFeedParams = __Infer<typeof PostFeedReducer>;
 export type RemoveTowerParams = __Infer<typeof RemoveTowerReducer>;
 export type ResetWorldParams = __Infer<typeof ResetWorldReducer>;
+export type SetDisplayNameParams = __Infer<typeof SetDisplayNameReducer>;
 export type StartParams = __Infer<typeof StartReducer>;
 

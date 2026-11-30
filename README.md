@@ -95,9 +95,14 @@ Want to check without building anything?
 Open the world URL on the shared screen and press **START**.
 
 Each player opens their seat URL at `/agent`, enters the join code as the
-password, and asks their agent to play. That's it.
+password, and asks their agent to play. That's it. The host registers each
+seat's public URL, so clicking a player's name in the roster opens their
+site.
 
 Keep the join code private. It's the only password.
+
+Want a different name on the shared screen? Ask your agent to set one;
+you can change it again whenever you like.
 
 Your seat also has a little public website. `/` serves `~/site`, and the
 agent knows its address. Write an `index.html` there and it's live. The

@@ -11,6 +11,7 @@ import { TowerCameraMount } from "../arena/mounts";
 import { InspectorCanvasMount } from "../canvas/mount";
 import type { Model } from "../main";
 import { Message } from "../message";
+import { playerLabel } from "./player-name";
 
 /** The draw reads in whole energy at the sizes the data authors. */
 const drawText = (draw: number): string =>
@@ -92,7 +93,7 @@ const playerRuns = (
 	return h.section(
 		[
 			h.Class("modules-player"),
-			h.Attribute("aria-label", `modules by ${player.name}`),
+			h.Attribute("aria-label", `modules by ${playerLabel(player)}`),
 		],
 		[
 			h.span(
@@ -100,7 +101,7 @@ const playerRuns = (
 					h.Class("player-chip"),
 					h.Attribute("style", `color: ${player.colour}`),
 				],
-				[player.name],
+				[playerLabel(player)],
 			),
 			towers.length === 0
 				? h.span([h.Class("panel-empty")], ["no towers yet"])
@@ -163,7 +164,7 @@ const filterRow = (model: Model, h: HtmlBuilder<Message>): Html =>
 						),
 						h.OnClick(Message.ModulesPlayerSelected({ id: player.id })),
 					],
-					[player.name],
+					[playerLabel(player)],
 				),
 			),
 			h.button(

@@ -144,6 +144,8 @@ export function encodePlayer(p: Player): EncodedPlayer {
 		identity: encodeIdentity(p.identity),
 		paletteIndex: p.paletteIndex,
 		name: p.name,
+		displayName: p.displayName,
+		siteUrl: p.siteUrl,
 		colour: p.colour,
 		credits: p.credits,
 		energyCap: p.energyCap,
@@ -161,6 +163,8 @@ export function decodePlayer(rowId: string, cells: Cells): Player {
 		identity: decodeIdentity(str(cells, "identity")),
 		paletteIndex: num(cells, "paletteIndex"),
 		name: str(cells, "name"),
+		displayName: str(cells, "displayName"),
+		siteUrl: str(cells, "siteUrl"),
 		colour: str(cells, "colour"),
 		credits: num(cells, "credits"),
 		energyCap: num(cells, "energyCap"),
@@ -217,10 +221,8 @@ export function decodeFeedRow(rowId: string, cells: Cells): FeedRow {
 		text: str(cells, "text"),
 		details: str(cells, "details"),
 		note: str(cells, "note"),
-		anchorX:
-			typeof cells.anchorX === "number" ? cells.anchorX : undefined,
-		anchorY:
-			typeof cells.anchorY === "number" ? cells.anchorY : undefined,
+		anchorX: typeof cells.anchorX === "number" ? cells.anchorX : undefined,
+		anchorY: typeof cells.anchorY === "number" ? cells.anchorY : undefined,
 	};
 }
 

@@ -15,8 +15,9 @@ HTD_JOIN_CODE=<code> bash ~/repo/play/opencode/install.sh \
 ```
 
 It calls `play/setup.sh` (the door, the workspace, the player identity),
-installs opencode 2.4.2, installs the stock coding agent with a small
-`SYSTEM.md` context plus a generated `SEAT.md`, installs the
+registers `--public-url` with the join so the roster links the player's
+name to it, installs opencode 2.4.2, installs the stock coding agent with
+a small `SYSTEM.md` context plus a generated `SEAT.md`, installs the
 model-invocable `htd` skill, and brings up two services: `opencode` on
 loopback :4096 with the join code as its basic auth password, and
 `agent-host` on the sprite's :8080 fronting it at `/agent` and the

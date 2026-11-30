@@ -194,10 +194,10 @@ wireframe's "navbar only"); the plate is the screen.
 
 Beside the truth, on its left, the **sound switch**: a speaker glyph,
 struck through while the page is muted, waving when it is open. The
-page starts muted — the sound is the spectator's choice — and a muted
-page holds no audio context at all. The sounds themselves are
-synthesized in the browser (the click, a body destroyed by archetype, a
-core hit); nothing is shipped as an asset.
+page starts open; the browser still waits for the first gesture to
+start audio. A muted page holds no audio context at all. The sounds
+themselves are synthesized in the browser (the click, a body destroyed
+by archetype, a core hit); nothing is shipped as an asset.
 
 The **Game screen** is a three-column row at full remaining height;
 at ≤ 1100px the rig stacks — the stage first, then the stat strip and
@@ -209,8 +209,10 @@ Feed stays last:
 - The **Feed rail** on the left, a fixed column on the desktop row,
   collapsible by the handle on its inner edge; at the stacked and phone
   steps it is a full-width scroll box at the very bottom. The rail holds
-  the three message classes — actions, comments, events — newest toward
-  the working area; it is the only scrolling region on the screen.
+  the three message classes — actions, comments, events — newest at the
+  top; it is the only scrolling region on the screen. The `newest first`
+  label sits in the rail head, and new rows never yank a reader who has
+  scrolled into the history.
 - The **arena** in the centre (`flex: 1`, 14px padding, the arena
   window): the stage frame keeps its 1px ring and 6px radius on the
   near-black ground. The wave line rides over the frame's top edge:
@@ -218,18 +220,22 @@ Feed stays last:
   boss round's flag when the wave carries a boss, guarded plain text
   for the counters. The stopwatch overlay sits with it.
 - The **right column**, a fixed panel, top to bottom: the time read
-  (`Time elapsed`), the stats row (Health, Kills, Deaths), the
-  players (name chips in the players' own colours, each with the
-  player's purse beside the name; clicking a chip selects that
-  player), the viewer, and the inspector. No program
-  state sits on the column at rest: the viewer and the inspector
-  answer the current selection, and with nothing selected they show
-  their empty states.
+  (`Time elapsed`), the stats row (Health, Kills, Deaths), the players,
+  the viewer, and the inspector. Each player row carries the vanity name
+  in the player's colour, the purse with a drawn coin mark, and two
+  usage bars with numbers — energy used/cap and Towers used/cap. The
+  name is the row's only control when the seat registered a public
+  site; there is no player selection. No program state sits on the
+  column at rest: the viewer and the inspector answer the current
+  Tower or enemy selection, and with nothing selected they show their
+  empty states.
 
 The **Pregame overlay** covers the Game screen, not interactable
 beneath it: the brand cascade, the waiting line, the join steps, the
-roster as players join, the kill-reward rate, and the start button —
-not gated, the screen's only mutation.
+joined-player count, the kill-reward rate, a three-picture primer
+(agent, module, Core), and the start button — not gated, the screen's
+only mutation. The primer is drawn, not a tour: three vignettes with
+one caption each.
 
 The **Modules screen**: the filter row (by player, and loaded or not),
 the Module list — one run row per Tower, grouped under each player's

@@ -184,7 +184,7 @@ fn check_player(
 /// `rng_secrets` (R33), hues from the data-authored pool (R34). Emits the
 /// join event on the feed.
 #[reducer]
-pub fn join(ctx: &ReducerContext, code: String, name: String) -> Result<(), String> {
+pub fn join(ctx: &ReducerContext, code: String, name: String, site_url: String) -> Result<(), String> {
     let identity = ctx.database_identity();
     let Some(mut w) = ctx.db.worlds().identity().find(identity) else {
         return Err("E_NO_WORLD: no world issued yet".into());
@@ -196,6 +196,7 @@ pub fn join(ctx: &ReducerContext, code: String, name: String) -> Result<(), Stri
     if name.is_empty() {
         return Err("E_MALFORMED: a player needs a name".into());
     }
+    let site_url = clean_site_url(&site_url)?;
     let roster: Vec<Player> = ctx.db.players().identity().filter(identity).collect();
     if roster.iter().any(|p| p.name == name) {
         return Err(format!("E_DUP_NAME: {name} is already on the roster (R11)"));
@@ -227,6 +228,8 @@ pub fn join(ctx: &ReducerContext, code: String, name: String) -> Result<(), Stri
         identity,
         palette_index,
         name: name.clone(),
+        display_name: String::new(),
+        site_url,
         colour,
         credits: content.economy.wallet_start as f64,
         energy_cap: content.energy_cap_base,
@@ -236,6 +239,26 @@ pub fn join(ctx: &ReducerContext, code: String, name: String) -> Result<(), Stri
         tower_tier: 0,
         wave_paid: 0.0,
     });
+    Ok(())
+}
+
+/// Set or clear a player's vanity name (anytime): the code and player id
+/// are the credential; empty clears back to the join name. The roster name
+/// stays the door's unique handle.
+#[reducer]
+pub fn set_display_name(
+    ctx: &ReducerContext,
+    code: String,
+    player_id: u32,
+    display_name: String,
+) -> Result<(), String> {
+    let identity = ctx.database_identity();
+    check_player(ctx, identity, &code, player_id)?;
+    let Some(mut player) = ctx.db.players().id().find(player_id) else {
+        return Err(format!("E_NO_PLAYER: no player {player_id} on the roster"));
+    };
+    player.display_name = clean_display_name(&display_name);
+    ctx.db.players().id().update(player);
     Ok(())
 }
 
@@ -398,6 +421,33 @@ fn clean_label(label: &str) -> String {
         .map(|c| if c == '·' { '-' } else { c })
         .collect();
     filtered.trim().chars().take(64).collect::<String>().trim().to_owned()
+}
+
+/// The player's vanity name: the feed's label rules at 32 characters,
+/// empty allowed (clears to the roster name).
+fn clean_display_name(name: &str) -> String {
+    clean_label(name).chars().take(32).collect::<String>().trim().to_owned()
+}
+
+/// The player's optional public site: empty means none; otherwise a
+/// trimmed `http(s)` URL with no control characters, at most 512
+/// characters. The host registers the seat's own address; a manual join
+/// may leave it out.
+fn clean_site_url(url: &str) -> Result<String, String> {
+    let trimmed = url.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Err("E_MALFORMED: the site URL carries control characters".into());
+    }
+    if trimmed.chars().count() > 512 {
+        return Err("E_MALFORMED: the site URL is too long".into());
+    }
+    if !(trimmed.starts_with("http://") || trimmed.starts_with("https://")) {
+        return Err("E_MALFORMED: the site URL must start with http:// or https://".into());
+    }
+    Ok(trimmed.to_owned())
 }
 
 /// A player comment attached to an action: no control characters, no

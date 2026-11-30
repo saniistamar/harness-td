@@ -25,8 +25,8 @@ export interface AudioPlayer {
 	readonly play: (cue: Cue, options?: PlayOptions) => void;
 	/** Resume the context — a gesture handler calls it, and only there. */
 	readonly unlock: () => void;
-	/** Open or close the page's voice. The page starts closed: the sound
-	 *  is the spectator's choice, not the game's. */
+	/** Open or close the page's voice. The page starts open: the room
+	 *  hears the game until someone mutes it. */
 	readonly setMuted: (muted: boolean) => void;
 	/** The page's voice, as the navbar reads it. */
 	readonly muted: () => boolean;
@@ -45,9 +45,10 @@ const MASTER_GAIN = 0.9;
 export const createPlayer = (): AudioPlayer => {
 	let context: AudioContext | null = null;
 	let master: GainNode | null = null;
-	// The page starts muted: nothing plays, and no context is made, until
-	// the spectator opens the sound.
-	let muted = true;
+	// The page starts open. The browser still holds the context suspended
+	// until the first gesture, so the first press is what actually starts
+	// the sound.
+	let muted = false;
 	const buffers = new Map<Cue, AudioBuffer>();
 	const live = new Set<AudioBufferSourceNode>();
 	const lastPlayed = new Map<Cue, number>();
@@ -81,8 +82,8 @@ export const createPlayer = (): AudioPlayer => {
 	};
 
 	const play = (cue: Cue, options?: PlayOptions): void => {
-		// A muted page is silent and holds no context: the sound is the
-		// spectator's choice, and a closed page pays nothing.
+		// A muted page is silent and holds no context; an open page pays
+		// for the context only once it has something to play.
 		if (muted) return;
 		const ctx = ensureContext();
 		if (ctx === null || master === null) return;

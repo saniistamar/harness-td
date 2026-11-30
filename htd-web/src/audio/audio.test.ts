@@ -229,35 +229,34 @@ describe("the player", () => {
 		}
 	});
 
-	test("the page starts muted: a muted player is silent and holds no context", () => {
+	test("the page starts open: the first play makes the context", () => {
 		FakeAudioContext.instances.length = 0;
 		vi.stubGlobal("AudioContext", FakeAudioContext);
 		try {
 			const player = createPlayer();
-			expect(player.muted()).toBe(true);
+			expect(player.muted()).toBe(false);
 			player.play("ui.click");
-			expect(FakeAudioContext.instances).toHaveLength(0);
-			expect(player.voices()).toBe(0);
+			expect(FakeAudioContext.instances).toHaveLength(1);
+			expect(FakeAudioContext.instances[0]?.started).toBe(1);
 		} finally {
 			vi.unstubAllGlobals();
 		}
 	});
 
-	test("opening the voice makes the context and the sound", () => {
+	test("closing the voice silences the page without dropping it", () => {
 		FakeAudioContext.instances.length = 0;
 		vi.stubGlobal("AudioContext", FakeAudioContext);
 		try {
 			const player = createPlayer();
-			player.setMuted(false);
-			expect(player.muted()).toBe(false);
 			player.play("ui.click");
 			const context = FakeAudioContext.instances[0];
 			expect(context?.started).toBe(1);
-			// Closing it again falls silent without dropping the page.
 			player.setMuted(true);
+			expect(player.muted()).toBe(true);
 			player.play("ui.click");
 			expect(context?.started).toBe(1);
-			expect(player.muted()).toBe(true);
+			player.setMuted(false);
+			expect(player.muted()).toBe(false);
 		} finally {
 			vi.unstubAllGlobals();
 		}

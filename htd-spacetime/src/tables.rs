@@ -99,6 +99,15 @@ pub struct Player {
     /// per-wave ceiling `(budget/2) × rate` caps this counter; it resets
     /// when the wave restarts on death or clears (R16).
     pub wave_paid: f64,
+    /// The player's optional vanity name (empty = use `name`): the watch
+    /// shows this, and the player may edit it at any time. Appended with a
+    /// default so the live roster migrates without a wipe.
+    #[default("")]
+    pub display_name: String,
+    /// The player's optional public site (empty when none): the host
+    /// registers the seat's URL at join, and the watch links the name.
+    #[default("")]
+    pub site_url: String,
 }
 
 /// The join code row (027 D3/R3) — one per world, PRIVATE: no client can

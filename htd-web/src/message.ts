@@ -46,6 +46,8 @@ export type FeedEntryRow = typeof FeedEntryRow.Type;
 export const HudPlayerRow = Schema.Struct({
 	id: Schema.Number,
 	name: Schema.String,
+	displayName: Schema.String,
+	siteUrl: Schema.String,
 	colour: Schema.String,
 	credits: Schema.Number,
 	energyCap: Schema.Number,
@@ -108,11 +110,10 @@ export type HudTower = typeof HudRosterEntryRow.Type;
 export const Screen = Schema.Literals(["game", "modules"]);
 export type Screen = typeof Screen.Type;
 
-/** The selection (027 D12/R7): a Tower, a player or an enemy. The enemy's
- *  u64 id rides as its decimal string (the event ring's convention). */
+/** The selection (027 D12/R7): a Tower or an enemy. The enemy's u64 id
+ *  rides as its decimal string (the event ring's convention). */
 export const Selection = Schema.Union([
 	Schema.Struct({ tag: Schema.Literals(["tower"]), id: Schema.Number }),
-	Schema.Struct({ tag: Schema.Literals(["player"]), id: Schema.Number }),
 	Schema.Struct({ tag: Schema.Literals(["enemy"]), id: Schema.String }),
 ]);
 export type Selection = typeof Selection.Type;
@@ -170,11 +171,10 @@ export const Message = defineMessageUnion({
 	// The reading navigation (027 D12: three screens; Escape returns).
 	Navigated: { screen: Screen },
 
-	// The selection (027 D12/R7): the arena picks a Tower or an enemy; a
-	// player chip picks its player; Escape clears.
+	// The selection (027 D12/R7): the arena picks a Tower or an enemy;
+	// Escape clears. A player is a read in the column, not a selection.
 	SelectedTower: { id: Schema.Number },
 	SelectedEnemy: { id: Schema.String },
-	SelectedPlayer: { id: Schema.Number },
 	SelectionCleared: {},
 	/** The store read behind a fresh enemy selection; the command answers
 	 *  with the row's viewer fields. */

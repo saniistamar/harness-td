@@ -459,6 +459,7 @@ async function printCard(
 			`    ${name.padEnd(12)} ${url === "" ? "(missing)" : `${url}/agent`}`,
 		);
 	}
+	console.log("  Names in the roster link to each player's public site.");
 	console.log("");
 	console.log("  Next");
 	console.log(

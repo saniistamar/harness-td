@@ -4,8 +4,8 @@
 // truth reads the existing shell state (the status union plus the stale
 // heartbeat flag).
 //
-// The sound switch rides beside the truth: the page's voice is the
-// spectator's choice, and the page starts closed.
+// The sound switch rides beside the truth: the page starts open, and the
+// switch is the room's mute.
 
 import type { Html, HtmlBuilder } from "foldkit/html";
 import type { Model } from "../main";
@@ -95,7 +95,7 @@ const soundIcon = (muted: boolean, h: HtmlBuilder<Message>): Html =>
 
 /** The sound switch: a toggle beside the connection truth. It carries the
  *  state in the pressed attribute and in the glyph — the page starts
- *  muted, and the press is the only thing that opens it. */
+ *  open, and the press is the room's mute. */
 const soundButton = (model: Model, h: HtmlBuilder<Message>): Html =>
 	h.button(
 		[

@@ -30,6 +30,8 @@ By default, assume the player does not know nor care about the door's syntax. Wh
 - `./htd load modules/<file>.json --tower <id>` — stage a Module. A valid
   load hot-swaps at the next tick; a refusal leaves the old Module running.
 - `./htd remove <tower>` — remove a Tower.
+- `./htd name <display>` — set the name the watchers see; it takes effect
+  at once and can be changed again at any time.
 - `./htd post <text>` — one or two sentences to the Feed.
 - `./htd reset confirm` — a new run at once; the roster stays.
 
