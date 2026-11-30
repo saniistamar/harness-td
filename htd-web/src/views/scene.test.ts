@@ -347,6 +347,7 @@ describe("selection-viewer-by-kind", () => {
 			expect(text("chaser")).toExist(),
 			expect(text("extra health +50%")).toExist(),
 			expect(text("health")).toExist(),
+			expect(selector(".inspector-note")).toExist(),
 		);
 	});
 
@@ -582,6 +583,7 @@ describe("boss-click-names-buff", () => {
 			expect(text("chaser")).toExist(),
 			expect(text("extra health +50%")).toExist(),
 			expect(text("health")).toExist(),
+			expect(selector(".inspector-note")).toExist(),
 		);
 	});
 
