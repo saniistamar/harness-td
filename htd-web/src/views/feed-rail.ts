@@ -204,7 +204,8 @@ export const feedRow = (
 
 	// The agent's own voice keeps its prose: one author line, one block.
 	if (kind === "comment") {
-		return h.div(
+		return h.keyed("div")(
+			`feed-row-${row.id}`,
 			[h.Class(classes)],
 			[
 				h.div([h.Class("feed-head-line")], [authorTag(author, h, true)]),
@@ -221,7 +222,8 @@ export const feedRow = (
 
 	const { title, facts } = splitText(row.text);
 	const details = detailPairs(row.details, [title, ...facts].join(" · "));
-	return h.div(
+	return h.keyed("div")(
+		`feed-row-${row.id}`,
 		[h.Class(classes)],
 		[
 			h.div(

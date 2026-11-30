@@ -157,8 +157,8 @@ const freshPregameWorld = async () => {
 const stageWorld = async () => {
 	await call("claim_system", [DEV_SYSTEM_TOKEN]);
 	await call("set_join_code", [DEV_SYSTEM_TOKEN, code]);
-	await call("join", [code, "ada"]);
-	await call("join", [code, "bo"]);
+	await call("join", [code, "ada", ""]);
+	await call("join", [code, "bo", ""]);
 	await call("place_tower", [code, 1, 220, 60]);
 	await call("place_tower", [code, 2, -220, -60]);
 	const boot = await readFile(
@@ -337,8 +337,12 @@ const probe = (page) =>
 				.querySelector(".wave-banner")
 				?.getAttribute("aria-label"),
 			bannerSub: texts(".banner-sub"),
-			viewerFilled: texts(".viewer .stat-value, .viewer-name, .viewer-kind"),
-			inspectorFilled: texts(".inspector .stat-value"),
+			viewerFilled: texts(
+				".viewer .stat-value, .viewer-name, .viewer-kind, .viewer-owner",
+			),
+			inspectorFilled: texts(
+				".inspector .stat-value, .inspector .stat-value-read",
+			),
 			pregame: document.querySelector(".pregame-plate") !== null,
 			pregameLines: texts(".pregame-line"),
 			// R44: the band renders bare — the element present, no contents.
@@ -520,8 +524,9 @@ const run = async () => {
 					offsetMs >= seconds * 300 &&
 					read.playerChips.length > 1
 				) {
-					const chip = page.locator(".players-row .player-chip").nth(1);
-					await chip.click();
+					await page.getByRole("button", { name: "modules" }).click();
+					await page.locator(".modules-row").first().click();
+					await page.getByRole("button", { name: "game" }).click();
 					await page.waitForTimeout(600);
 					pixelRead = await probe(page);
 					beats.selection = { at, viewport: viewport.name };
