@@ -419,6 +419,22 @@ async function readSeatName(
 	}
 }
 
+async function readSeatModel(
+	name: string,
+	opts: Options,
+): Promise<string | null> {
+	try {
+		const out = await execSprite(
+			name,
+			`node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync(process.env.HOME + '/.config/opencode/opencode.jsonc', 'utf8')); process.stdout.write(p.model || '')"`,
+			{ org: opts.org },
+		);
+		return out.trim() || null;
+	} catch {
+		return null;
+	}
+}
+
 async function printCard(
 	opts: Options,
 	players: number,
@@ -426,6 +442,7 @@ async function printCard(
 	seats: readonly Sprite[],
 	code: string,
 	worldUrl: string,
+	model?: string | null,
 ): Promise<void> {
 	console.log("");
 	console.log("  Harness TD is ready.");
@@ -452,7 +469,7 @@ async function printCard(
 	);
 	console.log("    3. Ask your agent to play.");
 	console.log("");
-	console.log(`  Seat model: ${opts.model ?? "free tier (auto)"}`);
+	console.log(`  Seat model: ${model ?? opts.model ?? "auto"}`);
 	console.log("  Manage: host.sh status · host.sh destroy");
 }
 
@@ -705,8 +722,9 @@ async function status(opts: Options): Promise<number> {
 		seats.map((seat) => readSeatName(seat.name, opts)),
 	);
 	const names = actual.map((name, index) => name ?? `Player ${index + 1}`);
+	const model = seats[0] ? await readSeatModel(seats[0].name, opts) : null;
 	if (world) {
-		await printCard(opts, seats.length, names, seats, code, world.url);
+		await printCard(opts, seats.length, names, seats, code, world.url, model);
 	} else {
 		console.log("\nWorld: (missing)");
 	}
