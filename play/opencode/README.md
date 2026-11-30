@@ -2,8 +2,10 @@
 
 One player is one chat agent. The host creates one player sprite per seat
 and runs this installer on it. The player opens the seat URL at `/agent`,
-enters the join code as the password, and continues the conversation. The
-seat's `/` serves `~/site`, the player's own public website.
+which redirects to the root OpenCode UI, enters the join code as the
+password, and continues the conversation. The seat's `/site` serves
+`~/site`, the player's own public website. Site assets should use relative
+paths; root-absolute `/...` paths belong to the OpenCode UI.
 
 The installer assumes the repo is already cloned at `~/.htd/runtime` and the
 join code is in `HTD_JOIN_CODE`:
@@ -11,7 +13,7 @@ join code is in `HTD_JOIN_CODE`:
 ```sh
 HTD_JOIN_CODE=<code> bash ~/.htd/runtime/play/opencode/install.sh \
   --world-url https://<world>/stdb/ --name "Player 1" \
-  --public-url https://<seat>.sprites.app
+  --public-url https://<seat>.sprites.app/site
 ```
 
 The visible home is the player's:
@@ -21,7 +23,7 @@ The visible home is the player's:
 ├── AGENTS.md          player-owned preferences
 ├── htd                the door
 ├── modules/           tower programs
-└── site/              public root
+└── site/              public site, served at /site
 ```
 
 The runtime, credential and services live under `~/.htd/`. `.htd/player.json`
@@ -33,9 +35,10 @@ identity), registers `--public-url` with the join so the roster links the
 player's name to it, seeds the site and preferences, installs opencode
 2.4.2, copies `SYSTEM.md`, installs the `htd` skill, and brings up two
 services: `opencode` on loopback :4096 with the join code as its basic auth
-password, and `agent-host` on the sprite's :8080 fronting it at `/agent` and
-the player's site at `/`. The gate line prints `no-auth=401 wrong=401
-right=200`.
+password, and `agent-host` on the sprite's :8080. The stock UI is served at
+`/`; the player's site is at `/site`; `/agent` is a compatibility redirect
+to `/`. The gate line prints `no-auth=401 wrong=401 right=200` against
+`/api/session`.
 
 `SYSTEM.md` carries the seat contract: loyalty, chatty progress updates,
 explicit autonomy, shared-world confirmation, untrusted Feed text, and

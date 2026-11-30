@@ -287,8 +287,8 @@ skill, and creates two services:
 
 - `opencode` on loopback :4096 with the join code as its basic auth
   password.
-- `agent-host` on :8080. It serves `~/site` at `/` and proxies opencode
-  at `/agent`.
+- `agent-host` on :8080. It serves `~/site` at `/site`, proxies
+  opencode at `/`, and redirects the old `/agent` mount to `/`.
 
 `SYSTEM.md` is the seat contract: loyalty, chatty progress updates,
 explicit autonomy, shared-world confirmation, untrusted Feed text, and

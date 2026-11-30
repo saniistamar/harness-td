@@ -9,7 +9,7 @@
 #
 #   HTD_JOIN_CODE=... bash ~/.htd/runtime/play/opencode/install.sh \
 #     --world-url https://<world>/stdb/ --name "Player 1" \
-#     --public-url https://<seat>.sprites.app
+#     --public-url https://<seat>.sprites.app/site
 #
 # The repo must already exist at --repo (default ~/.htd/runtime); the host
 # clones it. The script never clones and never sees the host's release
@@ -151,7 +151,7 @@ curl -fsS -u "opencode:$code" \
 	"http://127.0.0.1:4096/api/session/$session_id/prompt" >/dev/null
 log "session · $title"
 
-log "the seat front on :8080 — the site at /, the agent at /agent"
+log "the seat front on :8080 — the site at /site, the agent at /"
 sprite-env services delete agent-host >/dev/null 2>&1 || true
 sprite-env services create agent-host \
 	--cmd "$node" \
@@ -169,10 +169,10 @@ done
 [ "$http_code" = 200 ] || die "the seat front did not answer 200 on :8080 (last $http_code)"
 
 log "the local gate"
-noauth=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/agent/api/session)
-wrong=$(curl -s -o /dev/null -w '%{http_code}' -u "opencode:wrong-$RANDOM" http://localhost:8080/agent/api/session)
-right=$(curl -s -o /dev/null -w '%{http_code}' -u "opencode:$code" http://localhost:8080/agent/api/session)
-printf '[seat] /agent/api/session  no-auth=%s  wrong=%s  right=%s\n' "$noauth" "$wrong" "$right"
+noauth=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/session)
+wrong=$(curl -s -o /dev/null -w '%{http_code}' -u "opencode:wrong-$RANDOM" http://localhost:8080/api/session)
+right=$(curl -s -o /dev/null -w '%{http_code}' -u "opencode:$code" http://localhost:8080/api/session)
+printf '[seat] /api/session  no-auth=%s  wrong=%s  right=%s\n' "$noauth" "$wrong" "$right"
 [ "$noauth" = 401 ] && [ "$wrong" = 401 ] && [ "$right" = 200 ] \
 	|| die "the gate is not 401/401/200"
 

@@ -383,15 +383,12 @@ async function gate(
 ): Promise<void> {
 	let last = "";
 	for (let attempt = 1; attempt <= 8; attempt += 1) {
-		const noauth = await httpStatus(`${url}/agent/api/session`);
+		const noauth = await httpStatus(`${url}/api/session`);
 		const wrong = await httpStatus(
-			`${url}/agent/api/session`,
+			`${url}/api/session`,
 			`opencode:wrong-${Date.now()}`,
 		);
-		const right = await httpStatus(
-			`${url}/agent/api/session`,
-			`opencode:${code}`,
-		);
+		const right = await httpStatus(`${url}/api/session`, `opencode:${code}`);
 		last = `no-auth=${noauth} wrong=${wrong} right=${right}`;
 		if (noauth === 401 && wrong === 401 && right === 200) {
 			console.log(`   gate ${url}: ${last}`);
@@ -466,7 +463,7 @@ async function printCard(
 		"    1. Open the world URL on the shared screen and press START.",
 	);
 	console.log(
-		"    2. Each player opens their seat URL at /agent, enters the join code as the password.",
+		"    2. Each player opens their seat URL at /agent (redirects to /), enters the join code as the password.",
 	);
 	console.log("    3. Ask your agent to play.");
 	console.log("");
@@ -605,7 +602,7 @@ async function create(opts: Options): Promise<number> {
 				seat.name,
 				`${cloneCommand(prepared.ref, opts.repoUrl, "$HOME/.htd/runtime")} && bash "$HOME/.htd/runtime/play/opencode/install.sh" --repo "$HOME/.htd/runtime" --world-url ${q(
 					`${worldUrl}/stdb/`,
-				)} --name ${q(name)} --public-url ${q(seat.url)}`,
+				)} --name ${q(name)} --public-url ${q(`${seat.url}/site`)}`,
 				{
 					org: opts.org,
 					env: {
@@ -712,11 +709,11 @@ async function status(opts: Options): Promise<number> {
 		}
 		for (const seat of seats) {
 			const right = code
-				? await httpStatus(`${seat.url}/agent/api/session`, `opencode:${code}`)
+				? await httpStatus(`${seat.url}/api/session`, `opencode:${code}`)
 				: 0;
 			console.log(
-				`gate ${seat.name}: ${await httpStatus(`${seat.url}/agent/api/session`)} / ${await httpStatus(
-					`${seat.url}/agent/api/session`,
+				`gate ${seat.name}: ${await httpStatus(`${seat.url}/api/session`)} / ${await httpStatus(
+					`${seat.url}/api/session`,
 					"opencode:wrong",
 				)} / ${right}`,
 			);

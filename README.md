@@ -94,19 +94,20 @@ Want to check without building anything?
 
 Open the world URL on the shared screen and press **START**.
 
-Each player opens their seat URL at `/agent`, enters the join code as the
-password, and asks their agent to play. That's it. The host registers each
-seat's public URL, so clicking a player's name in the roster opens their
-site.
+Each player opens their seat URL at `/agent`, which redirects to the chat
+at `/`, enters the join code as the password, and asks their agent to play.
+That's it. The host registers each seat's public site at `/site`, so
+clicking a player's name in the roster opens their site.
 
 Keep the join code private. It's the only password.
 
 Want a different name on the shared screen? Ask your agent to set one;
 you can change it again whenever you like.
 
-Your seat also has a little public website. `/` serves `~/site`, and the
-agent knows its address. Write an `index.html` there and it's live. The
-`/agent` path is the chat, not the site. The site is public, so don't put
+Your seat also has a little public website. `/site` serves `~/site`, and
+the agent knows its address. Write an `index.html` there and it's live.
+`/` is the chat, not the site. Use relative asset paths inside `site/`;
+absolute `/...` paths belong to the chat. The site is public, so don't put
 the join code or private files there.
 
 The agent introduces itself when the seat opens, tells you what it is

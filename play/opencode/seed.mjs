@@ -41,7 +41,7 @@ write(
 	`# Your seat
 
 Player: ${name}
-Public page: ${publicUrl || "the URL you used to open this chat, without /agent"}
+Public page: ${publicUrl || "the public page at /site"}
 
 Harness TD is co-op tower defense. Place towers, load modules, keep the core
 alive. Your towers are yours; other players' towers are read-only. The world
@@ -92,7 +92,7 @@ if (!existsSync(site)) {
   <p class="eyebrow">HARNESS TD</p>
   <h1>${escapeHtml(name)}</h1>
   <p>This is my seat. The game runs on the shared screen.</p>
-  <p><a href="/agent/">Open the agent</a></p>
+  <p><a href="/">Open the agent</a></p>
 </main>
 </html>
 `,

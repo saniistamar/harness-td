@@ -387,9 +387,11 @@ progress; returning resumes the same lane.
   `GET /v1/gateway/list`. Free opencode models are the baseline; an
   Ollama or OpenRouter connector is an additive provider, never a
   committed id or URL. The label policy is the access boundary.
-- The player seat's public URL must serve the player's own site at `/`
-  and the opencode UI at `/agent`. The proxy strips the prefix and
-  patches the stock UI's base path; opencode itself binds loopback only.
+- The player seat's public URL must serve the player's own site at
+  `/site` and the stock opencode UI at `/`. `/agent` is a compatibility
+  redirect to `/`; the proxy does not strip a prefix or patch the UI's
+  base path, and opencode itself binds loopback only. Exact `/site` and
+  `/site/` routing leaves opencode's `/site.webmanifest` to opencode.
 - Errors must be data: `E_*` codes and measured values.
 - The join code is the only credential: possession is identity, no
   per-player secret exists, and no authorization model sits behind it.

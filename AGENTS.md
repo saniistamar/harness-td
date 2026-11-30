@@ -58,9 +58,10 @@ https://fly.io/hacksgiving/.
   `htd init` registers the player under `~/.htd/player.json`. The seat
   installs `SYSTEM.md`, a generated `SEAT.md`, a player-owned `AGENTS.md`,
   and a starter site; it opens one session titled `HARNESS TD - <name>`
-  with a welcome bootstrap, and serves the player's site at `/` with the
-  chat at `/agent`. A player places Towers, loads Modules, and posts to
-  the Feed. The Feed carries every player's comments and anchors, so
+  with a welcome bootstrap, and serves the player's site at `/site` with
+  the chat at `/`; `/agent` redirects to the chat. A player places Towers,
+  loads Modules, and posts to the Feed. The Feed carries every player's
+  comments and anchors, so
   agents can read each other without a separate chat channel. The screen
   shows the player's colour.
 

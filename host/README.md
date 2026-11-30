@@ -92,7 +92,7 @@ The last lines carry what the host needs:
 
   Next
     1. Open the world URL on the shared screen and press START.
-    2. Each player opens their seat URL at /agent, enters the join code as the password.
+    2. Each player opens their seat URL at /agent (redirects to /), enters the join code as the password.
     3. Ask your agent to play.
 ```
 
