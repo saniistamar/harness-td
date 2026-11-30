@@ -112,7 +112,7 @@ export default openSlideConfig;
 `.github/workflows/pages.yml` runs only this folder:
 
 - checkout, node and pnpm
-- `configure-pages` with `enablement: true`
+- `configure-pages`
 - `pnpm -C pages install --frozen-lockfile`
 - `pnpm -C pages build`
 - copy `index.html` to `404.html`
@@ -124,10 +124,10 @@ deployment list; `pages/dist` is the artifact.
 ## Local check
 
 ```sh
-mise exec -- pnpm -C pages install --frozen-lockfile
-mise exec -- pnpm -C pages build
+pnpm -C pages install --frozen-lockfile
+pnpm -C pages build
 cp pages/dist/index.html pages/dist/404.html
-mise exec -- pnpm -C pages preview
+pnpm -C pages preview
 ```
 
 Then `http://localhost:5173/harness-td/s/handbook`.
@@ -144,7 +144,8 @@ Then `http://localhost:5173/harness-td/s/handbook`.
   `harness-td-game` still use it. Do not add those decks to `decks.json`
   until they are retired or repaired.
 - A custom domain changes the base to `/` and adds a `CNAME`.
-- The first deploy needs Pages → Source: GitHub Actions. The workflow's
-  `configure-pages` can enable it.
+- The first deploy needs Pages → Source: GitHub Actions. The workflow
+  cannot enable it with the default `GITHUB_TOKEN`; enable the site once
+  in the repository settings.
 - The hosting URL is recorded outside `slides/`; the journal entry at
   rcc carries it.

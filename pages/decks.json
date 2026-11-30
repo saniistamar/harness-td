@@ -1,4 +1,4 @@
 {
 	"decks": ["handbook"],
-	"files": ["harness-td-pie/tokens.ts"]
+	"files": ["harness-td-pie/tokens.ts", ".folders.json"]
 }

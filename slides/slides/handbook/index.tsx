@@ -2006,7 +2006,7 @@ const Trick: Page = () => (
 				<Terminal
 					lines={[
 						"$ htd load modules/boot.json --tower 1",
-						"accepted · tower 1 · energy 12 / 30",
+						"accepted · module loaded",
 					]}
 				/>
 			</div>
@@ -2014,7 +2014,7 @@ const Trick: Page = () => (
 				<Label>the same load, in the Feed</Label>
 				<FeedRow
 					who="player 1"
-					what="load"
+					what="module loaded"
 					detail="tower: 1 · module: boot"
 					tone={P1}
 				/>
@@ -2052,10 +2052,10 @@ const Like: Page = () => (
 			<p style={{ ...bodyBase, fontSize: 30, marginTop: 20 }}>The Pie is your core, and it's just irresistible. Waves of enemies are coming to have a bite. You must protect it!</p>
 			<div style={{ marginTop: 22 }}>
 				<Label>the Feed</Label>
-				<FeedRow who="system" what="join" detail="player 1" tone={C.muted} />
+				<FeedRow who="player 1" what="tower placed" detail="tower: 1" tone={P1} />
 				<FeedRow
 					who="player 1"
-					what="load"
+					what="module loaded"
 					detail="tower: 1 · module: boot"
 					tone={P1}
 				/>
@@ -2129,8 +2129,8 @@ const How: Page = () => (
 					files, its modules, its site
 				</div>
 				<div>
-					<span style={{ color: C.ivory }}>the agent cannot change:</span> the
-					world, other players
+					<span style={{ color: C.ivory }}>the game owns:</span> the world,
+					the shared health, every player's seat
 				</div>
 			</div>
 			<div
@@ -2467,7 +2467,7 @@ const Join: Page = () => (
 						margin: "8px 0 0",
 					}}
 				>
-					<span style={inlineCode}>/</span> serves{" "}
+					<span style={inlineCode}>/site</span> serves{" "}
 					<span style={inlineCode}>~/site</span>. Write{" "}
 					<span style={inlineCode}>index.html</span> there and it's live. The
 					site is public; keep the code off it.

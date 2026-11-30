@@ -31,8 +31,6 @@ jobs:
           cache-dependency-path: pages/pnpm-lock.yaml
 
       - uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Install
         run: pnpm -C pages install --frozen-lockfile
