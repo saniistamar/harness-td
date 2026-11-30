@@ -20,17 +20,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: jdx/mise-action@v2
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.23.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: pnpm
+          cache-dependency-path: pages/pnpm-lock.yaml
 
       - uses: actions/configure-pages@v5
         with:
           enablement: true
 
       - name: Install
-        run: mise exec -- pnpm -C pages install --frozen-lockfile
+        run: pnpm -C pages install --frozen-lockfile
 
       - name: Build
-        run: mise exec -- pnpm -C pages build
+        run: pnpm -C pages build
 
       - name: Deep-link fallback
         run: cp pages/dist/index.html pages/dist/404.html

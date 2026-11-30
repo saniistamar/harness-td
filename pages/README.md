@@ -111,7 +111,7 @@ export default openSlideConfig;
 
 `.github/workflows/pages.yml` runs only this folder:
 
-- checkout, mise, node and pnpm
+- checkout, node and pnpm
 - `configure-pages` with `enablement: true`
 - `pnpm -C pages install --frozen-lockfile`
 - `pnpm -C pages build`
