@@ -410,7 +410,7 @@ async function readSeatName(
 	try {
 		const out = await execSprite(
 			name,
-			`node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync(process.env.HOME + '/player.json', 'utf8')); process.stdout.write(p.name)"`,
+			`node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync(process.env.HOME + '/.htd/player.json', 'utf8')); process.stdout.write(p.name)"`,
 			{ org: opts.org },
 		);
 		return out.trim() || null;
@@ -603,7 +603,7 @@ async function create(opts: Options): Promise<number> {
 			);
 			await execSprite(
 				seat.name,
-				`${cloneCommand(prepared.ref, opts.repoUrl)} && bash ~/repo/play/opencode/install.sh --world-url ${q(
+				`${cloneCommand(prepared.ref, opts.repoUrl, "$HOME/.htd/runtime")} && bash "$HOME/.htd/runtime/play/opencode/install.sh" --repo "$HOME/.htd/runtime" --world-url ${q(
 					`${worldUrl}/stdb/`,
 				)} --name ${q(name)} --public-url ${q(seat.url)}`,
 				{

@@ -1,10 +1,10 @@
-// The credential (027 D13): `player.json` beside the agent, written by
+// The credential (027 D13): `.htd/player.json` beside the agent, written by
 // `htd init` — the join code, the minted id, the name, the colour. Every
 // player verb carries (code, playerId) from it (D3); the system-shaped
 // verbs (state, catalog, feed, watch) read without it. A holder of the
 // code is who they say they are: there is no other secret (D2).
 
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DoorError } from "./client.js";
 
@@ -20,17 +20,21 @@ export interface Credential {
 const CREDENTIAL_FILE = "player.json";
 
 /**
- * Reads `player.json` from the working directory (the workspace root the
- * `htd` wrapper runs from), or the path `HTD_PLAYER` names. Missing file:
- * null — the player verbs refuse and point at `htd init`. A file that
- * does not parse or lacks the fields is a broken registration, refused
- * loudly rather than silently ignored.
+ * Reads the seat's credential. `HTD_PLAYER` wins; otherwise the seat's
+ * `.htd/player.json`; the legacy root `player.json` remains readable for
+ * an older workspace. Missing: null — the player verbs refuse and point
+ * at `htd init`. A file that does not parse or lacks the fields is a
+ * broken registration, refused loudly rather than silently ignored.
  */
 export function readCredential(
 	env: Readonly<Record<string, string | undefined>>,
 	cwd = process.cwd(),
 ): Credential | null {
-	const path = env.HTD_PLAYER ?? join(cwd, CREDENTIAL_FILE);
+	const candidates = env.HTD_PLAYER
+		? [env.HTD_PLAYER]
+		: [join(cwd, ".htd", CREDENTIAL_FILE), join(cwd, CREDENTIAL_FILE)];
+	const path = candidates.find((candidate) => existsSync(candidate));
+	if (path === undefined) return null;
 	let raw: string;
 	try {
 		raw = readFileSync(path, "utf8");
@@ -44,7 +48,7 @@ export function readCredential(
 		throw new DoorError(`${path} does not parse — run \`htd init\` again`, 1);
 	}
 	if (typeof parsed !== "object" || parsed === null) {
-		throw new DoorError(`${path} is not a player.json — run \`htd init\``, 1);
+		throw new DoorError(`${path} is not a credential — run \`htd init\``, 1);
 	}
 	const record = parsed as Record<string, unknown>;
 	const code = record.code;
@@ -76,5 +80,5 @@ export function readCredential(
 
 /** The player verbs' refusal when no registration is beside the caller. */
 export function credentialMissing(): DoorError {
-	return new DoorError("no player.json here — run `htd init` first", 1);
+	return new DoorError("no .htd/player.json here — run `htd init` first", 1);
 }

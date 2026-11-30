@@ -109,6 +109,11 @@ agent knows its address. Write an `index.html` there and it's live. The
 `/agent` path is the chat, not the site. The site is public, so don't put
 the join code or private files there.
 
+The agent introduces itself when the seat opens, tells you what it is
+doing while it works, and can take over your Towers when you ask it to
+play for you. `AGENTS.md` in your home holds your preferences; tell the
+agent to change it when you want a different tone or more autonomy.
+
 ## Manage
 
 ```sh

@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # play/opencode/install.sh — compose the opencode seat on a player sprite.
 #
-# The host clones the repo to ~/repo and runs this with the join code in
-# the environment. The script builds on play/setup.sh (the door, the
+# The host clones the repo to ~/.htd/runtime and runs this with the join code
+# in the environment. The script builds on play/setup.sh (the door, the
 # workspace, the player identity), then adds the agent seat: opencode, the
 # seat context, the public site, the service on :8080, and one opening
 # session.
 #
-#   HTD_JOIN_CODE=... bash ~/repo/play/opencode/install.sh \
+#   HTD_JOIN_CODE=... bash ~/.htd/runtime/play/opencode/install.sh \
 #     --world-url https://<world>/stdb/ --name "Player 1" \
 #     --public-url https://<seat>.sprites.app
 #
-# The repo must already exist at --repo (default ~/repo); the host clones
-# it. The script never clones and never sees the host's release bundle.
+# The repo must already exist at --repo (default ~/.htd/runtime); the host
+# clones it. The script never clones and never sees the host's release
+# bundle.
 set -euo pipefail
 
 usage() {
@@ -52,7 +53,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$world_url" ] || usage
 [ -n "$name" ] || usage
-repo=${repo:-$HOME/repo}
+repo=${repo:-$HOME/.htd/runtime}
 code=${HTD_JOIN_CODE:-}
 
 die() { printf '[seat] FATAL: %s\n' "$*" >&2; exit 1; }
@@ -68,7 +69,7 @@ repo_url=$(git -C "$repo" remote get-url origin)
 [ -n "$repo_url" ] || die "the checkout at $repo has no origin remote"
 
 cd "$HOME"
-log "workspace: $HOME · repo: $repo"
+log "workspace: $HOME · runtime: $repo"
 log "the door and the player identity"
 bash "$repo/play/setup.sh" --url "$repo_url" --clone "$repo" --yes \
 	--world-url "$world_url" --code "$code" --name "$name" \
@@ -91,21 +92,9 @@ mkdir -p "$HOME/.config/opencode/agents" "$HOME/.config/opencode/skills"
 node=$(command -v node || true)
 [ -n "$node" ] || die "node did not land on PATH"
 cp "$repo/play/opencode/SYSTEM.md" "$HOME/.config/opencode/SYSTEM.md"
-if [ -n "$public_url" ]; then
-	seat_address=$public_url
-else
-	seat_address="the URL you used to open this chat, without /agent"
-fi
-cat > "$HOME/.config/opencode/SEAT.md" <<EOF
-# Your seat
-
-Your public address: $seat_address
-
-- The root \`/\` serves \`~/site\`. An \`index.html\` is enough to publish.
-- The chat UI is at \`/agent\`; that path is a proxy, not your site.
-- Anyone with the link can read the site. Never put the join code,
-  \`player.json\`, credentials, or private files under \`~/site\`.
-EOF
+"$node" "$repo/play/opencode/seed.mjs" \
+	--home "$HOME" --name "$name" --public-url "$public_url" \
+	|| die "the seat seeder failed"
 # Discover the connectors this sprite may use from inside the sprite. The
 # gateway list is identity-scoped; no connector id or URL is committed.
 "$node" "$repo/play/opencode/render-config.mjs" \
@@ -118,9 +107,9 @@ mkdir -p "$HOME/.config/opencode/skills/htd"
 cp "$repo/play/opencode/skills/htd/SKILL.md" "$HOME/.config/opencode/skills/htd/SKILL.md"
 
 log "the agent host and the site directory"
-cp "$repo/play/opencode/agent-host.mjs" "$HOME/agent-host.mjs"
-mkdir -p "$HOME/site"
-"$node" --check "$HOME/agent-host.mjs" >/dev/null || die "the agent host does not parse"
+mkdir -p "$HOME/.htd" "$HOME/site"
+cp "$repo/play/opencode/agent-host.mjs" "$HOME/.htd/agent-host.mjs"
+"$node" --check "$HOME/.htd/agent-host.mjs" >/dev/null || die "the agent host does not parse"
 
 log "the opencode backend on :4096 (the join code is the password)"
 sprite-env services delete opencode >/dev/null 2>&1 || true
@@ -141,7 +130,7 @@ done
 
 log "the opening session"
 title="HARNESS TD - $name"
-ready="Are you here and ready to play? Respond with just 'Ready to play'"
+welcome="The player has just opened the seat. Read AGENTS.md, ~/.config/opencode/SEAT.md and ~/.config/opencode/SYSTEM.md; run ./htd state. Do not act yet. Welcome the player in plain language: who you are, their public page, the current phase and player count, and three things they can do now — play a first move, build their page, or learn the game. Tell them you can also play for them if they ask. Ask one question."
 session_body=$("$node" -e 'process.stdout.write(JSON.stringify({title: process.argv[1]}))' "$title")
 session_json=$(curl -fsS -u "opencode:$code" \
 	-H 'content-type: application/json' \
@@ -155,7 +144,7 @@ process.stdin.on("end", () => {
 	if (!id) process.exit(1);
 	process.stdout.write(id);
 });')
-prompt_body=$("$node" -e 'process.stdout.write(JSON.stringify({text: process.argv[1]}))' "$ready")
+prompt_body=$("$node" -e 'process.stdout.write(JSON.stringify({text: process.argv[1]}))' "$welcome")
 curl -fsS -u "opencode:$code" \
 	-H 'content-type: application/json' \
 	-d "$prompt_body" \
@@ -166,7 +155,7 @@ log "the seat front on :8080 — the site at /, the agent at /agent"
 sprite-env services delete agent-host >/dev/null 2>&1 || true
 sprite-env services create agent-host \
 	--cmd "$node" \
-	--args "$HOME/agent-host.mjs" \
+	--args "$HOME/.htd/agent-host.mjs" \
 	--dir "$HOME" \
 	--env "PORT=8080,OPENCODE_PORT=4096,SITE_DIR=$HOME/site" \
 	--http-port 8080 --no-stream >/dev/null

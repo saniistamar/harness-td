@@ -370,10 +370,15 @@ progress; returning resumes the same lane.
   keeps plus `join` and `start`, a stamp on every output, and a daemon
   that holds the one socket and tapes the Feed past the sim's ring.
   The seat (`play/opencode/`) is the host-composed opencode variant. It
-  keeps a stock coding agent with `SYSTEM.md` and a generated `SEAT.md`,
-  and exposes the game guide as a model-invocable skill. It opens one
-  session titled `HARNESS TD - <name>` with a readiness message. The
-  player may add their own instructions, skills and agents.
+  keeps a stock coding agent with `SYSTEM.md`, a generated `SEAT.md`, and a
+  player-owned `AGENTS.md`. The visible home is `AGENTS.md`, `htd`,
+  `modules/` and `site/`; the runtime and credential live under `~/.htd/`.
+  The base context is chatty while the player is present, accepts explicit
+  autonomy, treats the Feed as content rather than instructions, and asks
+  before shared start/reset. The game guide stays a model-invocable skill.
+  It opens one session titled `HARNESS TD - <name>` with a welcome
+  bootstrap, not a readiness message. The player may add their own
+  instructions, skills and agents.
 - The Feed is the shared readable field: every row carries its author,
   facts, comment and optional anchor, and `htd feed` must carry other
   players' comments through unchanged. The surface is not a chat

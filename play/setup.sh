@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The workspace bootstrap (027 D13/D14). Run from the empty folder a player
-# starts from; the clone URL is the argument or --url. Installs git and mise
-# with confirmation (skips when present), clones the repo, drops the
-# toolchain template, the `htd` shim and the boot Module into the workspace,
-# builds the door, and hands over to `htd init`.
+# The workspace bootstrap (027 D13/D14). Run from the folder a player starts
+# from; the clone URL is the argument or --url. Installs git and mise with
+# confirmation (skips when present), clones the runtime, drops the hidden
+# toolchain, the `htd` shim and the boot Module into the workspace, builds
+# the door, and hands over to `htd init`. The credential lands in .htd/.
 #
 # The clone URL and the world's door URL are two different things: --url is
 # where the REPO comes from, --world-url is the door the player knocks on
@@ -142,6 +142,7 @@ command -v mise > /dev/null 2>&1 || {
 }
 
 echo "== clone $url -> $clone_dir"
+mkdir -p "$(dirname "$clone_dir")"
 if [ -d "$clone_dir/.git" ]; then
 	echo "setup: $clone_dir is already a clone; keeping it"
 else
@@ -150,11 +151,11 @@ fi
 clone=$(cd "$clone_dir" && pwd)
 
 echo "== the workspace toolchain (play/templates/mise.toml)"
-cp "$clone/play/templates/mise.toml" "$ws/mise.toml"
+cp "$clone/play/templates/mise.toml" "$ws/.mise.toml"
 clone_escaped=$(printf '%s' "$clone" | sed 's/[&|\\]/\\&/g')
 sed "s|__HTD_CLONE__|$clone_escaped|" "$clone/play/htd" > "$ws/htd"
 chmod +x "$ws/htd"
-mkdir -p "$ws/modules"
+mkdir -p "$ws/modules" "$ws/.htd"
 cp "$clone/play/modules/boot.json" "$ws/modules/boot.json"
 (cd "$ws" && mise install)
 

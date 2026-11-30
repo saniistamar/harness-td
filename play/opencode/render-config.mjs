@@ -161,6 +161,7 @@ const config = {
 	instructions: [
 		"~/.config/opencode/SYSTEM.md",
 		"~/.config/opencode/SEAT.md",
+		"~/AGENTS.md",
 	],
 	...(Object.keys(providers).length > 0 ? { providers } : {}),
 };

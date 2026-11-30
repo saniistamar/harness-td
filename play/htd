@@ -1,11 +1,14 @@
 #!/bin/sh
 # htd — the player's door shim (027 D13). play/setup.sh drops it at the
-# workspace root, baking in the clone's path (__HTD_CLONE__); HTD_REPO
-# overrides. Runs the repo clone's htdctl through mise; `htd init` is the
-# register (the clone's play/init.ts), every other verb is the door.
+# workspace root, baking in the hidden runtime path (__HTD_CLONE__); HTD_REPO
+# overrides. Runs the runtime's htdctl through mise; `htd init` is the
+# register (the runtime's play/init.ts), every other verb is the door.
+# The credential defaults beside the runtime at .htd/player.json.
 set -eu
 
 clone=${HTD_REPO:-__HTD_CLONE__}
+: "${HTD_PLAYER:=$PWD/.htd/player.json}"
+export HTD_PLAYER
 cli="$clone/htdctl/dist/cli.js"
 if [ ! -f "$cli" ]; then
 	echo "htd: no door at $cli — run the workspace setup script first" >&2

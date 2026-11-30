@@ -1,7 +1,7 @@
 // htd init — the register (027 D13, R4, R14). Asks for the URL and the join
 // code, shows the roster, then either creates a player (`join(code, name)`
 // — creating closes at start) or adopts an existing one (works at any time).
-// Writes `player.json` — exactly the field names the door reads, mode 600 —
+// Writes `~/.htd/player.json` — exactly the field names the door reads, mode 600 —
 // and a workspace .gitignore naming it. Ends with "start your agent".
 //
 // Mechanism (the repo's sanctioned script path): the generated bindings in
@@ -15,10 +15,11 @@ import {
 	appendFileSync,
 	chmodSync,
 	existsSync,
+	mkdirSync,
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import readline from "node:readline/promises";
 import { DbConnection, tables } from "../scripts/module_bindings/index.ts";
 import type { Player, World } from "../scripts/module_bindings/types.ts";
@@ -48,9 +49,9 @@ Usage: htd init [--url <base>] [--code <code>] [--db <name>]
   --name <name>     create a new player (creating closes at start)
   --player <name>   adopt an existing player (works at any time)
 
-With no flags, init asks. Writes player.json (mode 600) and .gitignore in
-the working directory. Every player reducer carries (code, playerId); keep
-player.json private.
+With no flags, init asks. Writes .htd/player.json (mode 600) and a
+.gitignore in the working directory. Every player reducer carries
+(code, playerId); keep the credential private.
 Exit codes: 0 done · 1 refused or unmet · 2 usage or transport.`;
 
 interface Flags {
@@ -311,20 +312,23 @@ function writePlayerJson(
 		siteUrl: string;
 	},
 ): void {
-	const file = join(ws, "player.json");
+	const file = process.env.HTD_PLAYER ?? join(ws, ".htd", "player.json");
+	mkdirSync(dirname(file), { recursive: true });
 	writeFileSync(file, `${JSON.stringify(player, null, "\t")}\n`, {
 		mode: 0o600,
 	});
 	chmodSync(file, 0o600);
 
-	// R14: the code's containment — the workspace never commits the code.
+	// The code's containment: the workspace never commits the code. A
+	// credential outside the workspace has no workspace ignore to add.
+	const inside = relative(ws, file);
+	if (inside.startsWith("..") || inside === "") return;
+	const entry = inside.split(sep)[0] ?? inside;
 	const gitignore = join(ws, ".gitignore");
 	if (!existsSync(gitignore)) {
-		writeFileSync(gitignore, "player.json\n");
-	} else if (
-		!readFileSync(gitignore, "utf8").split(/\r?\n/).includes("player.json")
-	) {
-		appendFileSync(gitignore, "player.json\n");
+		writeFileSync(gitignore, `${entry}\n`);
+	} else if (!readFileSync(gitignore, "utf8").split(/\r?\n/).includes(entry)) {
+		appendFileSync(gitignore, `${entry}\n`);
 	}
 }
 
@@ -360,7 +364,7 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
 		out(
 			`${how} · ${row.name} · id ${row.id} · colour ${row.colour} · at ${url}`,
 		);
-		out("player.json written (mode 600, gitignored)");
+		out("player credential written to .htd/player.json (mode 600, gitignored)");
 		out("start your agent");
 		return EXIT_DONE;
 	} finally {

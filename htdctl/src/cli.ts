@@ -54,7 +54,7 @@ the arena (place, load, remove, reset; post takes --anchor alone).
   daemon status|stop
 
 Player verbs (join buys the seat; name, place, remove, load, post, reset
-carry it) read player.json from this folder — "htd init" writes it. The
+carry it) read .htd/player.json from this folder — "htd init" writes it. The
 system-shaped verbs (state, catalog, feed, watch) read without one.
 
 Env: HTD_URL (default http://127.0.0.1:8080/stdb/), HTD_DB (default htd),

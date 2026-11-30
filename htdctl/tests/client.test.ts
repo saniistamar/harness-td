@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer, type RequestListener } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -244,6 +244,25 @@ describe("the credential", () => {
 		});
 	});
 
+	test("reads the hidden seat credential by default", () => {
+		const dir = mkdtempSync(join(tmpdir(), "htdctl-cred-"));
+		mkdirSync(join(dir, ".htd"));
+		writeFileSync(
+			join(dir, ".htd", "player.json"),
+			JSON.stringify({
+				code: "GLUE",
+				playerId: 3,
+				name: "mem",
+				colour: "#6a8df5",
+			}),
+		);
+		expect(readCredential({}, dir)).toMatchObject({
+			code: "GLUE",
+			playerId: 3,
+			name: "mem",
+		});
+	});
+
 	test("a missing file is no credential; a broken one refuses loudly", () => {
 		expect(readCredential({})).toBeNull();
 		const dir = mkdtempSync(join(tmpdir(), "htdctl-cred-"));
@@ -264,7 +283,9 @@ describe("the player verbs refuse without player.json", () => {
 				return (
 					error instanceof DoorError &&
 					error.exitCode === 1 &&
-					/no player\.json here — run `htd init` first/.test(error.message)
+					/no \.htd\/player\.json here — run `htd init` first/.test(
+						error.message,
+					)
 				);
 			});
 		await refuses(() => placeVerb(door, ["300", "0"], new Map()));

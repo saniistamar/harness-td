@@ -20,6 +20,7 @@ while [[ $# -gt 0 ]]; do
 	esac
 done
 export HTD_URL=$url
+export HTD_PLAYER=$out/player.json
 
 [[ -n $code ]] || { echo "first-session needs the join code: --code or HTD_CODE" >&2; exit 2; }
 
@@ -48,11 +49,11 @@ colour=$(grep -oE '#[0-9a-f]{6}' "$out/join.txt" | head -1)
 node -e '
 const fs = require("fs");
 const [id, colour, url, code] = process.argv.slice(1);
-fs.writeFileSync("player.json", JSON.stringify(
+fs.writeFileSync(process.env.HTD_PLAYER, JSON.stringify(
 	{ url, code, playerId: Number(id), name: "first-player", colour }, null, 2,
 ));
 ' "$player_id" "$colour" "$url" "$code"
-trap 'rm -f player.json' EXIT
+trap 'rm -f "$HTD_PLAYER"' EXIT
 
 echo "== the first load (a tower the player does not own yet re-owns)"
 htdctl load "$root/tests/fixtures/boot.json" --tower 1 > "$out/load.txt"

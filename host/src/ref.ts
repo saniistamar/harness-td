@@ -32,18 +32,24 @@ export function isSha(ref: string): boolean {
 	return /^[0-9a-f]{40}$/.test(ref);
 }
 
-/** A command string for the sprite shell; the repo ends at ~/repo. */
-export function cloneCommand(ref: string, repoUrl: string): string {
+/** A command string for the sprite shell; `dir` is a shell path expression
+ *  such as `$HOME/repo`, double-quoted at every use. */
+export function cloneCommand(
+	ref: string,
+	repoUrl: string,
+	dir = "$HOME/repo",
+): string {
+	const target = `"${dir}"`;
 	if (isSha(ref)) {
 		return [
-			"rm -rf ~/repo",
-			"mkdir -p ~/repo",
-			"cd ~/repo",
+			`rm -rf ${target}`,
+			`mkdir -p ${target}`,
+			`cd ${target}`,
 			"git init -q",
 			`git remote add origin ${q(repoUrl)}`,
 			`git fetch -q --depth 1 origin ${q(ref)}`,
 			"git checkout -q FETCH_HEAD",
 		].join(" && ");
 	}
-	return `rm -rf ~/repo && git clone -q --depth 1 --branch ${q(ref)} ${q(repoUrl)} ~/repo`;
+	return `rm -rf ${target} && mkdir -p "$(dirname ${target})" && git clone -q --depth 1 --branch ${q(ref)} ${q(repoUrl)} ${target}`;
 }

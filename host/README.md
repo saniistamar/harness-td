@@ -97,7 +97,8 @@ The last lines carry what the host needs:
 ```
 
 The join code is a credential. It lives in `/srv/htd/secrets.env` on the
-world and in `player.json` on each seat. It never enters the repository.
+world and in `~/.htd/player.json` on each seat. It never enters the
+repository.
 
 ## Options
 

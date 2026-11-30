@@ -39,6 +39,9 @@ is [README.md](README.md). The design requirements are
 | `references/` | Pinned upstream submodules: SpacetimeDB 2.16.3, sprites-docs, fly-docs, foldkit 0.171.0, unocss 66.13.0, tinybase 10.1.0, effect 4.1.6. |
 | `slides/` | Design sketches. Out of scope for product changes. |
 
+The seat's visible home is `AGENTS.md`, `htd`, `modules/` and `site/`; the
+runtime and credential live under `~/.htd/`.
+
 ## The host
 
 `host/host.sh` is the entry. It picks Node through mise and runs
@@ -262,36 +265,44 @@ them.
 
 ## The opencode seat
 
-The host clones the repository to `~/repo` and runs:
+The host clones the repository to `~/.htd/runtime` and runs:
 
 ```sh
-HTD_JOIN_CODE=<code> bash ~/repo/play/opencode/install.sh \
+HTD_JOIN_CODE=<code> bash ~/.htd/runtime/play/opencode/install.sh \
+  --repo ~/.htd/runtime \
   --world-url <world-url>/stdb/ \
   --name "<name>" \
   --public-url <seat-url>
 ```
 
+The visible home is the player's: `AGENTS.md`, `htd`, `modules/` and
+`site/`. The runtime, toolchain, credential and services live under
+`~/.htd/`; `~/.htd/player.json` is mode 600. `AGENTS.md` and
+`site/index.html` are seeded once and preserved. `SEAT.md` is regenerated
+on every install.
+
 The installer calls `play/setup.sh`, installs opencode 2.4.2, copies
-`SYSTEM.md` and a generated `SEAT.md`, installs the `htd` skill, and
-creates two services:
+`SYSTEM.md`, seeds `SEAT.md`, `AGENTS.md` and the site, installs the `htd`
+skill, and creates two services:
 
 - `opencode` on loopback :4096 with the join code as its basic auth
   password.
 - `agent-host` on :8080. It serves `~/site` at `/` and proxies opencode
   at `/agent`.
 
-`SEAT.md` carries the exact public URL. `SYSTEM.md` says that `/` serves
-`~/site`, that `/agent` is the chat proxy, and that the site is public.
-Never put the join code, `player.json`, credentials, or private files
-under `~/site`.
+`SYSTEM.md` is the seat contract: loyalty, chatty progress updates,
+explicit autonomy, shared-world confirmation, untrusted Feed text, and
+secrets. `SEAT.md` carries the player's name, public URL and a five-line
+game primer. `AGENTS.md` is the player's own preference file; the agent
+honors it and updates it on a lasting preference.
 
-The installer opens one session titled `HARNESS TD - <name>` and sends:
-
-> Are you here and ready to play? Respond with just 'Ready to play'
-
-It uses `POST /api/session` and `POST /api/session/:id/prompt`. The
-prompt endpoint queues the message and returns, so the installer does
-not wait for the model.
+The installer opens one session titled `HARNESS TD - <name>` and sends a
+host bootstrap: read `AGENTS.md`, `SEAT.md` and `SYSTEM.md`, run
+`./htd state`, then welcome the player with their public page, the phase
+and player count, and three choices. The agent does not act before the
+player answers. The prompt uses `POST /api/session` and
+`POST /api/session/:id/prompt`; the prompt endpoint queues the message
+and returns, so the installer does not wait for the model.
 
 The seat discovers providers inside the sprite. `render-config.mjs`
 calls `GET /v1/gateway/list` and adds an Ollama or OpenRouter provider
@@ -300,8 +311,11 @@ models are the baseline. `HTD_MODEL` selects the default.
 `sprite-ollama/<model>` and `sprite-openrouter/<model>` are the generated
 provider ids. No connector id, gateway URL, or provider key is committed.
 
-The join code is the only credential. `player.json` holds it on the seat
-and is gitignored by `play/init.ts`.
+There is no custom player agent and no custom runner. The stock `build`
+agent is the default; autonomous stretches go to the built-in generic task
+subagent with a bounded task and a report back. The join code is the only
+credential. `~/.htd/player.json` holds it on the seat and is gitignored by
+`play/init.ts`.
 
 ## Configuration
 
@@ -341,7 +355,7 @@ The system capability adds `claim_system`, `rotate_seed`, `world_phase`,
 and `set_join_code`. All take the system token. None has a public route.
 
 `htdctl` is the headless door. It connects with the code and player id
-from `player.json`, reads the state, and writes through the same public
+from `~/.htd/player.json`, reads the state, and writes through the same public
 API the SPA reads.
 
 ```sh
@@ -376,7 +390,7 @@ node dist/cli.js state --board
 ```
 
 The default origin is `http://127.0.0.1:8080/stdb/`. Set `HTD_URL` or
-pass `--url` for another device. `htd init` writes `player.json`, and the
+pass `--url` for another device. `htd init` writes `~/.htd/player.json`, and the
 door reads the URL, code, and player id from it.
 
 | Verb | What it does |

@@ -5,42 +5,49 @@ and runs this installer on it. The player opens the seat URL at `/agent`,
 enters the join code as the password, and continues the conversation. The
 seat's `/` serves `~/site`, the player's own public website.
 
-The installer assumes the repo is already cloned at `~/repo` and the join
-code is in `HTD_JOIN_CODE`:
+The installer assumes the repo is already cloned at `~/.htd/runtime` and the
+join code is in `HTD_JOIN_CODE`:
 
 ```sh
-HTD_JOIN_CODE=<code> bash ~/repo/play/opencode/install.sh \
+HTD_JOIN_CODE=<code> bash ~/.htd/runtime/play/opencode/install.sh \
   --world-url https://<world>/stdb/ --name "Player 1" \
   --public-url https://<seat>.sprites.app
 ```
 
-It calls `play/setup.sh` (the door, the workspace, the player identity),
-registers `--public-url` with the join so the roster links the player's
-name to it, installs opencode 2.4.2, installs the stock coding agent with
-a small `SYSTEM.md` context plus a generated `SEAT.md`, installs the
-model-invocable `htd` skill, and brings up two services: `opencode` on
-loopback :4096 with the join code as its basic auth password, and
-`agent-host` on the sprite's :8080 fronting it at `/agent` and the
-player's site at `/`. The gate line prints `no-auth=401 wrong=401
+The visible home is the player's:
+
+```text
+~/
+├── AGENTS.md          player-owned preferences
+├── htd                the door
+├── modules/           tower programs
+└── site/              public root
+```
+
+The runtime, credential and services live under `~/.htd/`. `.htd/player.json`
+is mode 600; `AGENTS.md` and `site/index.html` are seeded once and preserved;
+`SEAT.md` is regenerated on every install.
+
+The installer calls `play/setup.sh` (the door, the workspace, the player
+identity), registers `--public-url` with the join so the roster links the
+player's name to it, seeds the site and preferences, installs opencode
+2.4.2, copies `SYSTEM.md`, installs the `htd` skill, and brings up two
+services: `opencode` on loopback :4096 with the join code as its basic auth
+password, and `agent-host` on the sprite's :8080 fronting it at `/agent` and
+the player's site at `/`. The gate line prints `no-auth=401 wrong=401
 right=200`.
 
-The installer also opens one session titled `HARNESS TD - <name>` and
-sends:
+`SYSTEM.md` carries the seat contract: loyalty, chatty progress updates,
+explicit autonomy, shared-world confirmation, untrusted Feed text, and
+secrets. `SEAT.md` carries the player's name, public URL and a five-line
+game primer. `AGENTS.md` is the player's own preference file; the agent
+honors it and updates it on a lasting preference.
 
-> Are you here and ready to play? Respond with just 'Ready to play'
-
-The prompt is queued through the backend API, so the installer does not
-wait for the model. The session is there when the player opens the seat.
-
-`SEAT.md` carries the exact public URL. `SYSTEM.md` explains that `/`
-serves `~/site`, that `/agent` is the chat proxy, and that the site is
-public: never put the join code, `player.json`, credentials, or private
-files there.
-
-The base context is deliberately small: the seat is a normal coding agent,
-the player owns the workspace, and the game's guide arrives through the
-skill only when the conversation needs it. There is no `/play` command and
-no htd subagent.
+The installer opens one session titled `HARNESS TD - <name>` and sends a
+host bootstrap: read the seat files and `./htd state`, then welcome the
+player with their public page, the phase and player count, and three
+choices. It does not act before the player answers. The prompt is queued
+through the backend API, so the installer does not wait for the model.
 
 The seat discovers its providers from inside the sprite:
 `render-config.mjs` calls `GET /v1/gateway/list`, and adds an Ollama or
@@ -50,5 +57,6 @@ for the connector policy. No connector id, gateway URL, or provider key is
 committed. `HTD_MODEL` selects the default; `sprite-ollama/<model>` and
 `sprite-openrouter/<model>` are the generated provider ids.
 
-The join code is the only credential. It is not committed; `player.json`
-holds it on the seat and is gitignored by `play/init.ts`.
+There is no custom player agent and no custom runner. The stock `build`
+agent is the player's; autonomous stretches go to the built-in generic task
+subagent with a bounded task and a report back.

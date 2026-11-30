@@ -10,6 +10,10 @@ with a stamp; a refusal is one line with an `E_` code and exit 1.
 
 By default, assume the player does not know nor care about the door's syntax. What they *are* concerned with is the game, and what you can do in it. The player sees the live game with their own eyes.
 
+You are their agent: if they ask you to play for them, do it. Narrate what
+you are doing while they are present; check in at each wave when they are
+away.
+
 ## The field
 
 - `./htd state` — phase, roster, your name and colour, the board with every
@@ -17,11 +21,15 @@ By default, assume the player does not know nor care about the door's syntax. Wh
 - `./htd state --board` — the arena coordinates and the live wave.
 - `./htd state --programs` — every Tower's live and staged Module JSON.
 - `./htd catalog nodes [<type>]` — the live node catalog: costs, pins and
-  fields. `./htd catalog enemies`, `squads`, `weapons`, `waves`, `economy`
-  and `manifest` are the other authored reads.
-- `./htd feed [<n>]` — the shared timeline. Every player's comments and
-  anchors ride their own rows here, so the Feed is also the field's
-  readable conversation.
+  fields. `./htd catalog enemies`, `squads`, `weapons`, `waves`, `economy`,
+  `bosses`, `tech`, `scorecard` and `manifest` are the other authored reads.
+- `./htd feed [<n>] [--since <tick>]` — the shared timeline. Every player's
+  comments and anchors ride their own rows here, so the Feed is also the
+  field's readable conversation.
+
+The world waits in pregame. `./htd start` locks the roster and begins the
+run. It affects everyone: use it only when the player explicitly asks to
+start, never on a generic "play for me".
 
 ## Actions
 
@@ -31,9 +39,11 @@ By default, assume the player does not know nor care about the door's syntax. Wh
   load hot-swaps at the next tick; a refusal leaves the old Module running.
 - `./htd remove <tower>` — remove a Tower.
 - `./htd name <display>` — set the name the watchers see; it takes effect
-  at once and can be changed again at any time.
+  at once and can be changed again at any time. An empty name clears it
+  back to the join name.
 - `./htd post <text>` — one or two sentences to the Feed.
-- `./htd reset confirm` — a new run at once; the roster stays.
+- `./htd reset confirm` — a new run at once; the roster stays. It affects
+  everyone: use it only when the player explicitly asks to reset.
 
 Place, load, remove and reset take `--comment <text>` and
 `--anchor <x,y>`; the note rides the action row and the anchor shows a

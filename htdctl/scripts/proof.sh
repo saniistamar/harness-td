@@ -186,12 +186,12 @@ out=$(htd "$wsA" init --url "$URL" --code "$JOIN_CODE" --name Alice) \
 	|| fail "init exited $? : $out"
 grep -q '^created · Alice · id 1 · colour #[0-9a-f]\{6\} · at ' <<<"$out" \
 	|| fail "init printed no created line: $out"
-[[ -f $wsA/player.json ]] || fail "init wrote no player.json"
+[[ -f $wsA/.htd/player.json ]] || fail "init wrote no .htd/player.json"
 jq -e --arg url "$URL" --arg code "$JOIN_CODE" \
 	'.url == $url and .code == $code and .playerId == 1 and .name == "Alice"
 		and (.colour | test("^#[0-9a-f]{6}$"))' \
-	"$wsA/player.json" >/dev/null \
-	|| fail "player.json misses url/code/playerId/name/colour"
+	"$wsA/.htd/player.json" >/dev/null \
+	|| fail ".htd/player.json misses url/code/playerId/name/colour"
 
 out=$(htd "$wsA" place 300 0) || fail "place exited $? : $out"
 grep -q '^ok · tower 1 placed at (300, 0) · cost 10$' <<<"$out" \
